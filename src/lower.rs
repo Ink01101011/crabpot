@@ -1072,6 +1072,10 @@ pub struct Lowerer<'s> {
     /// J87: this round's assumptions (`types::Assume`), and what this round observed.
     assume: Assume,
     observed: Observed,
+    /// J105-FX2 row 3: the code of each direct call of a typed twin, in a body a Python caller
+    /// runs, whose answer may be a float (`module_call`); `ret_out` hands one returned on
+    /// int-when-exact.
+    twin_float_calls: BTreeSet<String>,
     /// J87: the owner (the span start of the function, arrow or method) of each scope in `scopes`.
     scope_owner: Vec<u32>,
     /// J87: lowering the typed body of a module function, so its locals are keyed apart from the
@@ -1458,6 +1462,8 @@ struct Sig {
     params: Vec<Option<Fact>>,
     /// DR-T13F1: the function declares a rest parameter (not counted in `params`).
     rest: bool,
+    /// J105-FX2: the function declares it returns `number`.
+    declared_number: bool,
 }
 
 impl Sig {
@@ -1635,6 +1641,7 @@ impl<'s> Lowerer<'s> {
             breaks: Vec::new(),
             assume,
             observed: Observed::default(),
+            twin_float_calls: BTreeSet::new(),
             scope_owner: Vec::new(),
             typed: false,
             rets: Vec::new(),
@@ -3039,7 +3046,12 @@ impl<'s> Lowerer<'s> {
                         let public = exported
                             || listed.contains(id.name.as_str())
                             || self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
-                        self.add_sig(id.name.as_str(), public, &f.params);
+                        self.add_sig(
+                            id.name.as_str(),
+                            public,
+                            &f.params,
+                            f.return_type.as_deref(),
+                        );
                         // J89-4a: a generator has one body, untyped (a guarded entry would have
                         // to `yield from` its typed twin), and its call answers a generator.
                         if f.generator
@@ -3107,7 +3119,12 @@ impl<'s> Lowerer<'s> {
                                     self.module_lets.insert(id.name.to_string());
                                 }
                                 Some(Expression::ArrowFunctionExpression(a)) => {
-                                    self.add_sig(id.name.as_str(), public, &a.params);
+                                    self.add_sig(
+                                        id.name.as_str(),
+                                        public,
+                                        &a.params,
+                                        a.return_type.as_deref(),
+                                    );
                                     if v.kind == VariableDeclarationKind::Const
                                         && is_entries_alias(a)
                                     {
@@ -3772,7 +3789,13 @@ impl<'s> Lowerer<'s> {
 
     /// J87: record a module function's signature; one whose parameters carry a provable annotation
     /// gets a typed body (and, when wrapped, a guarded entry under its own name).
-    fn add_sig(&mut self, name: &str, exported: bool, params: &FormalParameters<'_>) {
+    fn add_sig(
+        &mut self,
+        name: &str,
+        exported: bool,
+        params: &FormalParameters<'_>,
+        returns: Option<&TSTypeAnnotation<'_>>,
+    ) {
         let py = self.globals[name].clone();
         let facts: Vec<Option<Fact>> = params
             .items
@@ -3795,6 +3818,8 @@ impl<'s> Lowerer<'s> {
             exported,
             params: facts,
             rest: params.rest.is_some(),
+            declared_number: returns
+                .is_some_and(|t| matches!(t.type_annotation, TSType::TSNumberKeyword(_))),
         };
         if sig.typed() && exported {
             self.observed.wrapped.insert(name.to_string());
@@ -3843,6 +3868,27 @@ impl<'s> Lowerer<'s> {
     /// call of it (`s += half(i)` in a loop) stays native.
     fn f64_out(&self, value: Py) -> Py {
         if self.typed { value } else { f64_out(value) }
+    }
+
+    /// J105-FX2 row 3: `f64_out` of a returned value, and a direct call of a typed twin that
+    /// answers a number not proven an int (`return _parse__typed(value)` in a body a Python caller
+    /// runs) handed back int-when-exact the way the guarded entry hands it back (row 2): the twin's
+    /// native product (`n * _y`) is `31557600000.0` where the number model answers an int.
+    fn ret_out(&self, value: Py) -> Py {
+        if self.typed {
+            return value;
+        }
+        let value = f64_out(value);
+        if value.is_f64 || !self.twin_float_calls.contains(&value.code) {
+            return value;
+        }
+        Py::new(
+            format!(
+                "_js_ret if type(_js_ret := {}) is not float else _js_double_out(_js_ret)",
+                value.code
+            ),
+            TERNARY,
+        )
     }
 
     fn is_wrapped(&self, name: &str) -> bool {
@@ -4137,7 +4183,7 @@ impl<'s> Lowerer<'s> {
                     .expect("an arrow body is a block or an expression");
                 let mark = self.pre.len();
                 let value = self.expr(expr);
-                let value = self.f64_out(value);
+                let value = self.ret_out(value);
                 out.extend(self.take_pre(mark, 1));
                 out.push(format!("    return {}", value.code));
                 self.observed.observe(ret, value.fact());
@@ -5445,7 +5491,7 @@ impl<'s> Lowerer<'s> {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).
                     self.seal_next(arg, Seal::Return);
                     let value = self.expr(arg);
-                    let value = self.f64_out(value);
+                    let value = self.ret_out(value);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
                     out.push(format!("{p}return {}", value.code));
@@ -9542,7 +9588,9 @@ impl<'s> Lowerer<'s> {
                     let e = other
                         .as_expression()
                         .expect("an array element is an expression");
+                    // J105-FX2 row 3: an element a Python caller reads as it stands.
                     let value = self.expr(e);
+                    let value = self.f64_out(value);
                     facts.push(value.fact());
                     items.push(value.code);
                 }
@@ -9640,6 +9688,7 @@ impl<'s> Lowerer<'s> {
                             other => format!("_js_property_key({})", self.expr(other).code),
                         };
                         let value = self.expr(&p.value);
+                        let value = self.f64_out(value);
                         items.push(format!("{key}: {}", value.code));
                         spread = true;
                         continue;
@@ -9669,6 +9718,8 @@ impl<'s> Lowerer<'s> {
                         Expression::FunctionExpression(f) if p.method => self.hoisted_method(f),
                         other => self.expr(other),
                     };
+                    // J105-FX2 row 3: a property value a Python caller reads as it stands.
+                    let value = self.f64_out(value);
                     let fact = value.fact();
                     values = Some(match values {
                         Some(all) => all.meet(&fact),
@@ -10702,7 +10753,21 @@ impl<'s> Lowerer<'s> {
             } else {
                 sig.py.clone()
             };
-            (callee, self.lookup(&ret(true)))
+            let fact = self.lookup(&ret(true));
+            // J105-FX2 row 3: the typed twin's answer, which a body a Python caller runs hands
+            // on int-when-exact when it returns it (`ret_out`), as the guarded entry does.
+            if !self.typed
+                && callee == sig.typed_py
+                && fact.as_ref().is_some_and(|f| {
+                    !f.top
+                        && !f.int_
+                        && (f.num || sig.declared_number && !f.str_ && !f.bool_ && !f.list)
+                })
+            {
+                let code = format!("{callee}({})", codes.join(", "));
+                self.twin_float_calls.insert(code);
+            }
+            (callee, fact)
         } else {
             self.observed.wrapped.insert(name.to_string());
             let typed = self.lookup(&ret(true));
@@ -12419,6 +12484,14 @@ impl<'s> Lowerer<'s> {
                         element_param(&receiver),
                     );
                     self.hot_comp -= 1;
+                    // J105-FX2 row 3: a `map` element is an element of the array it answers, as
+                    // an array literal's is: proven a float, it leaves int-when-exact (`k + v` of
+                    // an int and a float, where the general twin's `_js_add` answers an int).
+                    let value = if method == "map" {
+                        self.f64_out(value)
+                    } else {
+                        value
+                    };
                     // A comprehension's element may be a conditional expression; its `if` clause
                     // may not.
                     let test = |v: &Py, prec: u8| {
@@ -15560,7 +15633,7 @@ impl<'s> Lowerer<'s> {
                 // value) is written inside this one, where the names it reads are bound.
                 let mark = self.pre.len();
                 let value = self.expr(expr);
-                let value = self.f64_out(value);
+                let value = self.ret_out(value);
                 body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
@@ -18548,7 +18621,9 @@ fn f64_arith(op: BinaryOperator, left: &Py, right: &Py) -> Option<Py> {
 /// value every general helper would have answered (`_js_double_out`: an integral finite value
 /// within 2^53 an `int`, -0 a float). A literal is spelled as it stands: one Python spells as a
 /// float is not integral (`0.75`), -0, or past 2^53 (`1e+21`), and `_js_double_out` keeps each.
-/// The answer is a proven number, no longer a proven float.
+/// The answer is a proven number, no longer a proven float. J105-FX2 row 3: an element of an array
+/// literal and a value of an object literal too (`[z + 0.5]`, `{ v: a * 1.5 }`), which a Python
+/// caller reads as they stand.
 fn f64_out(value: Py) -> Py {
     if !value.is_f64 || value.top || value.code.parse::<f64>().is_ok() {
         return value;

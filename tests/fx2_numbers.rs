@@ -66,3 +66,26 @@ fn a_typed_twin_accumulator_is_an_int_when_exact() {
         "a Python caller reads Node's numbers"
     );
 }
+
+/// Python for Node's `show` that recorded `r3_float_sums.node.txt`: an int as its digits, a float
+/// as its shortest repr (so an integral float shows as `1.0`, which Node never prints), -0 as `-0`.
+const SHOW: &str = "(lambda show: ' '.join(show(v) for v in [m.sums(), m.products(), m.pieces(), m.negative_zero(), m.accumulate()]))((lambda f: (lambda v: f(f, v)))(lambda f, v: '[' + ','.join(f(f, x) for x in v) + ']' if type(v) is list else '{' + ','.join(k + ':' + f(f, x) for k, x in v.items()) + '}' if type(v) is dict else '-0' if type(v) is float and v == 0 and str(v)[0] == '-' else repr(v)))";
+
+/// Row 3: a float sum or product that is integral reached a Python caller as a float: at 9e3cf2c
+/// (with `parseFloat` answering `number`, as it now does) `[0.25 + 0.75, z + z, ...]` was
+/// `[1.0, 1.0, ...]`, `parseFloat('2') * 1.5` was `3.0` and the accumulator `2.0`. `_js_num`
+/// now answers an integral float within 2^53 as that int (-0 stays a float), and an array or
+/// object literal's element proven a float leaves int-when-exact.
+#[test]
+fn an_integral_float_sum_is_an_int_a_python_caller_reads() {
+    let got = run_py(
+        "r3_float_sums",
+        include_str!("fixtures/fx2/r3_float_sums.ts"),
+        SHOW,
+    );
+    assert_eq!(
+        got.as_deref(),
+        Ok(include_str!("fixtures/fx2/r3_float_sums.node.txt")),
+        "a Python caller reads Node's numbers"
+    );
+}

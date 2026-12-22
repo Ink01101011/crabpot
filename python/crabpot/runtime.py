@@ -192,14 +192,26 @@ def _js_num(value):
 
     An int beyond +-2^53 rounds to the nearest double (ties to even), as `Number()` would, and one
     past the double range is +-Infinity. Within +-2^53 an int is already exact and stays an int.
+    J105-FX2 row 3: so is an integral float within +-2^53 (-0 stays a float), the number model's
+    spelling: `_js_num(a + b)` of two numbers that sum to 1 is `1`, not `1.0`.
     """
-    if type(value) is int and not -(2**53) <= value <= 2**53:
+    kind = type(value)
+    if kind is int:
+        if -(2**53) <= value <= 2**53:
+            return value
         try:
             number = float(value)
         except _js_b_OverflowError:
             return _js_math.inf if value > 0 else -_js_math.inf
         # J105-DX3a: rounding that lands on +-2^53 exactly is within the exact range: an int.
         return int(number) if abs(number) == 9007199254740992.0 else number
+    if (
+        kind is float
+        and value.is_integer()
+        and -9007199254740992.0 <= value <= 9007199254740992.0
+        and (value or _js_math.copysign(1.0, value) > 0)
+    ):
+        return int(value)
     return value
 
 
