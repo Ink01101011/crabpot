@@ -282,7 +282,7 @@ fn nested_pattern_checks_name_their_place() {
     }
 }
 
-// ----------------------------------- J105-EXX (EXR B2): holes
+// ----------------------------------- J105-EXX (EXR B2, m3): holes and the tuple swap
 
 node_probe!(a_hole_never_writes_underscore, "x07_underscore_binding");
 
@@ -299,6 +299,21 @@ fn declaration_hole_keeps_underscore() {
         "x08_underscore_declaration",
     );
     assert_eq!(got, node);
+}
+
+/// `[a, b] = [b, a]` from an array literal of as many elements (no spread, no hole) is Python's
+/// tuple assignment; a hole, a spread or another count keeps the list (driver ruling 'swap tuple').
+#[test]
+fn array_literal_swap_is_a_tuple_assignment() {
+    let c = code(
+        "export function f(xs: any[]): any {\n  let a: any = 1;\n  let b: any = 2;\n  let c: any = 3;\n  [a, b] = [b, a];\n  [a, b, c] = [c, a, b];\n  [a, , b] = [1, 2, 3];\n  [a, b] = [b, ...xs];\n  [a, b] = [c, \"]\"];\n  return [a, b, c];\n}\n",
+    );
+    has_line(&c, "    a, b = b, a");
+    has_line(&c, "    a, b, c = c, a, b");
+    has_line(&c, "    a, _js_hole, b = [1, 2, 3]");
+    has_line(&c, "    a, b = c, \"]\"");
+    assert!(!c.contains("a, b = b, *"), "{c}");
+    assert!(!c.contains("\n    _, "), "{c}");
 }
 
 // ---------------------------------- row 1 (any target): a Float64Array element updated or assigned

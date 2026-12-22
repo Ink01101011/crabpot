@@ -129,7 +129,8 @@ def undo_import_order(ref_text, out_text):
     return "\n".join(out)
 
 
-KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate")
+KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
+         "swap-tuple")
 PLACEHOLDER = "\u00a7"
 
 
@@ -154,7 +155,7 @@ def load_allow(path):
             item["const"], item["method"] = rule["const"], rule["method"]
         elif kind == "pair":
             item["removed"], item["added"] = rule["removed"].strip(), rule["added"].strip()
-        elif kind not in ("regex-test", "dispatch-replace", "twin-names"):
+        elif kind not in ("regex-test", "dispatch-replace", "twin-names", "swap-tuple"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -200,6 +201,49 @@ def _call_span(text, start):
             arg_start = i + 1
         i += 1
     return None
+
+
+SWAP_LINE = re.compile(r"^(\s*)(\w+(?:, \w+)+) = (.+)$")
+
+
+def _top_items(text):
+    """The comma-separated items of `text` at bracket depth 0 (strings skipped), or None when a bracket does not close."""
+    depth, quote, items, start, i = 0, None, [], 0, 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif c == "," and depth == 0:
+            items.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    if depth or quote:
+        return None
+    items.append(text[start:].strip())
+    return items
+
+
+def swap_tuple(text):
+    """J105-EXX (`swap-tuple`): `a, b = x, y`, Python's tuple assignment of as many items as names (none empty or starred),
+    becomes `a, b = [x, y]`, the list display it replaced; every other line is left as it is."""
+    m = SWAP_LINE.match(text)
+    if not m:
+        return text
+    names, items = m.group(2).split(", "), _top_items(m.group(3))
+    if items is None or len(items) != len(names) or any(not i or i.startswith("*") for i in items):
+        return text
+    return f"{m.group(1)}{m.group(2)} = [{m.group(3)}]"
 
 
 def unwrap(text, names, rest=None):
@@ -328,6 +372,8 @@ def normalise(line, rules, bases=None):
                 after = f"{PLACEHOLDER}pair:{rule['removed'][:40]}" if line.strip() in (rule["removed"], rule["added"]) else line
             elif rule["kind"] == "rewrite":
                 after = rule["rx"].sub(rule["repl"], line)
+            elif rule["kind"] == "swap-tuple":
+                after = swap_tuple(line)
             else:
                 continue
             if after != line:
@@ -1000,6 +1046,37 @@ def selftest_hole_name(allow, rules):
     return problems
 
 
+SWAPT_REF = """def gcd(a, b):
+    while b:
+        a, b = [b, _js_mod(a, b)]
+    value, pos = _read(front, pos)
+    return a
+"""
+SWAPT_OUT = SWAPT_REF.replace("a, b = [b, _js_mod(a, b)]", "a, b = b, _js_mod(a, b)")
+
+
+def selftest_swap_tuple(allow, rules):
+    """J105-EXX: `swap-tuple` explains only a list display on the right of a tuple assignment written as Python's tuple (as
+    many items as names); any other change is red."""
+    if "swap-tuple" not in {c["name"] for c in allow["class"]}:
+        return ["no class swap-tuple in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(SWAPT_REF, SWAPT_OUT, rules)
+    if unexplained or "swap-tuple" not in counts:
+        problems.append(f"the tuple swap is not explained: {counts} {unexplained}")
+    for out, label in (
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = b, _js_mod(b, a)"), "a changed item"),
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = b, a, _js_mod(a, b)"), "more items than names"),
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = (b, _js_mod(a, b))"), "a parenthesized tuple"),
+        (SWAPT_OUT.replace("a, b = b, _js_mod(a, b)", "a, b = *b, _js_mod(a, b)"), "a starred item"),
+        (SWAPT_OUT.replace("value, pos = _read(front, pos)", "value, pos = _read(front, pos), 1"), "a call made a tuple"),
+    ):
+        counts, unexplained, _ = classify_file(SWAPT_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1029,7 +1106,7 @@ def selftest(allow, rules):
         elif not all(isinstance(no, int) for _, no, _ in unexplained):
             problems.append(f"{label}: unexplained lines carry no line number")
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
-            + selftest_for_of_wrap(allow, rules) + selftest_hole_name(allow, rules))
+            + selftest_for_of_wrap(allow, rules) + selftest_hole_name(allow, rules) + selftest_swap_tuple(allow, rules))
 
 
 def f_is_sidecar(entry):

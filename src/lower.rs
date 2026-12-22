@@ -17000,8 +17000,28 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+        // J105-EXX (EXR m3, driver ruling 2026-12-22 "swap tuple"): names only, no hole, from an
+        // array literal of as many elements, none a spread or a hole: Python's tuple assignment
+        // (`a, b = b, a`). JS evaluates the literal in full, then assigns left to right; so does
+        // Python, and iterating a fresh array literal has no effect to observe.
+        let swap = names.len() > 1
+            && sources.iter().all(Option::is_some)
+            && matches!(strip(right), Expression::ArrayExpression(arr)
+            if arr.elements.len() == names.len()
+                && arr.elements.iter().all(|e| {
+                    !matches!(e, ArrayExpressionElement::SpreadElement(_) | ArrayExpressionElement::Elision(_))
+                }));
         let value = self.expr(right);
-        let line = self.destructured(&names, &sources, value, None);
+        let code = value.code.clone();
+        let mut line = self.destructured(&names, &sources, value, None);
+        let list = format!("{} = {code}", names.join(", "));
+        if swap
+            && line == list
+            && let Some(inner) = code.strip_prefix('[').and_then(|c| c.strip_suffix(']'))
+            && bracket_closes_at_end(&code)
+        {
+            line = format!("{} = {inner}", names.join(", "));
+        }
         out.push(format!("{}{line}", pad(indent)));
     }
 
@@ -22101,6 +22121,38 @@ fn names_receiver(text: &str) -> bool {
             return true;
         }
         from = end;
+    }
+    false
+}
+
+/// J105-EXX: `code`'s first character is a `[` whose matching `]` is its last character (one list
+/// display, not `[a][0]` or `[a] + [b]`); brackets inside string literals are skipped.
+fn bracket_closes_at_end(code: &str) -> bool {
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in code.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '[' | '(' | '{' => depth += 1,
+            ']' | ')' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return i + c.len_utf8() == code.len() && code.starts_with('[');
+                }
+            }
+            _ => {}
+        }
     }
     false
 }
