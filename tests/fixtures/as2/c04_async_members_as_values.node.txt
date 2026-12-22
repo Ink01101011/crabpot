@@ -1,0 +1,13 @@
+node v26.13.0
+--- stdout ---
+types function function true
+Node 2
+Node 1
+sync end
+visited 1 v1
+destructured v9
+then v1
+pick n2
+all ["v0","n1"]
+--- stderr ---
+--- exit 0 ---

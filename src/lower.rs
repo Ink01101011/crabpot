@@ -4440,7 +4440,8 @@ impl<'s> Lowerer<'s> {
                 (&f.params, f.span.start, body)
             }
             FnSource::Arrow(a) => {
-                if a.r#async {
+                // J105-AS2: in package mode an async arrow is an async function value (below).
+                if a.r#async && !self.ctx.promise_model {
                     self.refuse(a.span, ASYNC_ARROW_REFUSAL);
                 }
                 let body = match &a.body {
@@ -4493,8 +4494,12 @@ impl<'s> Lowerer<'s> {
         let saved_this = matches!(source, FnSource::Decl(_)).then(|| self.enter_this_fn());
         // J105-AS1: a package-mode async function: its body is a generator (`await` is `yield`),
         // its name a function answering the promise (`pm_async_wrap`).
+        // J105-AS2: so is a module-level async arrow.
         let pm = self.ctx.promise_model
-            && matches!(source, FnSource::Decl(f) if f.r#async && !f.generator);
+            && match source {
+                FnSource::Decl(f) => f.r#async && !f.generator,
+                FnSource::Arrow(a) => a.r#async,
+            };
         // J105-FM3 (CMR M2): an async function's `return` adopts a thenable (in package mode
         // the promise's own resolve function does).
         let saved_async_ret = std::mem::replace(
@@ -4676,9 +4681,11 @@ impl<'s> Lowerer<'s> {
                 out.len()
             };
             let yields = self.pm_yields > 0;
-            if let FnSource::Decl(f) = source {
-                self.pm_check_lambdas(&out[head_at..at], f.span);
-            }
+            let span = match source {
+                FnSource::Decl(f) => f.span,
+                FnSource::Arrow(a) => a.span,
+            };
+            self.pm_check_lambdas(&out[head_at..at], span);
             let wrapper = pm_async_wrap(&mut out[head_at], name, yields, false);
             out.splice(at..at, wrapper);
         }
@@ -9634,7 +9641,9 @@ impl<'s> Lowerer<'s> {
         }
         // J103-C1: an async member is only ever called (`call` sees every call of it).
         // J103-CX: or read where `allow_async_read` allows it (a `null` or truth test).
-        if self.ctx.async_members.contains(m.property.name.as_str())
+        // J105-AS2: in package mode it is an ordinary function value (its call answers a promise).
+        if !self.ctx.promise_model
+            && self.ctx.async_members.contains(m.property.name.as_str())
             && !self.async_read_ok.contains(&m.span)
             && !self.declared_sync(&m.object, m.property.name.as_str(), false)
         {
@@ -10168,7 +10177,11 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(id.span, "async function used as a value (it may only be called, as the operand of await)");
                 }
                 // J103-CX: a Promise-callable binding is not aliased, stored or handed on unseen.
-                if self.async_locals.contains(name) && !self.async_read_ok.contains(&id.span) {
+                // J105-AS2: in package mode it is an ordinary function value.
+                if !self.ctx.promise_model
+                    && self.async_locals.contains(name)
+                    && !self.async_read_ok.contains(&id.span)
+                {
                     return self.refuse(id.span, ASYNC_BINDING_REFUSAL);
                 }
                 if name == "Promise" && !self.is_local(name) {
@@ -10837,8 +10850,11 @@ impl<'s> Lowerer<'s> {
                         // ADLC B3 (#27), R2.7: a plain method that names no `this`, `super`,
                         // `arguments` or `new.target` is the arrow `name: (params) => { body }`.
                         let plain = match &p.value {
+                            // J105-AS2: in package mode an async method answers a promise.
                             Expression::FunctionExpression(f)
-                                if !f.r#async && !f.generator && f.body.is_some() =>
+                                if (!f.r#async || self.ctx.promise_model)
+                                    && !f.generator
+                                    && f.body.is_some() =>
                             {
                                 Some(f)
                             }
@@ -11839,6 +11855,14 @@ impl<'s> Lowerer<'s> {
             // promise handler.
             if self.in_kept() && self.promise_slots.contains(&a.span) {
                 return self.async_callback(a);
+            }
+            // J105-AS2: in package mode an async arrow is a function value: the nested `def` an
+            // arrow used as a value is (a lambda cannot hold a generator body).
+            if self.ctx.promise_model && !self.in_kept() {
+                if self.in_callback > 0 || self.scopes.is_empty() && !self.module_init {
+                    return self.refuse(a.span, "async arrow function inside a callback");
+                }
+                return self.hoisted_arrow(a);
             }
             let construct = if self.in_kept() {
                 KEPT_ASYNC_ARROW_REFUSAL.to_string()
@@ -17647,7 +17671,8 @@ impl<'s> Lowerer<'s> {
         if a.r#async && self.wrong_slots.contains(&a.span) {
             return self.refuse(a.span, HOST_CALLBACK_SLOT_REFUSAL);
         }
-        if a.r#async {
+        // J105-AS2: in package mode an async arrow is a function value (`nested_def_closure`).
+        if a.r#async && !(self.ctx.promise_model && !self.in_kept()) {
             let construct = if self.in_kept() {
                 KEPT_ASYNC_ARROW_REFUSAL.to_string()
             } else {
@@ -17859,6 +17884,8 @@ impl<'s> Lowerer<'s> {
         let indent = self.cur_indent;
         self.next_arguments = Some(false);
         self.next_this_fn = true;
+        // J105-AS2: a package-mode async method answers a promise (`pm_async_wrap`).
+        self.next_pm_async = f.r#async;
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         self.pre.extend(lines);
         Py {
@@ -17937,7 +17964,12 @@ impl<'s> Lowerer<'s> {
         if let Some(own) = own_args {
             self.arguments_fn = own;
         }
-        if a.is_async && !self.in_kept() && !host {
+        // J105-AS2: in package mode an async arrow is an async function value: a generator body
+        // behind the function answering its promise, as a nested async declaration is.
+        let pm_arrow = a.is_async && self.ctx.promise_model && !self.in_kept() && !host;
+        let pm = pm || pm_arrow;
+        let is_async = a.is_async && !pm_arrow;
+        if is_async && !self.in_kept() && !host {
             self.arguments_fn = saved_arguments;
             let construct = self.keep_hint(ASYNC_ARROW_REFUSAL);
             self.refuse(a.span, construct);
@@ -17988,7 +18020,7 @@ impl<'s> Lowerer<'s> {
         // promise locals.
         let saved_async = (self.async_fn, self.async_concurrent);
         let saved_unconsumed = std::mem::take(&mut self.unconsumed);
-        if a.is_async {
+        if is_async {
             self.async_fn = Some((AsyncMode::Kept, self.rets.len(), self.lambda_caps.len(), 0));
             self.async_concurrent = true;
         }
@@ -18024,7 +18056,7 @@ impl<'s> Lowerer<'s> {
                 body_out.push(format!("{}return {}", pad(indent + 1), value.code));
             }
         }
-        if a.is_async {
+        if is_async {
             self.unobserved_at_end();
         }
         let pm_yields = std::mem::replace(&mut self.pm_yields, saved_pm_yields);
@@ -18086,7 +18118,7 @@ impl<'s> Lowerer<'s> {
         if reads_this {
             signature.push_str(", _js_this=_JS_UNDEFINED");
         }
-        let def = if a.is_async { "async def" } else { "def" };
+        let def = if is_async { "async def" } else { "def" };
         let def_at = out.len();
         out.push(format!("{}{def} {name}({signature}):", pad(indent)));
         if !nonlocals.is_empty() {
@@ -18526,7 +18558,8 @@ impl<'s> Lowerer<'s> {
                 continue;
             };
             // J103-C1: an async member taken out of its object would be called unseen.
-            if self.ctx.async_members.contains(&key) {
+            // J105-AS2: in package mode it is an ordinary function value.
+            if !self.ctx.promise_model && self.ctx.async_members.contains(&key) {
                 self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                 continue;
             }
