@@ -685,6 +685,8 @@ def _js_add(left, right):
     # J89-2: two floats are two doubles; their IEEE sum is the general path's `_js_num(l + r)`.
     if type(left) is float and type(right) is float:
         return left + right
+    if type(left) is str and type(right) is str:
+        return _js_cat(left, right)  # J105-RFX (RFR M2): each its own ToPrimitive and ToString.
     # J103-D7: two BigInts are their own ToNumeric; their sum is the last branch's.
     if type(left) is _JsBigInt and type(right) is _JsBigInt:
         return _JsBigInt(left.value + right.value)
@@ -761,6 +763,18 @@ def _js_to_primitive(value, hint="number"):
     if _js_is_primitive(value) or type(value) is _JsSymbol:
         return value
     kind = type(value)
+    if kind is dict:
+        # J105-RFX (RFR M2): a plain object, its own members read inline (`_js_own_callable`).
+        for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
+            method = value.get(name)
+            if method is None or not callable(method) or isinstance(method, type):
+                if name == "toString" and name not in value:
+                    return "[object Object]"
+                continue
+            result = _js_call_loose(method, [])
+            if _js_is_primitive(result) or type(result) is _JsSymbol:
+                return result
+        raise _JsTypeError("Cannot convert object to primitive value")
     if kind is dict or kind is _JsObj or kind is _JsNullProto or isinstance(value, _JS_OBJECT_CLASS):
         if kind is not dict and kind is not _JsNullProto and value._js_side is not None:
             # J105-RF1 (object model 4.3, o26): an own @@toPrimitive runs first, and
@@ -2621,8 +2635,7 @@ def _js_own_keys(obj):
 def _js_json(value):
     if value is None:
         return "null"
-    if value is _JS_UNDEFINED or callable(value) or type(value) is _JsSymbol:
-        # J105-RF1: a symbol value is skipped as a function is (`null` in an array).
+    if value is _JS_UNDEFINED or callable(value):
         return None
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -2633,6 +2646,10 @@ def _js_json(value):
         return _js_num_str(value)
     if isinstance(value, str):
         return _js_json_quote(value)
+    kind = type(value)
+    if kind is _JsSymbol:
+        # J105-RF1: a symbol value is skipped as a function is (`null` in an array).
+        return None
     if isinstance(value, list):
         parts = [_js_json(item) for item in value]
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
@@ -2640,7 +2657,7 @@ def _js_json(value):
         return "{}"
     if isinstance(value, _JsViewBase):
         return value._js_json_text()
-    if (type(value) is _JsObj and value._js_side is not None) or isinstance(value, _JS_OBJECT_CLASS):
+    if kind is not dict and ((kind is _JsObj and value._js_side is not None) or isinstance(value, _JS_OBJECT_CLASS)):
         # J105-RF1 (object model 3.3, o18, o75): the own enumerable string keys, each read with
         # [[Get]] (a getter runs); symbol keys are skipped. A class instance answers the same way.
         if isinstance(value, _JS_OBJECT_CLASS) and (
