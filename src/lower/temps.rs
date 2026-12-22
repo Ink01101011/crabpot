@@ -248,7 +248,7 @@ impl Lowerer<'_> {
 
     /// The member under a target: its receiver and its key (`None` for a static name), or `None`
     /// for a target these forms do not write (a name, `this.k`, an optional chain, a typed array's
-    /// element, a private field).
+    /// element, a private field). J105-EX1: `this[k]` is one.
     fn member_parts<'b, 'a>(
         &self,
         place: &Place<'b, 'a>,
@@ -259,11 +259,8 @@ impl Lowerer<'_> {
             {
                 Some((&m.object, None, m.property.name.as_str()))
             }
-            Place::Computed(m)
-                if !m.optional
-                    && !matches!(strip(&m.object), Expression::ThisExpression(_))
-                    && self.typed_array(&m.object).is_none() =>
-            {
+            // J105-EX1: `this[k]` is written as any receiver's element (`_js_put(self, k, ..)`).
+            Place::Computed(m) if !m.optional && self.typed_array(&m.object).is_none() => {
                 Some((&m.object, Some(&m.expression), ""))
             }
             _ => None,

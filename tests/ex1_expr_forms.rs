@@ -110,6 +110,7 @@ node_probe!(
     member_compound_and_logical_values_inside_callbacks,
     "m06_member_writes_in_callbacks"
 );
+node_probe!(this_computed_member_writes, "m07_this_computed");
 
 /// Inside a callback a compound member value is `_js_update_with` (the right side a lambda of the
 /// current value), a logical one `_js_logical_with` (the right side a thunk).

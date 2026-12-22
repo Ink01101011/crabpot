@@ -433,10 +433,6 @@ impl Lowerer<'_> {
                 }
             }
             Place::Computed(m) if !m.optional => {
-                if matches!(strip(&m.object), Expression::ThisExpression(_)) {
-                    self.refuse(m.span, "destructuring into a computed member of this");
-                    return false;
-                }
                 let (write, o) = match self.typed_array(&m.object) {
                     Some(name) => ("_js_ta_put", self.local_py(&name)),
                     None => {

@@ -6678,7 +6678,8 @@ impl<'s> Lowerer<'s> {
         let Place::Computed(m) = simple_place(&u.argument) else {
             return None;
         };
-        if m.optional || matches!(strip(&m.object), Expression::ThisExpression(_)) {
+        // J105-EX1: `this[k]` too (`_js_update_at(self, k, ...)`, as `this[k] = v` is `_js_put`).
+        if m.optional {
             return None;
         }
         let delta = if u.operator == UpdateOperator::Increment {
