@@ -3873,6 +3873,46 @@ def _js_symbol_for(key=_JS_UNDEFINED):
     return symbol
 
 
+def _js_define_field(obj, key, value):
+    """J105-SYX (B3): a class field `key = value` where some class has an accessor of that name:
+    JS's [[DefineOwnProperty]], an own data property (no setter of the chain runs), which then
+    shadows the accessor (`_js_shadowable`)."""
+    if obj._js_frozen:
+        raise _JsTypeError(f"Cannot define property {key}, object is not extensible")
+    obj.__dict__[key] = value
+
+
+class _js_shadowable(_js_b_property):
+    """J105-SYX (B3): an accessor some class's field may shadow: an instance's own property of
+    its name (`_js_define_field`) answers reads and takes writes, as JS's lookup finds the own
+    property first; otherwise the getter / setter (V8's TypeError for a getter alone)."""
+
+    def __init__(self, accessor, key):
+        _js_b_property.__init__(self, accessor.fget, accessor.fset)
+        self._js_key = key
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        own = obj.__dict__
+        key = self._js_key
+        if key in own:
+            return own[key]
+        if self.fget is None:
+            return _JS_UNDEFINED
+        return self.fget(obj)
+
+    def __set__(self, obj, value):
+        own = obj.__dict__
+        key = self._js_key
+        if key in own:
+            own[key] = value
+        elif self.fset is None:
+            raise _js_getter_only(obj, key)
+        else:
+            self.fset(obj, value)
+
+
 class _js_static_accessor:
     """J105-CM1 (row A), J105-SYX (M1): `static get X() { ... }` / `static set X(v) { ... }` of a
     compiled class, stored under `_js_s_X` (apart from the instance members): `C.X` runs the

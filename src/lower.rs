@@ -864,6 +864,11 @@ pub struct ModuleCtx {
     /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
     /// an array spread), whatever its receiver.
     pub generator_methods: HashSet<String>,
+    /// J105-SYX (B3): the public instance field names of any class in any compiled module, and
+    /// its accessor (getter / setter) names: a name in both is a field that DEFINES an own
+    /// property over an accessor of the chain, and an accessor an own property shadows.
+    pub class_fields: HashSet<String>,
+    pub class_accessors: HashSet<String>,
     /// J103-C1: member names a call of which is an async call, in any compiled module
     /// (`async_members`): async methods, and members typed as a function answering a `Promise`.
     /// A call `x.name(...)` must be the operand of `await` whatever `x` is.
@@ -16339,7 +16344,18 @@ impl<'s> Lowerer<'s> {
                     }
                 }
                 out.extend(pre);
-                out.push(format!("        self.{key} = {value}"));
+                // J105-SYX (B3): a field is [[DefineOwnProperty]]: where some class has an
+                // accessor of its name, the own dict, so no setter of the chain runs.
+                if !matches!(field.key, PropertyKey::PrivateIdentifier(_))
+                    && self.ctx.class_accessors.contains(&key)
+                {
+                    out.push(format!(
+                        "        _js_define_field(self, {}, {value})",
+                        py_str(&key)
+                    ));
+                } else {
+                    out.push(format!("        self.{key} = {value}"));
+                }
             }
             self.block(body, 2, out);
             if forwards {
@@ -16370,6 +16386,17 @@ impl<'s> Lowerer<'s> {
             self.pop_scope();
         }
 
+        let shadowable: BTreeSet<String> = methods
+            .iter()
+            .filter(|m| {
+                matches!(
+                    m.kind,
+                    MethodDefinitionKind::Get | MethodDefinitionKind::Set
+                ) && !matches!(m.key, PropertyKey::PrivateIdentifier(_))
+            })
+            .filter_map(|m| property_key_name(&m.key))
+            .filter(|k| self.ctx.class_fields.contains(k))
+            .collect();
         for m in methods {
             let key = self.element_key(&m.key).expect("checked by member_name");
             let f = &m.value;
@@ -16503,6 +16530,15 @@ impl<'s> Lowerer<'s> {
             out.push(format!(
                 "        raise _JsTypeError({})",
                 py_str(&format!("'#{id}' was defined without a setter"))
+            ));
+        }
+        // J105-SYX (B3): an accessor some class's field may shadow with an own property defers
+        // to that own property (`_js_shadowable`), as JS's lookup finds it first.
+        for key in &shadowable {
+            out.push(String::new());
+            out.push(format!(
+                "    {key} = _js_shadowable({key}, {})",
+                py_str(key)
             ));
         }
         // J88-2: static methods, lowered with no class context (so `this` is refused).
@@ -19676,6 +19712,51 @@ pub fn generator_methods(program: &Program<'_>) -> HashSet<String> {
         }
     }
     out
+}
+
+/// J105-SYX (B3): the public instance field names and accessor names of the classes `program`
+/// declares at its top level.
+pub fn fields_and_accessors(program: &Program<'_>) -> (HashSet<String>, HashSet<String>) {
+    let mut fields = HashSet::new();
+    let mut accessors = HashSet::new();
+    let mut visit = |c: &Class<'_>| {
+        for element in &c.body.body {
+            match element {
+                ClassElement::PropertyDefinition(p)
+                    if !p.r#static && !matches!(p.key, PropertyKey::PrivateIdentifier(_)) =>
+                {
+                    fields.extend(property_key_name(&p.key));
+                }
+                ClassElement::MethodDefinition(m)
+                    if !m.r#static
+                        && matches!(
+                            m.kind,
+                            MethodDefinitionKind::Get | MethodDefinitionKind::Set
+                        )
+                        && !matches!(m.key, PropertyKey::PrivateIdentifier(_)) =>
+                {
+                    accessors.extend(property_key_name(&m.key));
+                }
+                _ => {}
+            }
+        }
+    };
+    for stmt in &program.body {
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            Statement::ExportDefaultDeclaration(e) => {
+                if let ExportDefaultDeclarationKind::ClassDeclaration(c) = &e.declaration {
+                    visit(c);
+                }
+                None
+            }
+            _ => stmt.as_declaration(),
+        };
+        if let Some(Declaration::ClassDeclaration(c)) = decl {
+            visit(c);
+        }
+    }
+    (fields, accessors)
 }
 
 fn collect_generator_methods(c: &Class<'_>, out: &mut HashSet<String>) {

@@ -503,3 +503,13 @@ fn in_operator_on_class() {
     answers_as_node("in_operator_on_class_3");
     answers_as_node("in_operator_on_class_4");
 }
+
+/// J105-SYX B3 (SYR p09b, p09c, p10b, p10c; new): a class field defines an own property over an accessor of the chain, which no setter sees and which reads and writes find first.
+#[test]
+fn field_shadows_accessor() {
+    answers_as_node("field_shadows_accessor_1");
+    answers_as_node("field_shadows_accessor_2");
+    answers_as_node("field_shadows_accessor_3");
+    answers_as_node("field_shadows_accessor_4");
+    answers_as_node("field_shadows_accessor_5");
+}
