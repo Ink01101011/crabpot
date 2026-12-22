@@ -2423,12 +2423,8 @@ def _js_own_keys(obj):
 
 
 def _js_json(value, key="", to_json=True):
-    """SerializeJSONProperty, no replacer or gap. J105-FMX (M1): a `toJSON` is called first
-    (`this` the object, `key` its argument), once."""
-    if to_json:
-        method = _js_to_json_of(value)
-        if method is not None:
-            return _js_json(_js_call_this(method, value, (key,)), key, False)
+    """SerializeJSONProperty, no replacer or gap. J105-FMX (M1): an object's `toJSON` is called
+    first (`this` the object, `key` its argument as a string), once."""
     if value is None:
         return "null"
     if value is _JS_UNDEFINED or callable(value):
@@ -2443,8 +2439,10 @@ def _js_json(value, key="", to_json=True):
     if isinstance(value, str):
         return _js_json_quote(value)
     if isinstance(value, list):
-        parts = [_js_json(item, str(index)) for index, item in enumerate(value)]
+        parts = [_js_json(item, index) for index, item in enumerate(value)]
         return "[" + ",".join("null" if part is None else part for part in parts) + "]"
+    if to_json and (type(value) is not dict or "toJSON" in value) and (method := _js_to_json_of(value)) is not None:
+        return _js_json(_js_call_this(method, value, (key if type(key) is str else str(key),)), key, False)
     if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsRegExp)):
         return "{}"
     if isinstance(value, _JsViewBase):
