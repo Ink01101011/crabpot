@@ -4162,15 +4162,16 @@ impl<'s> Lowerer<'s> {
     /// ADLC DR (#48, DR20.4a): a module-level function value (a declaration or a function-valued
     /// `const`) the sidecar may give the source text of. Its Python name is its qualname.
     fn note_fn_source(&mut self, py: &str, source: &FnSource<'_, '_>, module_level: bool) {
-        let (span, kind) = match source {
-            FnSource::Decl(f) => (f.span, crate::fnsrc::FnKind::Function),
-            FnSource::Arrow(a) => (a.span, crate::fnsrc::FnKind::Arrow),
+        let (span, kind, params) = match source {
+            FnSource::Decl(f) => (f.span, crate::fnsrc::FnKind::Function, &f.params),
+            FnSource::Arrow(a) => (a.span, crate::fnsrc::FnKind::Arrow, &a.params),
         };
         self.fn_sources.push(crate::fnsrc::FnRecord {
             leaf: py.to_string(),
             span,
             kind,
             module_level,
+            length: Some(js_length(params)),
         });
     }
 
@@ -15449,6 +15450,7 @@ impl<'s> Lowerer<'s> {
             span: c.span,
             kind: crate::fnsrc::FnKind::Class,
             module_level: self.scopes.is_empty() && saved.is_none(),
+            length: None,
         });
         out.push(format!("class {name}({base}):"));
         out.push(format!(
@@ -15922,9 +15924,11 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-FM2b row 1 (FM1 spec 6.1): a member named like a method, read as a value, stays
-    /// refused only where the method is certain: on `this` (FM3 owns `this`) and on a receiver whose
-    /// declared type is compiled classes one of which has `name` as a method (or any member that is
-    /// not a data field). Any other receiver reads through `_js_get`, which answers a field (an
+    /// refused only where the method is certain: on `this` (FM3 owns `this`), on a name proven a
+    /// string, an array, a Map, a number or a match array, and on a receiver whose declared type is
+    /// compiled classes one of which has `name` as a method (or any member that is not a data
+    /// field). A class itself reads through `_js_get` too (a static getter runs; a static method
+    /// stops loudly at run time). Any other receiver reads through `_js_get`, which answers a field (an
     /// event's `at`, a token's `end`, a record's `split`, a tag's `test` holding a function) and
     /// stops loudly at run time on a class's or a builtin's method.
     fn method_value_refused(&mut self, object: &Expression<'_>, name: &str) -> bool {
@@ -15939,10 +15943,6 @@ impl<'s> Lowerer<'s> {
                 .is_some_and(|f| !f.top && (f.str_ || f.list || f.map || f.num || f.match_))
             && (is_js_method_name(name) || is_method_row(name))
         {
-            return true;
-        }
-        // A compiled class itself: its static method read as a value.
-        if self.class_ref(object).is_some() {
             return true;
         }
         self.decl_of(object).classes.is_some_and(|keys| {
@@ -16116,6 +16116,7 @@ impl<'s> Lowerer<'s> {
             span: f.span,
             kind: crate::fnsrc::FnKind::Function,
             module_level: false,
+            length: Some(js_length(&f.params)),
         });
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
@@ -16176,7 +16177,9 @@ impl<'s> Lowerer<'s> {
             leaf: name.clone(),
             span: f.span,
             kind: crate::fnsrc::FnKind::Function,
-            module_level: false,
+            // J105-FM2b: a module initializer's function value is a module-level `def`.
+            module_level: self.scopes.is_empty(),
+            length: Some(js_length(&f.params)),
         });
         let named = f.id.is_some();
         if let Some(id) = &f.id {
@@ -16214,6 +16217,14 @@ impl<'s> Lowerer<'s> {
         };
         let name = format!("_js_fn{}", self.tmp);
         self.tmp += 1;
+        // J105-FM2b: its face (`name` from its key, `length`) for the sidecar.
+        self.fn_sources.push(crate::fnsrc::FnRecord {
+            leaf: name.clone(),
+            span: f.span,
+            kind: crate::fnsrc::FnKind::Function,
+            module_level: self.scopes.is_empty(),
+            length: Some(js_length(&f.params)),
+        });
         let mut lines = Vec::new();
         let indent = self.cur_indent;
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
@@ -16265,7 +16276,9 @@ impl<'s> Lowerer<'s> {
             leaf: name.to_string(),
             span: a.span,
             kind: crate::fnsrc::FnKind::Arrow,
-            module_level: false,
+            // J105-FM2b: a module initializer's arrow value is a module-level `def`.
+            module_level: self.scopes.is_empty(),
+            length: Some(js_length(&a.params)),
         });
         self.nested_def_closure(name, &closure, indent, out, loose)
     }
@@ -19058,6 +19071,17 @@ fn uses_ident(code: &str, name: &str) -> bool {
         let after = code[at + name.len()..].chars().next();
         !before.is_some_and(ident) && !after.is_some_and(ident)
     })
+}
+
+/// J105-FM2b (FM1 spec 5.2): a function's JS `length`: its parameters before the first one with a
+/// default (a destructured one counts, the rest parameter does not; TypeScript's `x?` is an
+/// ordinary one, and a `this` parameter is not one).
+fn js_length(params: &FormalParameters<'_>) -> u32 {
+    params
+        .items
+        .iter()
+        .take_while(|p| p.initializer.is_none())
+        .count() as u32
 }
 
 /// J105-FM2b: the key of `o.k` / `o?.k` (through parentheses and a chain).

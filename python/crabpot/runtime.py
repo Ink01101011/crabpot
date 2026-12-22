@@ -527,10 +527,18 @@ def _js_function_table(module):
             ):
                 for item in data["functions"]:
                     name, line, text = item["qualname"], item["line"], item["text"]
-                    if type(name) is not str or type(line) is not int or type(text) is not str:
+                    # J105-FM2b: the function's JS face, where the compiler knows it.
+                    face, length = item.get("name"), item.get("length")
+                    if (
+                        type(name) is not str
+                        or type(line) is not int
+                        or (text is not None and type(text) is not str)
+                        or (face is not None and type(face) is not str)
+                        or (length is not None and type(length) is not int)
+                    ):
                         raise ValueError(name)
                     # a qualname given twice names nothing
-                    table[name] = None if name in table else (line, text)
+                    table[name] = None if name in table else (line, text, face, length)
         except Exception:
             table = {}
     _JS_FN_TABLES[module] = table
@@ -541,6 +549,15 @@ def _js_function_source(f):
     """DR20.1: `String(f)` of a function or class is its sidecar text. A function the sidecar does
     not name (a wrapper, a helper, a mypyc nested function, a stale sidecar) or a class with a
     static `toString` or `valueOf` refuses, uncatchably."""
+    entry = _js_function_entry(f)
+    if entry is not None and entry[1] is not None:
+        return entry[1]
+    raise TypeError(_JS_FN_REFUSAL)
+
+
+def _js_function_entry(f):
+    """The sidecar entry `(line, text, name, length)` of a function or class (`None` when the
+    sidecar does not name it, or a class has a static `toString` or `valueOf`)."""
     name = getattr(f, "__qualname__", None)
     module = getattr(f, "__module__", None)
     if type(name) is str and type(module) is str and not isinstance(f, _js_types.MethodType):
@@ -557,8 +574,19 @@ def _js_function_source(f):
                 code = getattr(f, "__code__", None)
                 want = None if code is None else code.co_firstlineno
             if want is None or want == entry[0]:
-                return entry[1]
-    raise TypeError(_JS_FN_REFUSAL)
+                return entry
+    return None
+
+
+def _js_function_face(f, key):
+    """J105-FM2b (FM1 spec 2.2): `f.name` / `f.length` of a function the compiler wrote, from its
+    sidecar entry (the compiler's NamedEvaluation name and syntactic length); any other callable
+    keeps the loud stop."""
+    entry = None if isinstance(f, type) else _js_function_entry(f)
+    value = None if entry is None else entry[2] if key == "name" else entry[3]
+    if value is None:
+        raise TypeError(f"crabpot: reading {key!r} of a function is outside the subset")
+    return value
 
 
 _JS_FN_REFUSAL: _Final = (
@@ -878,6 +906,8 @@ def _js_get(obj, key):
                     f"crabpot: reading {key!r} of a regular expression is outside the subset"
                 )
         elif callable(obj) and key in _JS_FUNCTION_PROPS:
+            if key == "name" or key == "length":
+                return _js_function_face(obj, key)
             raise TypeError(f"crabpot: reading {key!r} of a function is outside the subset")
     if type(obj) is _JsSymbol:
         # J105-CM1 (row B): a symbol's `description`; its methods read as values are refused.

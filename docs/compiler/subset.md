@@ -2187,6 +2187,19 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   it stays refused (`method .k read as a value`). A function value (an arrow or a function
   expression) made among an optional call's arguments (`tag.resolve?.(v, (msg) => ...)`) is a
   `def` made before the statement, as anywhere else.
+- **`name` and `length` of a function value** (J105-FM2b, FM1 spec 2.2, 5.1, 5.2). The sidecar
+  entry of each function the compiler writes (DR20's `<module>.crabpot-src.json`) also carries
+  its JS face: `"name"`, by ECMAScript's NamedEvaluation from the syntax (its own name; `default`
+  for `export default function () {}`; the binding of a `const` / `let` / `var`, of an assignment
+  `x = ...` / `x ||= ...` / `x &&= ...` / `x ??= ...`, of a parameter or destructuring default; the
+  key of an object-literal property or method or of a class field, `#p` for a private one; `''` as
+  an array element, an argument, a returned value, a conditional's or a logical operand, ...; any
+  other place names nothing and writes no `name`), and `"length"`, the parameters before the first
+  default (a destructured one counts, TypeScript's `x?` counts, the rest parameter does not). An
+  entry whose source text is not certain is written for its face alone (`"text": null`:
+  `String(f)` stays refused). `f.name` / `f.length` of a function value the compiler does not
+  prove reads it (`_js_function_face`); a callable without a face (a class, a helper, a bound
+  method, a builtin) keeps the loud stop `reading 'name' of a function`. No `.py` line changes.
 - **`new.target` in a function** (FM1 spec 5.6) is `_JS_UNDEFINED`: a function that is not a
   class constructor is never called with `new` in the subset. In a class (an arrow in a
   constructor reads the constructor's) only `new.target.name` in a constructor compiles, as before.

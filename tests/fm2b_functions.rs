@@ -79,3 +79,20 @@ fn a_method_read_as_a_value_still_refuses_or_stops() {
         "reading the method 'at' as a value is outside the subset",
     );
 }
+
+/// Row 2 (FM1 spec 2.2, 5.1, 5.2; probes p03, p04, p73 were LOUD): `name` and `length` of a
+/// function the compiler wrote, read through a value it does not prove, are the face the
+/// sidecar records: the NamedEvaluation name (a declaration, a named function expression, a
+/// `const` / `let` binding, an assignment to a name, `??=`, a property key, a parameter default,
+/// a nested declaration; `''` in an array, an argument, a return, a conditional) and the
+/// parameters before the first default (TypeScript's `b?` counts, `...rest` does not, a
+/// destructured one does).
+#[test]
+fn a_function_value_answers_its_name_and_length() {
+    agrees(
+        "faces",
+        "ts",
+        fixture!("faces.ts"),
+        fixture!("faces.node.txt"),
+    );
+}

@@ -362,10 +362,14 @@ fn pa3_static_get_keys() {
     );
 }
 
-/// Row 5: a static method read as a value stays refused.
+/// Row 5: a static method read as a value stays refused (at run time since J105-FM2b: a class
+/// read through `_js_get` runs a static getter of that name, `yaml`'s `YAMLSeq.tagName`).
 #[test]
 fn pa4_static_method_value() {
-    refused("pa4_static_method_value", "method .make read as a value");
+    loud(
+        "pa4_static_method_value",
+        "reading the method 'make' as a value is outside the subset",
+    );
 }
 
 /// Row 5: a static getter reading this stays refused.

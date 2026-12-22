@@ -107,7 +107,15 @@ assert side["crabpot_function_sources"] == 1
 assert len(side["source_sha256"]) == 64
 got = {}
 for e in side["functions"]:
-    assert sorted(e) == ["line", "qualname", "text"], e
+    # J105-FM2b: an entry may carry the function's face (`name`, `length`), and an entry whose
+    # text is not certain gives none (`null`): it is there for its face only.
+    assert sorted(e) in (
+        ["line", "qualname", "text"],
+        ["length", "line", "qualname", "text"],
+        ["length", "line", "name", "qualname", "text"],
+    ), e
+    if e["text"] is None:
+        continue
     name = table.get(e["qualname"])
     if name is None:
         print("unmapped " + e["qualname"])
@@ -328,8 +336,9 @@ export function probe(): string {
     assert!(plain.sidecar.unwrap().contains("\"qualname\": \"_g\""));
 }
 
-/// A function with a TypeScript node the strip does not know writes no entry, and its neighbours
-/// do: the entry is a text Node answers, or none.
+/// A function with a TypeScript node the strip does not know writes no text, and its neighbours
+/// do: the entry is a text Node answers, or none (J105-FM2b: its entry gives its face only,
+/// `"text": null`).
 #[test]
 fn unknown_typescript_writes_no_entry() {
     let source = r#"function declares(a: number): number {
@@ -350,7 +359,7 @@ export function probe(): string {
     let sidecar = module.sidecar.expect("plain has an entry");
     assert!(sidecar.contains("\"qualname\": \"_plain\""), "{sidecar}");
     assert!(
-        !sidecar.contains("\"qualname\": \"_declares\""),
+        sidecar.contains("\"qualname\": \"_declares\", \"line\": 14, \"text\": null,"),
         "{sidecar}"
     );
 }
