@@ -55,7 +55,7 @@
 {"id": "v1-state-nsecs-overflow", "tz": "UTC", "node": "[5000,0,2313,[7,7,7,7,7,7]]"}
 {"id": "v1-into-buffer", "tz": "UTC", "node": "[true,[139,238,154,192,18,28,17,225,177,180,239,225,103,28,88,54]]"}
 {"id": "v1-buffer-out-of-bounds", "tz": "UTC", "node": "throw(\"RangeError\",\"UUID byte range 0:15 is out of buffer bounds\")"}
-{"id": "v1-no-options-property", "tz": "UTC", "node": "[true,1,true,true]"}
+{"id": "v1-no-options-property", "tz": "UTC", "node": "[true,1,true,36]"}
 {"id": "v3-readme-dns", "tz": "UTC", "node": "\"9125a8dc-52ee-365b-a5aa-81b0b3681cf6\""}
 {"id": "v5-readme-dns", "tz": "UTC", "node": "\"fdda765f-fc57-5604-a269-52a7df8164ec\""}
 {"id": "v3-dns-constant", "tz": "UTC", "node": "\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\""}
@@ -82,3 +82,15 @@
 {"id": "v7-state-same-msec-bumps-seq", "tz": "UTC", "node": "[5000,1105883574,5000,1105883574]"}
 {"id": "v7-state-seq-rollover-bumps-msecs", "tz": "UTC", "node": "[5001,0]"}
 {"id": "v7-no-options-property", "tz": "UTC", "node": "[true,7,36]"}
+{"id": "v4-random-real-uint8array", "tz": "UTC", "node": "\"109156be-c4fb-41ea-b1b4-efe1671c5836\""}
+{"id": "v4-random-uint8array-is-mutated-in-place", "tz": "UTC", "node": "[\"109156be-c4fb-41ea-b1b4-efe1671c5836\",[65,234,177]]"}
+{"id": "v4-random-uint8array-view-with-offset", "tz": "UTC", "node": "[\"2c37424d-5863-4e79-848f-9aa5b0bbc6d1\",78,132,0]"}
+{"id": "v4-random-uint8array-longer-than-16", "tz": "UTC", "node": "[\"07070707-0707-4707-8707-070707070707\",20]"}
+{"id": "v4-into-uint8array-subarray", "tz": "UTC", "node": "[true,[0,0,16,145],[16,145,86,190],0,0]"}
+{"id": "v1-random-and-node-uint8array", "tz": "UTC", "node": "\"710b962e-041c-11e1-9234-010203040506\""}
+{"id": "v1-random-uint8array-node-from-random-is-a-copy", "tz": "UTC", "node": "[\"8bee9ac0-121c-11e1-b1b4-efe1671c5836\",[238,225,103,28,88,54]]"}
+{"id": "v6-random-uint8array", "tz": "UTC", "node": "\"1e1121c8-beeb-60ee-9234-0123456789ab\""}
+{"id": "v7-random-uint8array", "tz": "UTC", "node": "\"0133b82d-ae6c-7123-9159-e3e1671c5836\""}
+{"id": "v7-into-uint8array-with-offset", "tz": "UTC", "node": "[true,[0,0,0,0,1,51,184,45,174,108,112,0,128,0,7,225,103,28,88,54]]"}
+{"id": "stringify-uint8array-subarray-offset", "tz": "UTC", "node": "[\"109156be-c4fb-41ea-b1b4-efe1671c5836\",\"109156be-c4fb-41ea-b1b4-efe1671c5836\"]"}
+{"id": "parse-result-is-a-fresh-uint8array", "tz": "UTC", "node": "[false,\"Uint8Array\",16,16,true]"}
