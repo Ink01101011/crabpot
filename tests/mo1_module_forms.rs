@@ -339,6 +339,15 @@ fn r4_an_import_bound_after_the_partner_is_in_its_dead_zone() {
     answers_as_node("r4_import_order_c_first");
 }
 
+/// J105-MOX (MOR m1, kept as is): a partner's function is read through its module object at each
+/// call, not bound by value at the mark: when the partner's body calls a function of this module
+/// before this module's import of it returns (`b` runs `useBump` inside `a`'s mark), a by-value
+/// name would not be bound yet (Python `NameError`; Node `11|2`).
+#[test]
+fn r4_a_partner_calling_back_before_the_mark_returns_reads_its_function() {
+    answers_as_node("r4_partner_calls_back");
+}
+
 // ---- row 5: the `node:` module seam
 
 /// The core layer with the test row group `tests/fixtures/dictionary/node/buffer.toml` loaded as
