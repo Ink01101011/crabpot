@@ -659,7 +659,7 @@ seeded inputs, malformed ones included.
 | method `m(p) { ... }` | `def m(self, p):` | a body that can run off its end returns `undefined` |
 | getter `get g() { ... }` | `@property def g(self):` | |
 | `class E extends Error {}` (J87-3: or `extends` an adapter Error class such as `BantamError`, or a class declared above that extends one) | `class E(_JsError):` (`class E(BantamError):`) | `e.message` is the argument (as `String()`), `e.name` is `"Error"` (inherited, as JS gives every subclass that does not set its own), `String(e)` is `name: message`; `e.name = "X"` makes an own `name`, and so does a class field `override name = 'X'` (J89-5a: set after the base constructor, as JS defines a field once `super` returns); a `_JsError` is a Python exception, `_JsTypeError` also a Python `TypeError` |
-| `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`) |
+| `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`; on an Error subclass the object is named as V8's no-side-effect ErrorToString names it, `'Error: msg'`, J105-CMX) |
 
 Refused in a class: `static` members, computed or `#private` keys, setters, accessor properties,
 decorators (ADLC B3, #27, X6: every one, in any position: the class, a method, getter, setter, field, `accessor`, or a method or constructor parameter; the refusal names it, `decorator @d (decorators are outside the subset)`, before the class is lowered), `extends` anything but an Error class (`Error`, an adapter `ErrorClass`, or a

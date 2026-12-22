@@ -3662,14 +3662,50 @@ class _JsObject:
     def __setattr__(self, name, value):
         if self._js_frozen:
             if name in self.__dict__:
+                text = (
+                    _js_error_text_quiet(self)
+                    if isinstance(self, _JS_ERROR_CLASS)
+                    else f"#<{self._js_name}>"
+                )
                 raise _JsTypeError(
-                    f"Cannot assign to read only property '{name}' of object '#<{self._js_name}>'"
+                    f"Cannot assign to read only property '{name}' of object '{text}'"
                 )
             raise _JsTypeError(f"Cannot add property {name}, object is not extensible")
         object.__setattr__(self, name, value)
 
 
 _JS_OBJECT_CLASS: type = _JsObject
+
+
+def _js_error_data(obj, key):
+    """J105-CMX (B5): `key` of an Error read as a data property, no code run: the own value, else
+    the first the class chain holds (a static member is the constructor's, not the chain's). A
+    value that is not a string (a getter, a method, `undefined`, a number) answers `""`."""
+    if key in obj.__dict__:
+        value = obj.__dict__[key]
+    else:
+        value = ""
+        for klass in type(obj).__mro__:
+            if key in klass.__dict__ and type(klass.__dict__[key]) not in (
+                _js_static_get,
+                _js_b_staticmethod,
+            ):
+                value = klass.__dict__[key]
+                break
+    return value if type(value) is str else ""
+
+
+def _js_error_text_quiet(obj):
+    """J105-CMX (B5): how V8 names an Error receiver in a TypeError text (its no-side-effect
+    ErrorToString): `name: message`, `name` when the message is empty, the message when the name
+    is; neither a getter nor a user `toString` runs."""
+    name = _js_error_data(obj, "name")
+    message = _js_error_data(obj, "message")
+    if name == "":
+        return message
+    if message == "":
+        return name
+    return f"{name}: {message}"
 
 
 class _JsSymbol:

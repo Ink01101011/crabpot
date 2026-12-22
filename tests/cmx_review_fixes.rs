@@ -117,3 +117,32 @@ fn b4_s11_then_member_resolve() {
         "this.then for a member the class does not declare",
     );
 }
+
+/// B5: a write to a frozen Error-subclass instance named the receiver `#<Sub>`; V8 names it by
+/// its no-side-effect ErrorToString (`Error: s`).
+#[test]
+fn b5_s21_member_inherited_freeze() {
+    answers_as_node("s21_member_inherited_freeze");
+}
+
+/// B5: the same for a declared field (pre-existing at the base).
+#[test]
+fn b5_t02_frozen_error_declared_field() {
+    answers_as_node("t02_frozen_error_declared_field");
+}
+
+/// B5: the reviewer's four `nodecheck.mjs` cases (a message, none, a `name`, an empty message),
+/// an empty `name`, a user `toString` (not called) and an inherited `name`; the "not extensible"
+/// text is unchanged.
+#[test]
+fn b5_error_texts() {
+    answers_as_node("b5_error_texts");
+}
+
+/// B5: the name and message are read as data, no code run: a non-string `name` (a number,
+/// `undefined`, a getter) or `message` counts as empty, and a static getter `name` is the
+/// constructor's, not the instance's.
+#[test]
+fn b5_error_data() {
+    answers_as_node("b5_error_data");
+}
