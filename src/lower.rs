@@ -5554,8 +5554,8 @@ impl<'s> Lowerer<'s> {
                 let outer = own || enclosing;
                 let module = !outer
                     && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));
-                // J105-SC1: a binding of its own (`rename_shadows`), except directly in a `switch`
-                // body (a case may read it past its declaration) or in module-level code.
+                // J105-SC1: a binding of its own (`rename_shadows`), except in module-level code
+                // (J105-SCX, SCR M3: a `switch` body's too, its clauses' reads checked).
                 if outer || module {
                     if self.collect_module_stmt || stack.len() < 2 {
                         let what = if outer {
