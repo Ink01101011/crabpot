@@ -6242,6 +6242,13 @@ impl<'s> Lowerer<'s> {
             let construct = format!("global require ({why})");
             return self.refuse(span, construct);
         }
+        // J105-NGX (M1, after SC's scoping): a read of an NG1 global outside the block that binds its name is the
+        // one refusal `block_shadow_reads` makes at the end of the module (C09, the cause); no second line here.
+        if NG1_SCOPED_GLOBALS.contains(&name)
+            && self.block_shadows.iter().any(|shadow| shadow.0 == name)
+        {
+            return Py::atom(name);
+        }
         let construct = format!("global {name}");
         self.refuse(span, construct)
     }
