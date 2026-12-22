@@ -394,8 +394,7 @@ fn packaged(case: &str) -> (Vec<(String, String)>, crabpot::Options) {
             .into_iter()
             .map(|name| crabpot::Package {
                 name,
-                exports: Vec::new(),
-                json: None,
+                ..crabpot::Package::default()
             })
             .collect(),
         exists: None,
