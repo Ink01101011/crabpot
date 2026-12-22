@@ -502,7 +502,7 @@ fn c14_no_new_lowering_sentence_reads_as_other() {
 }
 
 /// Merge of main 8eccb66 (G6): only a module that reads `process.argv` or names `process.exitCode` is a program
-/// entry with the trailer; a package module that reads `process.env` (28 of bantamkit's at the pin) keeps none.
+/// entry with the trailer; a package module that reads `process.env` (28 of G6's member modules at the pin) keeps none.
 #[test]
 fn q1_only_an_argv_or_exit_code_module_gets_the_program_trailer() {
     let trailer = "if __name__ == \"__main__\":\n    _js_program_end()";

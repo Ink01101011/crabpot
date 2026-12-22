@@ -102,7 +102,7 @@ fn appendix_a_counts() {
         ("ecma/object.toml", 11),
         ("ecma/math.toml", 12),
         ("ecma/number.toml", 7),
-        ("ecma/collection.toml", 7),
+        ("ecma/collection.toml", 8),
         ("ecma/global.toml", 47),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 2),
