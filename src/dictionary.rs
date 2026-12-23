@@ -270,7 +270,7 @@ impl Returns {
     /// J105-LM0a (R1, spec 5.3): whether Node's answer `canon` (the harness's canonical text, the
     /// answer of a case whose body is the row's own expression) is of the kind this `returns`
     /// declares; `receiver` is the case's receiver's value class (`V_*`), for `same`. `None`: the
-    /// kind is not checked this way (the kinds before R1, `any`), or the answer says nothing of it
+    /// kind claims nothing (`any`; J105-LMF3: every other is checked), or the answer says nothing of it
     /// (a throw).
     pub fn admits(self, canon: &str, receiver: Option<u16>) -> Option<bool> {
         let got = typeof_canon(canon)?;
