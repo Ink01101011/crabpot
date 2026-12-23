@@ -888,8 +888,8 @@ impl<'s> Lowerer<'s> {
                 let name = object.name.as_str();
                 if !self.is_scoped(name)
                     || !self
-                        .var_key(name)
-                        .is_some_and(|k| self.fresh_arrays.contains(&k))
+                        .binding_at(name, object.span.start)
+                        .is_some_and(|b| self.fresh_arrays.contains(&b))
                 {
                     return false;
                 }
@@ -932,8 +932,8 @@ impl<'s> Lowerer<'s> {
                     && c.arguments.len() == 1
                     && self.is_scoped(name)
                     && self
-                        .var_key(name)
-                        .is_some_and(|k| self.fresh_arrays.contains(&k))
+                        .binding_at(name, object.span.start)
+                        .is_some_and(|b| self.fresh_arrays.contains(&b))
                 {
                     sc.pushed.insert(name.to_string());
                     // J90-P3: the pushed value is a sink.

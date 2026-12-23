@@ -1182,10 +1182,7 @@ impl<'s> Lowerer<'s> {
                 .cur_fn
                 .replace((format!("{}.{key}", id.name), f.r#async));
             let saved_async = (self.async_fn, self.async_concurrent, self.in_kept_method);
-            self.promise_locals.clear();
             self.unconsumed.clear();
-            self.kept_locals.clear();
-            self.host_arrows.clear();
             if mode != AsyncMode::Erased {
                 self.async_fn = Some((mode, self.rets.len(), self.lambda_caps.len(), 0));
             }
@@ -2351,7 +2348,7 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let name = id.name.as_str();
-        if self.scopes.iter().any(|s| s.contains(name)) || self.builtin_alias(name).is_some() {
+        if self.scopes.iter().any(|s| s.contains(name)) || self.builtin_alias(id).is_some() {
             return None;
         }
         self.classes.get(name).cloned()
@@ -2363,7 +2360,7 @@ impl<'s> Lowerer<'s> {
             Expression::NewExpression(n) => {
                 self.compiled_class(&n.callee).is_some()
                     || matches!(strip(&n.callee), Expression::Identifier(id)
-                    if self.instanceof_builtin(id.name.as_str()).is_some_and(|name| {
+                    if self.instanceof_builtin(id).is_some_and(|name| {
                         name == "RegExp"
                             || name.ends_with("Error") && builtin_class(&name).is_some()
                     }))

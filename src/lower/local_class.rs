@@ -178,7 +178,7 @@ impl Lowerer<'_> {
         if !reassignable && let Some(at) = self.scope_of(&name, c.span.start) {
             let owner = self.scope_owner[at];
             self.local_statics
-                .insert((owner, py), statics.unwrap_or_default());
+                .insert((owner, py, id.span.start), statics.unwrap_or_default());
         }
     }
 
@@ -210,7 +210,7 @@ impl Lowerer<'_> {
         let scope = self.scope_of(name, at)?;
         let py = self.local_py(name);
         self.local_statics
-            .contains_key(&(self.scope_owner[scope], py.clone()))
+            .contains_key(&(self.scope_owner[scope], py.clone(), self.site_at(name, at)))
             .then_some(py)
     }
 
@@ -219,7 +219,7 @@ impl Lowerer<'_> {
         let scope = self.scope_of(name, at)?;
         let py = self.local_py(name);
         self.local_statics
-            .get(&(self.scope_owner[scope], py.clone()))
+            .get(&(self.scope_owner[scope], py.clone(), self.site_at(name, at)))
             .is_some_and(|s| s.contains(method))
             .then_some(py)
     }
