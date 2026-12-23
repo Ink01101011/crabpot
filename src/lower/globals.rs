@@ -120,14 +120,14 @@ impl<'s> Lowerer<'s> {
             && !self.namespaces.contains_key(name)
     }
 
-    /// J105-FM4 (FM1 spec 7.1): the builtin `name` names here: the unshadowed global itself when it
+    /// J105-FM4 (FM1 spec 7.1): the builtin `name` names at `pos`: the unshadowed global itself when it
     /// has a value row, or the builtin a `const` alias of it was bound to (still unshadowed here).
-    pub(super) fn builtin_named(&self, name: &str) -> Option<String> {
+    pub(super) fn builtin_named(&self, name: &str, pos: u32) -> Option<String> {
         if self.is_host_global(name) {
             return self.builtin_value(name).then(|| name.to_string());
         }
-        let key = self.var_key(name)?;
-        let builtin = match self.builtin_aliases.get(&key) {
+        let binding = self.binding_at(name, pos)?;
+        let builtin = match self.builtin_aliases.get(&binding) {
             Some(builtin) => builtin,
             None if !self.is_scoped(name) => self.module_builtin_inits.get(name)?,
             None => return None,
@@ -137,8 +137,9 @@ impl<'s> Lowerer<'s> {
 
     /// The global `x instanceof name` tests: `name` itself, unshadowed, or the builtin a `const` alias of
     /// it stands for. J105-LM5 (M21): the `op:instanceof` rows say which globals have a meaning there.
-    pub(super) fn instanceof_builtin(&self, name: &str) -> Option<String> {
-        self.builtin_alias(name)
+    pub(super) fn instanceof_builtin(&self, id: &IdentifierReference<'_>) -> Option<String> {
+        let name = id.name.as_str();
+        self.builtin_alias(id)
             .or_else(|| self.is_host_global(name).then(|| name.to_string()))
     }
 
@@ -197,7 +198,7 @@ impl<'s> Lowerer<'s> {
             },
             _ => return false,
         };
-        let alias = self.builtin_alias(root.name.as_str());
+        let alias = self.builtin_alias(root);
         let ns = alias.as_deref().unwrap_or(root.name.as_str());
         let js = match link {
             Some(link) => format!("{ns}.{link}.{}", m.property.name),
@@ -213,11 +214,12 @@ impl<'s> Lowerer<'s> {
                 })
     }
 
-    /// J105-FM4: the builtin a `const` alias `name` (not the global itself) stands for.
-    pub(super) fn builtin_alias(&self, name: &str) -> Option<String> {
+    /// J105-FM4: the builtin a `const` alias `id` (not the global itself) stands for.
+    pub(super) fn builtin_alias(&self, id: &IdentifierReference<'_>) -> Option<String> {
+        let name = id.name.as_str();
         if self.is_host_global(name) {
             return None;
         }
-        self.builtin_named(name)
+        self.builtin_named(name, id.span.start)
     }
 }

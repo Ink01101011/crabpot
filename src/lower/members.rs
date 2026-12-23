@@ -37,8 +37,10 @@ impl<'s> Lowerer<'s> {
         if !self.is_scoped(name) {
             return None;
         }
-        let key = self.var_key(name)?;
-        self.typed_arrays.contains(&key).then(|| name.to_string())
+        let binding = self.binding_at(name, id.span.start)?;
+        self.typed_arrays
+            .contains(&binding)
+            .then(|| name.to_string())
     }
 
     /// J89-3: in the proven copy of a counted loop, `e` is its loop variable.
@@ -421,7 +423,7 @@ impl<'s> Lowerer<'s> {
         // the builtin's compile-time refusal.
         if let Expression::Identifier(id) = strip(&m.object)
             && !matches!(m.property.name.as_str(), "name" | "length")
-            && let Some(builtin) = self.builtin_named(id.name.as_str())
+            && let Some(builtin) = self.builtin_named(id.name.as_str(), id.span.start)
             && !self.builtin_class_value(&builtin)
         {
             if m.property.name == "prototype"

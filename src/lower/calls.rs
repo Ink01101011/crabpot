@@ -232,7 +232,9 @@ impl<'s> Lowerer<'s> {
                     // (`xs.map(encodeURIComponent)`): its value object, which takes the arguments
                     // its JS function declares (`_JsBuiltin`); a class is a loud stop.
                     Expression::Identifier(id)
-                        if self.builtin_named(id.name.as_str()).is_some() =>
+                        if self
+                            .builtin_named(id.name.as_str(), id.span.start)
+                            .is_some() =>
                     {
                         let value = self.expr(e);
                         if value.code == "None" {
@@ -552,8 +554,8 @@ impl<'s> Lowerer<'s> {
         match strip(callee) {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
-                self.async_locals.contains(name)
-                    || (self.is_scoped(name) && !self.kept_locals.contains(&self.local_base(name)))
+                self.is_async_local(id)
+                    || (self.is_scoped(name) && !self.holds(&self.kept_locals, id))
             }
             Expression::StaticMemberExpression(m) => {
                 if let Expression::Identifier(ns) = strip(&m.object)
@@ -1304,7 +1306,7 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-FM4 (FM1 spec 7.1): `O.keys(x)`, `const O = Object`: the builtin's own static.
                 if let Expression::Identifier(object) = strip(&m.object)
-                    && let Some(builtin) = self.builtin_alias(object.name.as_str())
+                    && let Some(builtin) = self.builtin_alias(object)
                 {
                     return self.static_call(&builtin, method, c);
                 }
@@ -1389,8 +1391,7 @@ impl<'s> Lowerer<'s> {
                         args.join(", ")
                     ));
                 }
-                let class_method = self.ctx.class_methods.contains(method)
-                    || self.imported_methods.contains(method);
+                let class_method = self.class_method(method);
                 // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Method(method, class_method),
@@ -2208,7 +2209,7 @@ impl<'s> Lowerer<'s> {
             return self.construct_value(n);
         };
         // J105-FM4: `new A(...)`, `const A = Array`: the builtin's own `new`.
-        let alias = self.builtin_alias(id.name.as_str());
+        let alias = self.builtin_alias(id);
         let name = alias.as_deref().unwrap_or(id.name.as_str());
         if name == "Promise" && !self.is_local(name) {
             // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
@@ -2394,6 +2395,11 @@ impl<'s> Lowerer<'s> {
             ..Py::atom(format!("{class}({})", args.join(", ")))
         }
     }
+    /// A compiled class (or an adapter class) declares a method `name`, so the receiver decides.
+    pub(super) fn class_method(&self, name: &str) -> bool {
+        self.ctx.class_methods.contains(name) || self.imported_methods.contains(name)
+    }
+
     /// J105-FM3: whether `e` is a name proven a string.
     /// J105-G1A (row 2): `e` is a name, not annotated (but `any` / `unknown`), nothing proves to
     /// be a string, number, boolean, array,

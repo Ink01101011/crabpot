@@ -194,7 +194,7 @@ impl<'s> Lowerer<'s> {
             return self.refuse(a.span, REFUSAL);
         }
         // J103-CX: a binding annotated Promise-callable may be assigned one.
-        if a.operator == AssignmentOperator::Assign && self.async_locals.contains(name) {
+        if a.operator == AssignmentOperator::Assign && self.is_async_local(id) {
             self.allow_async_read(&a.right);
         }
         // J105-OP2: every compound operator (`combine`).
@@ -531,23 +531,18 @@ impl<'s> Lowerer<'s> {
                 }
             };
             let name = self.local_py(id.name.as_str());
-            // J105-SCX (SCR section 4): a declaration binds a new value to its Python local: what
-            // an earlier binding of that spelling held (a promise, an async arrow) is not it.
-            let base = self.local_base(id.name.as_str());
-            self.promise_locals.remove(&base);
-            self.live_of.remove(&base);
-            self.kept_locals.remove(&base);
-            self.host_arrows.remove(&base);
-            self.declare_annotation(id.name.as_str(), d.type_annotation.as_deref());
+            // J105-LM7b: what this declaration alone proves is kept under it (`binding_at`).
+            let binding = self.binding_at(id.name.as_str(), id.span.start);
+            self.declare_annotation(id, d.type_annotation.as_deref());
             // J103-U5: an unannotated binding is declared what its initializer declares.
             if d.type_annotation.is_none()
                 && let Some(init) = &d.init
             {
                 let decl = self.decl_of(init);
-                self.declare_decl(id.name.as_str(), decl);
+                self.declare_decl(id, decl);
             }
             // J103-CX: a binding annotated Promise-callable may be bound to one.
-            if self.async_locals.contains(id.name.as_str())
+            if self.async_locals.contains(&self.decl_key(id))
                 && let Some(init) = &d.init
             {
                 self.allow_async_read(init);
@@ -558,9 +553,10 @@ impl<'s> Lowerer<'s> {
                 // J105-FM4: `const A = Array`: `A` carries the builtin's facts.
                 if let Some(Expression::Identifier(init)) = d.init.as_ref().map(strip)
                     && init.name != id.name
-                    && let Some(builtin) = self.builtin_named(init.name.as_str())
+                    && let Some(builtin) = self.builtin_named(init.name.as_str(), init.span.start)
+                    && let Some(binding) = &binding
                 {
-                    self.builtin_aliases.insert(key.clone(), builtin);
+                    self.builtin_aliases.insert(binding.clone(), builtin);
                 }
                 self.consts.insert(key);
             }
@@ -586,8 +582,8 @@ impl<'s> Lowerer<'s> {
                         continue;
                     }
                 };
-                if let Some(key) = self.var_key(id.name.as_str()) {
-                    self.typed_arrays.insert(key);
+                if let Some(binding) = binding {
+                    self.typed_arrays.insert(binding);
                 }
                 self.bind_decl(id.name.as_str(), Fact::default());
                 out.push(format!("{p}{name} = _js_f64_new({})", length.code));
@@ -604,9 +600,9 @@ impl<'s> Lowerer<'s> {
             };
             if fresh
                 && v.kind == VariableDeclarationKind::Const
-                && let Some(key) = self.var_key(id.name.as_str())
+                && let Some(binding) = &binding
             {
-                self.fresh_arrays.insert(key);
+                self.fresh_arrays.insert(binding.clone());
             }
             // J103-UM2: a kept function's `const p = <promise>`: the promise held (an eager
             // task), observed later in its block.
@@ -623,14 +619,12 @@ impl<'s> Lowerer<'s> {
                 // J103-UX (F3): held in its block's live list until it is observed.
                 if let Some(list) = self.live_lists.last().cloned() {
                     out.push(format!("{p}{list}.append({name})"));
-                    self.live_of.insert(self.local_base(id.name.as_str()), list);
+                    self.live_of.extend(binding.clone().map(|b| (b, list)));
                 }
-                // J105-SCX (SCR section 4): keyed by the Python local, so a block binding of the
-                // same spelling is another one.
-                self.promise_locals
-                    .insert(self.local_base(id.name.as_str()));
-                self.unconsumed
-                    .push((self.local_base(id.name.as_str()), indent, d.span));
+                if let Some(binding) = binding {
+                    self.promise_locals.insert(binding.clone());
+                    self.unconsumed.push((binding, indent, d.span));
+                }
                 continue;
             }
             // J86: `const f = (...) => ...` inside a function is a nested `def` (a closure).
@@ -640,11 +634,11 @@ impl<'s> Lowerer<'s> {
                 // J103-UM2: in a kept function, an async arrow is an `async def` its calls start.
                 if a.r#async && self.in_kept() {
                     self.note_concurrent();
-                    self.kept_locals.insert(self.local_base(id.name.as_str()));
+                    self.kept_locals.extend(binding.clone());
                 } else if a.r#async && self.registers {
                     // J103-UM3: held for a host callback: an `async def` whose reads are policed.
-                    self.kept_locals.insert(self.local_base(id.name.as_str()));
-                    self.host_arrows.insert(self.local_base(id.name.as_str()));
+                    self.kept_locals.extend(binding.clone());
+                    self.host_arrows.extend(binding.clone());
                     self.host_async = true;
                     self.note_host_concurrent(None);
                 }
@@ -692,7 +686,7 @@ impl<'s> Lowerer<'s> {
                 self.bind_decl(id.name.as_str(), fact);
             }
             out.push(format!("{p}{name} = {value}"));
-            self.hoist_line(id.name.as_str(), indent, out);
+            self.hoist_line(id, indent, out);
             // J103-U3: `const y = x`, `x` read as a proven `dict` here (in the copy `split_dict`
             // lowers under `x: dict`), `y` a `const` nothing assigns: `y` is that `dict` for the
             // rest of the block. (Its binding's own fact is met with the other copy's.)
@@ -793,9 +787,7 @@ impl<'s> Lowerer<'s> {
         }
         // J103-CX: a binding or member annotated Promise-callable may be assigned one.
         let declared = match &a.left {
-            AssignmentTarget::AssignmentTargetIdentifier(id) => {
-                self.async_locals.contains(id.name.as_str())
-            }
+            AssignmentTarget::AssignmentTargetIdentifier(id) => self.is_async_local(id),
             AssignmentTarget::StaticMemberExpression(m) => {
                 self.ctx.async_members.contains(m.property.name.as_str())
             }

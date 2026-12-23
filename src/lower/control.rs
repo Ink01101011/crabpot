@@ -703,9 +703,9 @@ impl<'s> Lowerer<'s> {
                 if right.is_str
                     && !right.top
                     && v.kind == VariableDeclarationKind::Const
-                    && let Some(key) = self.var_key(id.name.as_str())
+                    && let Some(binding) = self.binding_at(id.name.as_str(), id.span.start)
                 {
-                    self.code_points.insert(key);
+                    self.code_points.insert(binding);
                 }
                 // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
                 let iterable = for_of_iterable(&f.right, &right, true);

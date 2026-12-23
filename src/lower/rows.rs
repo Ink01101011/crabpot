@@ -655,7 +655,7 @@ impl Lowerer<'_> {
             return None;
         };
         let name = id.name.as_str();
-        self.builtin_alias(name)
+        self.builtin_alias(id)
             .or_else(|| self.names_global(name).then(|| name.to_string()))
     }
 
@@ -697,7 +697,7 @@ impl Lowerer<'_> {
             return None;
         };
         // J105-FM4: `A.isArray` where `const A = Array`.
-        let alias = self.builtin_alias(ns.name.as_str());
+        let alias = self.builtin_alias(ns);
         let ns = match &alias {
             Some(builtin) => builtin.as_str(),
             None if self.is_host_global(ns.name.as_str()) => ns.name.as_str(),

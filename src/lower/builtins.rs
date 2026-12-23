@@ -150,7 +150,7 @@ impl<'s> Lowerer<'s> {
         };
         // J105-FM4: or a `const` alias of it.
         if id.name != "Array" {
-            return self.builtin_alias(id.name.as_str()).as_deref() == Some("Array");
+            return self.builtin_alias(id).as_deref() == Some("Array");
         }
         !self.is_local("Array")
             && !self.scopes.iter().any(|s| s.contains("Array"))
@@ -334,7 +334,7 @@ impl<'s> Lowerer<'s> {
         // a function's parameter does (`bind_params`).
         for p in &a.params.items {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
-                self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
+                self.declare_annotation(id, p.type_annotation.as_deref());
             }
         }
         self.rets.push(None);
@@ -488,10 +488,7 @@ impl<'s> Lowerer<'s> {
         if let Some(key) = self.var_key(id.name.as_str()) {
             self.consts.insert(key);
         }
-        self.declare_annotation(
-            id.name.as_str(),
-            a.params.items[0].type_annotation.as_deref(),
-        );
+        self.declare_annotation(id, a.params.items[0].type_annotation.as_deref());
         self.rets.push(None);
         self.in_callback += 1;
         let value = self.expr(body);

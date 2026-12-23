@@ -424,8 +424,10 @@ pub struct Assume {
     pub escaped: BTreeSet<String>,
     /// Bindings whose UTF-16 view is computed once, beside the binding, and indexed inline: a
     /// parameter or declared local proven a `str`, never assigned again, that is indexed or has its
-    /// `.length` read (`lower.rs`, `units_of`).
-    pub hoist: BTreeSet<Key>,
+    /// `.length` read (`lower.rs`, `units_of`). J105-LM7b: by declaration (the key and where its name
+    /// starts, `Lowerer::binding_at`): only a declaration that writes the view has one, not another
+    /// binding of its name (a loop head, a pattern).
+    pub hoist: BTreeSet<(Key, u32)>,
     /// `const` locals read somewhere other than a literal index, a nullish test or a truthiness
     /// test: their array contents prove nothing (`lower.rs`, `peek`).
     pub escaped_locals: BTreeSet<Key>,
@@ -493,6 +495,8 @@ pub struct Observed {
     pub assigned: BTreeSet<Key>,
     /// J91-1: where (span starts) each binding is assigned.
     pub assign_spans: BTreeMap<Key, BTreeSet<u32>>,
+    /// J105-LM7b: the declarations that can write their view (`hoist_line`).
+    pub views: BTreeSet<(Key, u32)>,
     /// Bindings proven a `str` that are indexed or have their `.length` read.
     pub unit_reads: BTreeSet<Key>,
     pub escaped_locals: BTreeSet<Key>,
@@ -561,12 +565,13 @@ impl Observed {
         let mut escaped = assume.escaped.clone();
         escaped.extend(self.escaped.iter().cloned());
         let hoist = self
-            .declared
+            .views
             .iter()
-            .filter(|key| {
-                facts.get(*key).is_some_and(|f| f.str_)
-                    && !self.assigned.contains(*key)
-                    && self.unit_reads.contains(*key)
+            .filter(|(key, _)| {
+                self.declared.contains(key)
+                    && facts.get(key).is_some_and(|f| f.str_)
+                    && !self.assigned.contains(key)
+                    && self.unit_reads.contains(key)
             })
             .cloned()
             .collect();
