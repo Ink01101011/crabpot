@@ -549,13 +549,10 @@ impl<'s> Lowerer<'s> {
                 );
             }
             // The lowering's own text for the core's general row. Two numbers one of which is not proven a
-            // double, and two bools (J87), compare by value in both languages, through `_js_num`.
+            // double compare by value in both languages, through `_js_num`.
             rows::OpPick::Base(row)
                 if row.helper() == "_js_strict_eq"
-                    && (l.is_str
-                        || r.is_str
-                        || (l.is_num && r.is_num)
-                        || (l.is_bool && r.is_bool)) =>
+                    && (l.is_str || r.is_str || (l.is_num && r.is_num)) =>
             {
                 // A string still optimistic (`never() === x`) proves nothing to a row (dictionary.md 3).
                 let (l, r) = if l.is_str || r.is_str {

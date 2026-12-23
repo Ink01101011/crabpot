@@ -1216,9 +1216,9 @@ the base `_js_in` and `_js_delete` test for:
   - `x === null` and `x === undefined` are the `is` rows `op.strict-eq.null` / `.undefined`, `!==` the `is not`
     rows `op.strict-ne.*`. The site is asked with the written `null` or `undefined` on the right, whichever side
     it stands on. A value only proven `undefined` is not told to the row: it is compared by the general one.
-  - Two proven strings or numbers are the `same-string` / `same-number` rows; the rest is `op.strict-eq`
-    (`_js_strict_eq`). `a !== b` is, as JS defines it, `not` of the `op:===` row (see "The negated operators"). For the core's `op.strict-eq` the lowering writes `_js_num(a) == _js_num(b)` itself for two
-    booleans.
+  - Two proven strings, numbers or booleans are the `same-string` / `same-number` / `same-boolean` rows (booleans since
+    J105-LM5d: `a == b`, before it `_js_num(a) == _js_num(b)`); the rest is `op.strict-eq`
+    (`_js_strict_eq`). `a !== b` is, as JS defines it, `not` of the `op:===` row (see "The negated operators").
   - One proven string beside anything is the row `op.strict-eq.string` / `op.strict-ne.string` (J105-LM5d), guarded
     `args = ["any", "string"]`. A second row `["string", "any"]` would be ambiguous (4.3), so a site whose LEFT operand
     alone is proven a string, and which no guarded row holds as written, is asked again with its operands exchanged

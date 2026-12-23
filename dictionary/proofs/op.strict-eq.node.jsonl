@@ -7,7 +7,6 @@
 {"id": "big-numbers", "canon": "[true,true,true,false]"}
 {"id": "objects", "canon": "[true,false,true,false]"}
 {"id": "loop", "canon": "[true,true,false,false,true,true,false,false,false,false]"}
-{"id": "two-booleans", "canon": "[true,false,true]"}
 {"id": "switch", "canon": "[\"n\",\"u\",\"d\",\"0\",\"s\",\"d\"]"}
 {"id": "negated", "canon": "[true,false,true,false,true,true]"}
 {"id": "gen.arg0.0", "canon": "true"}

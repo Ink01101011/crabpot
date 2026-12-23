@@ -558,8 +558,7 @@ why     = "BigInt::bitwiseNOT: -x - 1n, exact at any size"
 # `x === null`: reading the literal has no effect). `a !== b` is `not` of the `op:===` row (`op.strict-ne`,
 # `emit = "not"`), but for the guarded `op:!==` rows.
 # One proven string is enough for Python's `==` here (J105-LM5d), never for `op:==` (`"1" == 1`); the row is asked
-# with the string on the right, whichever side it stands on. The lowering writes the general row itself as Python
-# `==` where both are booleans.
+# with the string on the right, whichever side it stands on.
 
 [[meaning]]
 id      = "op.strict-eq"
@@ -606,6 +605,18 @@ node    = "26.13.0"
 proof   = "proofs/op.strict-eq.same-string.jsonl"
 status  = "verified"
 why     = "two proven strings: JS === is Python == on the same code units"
+
+[[meaning]]
+id      = "op.strict-eq.same-boolean"
+js      = "op:==="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans: JS === is equality of the two values, as Python == of two bools"
 
 [[meaning]]
 id      = "op.strict-eq.string"
@@ -677,6 +688,18 @@ node    = "26.13.0"
 proof   = "proofs/op.strict-ne.same-string.jsonl"
 status  = "verified"
 why     = "two proven strings: JS !== is Python != on the same code units"
+
+[[meaning]]
+id      = "op.strict-ne.same-boolean"
+js      = "op:!=="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans: JS !== is inequality of the two values, as Python != of two bools"
 
 [[meaning]]
 id      = "op.strict-ne.string"

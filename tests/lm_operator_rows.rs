@@ -395,6 +395,23 @@ fn strict_equality_is_its_row() {
             "py      = \"_js_loose_ne\"",
             "_js_loose_ne(x, \"a\")",
         ),
+        // J105-LM5d: two proven booleans.
+        (
+            "(x === null) === !y",
+            "op.strict-eq.same-boolean",
+            "(x is None) == (not _js_truthy(y))",
+            "emit    = \"binop\"\npy      = \"==\"",
+            "py      = \"_js_loose_eq\"",
+            "_js_loose_eq(x is None, not _js_truthy(y))",
+        ),
+        (
+            "!x !== (y === null)",
+            "op.strict-ne.same-boolean",
+            "(not _js_truthy(x)) != (y is None)",
+            "emit    = \"binop\"\npy      = \"!=\"",
+            "py      = \"_js_loose_ne\"",
+            "_js_loose_ne(not _js_truthy(x), y is None)",
+        ),
         (
             "x === null",
             "op.strict-eq.null",
