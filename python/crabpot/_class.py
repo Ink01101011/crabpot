@@ -273,7 +273,8 @@ class _JsClsErrorAccessor(_js_shadowable):
         if key == "cause":
             return "_js_cause_own" in own
         if isinstance(obj, _JsPyArgsError) and obj.args:
-            own[key] = _js_py_args_late(obj.args[0])  # J103-UX3 (B2): made at its first read
+            # J103-UX3 (B2): made at its first read
+            own[key] = _js_py_args_late(obj.args[0])
             return True
         return False
 
