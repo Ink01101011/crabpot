@@ -8,7 +8,6 @@
 {"id": "array-zero-false", "program": "const a: unknown = [0]; result = a == false;"}
 {"id": "array-text", "program": "const a: unknown = [1, 2]; result = a == '1,2';"}
 {"id": "object-text", "program": "const o: unknown = {}; result = o == '[object Object]';"}
-{"id": "object-null", "program": "const o: unknown = {}; result = o == null;"}
 {"id": "two-objects", "program": "const o: unknown = {}; const p: unknown = {}; result = [o == p, o == o];"}
 {"id": "bigint-one", "args": [{"$": "bigint", "v": "1"}, 1]}
 {"id": "bigint-text", "args": [{"$": "bigint", "v": "1"}, "1"]}

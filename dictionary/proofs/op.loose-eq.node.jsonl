@@ -9,7 +9,6 @@
 {"id": "array-zero-false", "canon": "true"}
 {"id": "array-text", "canon": "true"}
 {"id": "object-text", "canon": "true"}
-{"id": "object-null", "canon": "false"}
 {"id": "two-objects", "canon": "[false,true]"}
 {"id": "bigint-one", "canon": "true"}
 {"id": "bigint-text", "canon": "true"}

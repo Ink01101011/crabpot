@@ -72,8 +72,8 @@ impl<'s> Lowerer<'s> {
             Op::Equality | Op::Inequality => {
                 let negate = b.operator == Op::Inequality;
                 let op = if negate { "!=" } else { "==" };
-                // J105-OP1: `x == null` (`undefined`) keeps its own code, the `op:==` row's meaning
-                // written by the lowering (`_js_is_nullish`); the operand is only peeked (J87).
+                // J105-OP1: `x == null` (`undefined`): the operand is only peeked (J87). J105-LM5b (M22):
+                // where no more specific row holds of the operands as written, `op:==`'s row of `null`.
                 let nullish = if is_nullish_literal(&b.right) {
                     Some((&b.left, &b.right, true))
                 } else if is_nullish_literal(&b.left) {
@@ -91,6 +91,7 @@ impl<'s> Lowerer<'s> {
                     };
                     match self.pick_op(op, &operands, b.span) {
                         rows::OpPick::None | rows::OpPick::Base(_) => {}
+                        rows::OpPick::Row(row) if !negate && row.id == "op.loose-eq.null" => {}
                         rows::OpPick::Row(row) => {
                             let lit = self.expr(literal);
                             let both = if left_first {
@@ -101,11 +102,23 @@ impl<'s> Lowerer<'s> {
                             return self.write_op(row, both, b.span);
                         }
                     }
-                    let test = format!("_js_is_nullish({})", value.code);
-                    return if negate {
-                        Py::boolean(format!("not {test}"), NOT)
-                    } else {
-                        Py::boolean(test, ATOM)
+                    return match self.pick_nullish(&value, other, b.span) {
+                        rows::OpPick::None => {
+                            self.refuse(b.span, "loose equality other than == null")
+                        }
+                        rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                            // `_js_is_nullish` is the test itself; any other helper compares two values.
+                            let mut both = vec![settled(value)];
+                            if row.helper() != "_js_is_nullish" {
+                                both.push(lit);
+                            }
+                            let test = self.write_op(row, both, b.span);
+                            if negate {
+                                Py::boolean(format!("not {}", test.at(NOT)), NOT)
+                            } else {
+                                test
+                            }
+                        }
                     };
                 }
                 // J105-OP1: any other `==` / `!=` is the dictionary's `op:==` / `op:!=` row: two

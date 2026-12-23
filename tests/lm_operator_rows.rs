@@ -502,3 +502,35 @@ fn a_refused_strict_equality_refuses_its_sites() {
         }
     }
 }
+
+/// J105-LM5b: `== null` and `== undefined`, on either side, are one row; `!=` is its negation. Its helper takes
+/// the tested value, any other helper both.
+#[test]
+fn loose_equality_with_null_is_its_row() {
+    for (body, not) in [
+        ("x == null", ""),
+        ("null == x", ""),
+        ("x == undefined", ""),
+        ("undefined == x", ""),
+        ("x != null", "not "),
+        ("undefined != x", "not "),
+    ] {
+        row_decides(
+            body,
+            "op.loose-eq.null",
+            &format!("return {not}_js_is_nullish(x)\n"),
+            "\"_js_is_nullish\"",
+            "\"_js_strict_eq\"",
+            &format!("return {not}_js_strict_eq(x, None)\n"),
+        );
+        let text = refused(body, &[refusing("op.loose-eq.null")]);
+        assert!(
+            text.contains("unsupported the row's own words, "),
+            "{body}: {text}"
+        );
+    }
+    // A value that is `null` is no written `null`.
+    let (code, ids) = compile("x == (y ?? null)", &[]).unwrap();
+    assert!(code.contains("return _js_loose_eq(x, "), "{code}");
+    assert!(!ids.contains(&"op.loose-eq.null".to_string()), "{ids:?}");
+}

@@ -140,6 +140,16 @@ fn literal(e: &Expression<'_>) -> Option<(LitKind, Option<LitValue>)> {
     }
 }
 
+/// What an operator site knows of one operand (spec 3): its proven values, and its literal when `e` is one.
+fn operand_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
+    let literal = e.and_then(literal);
+    let mut values = values_of(&py.fact());
+    if let Some((kind, _)) = &literal {
+        values &= kind.values();
+    }
+    ArgSite { values, literal }
+}
+
 /// The value classes (spec 3, `dictionary::V_*`) a proven fact allows; `V_ALL` for an optimistic
 /// (`top`) fact or one that proves nothing (spec 3: an optimistic value never satisfies a type key).
 fn values_of(f: &Fact) -> u16 {
@@ -721,30 +731,40 @@ impl Lowerer<'_> {
         right: Option<&str>,
         span: Span,
     ) -> OpPick {
+        let args = operands.iter().map(|(py, e)| operand_site(py, *e));
+        self.pick_op_site(op, args.collect(), right, span)
+    }
+
+    /// J105-LM5b (M22): the row of `==` that answers `value == null` (`value` lowered from `e`). `null` and
+    /// `undefined`, on either side, are the one site `x == null`: IsLooselyEqual tells neither apart.
+    pub(super) fn pick_nullish(&mut self, value: &Py, e: &Expression<'_>, span: Span) -> OpPick {
+        let null = ArgSite {
+            values: LitKind::Null.values(),
+            literal: Some((LitKind::Null, None)),
+        };
+        self.pick_op_site("==", vec![operand_site(value, Some(e)), null], None, span)
+    }
+
+    fn pick_op_site(
+        &mut self,
+        op: &str,
+        args: Vec<ArgSite>,
+        right: Option<&str>,
+        span: Span,
+    ) -> OpPick {
         debug_assert!(
             dictionary::consulted(op),
             "op:{op}: set its flag in OPERATORS"
         );
         let d = dictionary::active();
         let js = format!("op:{op}");
-        let mut site = Site {
+        let site = Site {
             position: Position::Call,
             receiver: V_ALL,
-            args: Vec::new(),
+            args,
             spread: false,
             right: right.map(str::to_string),
         };
-        for (py, e) in operands {
-            let lit = e.and_then(literal);
-            let mut values = values_of(&py.fact());
-            if let Some((kind, _)) = &lit {
-                values &= kind.values();
-            }
-            site.args.push(ArgSite {
-                values,
-                literal: lit,
-            });
-        }
         let Some(row) = d.select(&js, &site) else {
             return OpPick::None;
         };

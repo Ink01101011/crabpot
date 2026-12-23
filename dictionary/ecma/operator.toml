@@ -51,6 +51,18 @@ proof   = "proofs/op.loose-eq.same-boolean.jsonl"
 status  = "verified"
 why     = "two proven booleans compare by value in both languages"
 
+# J105-LM5b (M22): `x == null`, `x == undefined`, either side; its helper takes the tested value only.
+[[meaning]]
+id      = "op.loose-eq.null"
+js      = "op:=="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+py      = "_js_is_nullish"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.null.jsonl"
+status  = "verified"
+why     = "IsLooselyEqual against null or undefined: true of the two themselves and of nothing else (0, '', false, NaN, [] are not); != null is its negation"
+
 [[meaning]]
 id      = "op.loose-ne"
 js      = "op:!="
