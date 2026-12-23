@@ -482,6 +482,15 @@ impl<'a> Walk<'a> {
         out
     }
 
+    /// The module has a class expression: one that only names itself is a declaration.
+    fn class_expression(&self) -> bool {
+        self.nodes.iter().enumerate().any(|(i, n)| {
+            n.made == Some(Made::Class)
+                && !self.constructors.contains(&i)
+                && !n.to.iter().any(|t| self.classes.contains_key(t))
+        })
+    }
+
     /// J105-G1CXd: `class` is constructed with `args` arguments somewhere.
     fn made(made: &mut HashMap<String, usize>, class: &str, args: usize) {
         match made.get_mut(class) {
@@ -557,11 +566,16 @@ impl<'a> Walk<'a> {
             .any(|s| s.names.keys().any(|name| self.hosts.contains(name)));
         if self.opaque {
             let read = !self.constructors.is_empty();
+            // The arguments are not in place: a class expression may go anywhere.
+            let class = self.holding(Made::Class);
+            let holds = |(name, scope, _): &(&str, usize, u32)| {
+                self.resolve(name, *scope).is_some_and(|n| class[n])
+            };
             return Flow {
                 made,
                 handed: handed_on,
-                hands_class: own_class,
-                class_calls: self.called.iter().map(|(_, _, at)| (*at, false)).collect(),
+                hands_class: own_class || self.class_expression(),
+                class_calls: self.called.iter().map(|c| (c.2, holds(c))).collect(),
                 made_any: if read { Some(0) } else { self.made_any },
                 ..self.opaque_flow(text)
             };
@@ -614,7 +628,8 @@ impl<'a> Walk<'a> {
             .into_iter()
             .filter_map(|(name, scope, at)| {
                 let n = self.resolve(name, scope)?;
-                let value = !self.classes.contains_key(&n) && (class[n] || other[n]);
+                // An import that is a class is refused; a class of a function is called here.
+                let value = !self.imports.contains(&n) && (class[n] || other[n]);
                 value.then_some((at, class[n]))
             })
             .collect();

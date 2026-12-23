@@ -19,3 +19,15 @@ macro_rules! agree {
 fn an_argument_does_not_change_the_callee() {
     agree!("o01_order");
 }
+
+/// A class of a function, called by its own name (its methods, a closure and a call before it included), throws
+/// too, also in a module that declares a name of a host global.
+#[test]
+fn a_local_class_is_not_called_without_new() {
+    agree!(
+        "l01_local",
+        "l02_object_shadowed",
+        "l03_reflect_shadowed",
+        "l04_isnan_shadowed"
+    );
+}
