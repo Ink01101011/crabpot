@@ -1,0 +1,1 @@
+TypeError: Class constructor K cannot be invoked without 'new'|1|TypeError: Class constructor K cannot be invoked without 'new'|2|TypeError: Class constructor K cannot be invoked without 'new'|number|TypeError: Class constructor K cannot be invoked without 'new'

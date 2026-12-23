@@ -87,7 +87,7 @@ impl<'a> Walk<'a> {
                         }
                         ArrayExpressionElement::Elision(_) => {}
                         element => match element.as_expression() {
-                            Some(e) => self.expr(e, Use::flag(ESC)),
+                            Some(e) => self.expr(e, Use::flag(ESC | to.flags & UNTYPED)),
                             None => self.opaque = true,
                         },
                     }
@@ -98,7 +98,7 @@ impl<'a> Walk<'a> {
             Expression::FunctionExpression(f) => self.function(f, to),
             Expression::ClassExpression(c) => {
                 self.class(c, false);
-                self.value(Made::Other, to);
+                self.make(Some(Made::Class), to);
             }
             Expression::AssignmentExpression(a) => self.assignment(a, to),
             Expression::AwaitExpression(a) => {
@@ -188,7 +188,9 @@ impl<'a> Walk<'a> {
                 }
                 self.value(Made::Other, to);
             }
-            Expression::ObjectExpression(o) => self.object(o, to, Use::flag(ESC)),
+            Expression::ObjectExpression(o) => {
+                self.object(o, to, Use::flag(ESC | to.flags & UNTYPED));
+            }
             Expression::ParenthesizedExpression(p) => self.expr(&p.expression, to),
             Expression::SequenceExpression(s) => {
                 let last = s.expressions.len().saturating_sub(1);
@@ -226,9 +228,9 @@ impl<'a> Walk<'a> {
                 }
                 self.value(Made::Primitive, to);
             }
-            Expression::TSAsExpression(e) => self.expr(&e.expression, to),
+            Expression::TSAsExpression(e) => self.cast(&e.expression, to),
             Expression::TSSatisfiesExpression(e) => self.expr(&e.expression, to),
-            Expression::TSTypeAssertion(e) => self.expr(&e.expression, to),
+            Expression::TSTypeAssertion(e) => self.cast(&e.expression, to),
             Expression::TSNonNullExpression(e) => self.expr(&e.expression, to),
             Expression::TSInstantiationExpression(e) => self.expr(&e.expression, to),
             _ => {
@@ -345,7 +347,7 @@ impl<'a> Walk<'a> {
             self.expr(object, Use::flag(flags | read | direct(object)));
         }
         if name == "constructor" {
-            let n = self.make(Some(Made::Other), to);
+            let n = self.make(Some(Made::Class), to);
             self.constructors.push(n);
             return;
         }
@@ -353,6 +355,12 @@ impl<'a> Walk<'a> {
             // V3: `root.Object`, on whatever `root` is.
             Some(name) => {
                 self.make(Some(Made::Builtin(span.start, Some(name))), to);
+            }
+            // J105-G1CXe: a member of a namespace is an import too (`untyped.rs`).
+            None if self.namespace(object) => {
+                let member = self.make(Some(Made::Other), to);
+                let ns = global(object).expect("a name").to_string();
+                self.members.push((ns, name.to_string(), member));
             }
             None if host && name == "create" && global(object) == Some("Object") => {
                 self.value(Made::Create, to);

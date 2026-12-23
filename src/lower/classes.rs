@@ -2404,6 +2404,60 @@ impl<'s> Lowerer<'s> {
 /// `.ts` it is compiled from (`src/memory/pyyaml.ts`). None for a bare specifier.
 /// J90-2: the compiled modules of the call `program` imports a value from (a type-only import
 /// binds nothing at run time and is no edge of an import cycle).
+/// J105-G1CXe: each value that is no class `program` imports from a compiled module of the call, by its name
+/// here (`ns.name` for a namespace's): the module that declares it, through any chain of
+/// re-exports, and its name there.
+pub fn imported_values(
+    program: &Program<'_>,
+    path: &str,
+    modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
+) -> HashMap<String, (String, String)> {
+    let mut out = HashMap::new();
+    for stmt in &program.body {
+        let Statement::ImportDeclaration(i) = stmt else {
+            continue;
+        };
+        let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
+            continue;
+        };
+        let known = |m: &str| modules.contains_key(m);
+        let Some(target) = resolve_module(path, spec, packages, &known) else {
+            continue;
+        };
+        let Some(exports) = modules.get(&target) else {
+            continue;
+        };
+        let mut value = |imported: &str, local: String| {
+            if exports.names.get(imported).is_some_and(|(_, class)| !class) {
+                let (at, name) = origin_of(modules, &target, imported);
+                let declared = modules
+                    .get(&at)
+                    .map_or(name.as_str(), |m| m.declared(&name));
+                let declared = declared.to_string();
+                out.insert(local, (at, declared));
+            }
+        };
+        for specifier in specifiers {
+            let local = specifier.local().name.as_str();
+            match specifier {
+                ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                    value(s.imported.name().as_str(), local.to_string());
+                }
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => {
+                    value("default", local.to_string());
+                }
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => {
+                    for name in exports.names.keys() {
+                        value(name, format!("{local}.{name}"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// J103-U5: each name `program` binds to a class, by key (`<module>#<Class>`): its own top-level
 /// classes, and the names it imports (value or type) that a compiled module of the call exports
 /// as a class or that a class adapter row declares.

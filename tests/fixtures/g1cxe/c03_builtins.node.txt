@@ -1,0 +1,1 @@
+string|number|boolean|object|object|object|string|TypeError: Class constructor P cannot be invoked without 'new'|number|number

@@ -287,6 +287,24 @@ impl<'s> Lowerer<'s> {
     /// J87: a direct call of a module function: its typed body when every guarded parameter's
     /// argument is proven, else its guarded entry (which the call makes it need). The result
     /// carries what the body (or both bodies) proved of its returns.
+    /// J105-G1CXe: the callee of `name(...)`, `name` a value: where it may be a class, a function that
+    /// throws Node's TypeError in its place (once the arguments are evaluated, as in JS): a class
+    /// is a Python callable that would construct.
+    fn callable(&self, name: &str, callee: Py, c: &CallExpression<'_>) -> String {
+        let calls = self.ctx.class_calls.get(&self.ctx.path);
+        if self.adapter_fns.contains(name) && !self.is_scoped(name)
+            || !calls.is_some_and(|calls| calls.contains(&c.span.start))
+        {
+            return callee.code;
+        }
+        let f = callee.at(ATOM);
+        // A builtin error is a Python class too, and `Error('m')` needs no `new`: of those only
+        // `Error` declares `_js_own_methods` itself, as every compiled class does.
+        let builtin = format!("{f} is _JS_ERROR_CLASS or \"_js_own_methods\" not in {f}.__dict__");
+        let throws = format!("lambda *_: _js_ob_reflect_apply({f}, None, [])");
+        format!("({f} if not isinstance({f}, type) or {builtin} else {throws})")
+    }
+
     fn module_call(&mut self, name: &str, sig: &Sig, c: &CallExpression<'_>) -> Py {
         self.spread_call = true;
         let Some(args) = self.args_py(&c.arguments, None, false) else {
@@ -1036,7 +1054,11 @@ impl<'s> Lowerer<'s> {
                 if self.ctx.reflect.creates.contains(&site) {
                     args.push("{}".to_string());
                 }
-                let called = Py::atom(format!("{}({})", callee.code, args.join(", ")));
+                let called = Py::atom(format!(
+                    "{}({})",
+                    self.callable(name, callee, c),
+                    args.join(", ")
+                ));
                 // J91-3 (#341): an adapter whose row promises a `str` (`Contract::Str`): its answer.
                 if self.str_fns.contains(name) && !self.is_scoped(name) {
                     return Py {
