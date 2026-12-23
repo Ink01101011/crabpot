@@ -142,7 +142,6 @@ from .runtime import (  # noqa: F401
     _js_builtin_kind,
     _js_instanceof,
     _js_outside,
-    _js_own_method_call,
 )
 
 __all__ = [
@@ -173,7 +172,6 @@ __all__ = [
     "_js_ob_to_primitive",
     "_js_ob_tag_text",
     "_js_ob_ordinary_to_primitive",
-    "_js_ob_to_string_call",
     "_js_ob_chain_to_primitive",
     "_js_ob_pairs",
     "_js_ob_in",
@@ -754,14 +752,6 @@ def _js_ob_ordinary_to_primitive(value, hint):
         if _js_is_primitive(result) or type(result) is _JsSymbol:
             return result
     raise _JsTypeError("Cannot convert object to primitive value")
-
-
-def _js_ob_to_string_call(receiver, key, args):
-    """J105-G1RT2: `receiver.toString(...args)` of an object of the program: the function found on its chain, else
-    `Object.prototype`'s."""
-    if _js_ob_chain_find(receiver, key) is None and _js_ob_chain_ends_at_object(receiver):
-        return _js_ob_tag_text(receiver)
-    return _js_own_method_call(receiver, key, args)
 
 
 def _js_ob_chain_to_primitive(value, hint):

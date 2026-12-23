@@ -4023,14 +4023,10 @@ def _js_m_toString(receiver, *args, _js_text=None):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
     or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
     `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
-    argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]].
-    J105-G1RT2: a plain object's answer is passed through, an object too."""
+    argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]]."""
     kind = type(receiver)
-    if kind is _JsObj or kind is _JsNullProto or kind is dict and "toString" in receiver:
-        if _js_text is not None:
-            return _js_call_member(receiver, "toString", _js_text)(*args)
-        call = _js_own_method_call if kind is dict else _js_helper("_js_ob_to_string_call")
-        return call(receiver, "toString", args)
+    if _js_text is not None and (kind is _JsObj or kind is _JsNullProto):
+        return _js_call_member(receiver, "toString", _js_text)(*args)
     radix = args[0] if args else _JS_UNDEFINED
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
@@ -4074,6 +4070,9 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
+        if args and kind is dict and callable(own := receiver.get("toString")):
+            # J105-G6E
+            return _js_call_this(own, receiver, args)
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 
