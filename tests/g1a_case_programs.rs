@@ -421,3 +421,144 @@ fn fn12_string_extra_args() {
 fn fn13_fits_row_chain() {
     answers_as_node("fn13_fits_row_chain");
 }
+
+// ---- row 1: a class declared in a function
+
+#[test]
+fn cls01_default_param() {
+    answers_as_node("cls01_default_param");
+}
+
+#[test]
+fn cls02_capture_mutated_let() {
+    answers_as_node("cls02_capture_mutated_let");
+}
+
+#[test]
+fn cls03_distinct_per_call() {
+    answers_as_node("cls03_distinct_per_call");
+}
+
+#[test]
+fn cls04_loop_per_iteration() {
+    answers_as_node("cls04_loop_per_iteration");
+}
+
+#[test]
+fn cls05_shadow_module_class() {
+    answers_as_node("cls05_shadow_module_class");
+}
+
+#[test]
+fn cls06_by_value() {
+    answers_as_node("cls06_by_value");
+}
+
+#[test]
+fn cls07_extends_local() {
+    answers_as_node("cls07_extends_local");
+}
+
+#[test]
+fn cls08_static_and_accessors() {
+    answers_as_node("cls08_static_and_accessors");
+}
+
+#[test]
+fn cls09_class_expression() {
+    answers_as_node("cls09_class_expression");
+}
+
+#[test]
+fn cls10_name_and_string() {
+    answers_as_node("cls10_name_and_string");
+}
+
+/// A method writing a binding of the enclosing function would need `nonlocal`: refused (LOUD).
+#[test]
+fn cls11_write_outer() {
+    assert_eq!(node("cls11_write_outer"), "2\n");
+    refused(
+        "cls11_write_outer",
+        "assignment to `total` from a method of the function-local class Adder",
+    );
+}
+
+#[test]
+fn cls12_closure_in_method() {
+    answers_as_node("cls12_closure_in_method");
+}
+
+#[test]
+fn cls13_returned_used_outside() {
+    answers_as_node("cls13_returned_used_outside");
+}
+
+/// A function reading the class before its declaration runs (Node's TDZ ReferenceError):
+/// refused, as for any block-scoped binding.
+#[test]
+fn cls14_use_before_declaration() {
+    assert_eq!(
+        node("cls14_use_before_declaration"),
+        "ReferenceError true\n"
+    );
+    refused(
+        "cls14_use_before_declaration",
+        "function declaration used before a binding it reads is initialized (Late)",
+    );
+}
+
+#[test]
+fn cls15_nested_block() {
+    answers_as_node("cls15_nested_block");
+}
+
+#[test]
+fn cls16_loop_counter() {
+    answers_as_node("cls16_loop_counter");
+}
+
+#[test]
+fn cls17_loop_let_assigned_after() {
+    answers_as_node("cls17_loop_let_assigned_after");
+}
+
+#[test]
+fn cls18_for_head_let() {
+    answers_as_node("cls18_for_head_let");
+}
+
+#[test]
+fn cls19_in_arrow() {
+    answers_as_node("cls19_in_arrow");
+}
+
+#[test]
+fn cls20_same_name_two_functions() {
+    answers_as_node("cls20_same_name_two_functions");
+}
+
+#[test]
+fn cls21_static_method_this() {
+    answers_as_node("cls21_static_method_this");
+}
+
+#[test]
+fn cls22_in_class_method() {
+    answers_as_node("cls22_in_class_method");
+}
+
+#[test]
+fn cls23_dequal_shape() {
+    answers_as_node("cls23_dequal_shape");
+}
+
+#[test]
+fn cls24_in_generator() {
+    answers_as_node("cls24_in_generator");
+}
+
+#[test]
+fn cls25_in_async() {
+    answers_as_node("cls25_in_async");
+}
