@@ -12,7 +12,7 @@ from .runtime import (  # noqa: F401
     _js_symbol_text,
     _JS_OB_ABSENT,
     _JS_OB_BUILTIN_METHODS,
-    _JS_PROTO_KINDS,
+    _JS_PROXY_KINDS,
     _JS_SYM_ITERATOR,
     _JS_SYM_TO_PRIMITIVE,
     _JS_UNDEFINED,
@@ -471,17 +471,11 @@ class _JsPxObject(_JsProxyBase):
         if extensible and not fixed:
             return keys
         unchecked = dict.fromkeys(keys)
-        for key in fixed:
+        for key in fixed if extensible else fixed + loose:
             if key not in unchecked:
                 raise _JsTypeError(f"'ownKeys' on proxy: trap result did not include '{_js_ob_key_text(key)}'")
             del unchecked[key]
-        if extensible:
-            return keys
-        for key in loose:
-            if key not in unchecked:
-                raise _JsTypeError(f"'ownKeys' on proxy: trap result did not include '{_js_ob_key_text(key)}'")
-            del unchecked[key]
-        if unchecked:
+        if unchecked and not extensible:
             raise _JsTypeError("'ownKeys' on proxy: trap returned extra keys but proxy target is non-extensible")
         return keys
 
@@ -686,7 +680,7 @@ class _JsPxFunction(_JsPxObject):
         return isinstance(target, type) or (isinstance(target, _JsPxFunction) and target._px_constructs())
 
 
-_JS_PROTO_KINDS.update((_JsPxObject, _JsPxArray, _JsPxFunction))
+_JS_PROXY_KINDS.update((_JsPxObject, _JsPxArray, _JsPxFunction))
 
 
 def _js_px_new(target=_JS_UNDEFINED, handler=_JS_UNDEFINED):

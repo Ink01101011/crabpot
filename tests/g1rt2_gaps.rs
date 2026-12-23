@@ -50,6 +50,7 @@ fn a_proxy_is_an_instance_of_its_targets_class() {
         fixture!("r1_kinds"),
         fixture!("r1_kinds_through"),
         fixture!("r1_trap"),
+        fixture!("r1_no_proxy"),
     ]);
 }
 

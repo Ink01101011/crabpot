@@ -4054,7 +4054,7 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if type(receiver) is _JsSymbol:
         # J105-RF1 (4.1): `Symbol.prototype.toString`, `Symbol(desc)`.
         return _js_symbol_text(receiver)
-    if _js_is_number(receiver) or kind is _JsBigInt:
+    if kind is _JsBigInt or _js_is_number(receiver):
         base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
         if not 2 <= base <= 36:
             raise _JsRangeError("toString() radix argument must be between 2 and 36")
@@ -7619,7 +7619,7 @@ def _js_json_parse(text):
     (`_js_json_parse_deep`, J88-2), as V8 reads it."""
     if not isinstance(text, str):
         raise TypeError("crabpot: JSON.parse of anything but a string is outside the subset")
-    if not text.isascii() and "\\u" in text and not _js_lacks_surrogate(text):
+    if not text.isascii() and "\\" in text and _JS_JSON_HALF.search(text) and not _js_lacks_surrogate(text):
         text = _js_helper("_js_ob_json_halves")(text)
     # J90-P: one decoder, made once (`json.loads` with hooks builds a new one, and its scanner,
     # per call: half the cost of a short line). `json.loads` refuses a leading BOM before it
@@ -8362,9 +8362,9 @@ def _js_civil(days):
 def _js_is_date(value) -> bool:
     """ADLC B3 (#27): `value instanceof Date`. J105-DT1: a Date is `_date`'s `_JsDate` (a
     `_JsTimeBase`); `fromJs` lifts no host value to one. `value` is evaluated by the call."""
-    return isinstance(value, _JsTimeBase) or (
-        type(value) in _JS_PROTO_KINDS and _js_helper("_js_instanceof_builtin")(value, "Date")
-    )
+    if _JS_PROXY_KINDS and type(value) in _JS_PROXY_KINDS:
+        return _js_helper("_js_instanceof_builtin")(value, "Date")
+    return isinstance(value, _JsTimeBase)
 
 
 def _js_date_method(value, method):
@@ -8676,6 +8676,7 @@ def _js_json_stringify_with(value, replacer=_JS_UNDEFINED, space=_JS_UNDEFINED):
     return _JS_UNDEFINED if text is None else text
 
 
+_JS_JSON_HALF: _Final = _js_re.compile(r"\\u[dD]")
 _JS_JSON_WS: _Final = _js_re.compile(r"[ \t\n\r]*")
 _JS_JSON_DECODER: _Final = _js_jsonlib.JSONDecoder(
     parse_int=_js_json_int,
@@ -9917,8 +9918,8 @@ def _js_sort_by_f64(items, keys, descending, compare):
     return _js_m_sort(items, compare)
 
 
-# The kinds whose instances have a prototype of their own: `_proxy` adds a proxy's.
-_JS_PROTO_KINDS: set = {_JsObj}
+# `_proxy` puts its classes here, so a program without a proxy pays one test of an empty set.
+_JS_PROXY_KINDS: set = set()
 
 
 def _js_instanceof(value, cls) -> bool:
@@ -9930,11 +9931,12 @@ def _js_instanceof(value, cls) -> bool:
     J105-PMX (PMR B3): an object whose chain reaches `C.prototype` (`Object.create`, `__proto__`)."""
     if isinstance(value, cls):
         return True
-    if type(value) in _JS_PROTO_KINDS:
+    if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None:
         _js_submodule("_object")
-        if type(value) is not _JsObj:
-            return bool(value._px_instance(lambda it: _js_instanceof(it, cls), "Map" if cls is _JsMap else cls))
-        return value._js_proto is not None and bool(_js_ob_chain_instance(value, cls))
+        return bool(_js_ob_chain_instance(value, cls))
+    if _JS_PROXY_KINDS and type(value) in _JS_PROXY_KINDS:
+        test = _js_functools.partial(_js_instanceof, cls=cls)
+        return bool(value._px_instance(test, "Map" if cls is _JsMap else cls))
     return False
 
 

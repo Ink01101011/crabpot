@@ -134,8 +134,8 @@ from .runtime import (  # noqa: F401
     _JS_BIGINT_FN,
     _JS_BUILTIN_TABLE,
     _JS_BUILTIN_VALUES,
+    _JS_PROTOTYPES,
     _js_builtin_prototype,
-    _js_new,
     _JS_VIEW_KINDS,
     _JS_V_OBJECT,
     _JsBigIntPrototype,
@@ -193,6 +193,7 @@ __all__ = [
     "_js_ob_to_descriptor",
     "_js_ob_callable",
     "_js_ob_same_value",
+    "_JS_OB_NEW_PROPS",
     "_js_ob_validate_and_apply",
     "_js_ob_plain",
     "_js_ob_define",
@@ -1138,6 +1139,10 @@ def _js_ob_same_value(a, b):
     return _js_object_is(a, b)
 
 
+# A new data property and a new accessor, no field given.
+_JS_OB_NEW_PROPS: _Final = [_JsObProp(it, _JS_UNDEFINED, _JS_UNDEFINED, _JS_UNDEFINED, False, False, False) for it in (False, True)]
+
+
 def _js_ob_validate_and_apply(current, desc, extensible, key):
     """ValidateAndApplyPropertyDescriptor (ECMA-262 10.1.6.3) without writing: the property the
     define leaves (`current` itself when nothing changes, else a new `_JsObProp`), or a TypeError
@@ -1146,7 +1151,7 @@ def _js_ob_validate_and_apply(current, desc, extensible, key):
     if current is None:
         if not extensible:
             raise _JsTypeError(f"Cannot define property {text}, object is not extensible")
-        current = _JsObProp(desc.is_accessor(), _JS_UNDEFINED, _JS_UNDEFINED, _JS_UNDEFINED, False, False, False)
+        current = _JS_OB_NEW_PROPS[desc.is_accessor()]
     elif not current.configurable:
         bad = desc.configurable is True or (
             desc.enumerable is not _JS_OB_ABSENT and desc.enumerable != current.enumerable
@@ -1167,7 +1172,7 @@ def _js_ob_validate_and_apply(current, desc, extensible, key):
     configurable = current.configurable if desc.configurable is _JS_OB_ABSENT else desc.configurable
     if desc.is_data() if current.accessor else desc.is_accessor():
         # the other kind of property: nothing of the old one is kept
-        current = _JsObProp(not current.accessor, _JS_UNDEFINED, _JS_UNDEFINED, _JS_UNDEFINED, False, False, False)
+        current = _JS_OB_NEW_PROPS[not current.accessor]
     if current.accessor:
         return _JsObProp(
             True,
@@ -2225,10 +2230,11 @@ def _js_ob_reflect_construct(target=_JS_UNDEFINED, args=_JS_UNDEFINED, new_targe
     if args is _JS_UNDEFINED:
         # V8 names the last argument given (`undefined is not a constructor`) when `args` is not.
         raise TypeError("crabpot: Reflect.construct without arguments is outside the subset")
-    if (isinstance(target, type) or type(target) is _JsBuiltin) and (
-        new_target is _JS_UNDEFINED or new_target is target
-    ):
-        return _js_new(target, None, *_js_ob_array_like(args))
+    if new_target is _JS_UNDEFINED or new_target is target:
+        if isinstance(target, type) and _js_ob_issubclass(target):
+            return target(*_js_ob_array_like(args))
+        if isinstance(target, type) or type(target) is _JsBuiltin:
+            return _js_ob_construct(target, None, *_js_ob_array_like(args))
     if not _js_ob_callable(target):
         raise _JsTypeError(f"{_js_ob_text(target)} is not a constructor")
     raise TypeError("crabpot: Reflect.construct of anything but a compiled class is outside the subset")
@@ -2983,6 +2989,8 @@ def _js_ob_instance_of(value, ctor):
                 return False
             prop = None if side is None else side.props.get("prototype")
             proto = _js_ob_fn_prototype(ctor) if prop is None else prop.value
+            if type(value) is _JsObj and value._js_proto is proto is not None:
+                return True
             return _js_ob_on_chain(value, proto)
     if not _js_ob_is_object(ctor):
         raise _JsTypeError("Right-hand side of 'instanceof' is not an object")
@@ -3208,7 +3216,7 @@ def _js_ob_get_prototype_of(value):
         if isinstance(value, str)
         else type(value).__name__
     )
-    return _js_builtin_prototype(kind)
+    return _JS_PROTOTYPES.get(kind) or _js_builtin_prototype(kind)
 
 
 def _js_ob_constructor_of(value):
