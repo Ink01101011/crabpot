@@ -2,61 +2,12 @@
 //! same as before the move, so what is proven here is that the ROW decides: each site records its row, and a row
 //! whose `py` or `why` is changed changes the output.
 
-use std::sync::Arc;
+mod lm_support;
 
-use crabpot::dictionary::{self, CORE_FILES, HostLayer};
+use lm_support::{compile, row_decides};
 
 fn options(edits: &[(&str, &str, &str)]) -> crabpot::Options {
-    let mut host = crabpot::Host::default();
-    if !edits.is_empty() {
-        let mut files: Vec<(&str, String)> = CORE_FILES
-            .iter()
-            .map(|(f, t)| (*f, t.to_string()))
-            .collect();
-        for (id, from, to) in edits {
-            let head = format!("id      = \"{id}\"\n");
-            let (_, text) = files
-                .iter_mut()
-                .find(|(_, t)| t.contains(&head))
-                .unwrap_or_else(|| panic!("no row {id}"));
-            let at = text.find(&head).unwrap();
-            let end = text[at..].find("\n[[").map_or(text.len(), |n| at + n);
-            let row = text[at..end].to_string();
-            assert!(row.contains(from), "{id}: no {from} in {row}");
-            text.replace_range(at..end, &row.replacen(from, to, 1));
-        }
-        let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
-        let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
-        host.dictionary = Some(HostLayer {
-            dictionary: Box::leak(Box::new(loaded)),
-            rows: Vec::new(),
-        });
-    }
-    crabpot::Options {
-        runtime_module: Some("._crabpot_runtime".to_string()),
-        host: Arc::new(host),
-        ..crabpot::Options::default()
-    }
-}
-
-fn compile(body: &str, edits: &[(&str, &str, &str)]) -> Result<(String, Vec<String>), String> {
-    let src = format!("export function f(x: any, y: any): unknown {{\n  return {body};\n}}\n");
-    match crabpot::compile_modules(&[("src/a.ts", &src)], &options(edits)) {
-        Ok(modules) => {
-            let ids = modules[0].selected_rows.iter().map(|r| r.2.clone());
-            Ok((modules[0].code.clone(), ids.collect()))
-        }
-        Err(lines) => Err(lines.join("\n")),
-    }
-}
-
-/// `body` selects the row `id` and writes `py`; with the row's `from` changed to `to`, it writes `changed`.
-fn row_decides(body: &str, id: &str, py: &str, from: &str, to: &str, changed: &str) {
-    let (code, ids) = compile(body, &[]).unwrap_or_else(|e| panic!("{body}: {e}"));
-    assert!(code.contains(py), "{body}: no {py} in {code}");
-    assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
-    let (code, _) = compile(body, &[(id, from, to)]).unwrap_or_else(|e| panic!("{body}: {e}"));
-    assert!(code.contains(changed), "{body}: no {changed} in {code}");
+    lm_support::options(crabpot::Host::default(), edits)
 }
 
 fn refused(body: &str, edits: &[(&str, &str, &str)]) -> String {
@@ -146,7 +97,35 @@ fn a_spread_static_call_keeps_its_refusal() {
     }
 }
 
-/// A new global row would refuse a block binding of its name: `Proxy.revocable` stays code (LM2b).
+/// `Proxy.revocable` (J105-LM2c): the row's helper, and its own count refusal, a spread counted as one.
+#[test]
+fn a_revocable_proxy_is_its_row() {
+    row_decides(
+        "Proxy.revocable(x, y)",
+        "proxy.revocable",
+        "_js_px_revocable(x, y)",
+        "_js_px_revocable",
+        "_js_px_new",
+        "_js_px_new(x, y)",
+    );
+    for (body, why) in [
+        ("(Proxy as any).revocable(x, y, 1)", None),
+        ("(Proxy as any).revocable(...x, y, 1)", None),
+        (
+            "(Proxy as any).revocable(...x)",
+            Some("spread argument: ...x"),
+        ),
+    ] {
+        let count = format!("argument count for Proxy.revocable: {body}");
+        let text = refused(body, &[]);
+        assert_eq!(
+            text.split_once("unsupported ").unwrap().1,
+            why.unwrap_or(&count)
+        );
+    }
+}
+
+/// `Proxy` has rows and stays a name a block may bind.
 #[test]
 fn a_block_binding_of_proxy_still_compiles() {
     let src =

@@ -190,7 +190,7 @@ impl<'s> Lowerer<'s> {
         let error_base: Option<String> = match &c.heritage {
             None => None,
             Some(h) => match strip(&h.expression) {
-                Expression::Identifier(base) if base.name == "Error" && !self.is_local("Error") => {
+                Expression::Identifier(base) if base.name == "Error" && self.names_global("Error") => {
                     Some("_JsError".to_string())
                 }
                 // J94-8: not one imported through an import cycle, which is bound only after the
@@ -1182,10 +1182,7 @@ impl<'s> Lowerer<'s> {
                 .cur_fn
                 .replace((format!("{}.{key}", id.name), f.r#async));
             let saved_async = (self.async_fn, self.async_concurrent, self.in_kept_method);
-            self.promise_locals.clear();
             self.unconsumed.clear();
-            self.kept_locals.clear();
-            self.host_arrows.clear();
             if mode != AsyncMode::Erased {
                 self.async_fn = Some((mode, self.rets.len(), self.lambda_caps.len(), 0));
             }
@@ -1925,7 +1922,7 @@ impl<'s> Lowerer<'s> {
         matches!(key, PropertyKey::StaticMemberExpression(m)
             if m.property.name == "iterator"
                 && matches!(&m.object, Expression::Identifier(s) if s.name == "Symbol")
-                && !self.is_local("Symbol"))
+                && self.names_global("Symbol"))
     }
 
     /// Whether `object` is `this` in an instance method, constructor or field initializer.
@@ -2351,7 +2348,7 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let name = id.name.as_str();
-        if self.scopes.iter().any(|s| s.contains(name)) || self.builtin_alias(name).is_some() {
+        if self.scopes.iter().any(|s| s.contains(name)) || self.builtin_alias(id).is_some() {
             return None;
         }
         self.classes.get(name).cloned()
@@ -2363,9 +2360,8 @@ impl<'s> Lowerer<'s> {
             Expression::NewExpression(n) => {
                 self.compiled_class(&n.callee).is_some()
                     || matches!(strip(&n.callee), Expression::Identifier(id)
-                    if self.instanceof_builtin(id.name.as_str()).is_some_and(|name| {
-                        name == "RegExp"
-                            || name.ends_with("Error") && builtin_class(&name).is_some()
+                    if self.instanceof_builtin(id).is_some_and(|name| {
+                        (name == "RegExp" || name.ends_with("Error")) && tests_a_class(&name)
                     }))
             }
             _ => false,
@@ -2373,28 +2369,12 @@ impl<'s> Lowerer<'s> {
     }
 }
 
-/// J105-LM5 (M21): the runtime class every instance of the builtin `name` is one of: the second operand of
-/// the `op:instanceof` rows that test a class (`_js_instanceof(x, <class>)`).
-pub(super) fn builtin_class(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "Error" => "_JsError",
-        "TypeError" => "_JsTypeError",
-        "RangeError" => "_JsRangeError",
-        // DR-T4: the SyntaxError `new RegExp` throws (`_JsRegExpSyntaxError` is a subclass).
-        "SyntaxError" => "_JsSyntaxError",
-        // J105-FM4 (driver note): the other builtin Errors (VR2's rows make them).
-        "EvalError" => "_JsEvalError",
-        "ReferenceError" => "_JsReferenceError",
-        "URIError" => "_JsUriError",
-        "AggregateError" => "_JsAggregateError",
-        // DR-T12F1: every RegExp the subset makes is a `_JsRegExp`; J91-1: every Map a `_JsMap`;
-        // J105-NG2: every URL and URLSearchParams `_url`'s.
-        "RegExp" => "_JsRegExp",
-        "Map" => "_JsMap",
-        "URL" => "_JsURL",
-        "URLSearchParams" => "_JsURLSearchParams",
-        _ => return None,
-    })
+/// J105-LM5c: the core row of `x instanceof <name>` tests a runtime class: the runtime makes every instance
+/// of the builtin `name` itself.
+fn tests_a_class(name: &str) -> bool {
+    dictionary::core()
+        .rows_of("op:instanceof")
+        .any(|row| row.guard.right() == Some(name) && row.tested_class().is_some())
 }
 
 /// A relative import specifier resolved against the importing module's path, `.js` read as the

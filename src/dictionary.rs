@@ -73,21 +73,21 @@ pub const OPERATORS: &[(&str, usize, bool)] = &[
     ("unary-", 1, true),
     ("~", 1, true),
     ("!", 1, false),
-    ("<", 2, false),
-    ("<=", 2, false),
-    (">", 2, false),
-    (">=", 2, false),
-    ("+", 2, false),
-    ("-", 2, false),
-    ("*", 2, false),
-    ("/", 2, false),
-    ("%", 2, false),
-    ("&", 2, false),
-    ("|", 2, false),
-    ("^", 2, false),
-    ("<<", 2, false),
-    (">>", 2, false),
-    (">>>", 2, false),
+    ("<", 2, true),
+    ("<=", 2, true),
+    (">", 2, true),
+    (">=", 2, true),
+    ("+", 2, true),
+    ("-", 2, true),
+    ("*", 2, true),
+    ("/", 2, true),
+    ("%", 2, true),
+    ("&", 2, true),
+    ("|", 2, true),
+    ("^", 2, true),
+    ("<<", 2, true),
+    (">>", 2, true),
+    (">>>", 2, true),
 ];
 
 /// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one no row may
@@ -538,8 +538,11 @@ struct RawMeaning {
     warn: Option<String>,
     #[serde(rename = "override")]
     override_: Option<bool>,
-    /// J105-LM0a (B): Python literals written before the call's arguments.
+    /// J105-LM0a (B): Python literals written before the call's arguments. J105-LM5c: on an
+    /// `op:instanceof` row with `when.right`, the right operand's word.
     bind: Option<Vec<String>>,
+    /// J105-LM1b (K): the helper of the builtin named as a callback (`xs.map(String)`).
+    as_callback: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
@@ -668,9 +671,14 @@ pub struct Meaning {
     pub warn: Option<String>,
     /// `override = true` (spec 2.1; host rows only, J105-DX4).
     pub override_: bool,
+    /// J105-LMF1: the row is of the core layer, not a host file's.
+    pub core: bool,
     /// J105-LM0a (B, spec 2.7): the Python literals written before the call's arguments (after a
-    /// method's receiver), as the row writes them.
+    /// method's receiver), as the row writes them. J105-LM5c: of an `op:instanceof` row with
+    /// `when.right`, the second argument: the builtin's runtime class or its name.
     pub bind: Vec<String>,
+    /// J105-LM1b (K, spec 2.7): the helper a callback slot calls when the builtin is named there.
+    pub as_callback: Option<String>,
     /// J105-LM7: a fast form of the core (`FAST_METHODS`).
     pub fast: bool,
     /// The file the row was read from (below `dictionary/` for core rows).
@@ -692,6 +700,13 @@ impl Meaning {
     /// J105-LM0b (P): a read of the property (`js = ".k"` at `position = "value"`), not a call of it.
     pub fn is_read(&self) -> bool {
         matches!(self.js, Js::Method(_)) && self.guard.position == Some(Position::Value)
+    }
+
+    /// J105-LM5c: the runtime class every instance of the builtin `when.right` names is one of, where
+    /// the row tests one.
+    pub fn tested_class(&self) -> Option<&str> {
+        self.guard.right.as_ref()?;
+        self.bind.iter().map(String::as_str).find(|b| class_name(b))
     }
 
     /// J105-LM0c (I): the `returns` value as the row writes it.
@@ -716,6 +731,12 @@ impl Meaning {
             return Some(is_index(canon));
         }
         self.returns?.admits(canon, receiver)
+    }
+
+    /// J105-LMF1: the core's own verified row: a host row may take a core row's id (spec 4.3 rule 2), so an
+    /// id alone does not say which layer answers. Code that writes a row's meaning in its own words asks this.
+    pub fn is_cores_own(&self) -> bool {
+        self.core && self.status == Status::Verified
     }
 
     /// The helper a `call` row names.
@@ -837,6 +858,28 @@ impl Dictionary {
         self.globals.get(name).map(|&i| &self.meanings[i])
     }
 
+    /// J105-LM1b (K, spec 2.7): the row that answers the builtin `name` named as a callback
+    /// (`xs.map(String)`): of a phrase some row of which says `as_callback` (a core row's a host row
+    /// replaced included), the row that holds where it is called with a value, an index and the array,
+    /// nothing proven of them. `None`: `name` is handed over as its value (`global.<name>.value`).
+    pub fn callback_row(&self, name: &str) -> Option<&Meaning> {
+        self.rows_of(name)
+            .chain(core().rows_of(name))
+            .find(|row| row.as_callback.is_some())?;
+        let unproven = ArgSite {
+            values: V_ALL,
+            literal: None,
+        };
+        let site = Site {
+            position: Position::Call,
+            receiver: V_ALL,
+            args: vec![unproven; 3],
+            spread: false,
+            right: None,
+        };
+        self.select(name, &site)
+    }
+
     /// `name` is the namespace of some `Ns.name` row.
     pub fn is_namespace(&self, name: &str) -> bool {
         self.namespaces.contains(name)
@@ -868,7 +911,7 @@ impl Dictionary {
         self.node_modules.contains(module)
     }
 
-    /// `name` is in a `reserved-globals` list (`is_mapped_global`'s literal names).
+    /// `name` is in a `reserved-globals` list (the globals a nested block may not bind, `is_mapped_global`).
     pub fn is_reserved_global(&self, name: &str) -> bool {
         self.reserved_globals.contains(name)
     }
@@ -993,6 +1036,12 @@ pub fn is_numeric_literal(s: &str) -> bool {
     };
     let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
     digits(int) && frac.is_none_or(digits) && exponent.is_none_or(digits)
+}
+
+/// J105-LM1b (X2): the loanword of `py` written negated (`-_JS_INFINITY`).
+pub fn negated_loanword(py: &str) -> Option<&str> {
+    py.strip_prefix('-')
+        .filter(|name| name.starts_with("_JS_") && helper_name(name))
 }
 
 /// J105-LM0a (X1): a numeric literal Python reads as the double JS holds: an integer within
@@ -1522,6 +1571,19 @@ fn check_meaning(
             }
             check_numeric_literal(py).map_err(|e| row(format!("py {py:?}: {e}")))?;
         }
+        // J105-LM1b (X2): a number loanword negated, the constant itself (`-_JS_INFINITY`).
+        Some(py) if let Some(loanword) = negated_loanword(py) => {
+            if emit != Emit::Value || returns != Some(Returns::Number) {
+                return Err(row(format!(
+                    "py {py:?}: a negated loanword is for emit = \"value\" rows with returns = \"number\""
+                )));
+            }
+            if !defined.contains(loanword) {
+                return Err(row(format!(
+                    "py {loanword:?} is not defined by the runtime"
+                )));
+            }
+        }
         // J105-LM0a (C): a runtime class (`_JsMap`, `_JsBigInt`), called or constructed with the
         // site's arguments.
         Some(py) if class_name(py) => {
@@ -1647,9 +1709,10 @@ fn check_meaning(
     let bound = raw.bind.is_some();
     let bind = raw.bind.unwrap_or_default();
     if bound {
-        if emit != Emit::Call || op || raw.py.is_none() {
+        let right = guard.right.is_some();
+        if emit != Emit::Call || (op && !right) || raw.py.is_none() {
             return Err(row(
-                "bind is for emit = \"call\" rows of a method, a static, a global or a node: export"
+                "bind is for emit = \"call\" rows of a method, a static, a global, a node: export or op:instanceof with when.right"
                     .to_string(),
             ));
         }
@@ -1662,9 +1725,53 @@ fn check_meaning(
         if bind.is_empty() {
             return Err(row("bind names at least one literal".to_string()));
         }
-        if let Some(bad) = bind.iter().find(|b| !python_literal(b)) {
+        // J105-LM5c: the right operand `when.right` names, as the row's helper takes it.
+        if right {
+            let [operand] = bind.as_slice() else {
+                return Err(row(
+                    "bind of an op:instanceof row is one word, its right operand".to_string(),
+                ));
+            };
+            if class_name(operand) && !defined.contains(operand.as_str()) {
+                return Err(row(format!(
+                    "bind {operand:?} is not defined by the runtime"
+                )));
+            }
+        }
+        let word = |b: &str| python_literal(b) || right && class_name(b);
+        if let Some(bad) = bind.iter().find(|b| !word(b)) {
             return Err(row(format!(
                 "bind {bad:?} is not a Python literal (a number, a double-quoted string, None, True, False)"
+            )));
+        }
+    }
+    // J105-LM1b (K): the helper of a call the callback slot makes, whose arguments prove nothing.
+    if let Some(helper) = &raw.as_callback {
+        let callable = verified
+            && emit == Emit::Call
+            && matches!(js, Js::Global(_))
+            && guard.position == Some(Position::Call)
+            && guard.args.is_empty();
+        if !callable {
+            return Err(row(
+                "as_callback is for verified emit = \"call\" rows of a global's call with no guard on an argument"
+                    .to_string(),
+            ));
+        }
+        if !matches!(arity, Some((_, max)) if max >= 1 && max != usize::MAX) {
+            return Err(row(
+                "as_callback needs an arity with a maximum of 1 or more (the arguments the callback passes on)"
+                    .to_string(),
+            ));
+        }
+        if !helper.starts_with("_js_") || !helper_name(helper) {
+            return Err(row(format!(
+                "as_callback {helper:?} is not a runtime helper (_js_...)"
+            )));
+        }
+        if !defined.contains(helper.as_str()) {
+            return Err(row(format!(
+                "as_callback {helper:?} is not defined by the runtime"
             )));
         }
     }
@@ -1701,7 +1808,9 @@ fn check_meaning(
         why: raw.why,
         warn: raw.warn,
         override_: raw.override_.unwrap_or(false),
+        core: layer == Layer::Core,
         bind,
+        as_callback: raw.as_callback,
         fast,
         file: file.to_string(),
     })
@@ -2115,7 +2224,15 @@ pub fn host_layer(
             if c.fast {
                 continue;
             }
-            if m.guard.overlaps(&c.guard) && !(m.override_ && m.guard.more_specific(&c.guard)) {
+            // J105-LMF1: a row that replaces a core row (rule 2) stands where that row stood: a core row more
+            // specific than both keeps answering its own guard.
+            let narrower_sibling = core.meanings.iter().any(|old| {
+                old.id == m.id && old.js_text == m.js_text && c.guard.more_specific(&old.guard)
+            }) && c.guard.more_specific(&m.guard);
+            if m.guard.overlaps(&c.guard)
+                && !(m.override_ && m.guard.more_specific(&c.guard))
+                && !narrower_sibling
+            {
                 return Err(err(format!(
                     "row {} overlaps the core row {} (both apply to {} {}): set override = true with a more specific guard, or narrow it",
                     m.id, c.id, m.js_text, m.guard.shown
@@ -2185,7 +2302,9 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         why: String::new(),
         warn: None,
         override_: false,
+        core: false,
         bind: Vec::new(),
+        as_callback: None,
         fast: false,
         file: file.to_string(),
     })
@@ -2510,7 +2629,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`"
     );
     bad!(
         unknown_guard_key,

@@ -214,6 +214,19 @@ status  = "verified"
 why     = "the number Infinity itself, the same value the global Infinity reads"
 
 [[meaning]]
+id      = "number.NEGATIVE_INFINITY.value"
+js      = "Number.NEGATIVE_INFINITY"
+when    = { position = "value" }
+emit    = "value"
+py      = "-_JS_INFINITY"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.NEGATIVE_INFINITY.value.jsonl"
+status  = "verified"
+why     = "the number -Infinity: Python's negation of the double Infinity is exact"
+
+[[meaning]]
 id      = "number.NaN.value"
 js      = "Number.NaN"
 when    = { position = "value" }

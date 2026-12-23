@@ -67,13 +67,9 @@
 {"id": "big-integer-power", "canon": "12157665459056929000"}
 {"id": "string-operands", "canon": "8"}
 {"id": "undefined-base", "canon": "NaN"}
-{"id": "bigints", "canon": "18446744073709551616n"}
-{"id": "bigint-negative-base", "canon": "-27n"}
-{"id": "bigint-negative-exponent", "canon": "throw(\"RangeError\",\"Exponent must be positive\")"}
-{"id": "bigint-zero-zero", "canon": "1n"}
-{"id": "bigint-too-big", "canon": "throw(\"RangeError\",\"Maximum BigInt size exceeded\")"}
 {"id": "mix-bigint-number", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
 {"id": "mix-number-bigint", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "bigints-at-run-time", "canon": "[18446744073709551616n,-27n,1n]"}
 {"id": "gen.arg0.0", "canon": "1"}
 {"id": "gen.arg0.1", "canon": "0"}
 {"id": "gen.arg0.2", "canon": "NaN"}

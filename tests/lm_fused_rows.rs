@@ -7,15 +7,15 @@ mod lm_support;
 
 use lm_support::{compile, options, row_decides};
 
-/// `body` is written `py` and records `id`; when the row's `arity` no longer takes the site, the phrase is not fused.
-fn row_gates(body: &str, id: &str, py: &str, arity: &str, other: &str) {
+/// `body` is written `py` and records `id`; when the row's `arity` no longer takes the site, the site is
+/// refused in the row's phrase, `js`.
+fn row_gates(body: &str, id: &str, py: &str, (arity, other): (&str, &str), js: &str) {
     let (code, ids) = compile(body, &[]).unwrap_or_else(|e| panic!("{body}: {e}"));
     assert!(code.contains(py), "{body}: no {py} in {code}");
     assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
-    let helper = &py[..=py.find('(').unwrap()];
-    if let Ok((code, _)) = compile(body, &[(id, arity, other)]) {
-        assert!(!code.contains(helper), "{body}: {code}");
-    }
+    let text = compile(body, &[(id, arity, other)]).unwrap_err();
+    let refusal = format!("unsupported argument count for {js}: ");
+    assert!(text.contains(&refusal), "{body}: no {refusal} in {text}");
 }
 
 /// `Array(n)` and `new Array(n)`: the helper is the row's.
@@ -45,7 +45,13 @@ fn a_filled_array_is_fused_where_both_rows_answer() {
         ("new Array(x).fill(y)", "global.Array.new.one"),
     ] {
         let fill = "method.fill";
-        row_gates(body, fill, py, "arity   = [0, 3]", "arity   = [2, 3]");
+        row_gates(
+            body,
+            fill,
+            py,
+            ("arity   = [0, 3]", "arity   = [2, 3]"),
+            ".fill",
+        );
         let edit = (array, "id      = ", "id      = \"global.Array.other\" # ");
         let (code, _) = compile(body, &[edit]).unwrap();
         assert!(!code.contains("_js_array_filled("), "{code}");
@@ -79,8 +85,8 @@ fn an_own_read_is_fused_where_the_has_own_row_answers() {
         "Object.hasOwn(x, y) ? x[y] : undefined",
         "object.hasOwn",
         "_js_own_get(x, y)",
-        "arity   = [2, 2]",
-        "arity   = [3, 3]",
+        ("arity   = [2, 2]", "arity   = [3, 3]"),
+        "Object.hasOwn",
     );
 }
 
@@ -91,8 +97,8 @@ fn a_map_of_entries_is_fused_where_the_entries_row_answers() {
         "new Map(Object.entries(x))",
         "object.entries",
         "_js_map_entries(x)",
-        "arity   = [1, 1]",
-        "arity   = [2, 2]",
+        ("arity   = [1, 1]", "arity   = [2, 2]"),
+        "Object.entries",
     );
 }
 

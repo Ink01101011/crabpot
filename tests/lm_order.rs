@@ -4,7 +4,6 @@
 //! the operands are harmless.
 
 mod b3_support;
-#[allow(dead_code)]
 mod lm_support;
 
 use lm_support::compile;

@@ -221,6 +221,19 @@ proof   = "proofs/global.WeakSet.new.empty.jsonl"
 status  = "verified"
 why     = "new WeakSet(): an empty identity-held set (new WeakSet(iterable) is global.WeakSet.new)"
 
+# J105-LM2c: `WeakRef` is no `reserved-globals` name: a block may bind it.
+[[meaning]]
+id      = "global.WeakRef.new"
+js      = "WeakRef"
+when    = { position = "new" }
+py      = "_JsWeakRef"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakRef.new.jsonl"
+status  = "verified"
+why     = "new WeakRef(target): deref() answers the target itself while something holds it; a target that is no object and no unregistered symbol is V8's TypeError (WeakRef: invalid target)"
+
 # J105-LM2 (M15): `new X(...)` with more arguments than its row takes: refused (JS evaluates and ignores them).
 [[meaning]]
 id      = "global.Map.new.many"
@@ -253,6 +266,14 @@ when    = { position = "new", spread = false, arity = [2, "inf"] }
 arity   = [0, "inf"]
 status  = "refuse"
 why     = "argument count for new WeakSet"
+
+[[meaning]]
+id      = "global.WeakRef.new.many"
+js      = "WeakRef"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new WeakRef"
 
 # J105-LM4 (M06): a read of `x.size` on any receiver.
 [[meaning]]

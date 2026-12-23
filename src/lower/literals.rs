@@ -144,7 +144,9 @@ impl<'s> Lowerer<'s> {
             return self.array_with_holes(a, &holes, items, spread);
         }
         // J87: a fresh list; without a spread, its exact length and each element's facts.
-        let tuple = if spread { None } else { Some(facts) };
+        // J105-LM7b: of a bounded depth (`Fact::bounded`).
+        let bounded = |f: Fact| f.bounded(types::CONTENTS_DEPTH - 1);
+        let tuple = (!spread).then(|| facts.into_iter().map(bounded).collect::<Vec<_>>());
         // J91-3 (#341): no element at all is vacuously anything (`Fact::top`, the identity of a
         // meet), so `[]` met with an `own` list keeps that list's `elem`.
         let elem = tuple.as_ref().map(|facts| {
@@ -393,7 +395,9 @@ impl<'s> Lowerer<'s> {
         Py {
             pure: items.is_empty(),
             is_dict: true,
-            elem: values.filter(|_| !spread).map(Box::new),
+            elem: values
+                .filter(|_| !spread)
+                .map(|v| Box::new(v.bounded(types::CONTENTS_DEPTH - 1))),
             ..Py::atom(format!("{{{}}}", items.join(", ")))
         }
     }

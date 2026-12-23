@@ -520,7 +520,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.startsWith.ascii.jsonl"
 status  = "verified"
-why     = "String.prototype.startsWith of an ASCII literal on a proven string: an ASCII unit is its own code point, so Python's startswith compares the same units."
+why     = "String.prototype.startsWith of an ASCII literal on a proven string: an ASCII unit is its own code point, so Python's startswith compares the same units. Taken only where the literal is ASCII, which the guard cannot say (the template's own condition); any other literal is method.startsWith.string's."
 
 [[meaning]]
 id      = "method.endsWith.ascii"
@@ -533,7 +533,7 @@ returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/method.endsWith.ascii.jsonl"
 status  = "verified"
-why     = "String.prototype.endsWith of an ASCII literal on a proven string: an ASCII unit is its own code point, so Python's endswith compares the same units."
+why     = "String.prototype.endsWith of an ASCII literal on a proven string: an ASCII unit is its own code point, so Python's endswith compares the same units. Taken only where the literal is ASCII, which the guard cannot say (the template's own condition); any other literal is method.endsWith's."
 
 [[meaning]]
 id      = "method.replace.strip"
@@ -546,7 +546,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.replace.strip.jsonl"
 status  = "verified"
-why     = "String.prototype.replace of a leading or trailing run of listed ASCII characters by nothing on a proven string: Python's lstrip, rstrip, or strip of both ends."
+why     = "String.prototype.replace of a leading or trailing run of listed ASCII characters by nothing on a proven string: Python's lstrip, rstrip, or strip of both ends. Taken only where the first argument is a regex literal /^[C]+/, /[C]+$/ or /^[C]+|[C]+$/g with C listed ASCII characters, which the guard cannot say (the template's own condition); any other pattern is method.replace's."
 
 [[meaning]]
 id      = "method.codePointAt.first"
@@ -573,7 +573,7 @@ returns = "index"
 node    = "26.13.0"
 proof   = "proofs/method.codePointAt.point.jsonl"
 status  = "verified"
-why     = "String.prototype.codePointAt(0) of a for-of element of a proven string, always one code point: Python's ord."
+why     = "String.prototype.codePointAt(0) of a for-of element of a proven string, always one code point: Python's ord. Taken only where the receiver is the const of that loop, which the guard cannot say (the template's own condition); any other string is method.codePointAt.first's or the general row's."
 
 # J105-LM4 (M06): `s.length` of a proven string. Where the string's UTF-16 view is hoisted the lowering
 # counts the view.

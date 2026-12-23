@@ -220,10 +220,7 @@ impl<'s> Lowerer<'s> {
         // J103-UM2: the function whose observations and hints its body gives.
         let async_fn = matches!(source, FnSource::Decl(f) if f.r#async);
         let saved_fn = self.cur_fn.replace((src.to_string(), async_fn));
-        self.promise_locals.clear();
         self.unconsumed.clear();
-        self.kept_locals.clear();
-        self.host_arrows.clear();
         self.module_function_inner(src, source, out);
         self.cur_fn = saved_fn;
     }
@@ -747,7 +744,7 @@ impl<'s> Lowerer<'s> {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
                 let fact = facts.get(i).cloned().flatten().unwrap_or_default();
                 self.bind_decl(id.name.as_str(), fact);
-                self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
+                self.declare_annotation(id, p.type_annotation.as_deref());
                 if host
                     && may_answer_promise(p.type_annotation.as_deref())
                     && let Some(key) = self.var_key(id.name.as_str())
@@ -765,7 +762,7 @@ impl<'s> Lowerer<'s> {
                 ..Fact::default()
             };
             self.bind_decl(id.name.as_str(), fact);
-            self.declare_annotation(id.name.as_str(), rest.type_annotation.as_deref());
+            self.declare_annotation(id, rest.type_annotation.as_deref());
         }
     }
 
@@ -778,7 +775,7 @@ impl<'s> Lowerer<'s> {
     ) {
         for p in &params.items {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
-                self.hoist_line(id.name.as_str(), indent, out);
+                self.hoist_line(id, indent, out);
             }
         }
     }
@@ -1074,17 +1071,17 @@ impl<'s> Lowerer<'s> {
     /// `Array.prototype.slice.call(arguments, ...)`, a new array of them.
     pub(super) fn arguments_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let first = c.arguments.first()?.as_expression()?;
-        if !self.is_arguments(first)
-            || self.is_scoped("Array")
-            || self.globals.contains_key("Array")
-        {
+        if !self.is_arguments(first) || !self.names_global("Array") {
             return None;
         }
         let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
             return None;
         };
         let array = |e: &Expression<'_>| matches!(strip(e), Expression::Identifier(id) if id.name == "Array");
-        let from = m.property.name == "from" && array(&m.object) && c.arguments.len() == 1;
+        let from = m.property.name == "from"
+            && array(&m.object)
+            && c.arguments.len() == 1
+            && rows::core_only("Array.from");
         let slice = m.property.name == "call"
             && c.arguments.len() <= 3
             && matches!(strip(&m.object), Expression::StaticMemberExpression(s)
@@ -1275,7 +1272,7 @@ impl<'s> Lowerer<'s> {
         matches!(strip(e), Expression::StaticMemberExpression(p)
             if p.property.name == "prototype"
                 && matches!(strip(&p.object), Expression::Identifier(id)
-                    if id.name == "Object" && !self.is_local("Object")))
+                    if id.name == "Object" && self.names_global("Object")))
     }
 
     /// J105-FM3: the body of a non-arrow function begins: its `this` is its own, whatever class
@@ -1456,7 +1453,13 @@ impl<'s> Lowerer<'s> {
             length: Some(js_length(&f.params)),
         });
         let named = f.id.is_some();
+        // J105-LM5c: the binding its own name shadows (a local, a module's function, class or constant)
+        // is hidden in its body, as a `catch` binding's is (`try_catch`).
+        let mut hidden = None;
         if let Some(id) = &f.id {
+            if self.is_local(id.name.as_str()) {
+                hidden = Some(self.hide_name(id.name.as_str()));
+            }
             self.self_names
                 .push((id.name.to_string(), name.clone(), self.scopes.len()));
         }
@@ -1474,6 +1477,9 @@ impl<'s> Lowerer<'s> {
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
+        }
+        if let Some(hidden) = hidden {
+            self.unhide_name(hidden);
         }
         self.pre.extend(lines);
         Py {

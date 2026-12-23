@@ -587,10 +587,11 @@ impl<'s> Lowerer<'s> {
         let refusals = self.refusals.len();
         if plan.carried.is_empty() || !self.fast_copy(f, &plan, true, indent, out) {
             out.truncate(start);
+            self.refusals.truncate(refusals);
             self.fast_copy(f, &plan, false, indent, out);
         }
-        // A refusal in the copy is one the general loop below records too.
-        self.refusals.truncate(refusals);
+        // J105-LMF1: a refusal in the copy is kept (each site prints once, `lib.rs`): a `refuse` row guarded by a
+        // type may hold under the copy's facts only.
         out.push(format!("{}else:", pad(indent)));
         self.fast_init_done = true;
         self.in_fallback += 1;
@@ -888,8 +889,8 @@ impl<'s> Lowerer<'s> {
                 let name = object.name.as_str();
                 if !self.is_scoped(name)
                     || !self
-                        .var_key(name)
-                        .is_some_and(|k| self.fresh_arrays.contains(&k))
+                        .binding_at(name, object.span.start)
+                        .is_some_and(|b| self.fresh_arrays.contains(&b))
                 {
                     return false;
                 }
@@ -932,8 +933,8 @@ impl<'s> Lowerer<'s> {
                     && c.arguments.len() == 1
                     && self.is_scoped(name)
                     && self
-                        .var_key(name)
-                        .is_some_and(|k| self.fresh_arrays.contains(&k))
+                        .binding_at(name, object.span.start)
+                        .is_some_and(|b| self.fresh_arrays.contains(&b))
                 {
                     sc.pushed.insert(name.to_string());
                     // J90-P3: the pushed value is a sink.

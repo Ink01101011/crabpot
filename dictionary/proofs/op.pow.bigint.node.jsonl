@@ -1,0 +1,20 @@
+{"node": "26.13.0", "flags": []}
+{"id": "small", "canon": "248832n"}
+{"id": "negative-left", "canon": "-125n"}
+{"id": "negative-right", "canon": "throw(\"RangeError\",\"Exponent must be positive\")"}
+{"id": "zero", "canon": "1n"}
+{"id": "large", "canon": "437124189926872542867019522243772267524206553318257729275320421793579337214994697404906882961058717856336729881945931065003635207121557354661709028309832486113785547989739526058188105106868819264290000000n"}
+{"id": "caught", "canon": "[216n,6n,3n]"}
+{"id": "bigints", "canon": "18446744073709551616n"}
+{"id": "bigint-negative-base", "canon": "-27n"}
+{"id": "bigint-negative-exponent", "canon": "throw(\"RangeError\",\"Exponent must be positive\")"}
+{"id": "bigint-zero-zero", "canon": "1n"}
+{"id": "bigint-too-big", "canon": "throw(\"RangeError\",\"Maximum BigInt size exceeded\")"}
+{"id": "mix", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.0", "canon": "1n"}
+{"id": "gen.arg0.1", "canon": "0n"}
+{"id": "gen.arg0.2", "canon": "-1n"}
+{"id": "gen.arg0.3", "canon": "18446744073709551616n"}
+{"id": "gen.arg1.1", "canon": "1n"}
+{"id": "gen.arg1.2", "canon": "throw(\"RangeError\",\"Exponent must be positive\")"}
+{"id": "gen.arg1.3", "canon": "1n"}

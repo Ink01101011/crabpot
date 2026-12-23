@@ -154,66 +154,33 @@ impl<'s> Lowerer<'s> {
                     // `Math.abs` ignores them.
                     Expression::StaticMemberExpression(m)
                         if matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Math")
-                            && !self.is_local("Math")
-                            && !self.scopes.iter().any(|s| s.contains("Math"))
-                            && !self.globals.contains_key("Math")
-                            && let Some(helper) = dictionary::active()
-                                .static_call("Math", m.property.name.as_str())
-                                .filter(|row| row.min_max() == (1, 1))
-                                .map(|row| row.helper()) =>
-                    {
-                        out.push(Py::new(
-                            format!("lambda _js_a0=_JS_UNDEFINED, *_: {helper}(_js_a0)"),
-                            LAMBDA,
-                        ));
-                    }
-                    // J105-FM2 row 3 (FM1 spec 3.4): a builtin function by name (`xs.map(String)`,
-                    // `xs.map(parseInt)`): its call row's helper, called with as many of the
-                    // callback's arguments as the builtin takes, as JS passes them (`parseInt`
-                    // reads the index as its radix: `1,NaN,NaN`).
-                    Expression::Identifier(id)
-                        if !self.is_scoped(id.name.as_str())
-                            && !self.globals.contains_key(id.name.as_str())
-                            && matches!(
-                                id.name.as_str(),
-                                "String"
-                                    | "Number"
-                                    | "Boolean"
-                                    | "parseInt"
-                                    | "parseFloat"
-                                    | "isNaN"
-                                    | "isFinite"
-                            )
-                            && let Some(row) =
-                                dictionary::active().rows_of(id.name.as_str()).find(|row| {
+                            && self.names_global("Math")
+                            // J105-LMF1: a host's row in the core row's place answers, or refuses, too.
+                            && let Some(row) = dictionary::active()
+                                .rows_of(&format!("Math.{}", m.property.name))
+                                .find(|row| {
                                     matches!(
                                         row.guard.position(),
                                         None | Some(dictionary::Position::Call)
                                     ) && !row.guard.typed()
-                                        // J105-LM0a (B): the lambda passes the arguments only.
-                                        && row.bind.is_empty()
                                 })
-                            && row.min_max().1 >= 1 =>
+                                .filter(|row| {
+                                    row.status == Status::Refuse || row.min_max() == (1, 1)
+                                }) =>
                     {
-                        let n = row.min_max().1;
-                        // J105-FMX (m3): `String` called on a Symbol answers its descriptive
-                        // string, which ToString (`_js_str`, also `+`'s) refuses.
-                        let helper = if id.name == "String" {
-                            "_js_fx_string".to_string()
-                        } else {
-                            row.helper().to_string()
-                        };
-                        let params: Vec<String> =
-                            (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
-                        let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
-                        out.push(Py::new(
-                            format!(
-                                "lambda {}, *_: {helper}({})",
-                                params.join(", "),
-                                pass.join(", ")
-                            ),
-                            LAMBDA,
-                        ));
+                        let name = format!("Math.{}", m.property.name);
+                        out.push(self.builtin_callback(row, &name, m.span)?);
+                    }
+                    // J105-FM2 row 3 (FM1 spec 3.4): a builtin function by name (`xs.map(String)`,
+                    // `xs.map(parseInt)`), called with as many of the callback's arguments as the
+                    // builtin takes, as JS passes them (`parseInt` reads the index as its radix:
+                    // `1,NaN,NaN`). J105-LM1b (M26): the phrase's row says so (`as_callback`).
+                    Expression::Identifier(id)
+                        if self.names_global(id.name.as_str())
+                            && let Some(row) =
+                                dictionary::active().callback_row(id.name.as_str()) =>
+                    {
+                        out.push(self.builtin_callback(row, id.name.as_str(), id.span)?);
                     }
                     // J105-FM2 row 3 (FM1 spec 3.4): a function value by name (a parameter, a local,
                     // a module binding that holds one): handed over as it is, cut to the arguments
@@ -232,7 +199,9 @@ impl<'s> Lowerer<'s> {
                     // (`xs.map(encodeURIComponent)`): its value object, which takes the arguments
                     // its JS function declares (`_JsBuiltin`); a class is a loud stop.
                     Expression::Identifier(id)
-                        if self.builtin_named(id.name.as_str()).is_some() =>
+                        if self
+                            .builtin_named(id.name.as_str(), id.span.start)
+                            .is_some() =>
                     {
                         let value = self.expr(e);
                         if value.code == "None" {
@@ -552,8 +521,8 @@ impl<'s> Lowerer<'s> {
         match strip(callee) {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
-                self.async_locals.contains(name)
-                    || (self.is_scoped(name) && !self.kept_locals.contains(&self.local_base(name)))
+                self.is_async_local(id)
+                    || (self.is_scoped(name) && !self.holds(&self.kept_locals, id))
             }
             Expression::StaticMemberExpression(m) => {
                 if let Expression::Identifier(ns) = strip(&m.object)
@@ -623,8 +592,7 @@ impl<'s> Lowerer<'s> {
         if self.ctx.promise_model
             && let Expression::Identifier(id) = strip(&c.callee)
             && pm_timer_global(id.name.as_str()).is_some()
-            && !self.is_local(id.name.as_str())
-            && !self.globals.contains_key(id.name.as_str())
+            && self.names_global(id.name.as_str())
         {
             for arg in &c.arguments {
                 if let Some(Expression::ArrowFunctionExpression(a)) = arg.as_expression().map(strip)
@@ -637,6 +605,7 @@ impl<'s> Lowerer<'s> {
             Expression::StaticMemberExpression(m)
                 if m.property.name == "reduceRight"
                     || m.property.name == "reduce"
+                        && rows::core_only(".reduce")
                         && dictionary::active()
                             .method("reduce")
                             .is_some_and(|row| row.id == "method.reduce") =>
@@ -792,7 +761,7 @@ impl<'s> Lowerer<'s> {
         // J105-AS1: `Promise(...)` called without `new`: V8's TypeError, after its arguments.
         if self.ctx.promise_model
             && matches!(strip(&c.callee), Expression::Identifier(id)
-                if id.name == "Promise" && !self.is_local("Promise") && !self.is_scoped("Promise"))
+                if id.name == "Promise" && self.names_global("Promise"))
         {
             self.pm_used = true;
             let Some(args) = self.args(&c.arguments, None, false) else {
@@ -808,7 +777,7 @@ impl<'s> Lowerer<'s> {
         }
         if let Expression::StaticMemberExpression(m) = strip(&c.callee) {
             let name = m.property.name.as_str();
-            if matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Promise" && !self.is_local("Promise"))
+            if matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Promise" && self.names_global("Promise"))
             {
                 // J105-AS1: package mode: the statics of `_async.py`.
                 if self.ctx.promise_model {
@@ -874,7 +843,7 @@ impl<'s> Lowerer<'s> {
                 // (below 16**13 = 2**52, an index). `x` is evaluated first and nothing else can
                 // throw before the hash reads it, as in JS.
                 if name == "parseInt"
-                    && !self.is_local(name)
+                    && self.names_global(name)
                     && let Some((alg, data, digits)) = self.hash_int_chain(c)
                 {
                     self.imports
@@ -909,7 +878,7 @@ impl<'s> Lowerer<'s> {
                         }
                     };
                 }
-                if !self.is_local(name) {
+                if self.names_global(name) {
                     // J105-LM3 (M11): a phrase whose rows read type facts has its arguments lowered before a
                     // row is chosen; a count no row of it takes is refused first (a spread counts as one).
                     if self.no_row_takes(name, c.arguments.len()) {
@@ -931,7 +900,7 @@ impl<'s> Lowerer<'s> {
                     span: c.span,
                     callee: None,
                 };
-                if !self.is_local(name)
+                if self.names_global(name)
                     && let Some(row) = match self.pick(&call) {
                         rows::Pick::Done(py) => return py,
                         rows::Pick::Base(row) => Some(row),
@@ -1183,21 +1152,22 @@ impl<'s> Lowerer<'s> {
                     && c.arguments.is_empty()
                     && let Expression::NewExpression(n) = strip(&m.object)
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
-                    && !self.is_local("Date")
+                    && self.names_global("Date")
                     && n.arguments.is_empty()
-                    && let Some(now) = dictionary::active().static_call("Date", "now")
+                    && rows::core_only("Date")
+                    && let Some(now) = self.ask_static("Date", "now", (&[], Vec::new()), c.span)
                 {
                     // J89-4a: `new Date().toISOString()` is the clock now: `new Date(Date.now())`. J105-LM3
-                    // (M14): the fused phrase's clock is the `date.now` row's.
-                    self.rows.selected.push((c.span, now.id.clone()));
-                    return returned(Ret::Str, format!("_js_date_to_iso({}())", now.helper()));
+                    // (M14): the fused phrase's clock is the `date.now` row's, a host's in its place included.
+                    return returned(Ret::Str, format!("_js_date_to_iso({})", now.code));
                 }
                 if method == "toISOString"
                     && c.arguments.is_empty()
                     && let Expression::NewExpression(n) = strip(&m.object)
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
-                    && !self.is_local("Date")
+                    && self.names_global("Date")
                     && n.arguments.len() == 1
+                    && rows::core_only("Date")
                 {
                     let Some(args) = self.args(&n.arguments, None, false) else {
                         return Py::atom("None");
@@ -1220,8 +1190,10 @@ impl<'s> Lowerer<'s> {
                     && c.arguments.is_empty()
                     && let Expression::NewExpression(n) = strip(&m.object)
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
-                    && !self.is_local("Date")
+                    && self.names_global("Date")
                     && n.arguments.len() == 1
+                    && rows::core_only("Date")
+                    && rows::core_only(&format!(".{method}"))
                 {
                     let Some(args) = self.args(&n.arguments, None, false) else {
                         return Py::atom("None");
@@ -1276,14 +1248,14 @@ impl<'s> Lowerer<'s> {
                     ));
                 }
                 if let Expression::Identifier(object) = strip(&m.object)
-                    && !self.is_local(object.name.as_str())
-                    && !self.classes.contains_key(object.name.as_str())
+                    && (self.names_global(object.name.as_str())
+                        || self.is_namespace(object.name.as_str()))
                 {
                     return self.static_call(object.name.as_str(), method, c);
                 }
                 // J105-FM4 (FM1 spec 7.1): `O.keys(x)`, `const O = Object`: the builtin's own static.
                 if let Expression::Identifier(object) = strip(&m.object)
-                    && let Some(builtin) = self.builtin_alias(object.name.as_str())
+                    && let Some(builtin) = self.builtin_alias(object)
                 {
                     return self.static_call(&builtin, method, c);
                 }
@@ -1292,8 +1264,7 @@ impl<'s> Lowerer<'s> {
                 // with the arguments as given; no row is a refusal, as for `ns.f(...)`.
                 if let Expression::StaticMemberExpression(inner) = strip(&m.object)
                     && let Expression::Identifier(ns) = strip(&inner.object)
-                    && !self.is_local(ns.name.as_str())
-                    && self.namespaces.contains_key(ns.name.as_str())
+                    && self.is_namespace(ns.name.as_str())
                 {
                     let dotted = format!("{}.{method}", inner.property.name);
                     return self.static_call(ns.name.as_str(), &dotted, c);
@@ -1368,8 +1339,7 @@ impl<'s> Lowerer<'s> {
                         args.join(", ")
                     ));
                 }
-                let class_method = self.ctx.class_methods.contains(method)
-                    || self.imported_methods.contains(method);
+                let class_method = self.class_method(method);
                 // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Method(method, class_method),
@@ -1466,7 +1436,7 @@ impl<'s> Lowerer<'s> {
                 // row in its place is written the general way) and takes the site's one argument as
                 // its callback; what the site claims is the row's `returns`. The forms' own helpers
                 // (`_js_bounded`, `_js_every_*`, `_js_sort_*`) stay in code: no row can name them.
-                let fused = if c.arguments.len() == 1 && callback == Some(0) {
+                let fused = if c.arguments.len() == 1 && callback == Some(0) && row.is_cores_own() {
                     row.id.as_str()
                 } else {
                     ""
@@ -1883,7 +1853,8 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 let optimistic = receiver.top || args.iter().any(|a| a.top);
-                if !optimistic
+                if row.is_cores_own()
+                    && !optimistic
                     && !spread
                     && (class_method || (args.len() >= min && args.len() <= max))
                     && let Some(fast) =
@@ -2147,8 +2118,8 @@ impl<'s> Lowerer<'s> {
     /// J103-U3 (J103-D9 design (d)): `BigInt(Math.trunc(y))`, `y` a name proven a finite float
     /// (`types::Fact::{f64, finite}`): `int(y)`, Python's exact truncation toward zero, is the integer
     /// `Math.trunc` keeps and `BigInt` takes (a `-0` truncation is `0n`, as `int(-0.5)` is `0`). J105-LM3
-    /// (M11): the fused argument is a proven int, so what is written of it is the row `global.BigInt.int`,
-    /// and nothing is fused where that is not the row that answers `BigInt` of a proven int (a host's is).
+    /// (M11): the fused argument is a proven int, so what is written of it is the row `global.BigInt.int`.
+    /// J105-LMF1: a host's row that answers `BigInt` of a proven int is given the same `int(y)`, or refuses it.
     fn bigint_trunc(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let int = Site {
             position: self.call_position(c.span),
@@ -2162,14 +2133,27 @@ impl<'s> Lowerer<'s> {
         };
         let row = dictionary::active()
             .select("BigInt", &int)
-            .filter(|row| row.id == "global.BigInt.int")?;
+            .filter(|row| !row.core || row.id == "global.BigInt.int" && row.is_cores_own())
+            .filter(|row| {
+                let (min, max) = row.min_max();
+                (min..=max).contains(&1) && rows::core_only("Math.trunc")
+            })?;
         let y = self.finite_float_trunc(&c.arguments)?;
-        self.rows.selected.push((c.span, row.id.clone()));
-        Some(Py {
-            is_big: true,
-            is_bigint: true,
-            ..Py::atom(format!("{}(int({y}))", row.helper()))
-        })
+        self.rows.chose(c.span, row);
+        if row.is_cores_own() {
+            return Some(Py {
+                is_big: true,
+                is_bigint: true,
+                ..Py::atom(format!("{}(int({y}))", row.helper()))
+            });
+        }
+        if row.status == dictionary::Status::Refuse {
+            return Some(self.refuse(c.span, row.why.clone()));
+        }
+        let mut all = row.bind.clone();
+        all.push(format!("int({y})"));
+        let code = format!("{}({})", row.helper(), all.join(", "));
+        Some(returned(ret_of(row.returns), code))
     }
 
     /// J105-LM2 (M15): the core row of `new <name>(...)` written with `args` arguments (a spread
@@ -2194,10 +2178,21 @@ impl<'s> Lowerer<'s> {
 
     /// J105-LM2 (M15): `n` refused with the text of the `refuse` row that holds at `new <name>(...)`,
     /// before its arguments are lowered.
-    fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
+    pub(super) fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
         let row = self
             .new_row(name, n.arguments.len())
             .filter(|row| row.status == Status::Refuse)?;
+        self.rows.selected.push((n.span, row.id.clone()));
+        Some(self.refuse(n.span, row.why.clone()))
+    }
+
+    /// J105-LM2c: `new Float64Array(...)` anywhere but a `const`'s initializer (which `assign.rs` writes), refused
+    /// in the words of the row `global.Float64Array.new`, whatever its arguments. `None` where a host's row answers.
+    fn refused_f64(&mut self, n: &NewExpression<'_>) -> Option<Py> {
+        self.new_row("Float64Array", n.arguments.len())?;
+        let row = dictionary::active()
+            .rows_of("Float64Array")
+            .find(|row| row.id == "global.Float64Array.new")?;
         self.rows.selected.push((n.span, row.id.clone()));
         Some(self.refuse(n.span, row.why.clone()))
     }
@@ -2218,7 +2213,12 @@ impl<'s> Lowerer<'s> {
             let Some(args) = self.args(&n.arguments, None, false) else {
                 return Py::atom("None");
             };
-            let mut all = vec![format!("_js_constructor_of({})", object.code), text];
+            // J105-LMF1: a host's row of the read `.constructor` answers here too.
+            let ctor = match self.pick_read(m, object) {
+                Ok(read) => read.code,
+                Err(object) => format!("_js_constructor_of({})", object.code),
+            };
+            let mut all = vec![ctor, text];
             all.extend(args);
             return Py::atom(format!("_js_new({})", all.join(", ")));
         }
@@ -2228,11 +2228,11 @@ impl<'s> Lowerer<'s> {
             return self.construct_value(n);
         };
         // J105-FM4: `new A(...)`, `const A = Array`: the builtin's own `new`.
-        let alias = self.builtin_alias(id.name.as_str());
+        let alias = self.builtin_alias(id);
         let name = alias.as_deref().unwrap_or(id.name.as_str());
-        if name == "Promise" && !self.is_local(name) {
+        if name == "Promise" && self.names_global(name) {
             // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
-            if self.ctx.promise_model && !self.is_scoped(name) {
+            if self.ctx.promise_model {
                 self.pm_used = true;
                 self.next_pm_handler = true;
                 let callback = expr_arrow_first(&n.arguments).then_some(0);
@@ -2253,15 +2253,17 @@ impl<'s> Lowerer<'s> {
             self.allow_promise_args(name, &n.arguments, false, held.as_ref());
         }
         if name == "Float64Array"
-            && !self.is_local(name)
-            && let Some(refused) = self.refused_new(name, n)
+            && self.names_global(name)
+            && let Some(refused) = self.refused_f64(n)
         {
             return refused;
         }
-        let shadowed = self.scopes.iter().any(|s| s.contains(name));
+        let shadowed = self.scopes.iter().any(|s| s.contains(name))
+            || self.catch_param(name).is_some()
+            || self.self_name(name).is_some();
         let class: Option<String> = if let Some(py) = self.classes.get(name).filter(|_| !shadowed) {
             Some(py.clone())
-        } else if self.is_local(name) {
+        } else if !self.names_global(name) {
             None
         } else {
             // J105-LM2 (M15): more arguments than the constructor's row takes: its `refuse` row.
@@ -2271,11 +2273,21 @@ impl<'s> Lowerer<'s> {
             match name {
                 // J105-LM2 (M15), J105-LM2b: the row says what is written (`_JsMap`, `_JsSet`, `_JsError`, ...);
                 // a host's row is `pick_new`'s below.
-                "Map" | "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet" => {
+                "Map" | "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet"
+                | "WeakRef" | "Proxy" => {
+                    // J105-RF2 (object model 7.1): a proxy's target's allocation site is a reflective receiver
+                    // (rule P): a trap-less proxy forwards descriptors and integrity levels to it.
+                    if name == "Proxy"
+                        && let Some(target) = n.arguments.first().and_then(|a| a.as_expression())
+                    {
+                        let recv = self.reflect_recv(target);
+                        self.note_site(recv, n.span);
+                    }
                     // J90-P: `new Map(Object.entries(x))` (or through a module `const` arrow
                     // `(v) => Object.entries(v)`): the Map built from the object's own keys at
                     // once (`_js_map_entries`), not through the entries array it would discard.
                     if name == "Map"
+                        && rows::core_only("Map")
                         && let Some(object) = n.arguments.first().and_then(|a| a.as_expression())
                         && let Some(source) = self.entries_source(object)
                     {
@@ -2287,33 +2299,11 @@ impl<'s> Lowerer<'s> {
                         };
                     }
                     self.new_row(name, n.arguments.len()).map(|row| {
-                        self.rows.selected.push((n.span, row.id.clone()));
+                        self.rows.chose(n.span, row);
                         row.helper().to_string()
                     })
                 }
                 "RegExp" => return self.dynamic_regex(n),
-                // J105-RF2 (object model 7.1): `new Proxy(target, handler)`. The target's
-                // allocation site is a reflective receiver (rule P): a trap-less proxy forwards
-                // descriptors and integrity levels to it.
-                "Proxy" => {
-                    if n.arguments.len() > 2 {
-                        return self.refuse(n.span, "argument count for new Proxy");
-                    }
-                    if let Some(target) = n.arguments.first().and_then(|a| a.as_expression()) {
-                        let recv = self.reflect_recv(target);
-                        self.note_site(recv, n.span);
-                    }
-                    Some("_js_px_new".to_string())
-                }
-                // ADLC B3 (#27), R2.19; J105-RF2 (object model 7.3): identity-held. `Proxy` and
-                // `WeakRef` have no row: a global row makes a name one a block may not bind
-                // (`is_mapped_global`), and a block binding of either compiles today.
-                "WeakRef" => {
-                    if n.arguments.len() > 1 {
-                        return self.refuse(n.span, "argument count for new WeakRef");
-                    }
-                    Some("_JsWeakRef".to_string())
-                }
                 _ => match self.ctx.adapters.global(name) {
                     Some(adapter) if matches!(adapter.kind, AdapterKind::Class(_)) => {
                         self.imports
@@ -2341,12 +2331,11 @@ impl<'s> Lowerer<'s> {
             }
             // J105-PM1 (object model 6.1): a name of the program (a function constructor, a
             // parameter, an import): `new` of its value.
-            if shadowed || !self.is_host_global(name) {
+            if shadowed || !self.names_global(name) {
                 return self.construct_value(n);
             }
             // J105-GE1: a `position = "new"` row of the global (`rows.rs`).
-            if !shadowed
-                && self.is_host_global(name)
+            if self.names_global(name)
                 // J105-LM3 (M11): a phrase whose typed rows are all of a call (`BigInt`) has no `new` row to ask.
                 && dictionary::active()
                     .rows_of(name)
@@ -2358,8 +2347,7 @@ impl<'s> Lowerer<'s> {
             // J105-FM4 (FM1 spec 7.1): `new Object(v)` and `new Array(a, b, ...)` (or a `const`
             // alias): the builtin value's own `new` (`_js_new`).
             if matches!(name, "Object" | "Array")
-                && !shadowed
-                && self.is_host_global(name)
+                && self.names_global(name)
                 && let Some(ctor) = self.pick_global_value(name, id.span)
             {
                 let text = py_str(self.text(n.callee.span()));
@@ -2381,8 +2369,8 @@ impl<'s> Lowerer<'s> {
         let args: Vec<String> = lowered.iter().map(|a| a.code.clone()).collect();
         // J91-1 (#341): the builtin `Map` (not a compiled class or a local of that name, both
         // handled above) constructs a `_JsMap` itself, or raises.
-        let builtin_map = name == "Map" && !shadowed && !self.classes.contains_key(name);
-        let builtin_set = name == "Set" && !shadowed && !self.classes.contains_key(name);
+        let builtin_map = name == "Map" && self.names_global(name);
+        let builtin_set = name == "Set" && self.names_global(name);
         // J91-3 (#341): a Map or Set just made is `own`. One made empty holds nothing yet, so what
         // its entries are is vacuous (`Fact::top`); a Set made from a list proven `own` or a frozen
         // constant's elements, every one a `str`, holds exactly those `str`s (`_JsSet` keeps a
@@ -2414,6 +2402,11 @@ impl<'s> Lowerer<'s> {
             ..Py::atom(format!("{class}({})", args.join(", ")))
         }
     }
+    /// A compiled class (or an adapter class) declares a method `name`, so the receiver decides.
+    pub(super) fn class_method(&self, name: &str) -> bool {
+        self.ctx.class_methods.contains(name) || self.imported_methods.contains(name)
+    }
+
     /// J105-FM3: whether `e` is a name proven a string.
     /// J105-G1A (row 2): `e` is a name, not annotated (but `any` / `unknown`), nothing proves to
     /// be a string, number, boolean, array,
@@ -2577,13 +2570,5 @@ pub(super) fn callee_text_opt(e: &Expression<'_>) -> Option<String> {
         }
         Expression::CallExpression(c) => Some(format!("{}(...)", callee_text_opt(&c.callee)?)),
         other => (!has_optional(other)).then(|| callee_text(other)).flatten(),
-    }
-}
-
-pub(super) fn is_nullish_literal(e: &Expression<'_>) -> bool {
-    match strip(e) {
-        Expression::NullLiteral(_) => true,
-        Expression::Identifier(id) => id.name == "undefined",
-        _ => false,
     }
 }

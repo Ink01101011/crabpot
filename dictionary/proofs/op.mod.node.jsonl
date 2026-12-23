@@ -1,0 +1,52 @@
+{"node": "26.13.0", "flags": []}
+{"id": "texts", "canon": "[2,0]"}
+{"id": "bad-text", "canon": "NaN"}
+{"id": "null-undefined", "canon": "NaN"}
+{"id": "booleans", "canon": "0"}
+{"id": "bigints", "canon": "1n"}
+{"id": "mix-bigint-number", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "mix-number-bigint", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "special", "canon": "[NaN,NaN,NaN,NaN,NaN,NaN,-0,5]"}
+{"id": "objects", "canon": "[2,4,0,2,NaN]"}
+{"id": "order", "canon": "[0,[\"l\",\"r\"]]"}
+{"id": "sign", "canon": "-0"}
+{"id": "ints", "canon": "1"}
+{"id": "negative", "canon": "-1"}
+{"id": "fractions", "canon": "0.1"}
+{"id": "zero-right", "canon": "NaN"}
+{"id": "past-2-53", "canon": "0"}
+{"id": "huge", "canon": "6"}
+{"id": "bigint-zero", "canon": "throw(\"RangeError\",\"Division by zero\")"}
+{"id": "fraction", "canon": "1.5"}
+{"id": "fraction-negative", "canon": "-1.5"}
+{"id": "gen.arg0.0", "canon": "0"}
+{"id": "gen.arg0.1", "canon": "0"}
+{"id": "gen.arg0.2", "canon": "NaN"}
+{"id": "gen.arg0.3", "canon": "0"}
+{"id": "gen.arg0.4", "canon": "0"}
+{"id": "gen.arg0.5", "canon": "0"}
+{"id": "gen.arg0.6", "canon": "NaN"}
+{"id": "gen.arg0.7", "canon": "0"}
+{"id": "gen.arg0.8", "canon": "NaN"}
+{"id": "gen.arg0.9", "canon": "NaN"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.12", "canon": "NaN"}
+{"id": "gen.arg0.13", "canon": "NaN"}
+{"id": "gen.arg0.14", "canon": "NaN"}
+{"id": "gen.arg0.15", "canon": "0"}
+{"id": "gen.arg1.1", "canon": "NaN"}
+{"id": "gen.arg1.2", "canon": "NaN"}
+{"id": "gen.arg1.3", "canon": "NaN"}
+{"id": "gen.arg1.4", "canon": "0"}
+{"id": "gen.arg1.5", "canon": "NaN"}
+{"id": "gen.arg1.6", "canon": "NaN"}
+{"id": "gen.arg1.7", "canon": "NaN"}
+{"id": "gen.arg1.8", "canon": "NaN"}
+{"id": "gen.arg1.9", "canon": "NaN"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg1.12", "canon": "NaN"}
+{"id": "gen.arg1.13", "canon": "NaN"}
+{"id": "gen.arg1.14", "canon": "NaN"}
+{"id": "gen.arg1.15", "canon": "NaN"}

@@ -1,62 +1,15 @@
 //! J105-LM5 (M21, M23): `instanceof`, `typeof`, `delete`, `-x` and `~x` are operator rows of the meaning
-//! dictionary; J105-LM5b (M22): so are equality and the logical operators. The compiled text is the same as before the move, so what is proven here is that the ROW
+//! dictionary; J105-LM5b (M22): so are equality and the logical operators;
+//! J105-LM10 (M24): and comparison, arithmetic and the bitwise operators. The compiled text is the same as before the move, so what is proven here is that the ROW
 //! decides: each site records its row, and a row whose `py` is changed changes the output.
 
-use std::sync::Arc;
+mod lm_support;
 
-use crabpot::dictionary::{self, CORE_FILES, HostLayer};
+use crabpot::dictionary;
+use lm_support::{compile, row_decides};
 
 fn options(edits: &[(&str, &str, &str)]) -> crabpot::Options {
-    let mut host = crabpot::Host::default();
-    if !edits.is_empty() {
-        let mut files: Vec<(&str, String)> = CORE_FILES
-            .iter()
-            .map(|(f, t)| (*f, t.to_string()))
-            .collect();
-        for (id, from, to) in edits {
-            let head = format!("id      = \"{id}\"\n");
-            let (_, text) = files
-                .iter_mut()
-                .find(|(_, t)| t.contains(&head))
-                .unwrap_or_else(|| panic!("no row {id}"));
-            let at = text.find(&head).unwrap();
-            let end = text[at..].find("\n[[").map_or(text.len(), |n| at + n);
-            let row = text[at..end].to_string();
-            assert!(row.contains(from), "{id}: no {from} in {row}");
-            text.replace_range(at..end, &row.replacen(from, to, 1));
-        }
-        let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
-        let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
-        host.dictionary = Some(HostLayer {
-            dictionary: Box::leak(Box::new(loaded)),
-            rows: Vec::new(),
-        });
-    }
-    crabpot::Options {
-        runtime_module: Some("._crabpot_runtime".to_string()),
-        host: Arc::new(host),
-        ..crabpot::Options::default()
-    }
-}
-
-fn compile(body: &str, edits: &[(&str, &str, &str)]) -> Result<(String, Vec<String>), String> {
-    let src = format!("export function f(x: any, y: any): unknown {{\n  return {body};\n}}\n");
-    match crabpot::compile_modules(&[("src/a.ts", &src)], &options(edits)) {
-        Ok(modules) => {
-            let ids = modules[0].selected_rows.iter().map(|r| r.2.clone());
-            Ok((modules[0].code.clone(), ids.collect()))
-        }
-        Err(lines) => Err(lines.join("\n")),
-    }
-}
-
-/// `body` selects the row `id` and writes `py`; with the row's `from` changed to `to`, it writes `changed`.
-fn row_decides(body: &str, id: &str, py: &str, from: &str, to: &str, changed: &str) {
-    let (code, ids) = compile(body, &[]).unwrap_or_else(|e| panic!("{body}: {e}"));
-    assert!(code.contains(py), "{body}: no {py} in {code}");
-    assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
-    let (code, _) = compile(body, &[(id, from, to)]).unwrap_or_else(|e| panic!("{body}: {e}"));
-    assert!(code.contains(changed), "{body}: no {changed} in {code}");
+    lm_support::options(crabpot::Host::default(), edits)
 }
 
 fn refused(body: &str, edits: &[(&str, &str, &str)]) -> String {
@@ -103,11 +56,34 @@ fn instanceof_a_builtin_is_the_row_of_its_name() {
             &format!("return {py}(x{right})"),
             &format!("\"{py}\""),
             "\"_js_boolean\"",
-            "return _js_boolean(x)",
+            &format!("return _js_boolean(x{right})"),
         );
     }
     let rows = dictionary::core().rows_of("op:instanceof").count();
     assert_eq!(rows, INSTANCEOF.len() + 1, "a row this list does not name");
+}
+
+/// J105-LM5c: the right operand is the row's word (`bind`), a runtime class or the builtin's name.
+#[test]
+fn the_right_operand_is_the_word_of_its_row() {
+    for (name, from, to, line) in [
+        (
+            "Map",
+            "[\"_JsMap\"]",
+            "[\"_JsRegExp\"]",
+            "_js_instanceof(x, _JsRegExp)",
+        ),
+        (
+            "Set",
+            "'\"Set\"'",
+            "'\"Map\"'",
+            "_js_instanceof_builtin(x, \"Map\")",
+        ),
+    ] {
+        let id = format!("op.instanceof.{name}");
+        let (code, _) = compile(&format!("x instanceof {name}"), &[(&id, from, to)]).unwrap();
+        assert!(code.contains(&format!("return {line}")), "{name}: {code}");
+    }
 }
 
 #[test]
@@ -222,6 +198,8 @@ fn the_right_operand_is_the_global_only_where_nothing_shadows_it() {
     for (name, line) in [
         ("Array", "return _js_instanceof_builtin(x, \"Array\")"),
         ("TypeError", "return _js_instanceof(x, _JsTypeError)"),
+        ("Map", "return _js_instanceof(x, _JsMap)"),
+        ("Date", "return _js_is_date(x)"),
     ] {
         let src = format!("const A = {name};\nexport const f = (x: any) => x instanceof A;\n");
         let (ids, got) = instance_line(&[("src/a.ts", &src)]);
@@ -603,4 +581,286 @@ fn a_logical_operator_is_its_row() {
             "{text}"
         );
     }
+}
+
+/// J105-LM10: `<`, `<=`, `>` and `>=`: two proven numbers are the `same-number` row, whatever wraps them; the rest
+/// is the general one.
+#[test]
+fn a_comparison_is_its_row() {
+    for (op, name, py) in [
+        ("<", "lt", "_js_lt"),
+        ("<=", "le", "_js_le"),
+        (">", "gt", "_js_gt"),
+        (">=", "ge", "_js_ge"),
+    ] {
+        let general = format!("op.{name}");
+        for (left, right) in [("x", "y"), ("\"a\"", "\"b\""), ("x", "1")] {
+            row_decides(
+                &format!("{left} {op} {right}"),
+                &general,
+                &format!("return {py}({left}, {right})\n"),
+                &format!("\"{py}\""),
+                "\"_js_loose_eq\"",
+                &format!("return _js_loose_eq({left}, {right})\n"),
+            );
+        }
+        for (left, right) in [("[x].length", "1"), ("2.5", "[y].length")] {
+            let written = |e: &str| match e {
+                "[x].length" => "len([x])".to_string(),
+                "[y].length" => "len([y])".to_string(),
+                e => e.to_string(),
+            };
+            let (l, r) = (written(left), written(right));
+            row_decides(
+                &format!("{left} {op} {right}"),
+                &format!("{general}.same-number"),
+                &format!("return {l} {op} {r}\n"),
+                &format!("\"{op}\""),
+                "\"!=\"",
+                &format!("return {l} != {r}\n"),
+            );
+        }
+        for (body, id) in [
+            ("x", general.clone()),
+            ("[x].length", format!("{general}.same-number")),
+        ] {
+            let text = refused(&format!("{body} {op} 1"), &[refusing(&id)]);
+            assert!(text.contains("unsupported the row's own words, "), "{text}");
+        }
+    }
+}
+
+/// J105-LM10: `+ - * / %`: the general row, whose helper the lowering writes with its facts.
+#[test]
+fn arithmetic_is_its_row() {
+    for (op, name, py) in [
+        ("+", "add", "_js_add"),
+        ("-", "sub", "_js_sub"),
+        ("*", "mul", "_js_mul"),
+        ("/", "div", "_js_div"),
+        ("%", "mod", "_js_mod"),
+    ] {
+        let id = format!("op.{name}");
+        for (left, right) in [("x", "y"), ("x", "1"), ("\"a\"", "1")] {
+            row_decides(
+                &format!("{left} {op} {right}"),
+                &id,
+                &format!("{py}({left}, {right})"),
+                &format!("\"{py}\""),
+                "\"_js_loose_eq\"",
+                &format!("return _js_loose_eq({left}, {right})\n"),
+            );
+        }
+        let text = refused(&format!("x {op} y"), &[refusing(&id)]);
+        assert!(text.contains("unsupported the row's own words, "), "{text}");
+    }
+}
+
+/// J105-LM10: two proven numbers and two proven strings: the row says the operator (or the helper), the number model
+/// how the answer is spelled: int-when-exact, native beside a proven float or between two indices.
+#[test]
+fn the_number_model_spells_the_row_of_two_numbers() {
+    for (body, id, line, from, to, changed) in [
+        (
+            "[x].length + 1",
+            "op.add.same-number",
+            "len([x]) + 1",
+            "\"+\"",
+            "\"-\"",
+            "len([x]) - 1",
+        ),
+        (
+            "[x].length - 0.5",
+            "op.sub.same-number",
+            "_js_double_out(len([x]) - 0.5)",
+            "\"-\"",
+            "\"*\"",
+            "_js_double_out(len([x]) * 0.5)",
+        ),
+        (
+            "Math.abs(x) + 1",
+            "op.add.same-number",
+            "_js_num(_js_abs(x) + 1)",
+            "\"+\"",
+            "\"-\"",
+            "_js_num(_js_abs(x) - 1)",
+        ),
+        (
+            "[x].length * 0.5",
+            "op.mul.same-number",
+            "_js_double_out(len([x]) * 0.5)",
+            "\"*\"",
+            "\"+\"",
+            "_js_double_out(len([x]) + 0.5)",
+        ),
+        (
+            "0.5 / [x].length",
+            "op.div.same-number",
+            "_js_double_out(_js_fdiv(0.5, len([x])))",
+            "\"_js_fdiv\"",
+            "\"_js_loose_eq\"",
+            "_js_loose_eq(0.5, len([x]))",
+        ),
+        (
+            "typeof x + typeof y",
+            "op.add.same-string",
+            "_js_cat(_js_typeof(x), _js_typeof(y))",
+            "\"_js_cat\"",
+            "\"_js_loose_eq\"",
+            "_js_loose_eq(_js_typeof(x), _js_typeof(y))",
+        ),
+    ] {
+        let (line, changed) = (format!("return {line}\n"), format!("return {changed}\n"));
+        row_decides(body, id, &line, from, to, &changed);
+        let text = refused(body, &[refusing(id)]);
+        assert!(text.contains("unsupported the row's own words, "), "{text}");
+    }
+    // Neither a proven float: int-when-exact, in the word of the general row.
+    for (op, id, general, py) in [
+        ("*", "op.mul.same-number", "op.mul", "_js_mul"),
+        ("/", "op.div.same-number", "op.div", "_js_div"),
+    ] {
+        let body = format!("[x].length {op} 2");
+        let (code, mut ids) = compile(&body, &[]).unwrap();
+        ids.retain(|id| id.starts_with("op."));
+        assert!(
+            code.contains(&format!("return {py}(len([x]), 2)\n")),
+            "{code}"
+        );
+        assert_eq!(ids, [id]);
+        let edit = (general, py, "_js_mod");
+        let (code, _) = compile(&body, &[edit]).unwrap();
+        assert!(code.contains("return _js_mod(len([x]), 2)\n"), "{code}");
+    }
+}
+
+/// J105-LM10: `**` with another helper in its row (the core's own word was written whatever the row said).
+#[test]
+fn a_power_is_its_row() {
+    for body in ["x ** y", "2 ** 3"] {
+        let (l, r) = body.split_once(" ** ").unwrap();
+        let (code, ids) = compile(body, &[]).unwrap();
+        let core = if l == "2" { "8" } else { "_js_pow(x, y)" };
+        assert!(code.contains(&format!("return {core}\n")), "{code}");
+        assert_eq!(ids, ["op.pow"]);
+        let edit = ("op.pow", "\"_js_pow\"", "\"_js_loose_eq\"");
+        let (code, _) = compile(body, &[edit]).unwrap();
+        assert!(
+            code.contains(&format!("return _js_loose_eq({l}, {r})\n")),
+            "{code}"
+        );
+    }
+}
+
+/// The bitwise operators: the operator, its row, its helper, its BigInt helper, and `6 <op> 3` as it is written.
+const BITWISE: &[(&str, &str, &str, &str, &str)] = &[
+    ("&", "op.bitwise-and", "_js_band", "_js_big_and", "2"),
+    ("|", "op.bitwise-or", "_js_bor", "_js_big_or", "7"),
+    ("^", "op.bitwise-xor", "_js_bxor", "_js_big_xor", "5"),
+    ("<<", "op.shift-left", "_js_shl", "_js_big_shl", "48"),
+    (
+        ">>",
+        "op.shift-right",
+        "_js_sar",
+        "_js_big_sar",
+        "_js_sar(6, 3)",
+    ),
+    (
+        ">>>",
+        "op.shift-right-zero",
+        "_js_ushr",
+        "_js_big_ushr",
+        "_js_ushr(6, 3)",
+    ),
+];
+
+/// J105-LM10: a bitwise operator is its row, folded literals included.
+#[test]
+fn a_bitwise_operator_is_its_row() {
+    for (op, id, py, _, folded) in BITWISE {
+        let (from, to) = (format!("\"{py}\""), "\"_js_loose_eq\"");
+        for (left, right) in [("x", "y"), ("x", "3"), ("6", "3")] {
+            let core = match left {
+                "6" => folded.to_string(),
+                _ => format!("{py}({left}, {right})"),
+            };
+            row_decides(
+                &format!("{left} {op} {right}"),
+                id,
+                &format!("return {core}\n"),
+                &from,
+                to,
+                &format!("return _js_loose_eq({left}, {right})\n"),
+            );
+            let text = refused(&format!("{left} {op} {right}"), &[refusing(id)]);
+            assert!(text.contains("unsupported the row's own words, "), "{text}");
+        }
+    }
+}
+
+/// J105-LM10: two proven BigInts are the row `op.<name>.bigint`. Where one is, the general row answers in that row's
+/// helper (the operator is the BigInt one, or its TypeError).
+#[test]
+fn an_operator_of_a_bigint_is_its_bigint_row() {
+    let big = "BigInt(3)";
+    for (op, id, _, py, _) in BITWISE {
+        let (row, from, to) = (
+            format!("{id}.bigint"),
+            format!("\"{py}\""),
+            "\"_js_loose_eq\"",
+        );
+        for (body, id) in [
+            (format!("{big} {op} {big}"), row.as_str()),
+            (format!("{big} {op} x"), id),
+            (format!("x {op} {big}"), id),
+        ] {
+            let args = body
+                .replace(big, "_JsBigInt(3)")
+                .replace(&format!(" {op} "), ", ");
+            let (code, ids) = compile(&body, &[]).unwrap();
+            assert!(
+                code.contains(&format!("return {py}({args})\n")),
+                "{body}: {code}"
+            );
+            assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
+            let (code, _) = compile(&body, &[(&row, &from, to)]).unwrap();
+            assert!(
+                code.contains(&format!("return _js_loose_eq({args})\n")),
+                "{body}: {code}"
+            );
+            let text = refused(&body, &[refusing(&row)]);
+            assert!(
+                text.contains("unsupported the row's own words, "),
+                "{body}: {text}"
+            );
+        }
+    }
+    for (op, id, line, py) in [
+        ("+", "op.add.bigint", "_JsBigInt(3 + 3)", "_js_add"),
+        (
+            "**",
+            "op.pow.bigint",
+            "_js_pow(_JsBigInt(3), _JsBigInt(3))",
+            "_js_pow",
+        ),
+    ] {
+        row_decides(
+            &format!("{big} {op} {big}"),
+            id,
+            &format!("return {line}\n"),
+            &format!("\"{py}\""),
+            "\"_js_loose_eq\"",
+            "return _js_loose_eq(_JsBigInt(3), _JsBigInt(3))\n",
+        );
+    }
+}
+
+/// J105-LM10: a type known only as "that, unless nullish, and not nullish" is not told to the row: the general row and
+/// the text before the rows.
+#[test]
+fn a_type_known_through_nn_only_keeps_the_general_row() {
+    let operand = |v: &str| format!("(typeof {v} === \"bigint\" ? {v} : BigInt(5))");
+    let (code, ids) = compile(&format!("{} & {}", operand("x"), operand("y")), &[]).unwrap();
+    assert!(code.contains("return _js_band("), "{code}");
+    assert!(ids.iter().any(|i| i == "op.bitwise-and"), "{ids:?}");
 }

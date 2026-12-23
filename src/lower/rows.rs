@@ -21,14 +21,14 @@ use oxc_ast::ast::*;
 use oxc_span::Span;
 
 use super::{
-    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, len_idx, py_str, quiet, receiver_ret, ret_of,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, js_num, len_idx, py_str, quiet, receiver_ret, ret_of,
     returned, row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
-    self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
-    V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE, V_NULL,
-    V_OBJECT, V_STR, V_UNDEF,
+    self, ArgSite, Dictionary, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status,
+    V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE,
+    V_NULL, V_OBJECT, V_STR, V_UNDEF,
 };
 use crate::types::Fact;
 
@@ -43,6 +43,17 @@ pub(super) struct RowState {
     /// J105-GEX (GER B1): each site where a row was chosen (`Base`, a refusal or a written row), and
     /// the row's id. `dict verify` reads it to prove a case selected the row under test.
     pub(super) selected: Vec<(Span, String)>,
+}
+
+impl RowState {
+    /// J105-LMF1: `row` translates the site at `span`, written by the lowering's own code: its selection and
+    /// its `warn` (spec 2.1) are recorded, as `Lowerer::write` records them.
+    pub(super) fn chose(&mut self, span: Span, row: &Meaning) {
+        self.selected.push((span, row.id.clone()));
+        if let Some(warn) = &row.warn {
+            self.warnings.push((span, warn.clone()));
+        }
+    }
 }
 
 /// The answer of `Lowerer::pick`.
@@ -142,13 +153,80 @@ fn literal(e: &Expression<'_>) -> Option<(LitKind, Option<LitValue>)> {
 }
 
 /// What an operator site knows of one operand (spec 3): its proven values, and its literal when `e` is one.
-fn operand_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
+pub(super) fn operand_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
     let literal = e.and_then(literal);
     let mut values = values_of(&py.fact());
     if let Some((kind, _)) = &literal {
         values &= kind.values();
     }
     ArgSite { values, literal }
+}
+
+/// The values of a JS number (spec 3, type `number`).
+pub(super) const NUMBER: u16 = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
+
+/// The values of a string (type `string`).
+pub(super) const STRING: u16 = V_STR;
+
+/// J105-LM10: the row of `op:<op>` in `d` for the operands `args`, where no site is recorded: a compound assignment
+/// (the core's), or a word the number model borrows.
+pub(super) fn row_of<'d>(d: &'d Dictionary, op: &str, args: Vec<ArgSite>) -> Option<&'d Meaning> {
+    d.select(&format!("op:{op}"), &op_site(args, None))
+}
+
+/// J105-LM10: the row of `op:<op>` for two BigInts.
+pub(super) fn bigint_row(op: &str) -> Option<&'static Meaning> {
+    let big = || ArgSite {
+        values: V_BIGINT,
+        literal: None,
+    };
+    row_of(dictionary::active(), op, vec![big(), big()])
+}
+
+/// J105-LM10: the helper of the unguarded row of the phrase `js` in `d`.
+pub(super) fn general_word<'d>(d: &'d Dictionary, js: &str) -> Option<&'d str> {
+    d.rows_of(js).find(|row| !row.guarded).map(Meaning::helper)
+}
+
+/// The site of an operator (spec 3): its operands, and the global the right one of `instanceof` names.
+fn op_site(args: Vec<ArgSite>, right: Option<&str>) -> Site {
+    Site {
+        position: Position::Call,
+        receiver: V_ALL,
+        args,
+        spread: false,
+        right: right.map(str::to_string),
+    }
+}
+
+/// J105-LM10 (M24): what a binary operator's site knows of its two operands. A type known only through `Fact::nn` (a
+/// `const` of `string | undefined` proven defined, `typeof x === 'number' ? x : 5`) is not told to the row: the number
+/// model reads the operand's own flags, and the text is as it was before the rows.
+pub(super) fn operand_sites(left: &Py, right: &Py, b: &BinaryExpression<'_>) -> [ArgSite; 2] {
+    [(left, &b.left), (right, &b.right)].map(|(py, e)| {
+        let literal = literal(e);
+        let mut values = values_of(&Fact {
+            nn: None,
+            ..py.fact()
+        });
+        if let Some((kind, _)) = &literal {
+            values &= kind.values();
+        }
+        ArgSite { values, literal }
+    })
+}
+
+/// J105-LM10: `site` where the lowering takes the operand as one of `values` though its fact says less: the
+/// number model wraps it (`_js_num`), or a fixed-point round has not proven it yet.
+pub(super) fn read_as(site: ArgSite, values: u16) -> ArgSite {
+    ArgSite {
+        values: if site.values & !values == 0 {
+            site.values
+        } else {
+            values
+        },
+        ..site
+    }
 }
 
 /// The value classes (spec 3, `dictionary::V_*`) a proven fact allows; `V_ALL` for an optimistic
@@ -493,6 +571,42 @@ impl Lowerer<'_> {
         vec![Py::atom(name)]
     }
 
+    /// J105-LMF1: write the static call `ns.name(<args>)`, its arguments already lowered, with the row that
+    /// holds there (a host's), or refuse it with the row's text; `None` when no row holds.
+    pub(super) fn ask_static(
+        &mut self,
+        ns: &str,
+        name: &str,
+        args: (&[Argument<'_>], Vec<Py>),
+        span: Span,
+    ) -> Option<Py> {
+        let (args, lowered) = args;
+        let call = RowCall {
+            phrase: Phrase::Static(ns, name),
+            position: Position::Call,
+            receiver: None,
+            args,
+            span,
+            callee: None,
+        };
+        let sites = args.iter().zip(&lowered);
+        let site = Site {
+            position: Position::Call,
+            receiver: V_ALL,
+            args: sites
+                .map(|(arg, py)| operand_site(py, arg.as_expression()))
+                .collect(),
+            spread: has_spread(args),
+            right: None,
+        };
+        let row = dictionary::active().select(&call.phrase.js(), &site)?;
+        self.rows.selected.push((span, row.id.clone()));
+        if row.status == Status::Refuse {
+            return Some(self.refuse(span, row.why.clone()));
+        }
+        Some(self.write(row, &call, None, lowered))
+    }
+
     /// Write the site with `row` (spec 2.3): its arity checked, its `warn` recorded.
     fn write(
         &mut self,
@@ -544,11 +658,9 @@ impl Lowerer<'_> {
             // effect; a method's receiver is still evaluated, first.
             Emit::Value => match &receiver {
                 Some(r) => format!("({}, {py})[1]", r.code),
-                // J105-LM0a (X1): a negative numeric literal is an operator in Python, so it is
-                // written in parentheses, as the lowering writes `Number.MIN_SAFE_INTEGER`.
-                None if py.starts_with('-') && dictionary::is_numeric_literal(py) => {
-                    format!("({py})")
-                }
+                // J105-LM0a (X1), J105-LM1b (X2): a negative literal, or a negated loanword, is an
+                // operator in Python, so it is written in parentheses (`Number.MIN_SAFE_INTEGER`).
+                None if py.starts_with('-') => format!("({py})"),
                 None => py.to_string(),
             },
             Emit::Call | Emit::Binop => {
@@ -642,6 +754,47 @@ impl Lowerer<'_> {
         }
     }
 
+    /// J105-LM1b (M26, spec 2.7 K): the builtin `name` named as a callback, written by the row
+    /// `Dictionary::callback_row` chose: a lambda that calls the row's `as_callback` helper (a host row
+    /// in a core row's place may name none: its `py`) with the first `max` of the callback's arguments.
+    /// `None`: refused.
+    pub(super) fn builtin_callback(
+        &mut self,
+        row: &'static Meaning,
+        name: &str,
+        span: Span,
+    ) -> Option<Py> {
+        self.rows.selected.push((span, row.id.clone()));
+        if row.status == Status::Refuse {
+            self.refuse(span, row.why.clone());
+            return None;
+        }
+        let (_, max) = row.min_max();
+        if max == 0 || max == usize::MAX {
+            let construct =
+                format!("{name} as a callback (its dictionary row's arity has no such call)");
+            self.refuse(span, construct);
+            return None;
+        }
+        if let Some(warn) = &row.warn {
+            self.rows.warnings.push((span, warn.clone()));
+        }
+        let helper = row.as_callback.as_deref().unwrap_or(row.helper());
+        let params: Vec<String> = (0..max)
+            .map(|k| format!("_js_a{k}=_JS_UNDEFINED"))
+            .collect();
+        let passed = (0..max).map(|k| format!("_js_a{k}"));
+        let passed: Vec<String> = row.bind.iter().cloned().chain(passed).collect();
+        Some(Py::new(
+            format!(
+                "lambda {}, *_: {helper}({})",
+                params.join(", "),
+                passed.join(", ")
+            ),
+            LAMBDA,
+        ))
+    }
+
     /// J105-GE1: `new <name>(...)` of an unshadowed global no code of the lowering builds: its
     /// `position = "new"` row, if one holds.
     pub(super) fn pick_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
@@ -669,23 +822,13 @@ impl Lowerer<'_> {
         self.pick_value(Phrase::Global(name), span)
     }
 
-    /// The global `name` itself is meant here: nothing the module or an enclosing function binds
-    /// (a catch parameter and an import included) shadows it.
-    pub(super) fn names_global(&self, name: &str) -> bool {
-        !self.catch_params.iter().any(|(n, _)| n == name)
-            // J105-BYX (merge of MO): an import from a `node:` module shadows the global of its
-            // name (`import { btoa } from 'node:buffer'` reads node:buffer's row, not global.btoa's).
-            && !self.node_imports.contains_key(name)
-            && self.is_host_global(name)
-    }
-
     /// The unshadowed global `e` names, or the builtin a `const` alias of one stands for.
     fn global_of(&self, e: &Expression<'_>) -> Option<String> {
         let Expression::Identifier(id) = strip(e) else {
             return None;
         };
         let name = id.name.as_str();
-        self.builtin_alias(name)
+        self.builtin_alias(id)
             .or_else(|| self.names_global(name).then(|| name.to_string()))
     }
 
@@ -727,7 +870,7 @@ impl Lowerer<'_> {
             return None;
         };
         // J105-FM4: `A.isArray` where `const A = Array`.
-        let alias = self.builtin_alias(ns.name.as_str());
+        let alias = self.builtin_alias(ns);
         let ns = match &alias {
             Some(builtin) => builtin.as_str(),
             None if self.is_host_global(ns.name.as_str()) => ns.name.as_str(),
@@ -788,7 +931,7 @@ impl Lowerer<'_> {
         m: &StaticMemberExpression<'_>,
         object: &Py,
     ) -> Option<String> {
-        if object.top || !core_row(row) {
+        if object.top || !row.is_cores_own() {
             return None;
         }
         match row.id.as_str() {
@@ -803,7 +946,7 @@ impl Lowerer<'_> {
             "method.length.array" => {
                 let split = dictionary::active()
                     .method("split")
-                    .filter(|split| split.id == "method.split" && core_row(split))?;
+                    .filter(|split| split.id == "method.split" && split.is_cores_own())?;
                 let inner = object
                     .code
                     .strip_prefix(split.helper())?
@@ -906,10 +1049,10 @@ impl Lowerer<'_> {
 pub(super) enum OpPick {
     /// No row of the operator holds here: the lowering refuses, or keeps its own code, as before.
     None,
-    /// The operator's unguarded verified row holds and nothing more specific does: where the
-    /// lowering has its own code for the operator (truthiness, `== null`), that code writes it.
+    /// The core's unguarded verified row holds and nothing more specific does: where the lowering
+    /// has its own code for the operator (truthiness, `== null`), that code writes it.
     Base(&'static Meaning),
-    /// Another row holds (a guarded row, a `refuse` row, a host override): `write_op` writes it.
+    /// Another row holds (a guarded row, a `refuse` row, any host row): `write_op` writes it.
     Row(&'static Meaning),
 }
 
@@ -950,7 +1093,7 @@ impl Lowerer<'_> {
         self.pick_op_site("==", vec![operand_site(value, Some(e)), null], None, span)
     }
 
-    fn pick_op_site(
+    pub(super) fn pick_op_site(
         &mut self,
         op: &str,
         args: Vec<ArgSite>,
@@ -963,24 +1106,25 @@ impl Lowerer<'_> {
         );
         let d = dictionary::active();
         let js = format!("op:{op}");
-        let site = Site {
-            position: Position::Call,
-            receiver: V_ALL,
-            args,
-            spread: false,
-            right: right.map(str::to_string),
-        };
-        let Some(row) = d.select(&js, &site) else {
+        let Some(row) = d.select(&js, &op_site(args, right)) else {
             return OpPick::None;
         };
         self.rows.selected.push((span, row.id.clone()));
-        if row.status == Status::Verified && !row.guarded {
+        // J105-LMF1: a host's row is written as itself, whatever it replaces.
+        if row.is_cores_own() && !row.guarded {
             if let Some(warn) = &row.warn {
                 self.rows.warnings.push((span, warn.clone()));
             }
             return OpPick::Base(row);
         }
         OpPick::Row(row)
+    }
+
+    /// The warning of a row whose site the lowering writes in its own spelling.
+    pub(super) fn warn_of(&mut self, row: &Meaning, span: Span) {
+        if let Some(warn) = &row.warn {
+            self.rows.warnings.push((span, warn.clone()));
+        }
     }
 
     /// J105-OP1: write an operator site with `row` (spec 2.3): `emit = "binop"` is `left <py>
@@ -991,9 +1135,7 @@ impl Lowerer<'_> {
         if row.status == Status::Refuse {
             return self.refuse(span, row.why.clone());
         }
-        if let Some(warn) = &row.warn {
-            self.rows.warnings.push((span, warn.clone()));
-        }
+        self.warn_of(row, span);
         let optimistic = operands.iter().any(|o| o.top);
         let py = row.helper();
         let (code, prec) = match row.emit {
@@ -1103,17 +1245,29 @@ fn syntactic_args(args: &[Argument<'_>]) -> Vec<ArgSite> {
 /// J105-LM9 (owner question Q-LP-2 = A): the core row `id` of `js` where it is the row that answers
 /// `js` written with `args`: the row a phrase the lowering recognises by its shape (dictionary.md 7.2)
 /// takes its helper from, or fuses. `None` when the count is not the row's, or a host's row replaces
-/// it or reads a type fact: the phrase is then not fused, and each of its parts asks `pick`.
+/// it (under the same id or another) or reads a type fact: the phrase is then not fused, and each of its parts asks `pick`.
 pub(super) fn fused_row(
     js: &str,
     id: &str,
     position: Position,
     args: &[Argument<'_>],
 ) -> Option<&'static Meaning> {
-    let d = dictionary::active();
-    if d.typed(js) {
+    if dictionary::active().typed(js) {
         return None;
     }
+    let row =
+        row_at(js, position, args, |_| true).filter(|row| row.id == id && row.is_cores_own())?;
+    let (min, max) = row.min_max();
+    (min..=max).contains(&args.len()).then_some(row)
+}
+
+/// J105-LMF1: the row of `js`, among those that `may` answer here, that holds for `args` as they are written.
+pub(super) fn row_at(
+    js: &str,
+    position: Position,
+    args: &[Argument<'_>],
+    may: impl Fn(&Meaning) -> bool,
+) -> Option<&'static Meaning> {
     let site = Site {
         position,
         receiver: V_ALL,
@@ -1121,9 +1275,14 @@ pub(super) fn fused_row(
         spread: has_spread(args),
         right: None,
     };
-    let row = d.select(js, &site).filter(|row| row.id == id)?;
-    let (min, max) = row.min_max();
-    (min..=max).contains(&args.len()).then_some(row)
+    dictionary::active().select_where(js, &site, may)
+}
+
+/// J105-LMF1: no host row means the phrase `js` anywhere. Code that writes a core phrase in its own words where no
+/// row's helper stands in the text (`new Map(Object.entries(x))`, `new Date(ms).toISOString()`) asks this of each
+/// phrase it swallows; with a host row the parts are lowered apart, and each asks its rows.
+pub(super) fn core_only(js: &str) -> bool {
+    dictionary::active().rows_of(js).all(|row| row.core)
 }
 
 /// J105-LM4: `fused_row` for a property read: the core read row `id` of `.name`, where it alone answers
@@ -1134,13 +1293,10 @@ pub(super) fn fused_read(name: &str, id: &str) -> Option<&'static Meaning> {
     let mut reads = dictionary::active()
         .rows_of(&js)
         .filter(|row| row.is_read());
-    let row = reads.next().filter(|row| row.id == id && core_row(row))?;
+    let row = reads
+        .next()
+        .filter(|row| row.id == id && row.is_cores_own())?;
     reads.next().is_none().then_some(row)
-}
-
-/// J105-LM4: a row of the core's own files (a host row may take a core row's id, spec 4.3 rule 2).
-fn core_row(row: &Meaning) -> bool {
-    row.file.starts_with("ecma/")
 }
 
 fn has_spread(args: &[Argument<'_>]) -> bool {

@@ -162,8 +162,8 @@ why     = "J105-BIX (owner ruling 2026-12-22): ToNumeric of each operand; two nu
 
 # ---- instanceof (InstanceofOperator) -----------------------------------------------------------
 # J105-LM5 (M21): one row per builtin constructor whose instances the subset makes, chosen by the right
-# operand's name; the lowering passes the operand as the row's helper takes it: `_js_instanceof` the
-# builtin's runtime class, `_js_instanceof_builtin` its name, `_js_is_date` nothing. The unguarded row is a
+# operand's name; `bind` is the right operand as the row's helper takes it: `_js_instanceof` the builtin's
+# runtime class, `_js_instanceof_builtin` its name, `_js_is_date` nothing. The unguarded row is a
 # right operand the program computes. A builtin with no row here (`Uint16Array`, `Promise`) is refused.
 
 [[meaning]]
@@ -181,6 +181,7 @@ id      = "op.instanceof.Object"
 js      = "op:instanceof"
 when    = { right = "Object" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Object"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Object.jsonl"
@@ -192,6 +193,7 @@ id      = "op.instanceof.Function"
 js      = "op:instanceof"
 when    = { right = "Function" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Function"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Function.jsonl"
@@ -203,6 +205,7 @@ id      = "op.instanceof.String"
 js      = "op:instanceof"
 when    = { right = "String" }
 py      = "_js_instanceof_builtin"
+bind    = ['"String"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.String.jsonl"
@@ -214,6 +217,7 @@ id      = "op.instanceof.Number"
 js      = "op:instanceof"
 when    = { right = "Number" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Number"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Number.jsonl"
@@ -225,6 +229,7 @@ id      = "op.instanceof.Boolean"
 js      = "op:instanceof"
 when    = { right = "Boolean" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Boolean"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Boolean.jsonl"
@@ -236,6 +241,7 @@ id      = "op.instanceof.Array"
 js      = "op:instanceof"
 when    = { right = "Array" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Array"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Array.jsonl"
@@ -247,6 +253,7 @@ id      = "op.instanceof.Map"
 js      = "op:instanceof"
 when    = { right = "Map" }
 py      = "_js_instanceof"
+bind    = ["_JsMap"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Map.jsonl"
@@ -258,6 +265,7 @@ id      = "op.instanceof.Set"
 js      = "op:instanceof"
 when    = { right = "Set" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Set"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Set.jsonl"
@@ -280,6 +288,7 @@ id      = "op.instanceof.RegExp"
 js      = "op:instanceof"
 when    = { right = "RegExp" }
 py      = "_js_instanceof"
+bind    = ["_JsRegExp"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.RegExp.jsonl"
@@ -291,6 +300,7 @@ id      = "op.instanceof.Error"
 js      = "op:instanceof"
 when    = { right = "Error" }
 py      = "_js_instanceof"
+bind    = ["_JsError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Error.jsonl"
@@ -302,6 +312,7 @@ id      = "op.instanceof.TypeError"
 js      = "op:instanceof"
 when    = { right = "TypeError" }
 py      = "_js_instanceof"
+bind    = ["_JsTypeError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.TypeError.jsonl"
@@ -313,6 +324,7 @@ id      = "op.instanceof.RangeError"
 js      = "op:instanceof"
 when    = { right = "RangeError" }
 py      = "_js_instanceof"
+bind    = ["_JsRangeError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.RangeError.jsonl"
@@ -324,6 +336,7 @@ id      = "op.instanceof.SyntaxError"
 js      = "op:instanceof"
 when    = { right = "SyntaxError" }
 py      = "_js_instanceof"
+bind    = ["_JsSyntaxError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.SyntaxError.jsonl"
@@ -335,6 +348,7 @@ id      = "op.instanceof.EvalError"
 js      = "op:instanceof"
 when    = { right = "EvalError" }
 py      = "_js_instanceof"
+bind    = ["_JsEvalError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.EvalError.jsonl"
@@ -346,6 +360,7 @@ id      = "op.instanceof.ReferenceError"
 js      = "op:instanceof"
 when    = { right = "ReferenceError" }
 py      = "_js_instanceof"
+bind    = ["_JsReferenceError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.ReferenceError.jsonl"
@@ -357,6 +372,7 @@ id      = "op.instanceof.URIError"
 js      = "op:instanceof"
 when    = { right = "URIError" }
 py      = "_js_instanceof"
+bind    = ["_JsUriError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.URIError.jsonl"
@@ -368,6 +384,7 @@ id      = "op.instanceof.AggregateError"
 js      = "op:instanceof"
 when    = { right = "AggregateError" }
 py      = "_js_instanceof"
+bind    = ["_JsAggregateError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.AggregateError.jsonl"
@@ -379,6 +396,7 @@ id      = "op.instanceof.ArrayBuffer"
 js      = "op:instanceof"
 when    = { right = "ArrayBuffer" }
 py      = "_js_instanceof_builtin"
+bind    = ['"ArrayBuffer"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.ArrayBuffer.jsonl"
@@ -390,6 +408,7 @@ id      = "op.instanceof.DataView"
 js      = "op:instanceof"
 when    = { right = "DataView" }
 py      = "_js_instanceof_builtin"
+bind    = ['"DataView"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.DataView.jsonl"
@@ -401,6 +420,7 @@ id      = "op.instanceof.Uint8Array"
 js      = "op:instanceof"
 when    = { right = "Uint8Array" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Uint8Array"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Uint8Array.jsonl"
@@ -412,6 +432,7 @@ id      = "op.instanceof.Uint32Array"
 js      = "op:instanceof"
 when    = { right = "Uint32Array" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Uint32Array"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Uint32Array.jsonl"
@@ -423,6 +444,7 @@ id      = "op.instanceof.URL"
 js      = "op:instanceof"
 when    = { right = "URL" }
 py      = "_js_instanceof"
+bind    = ["_JsURL"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.URL.jsonl"
@@ -434,6 +456,7 @@ id      = "op.instanceof.URLSearchParams"
 js      = "op:instanceof"
 when    = { right = "URLSearchParams" }
 py      = "_js_instanceof"
+bind    = ["_JsURLSearchParams"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.URLSearchParams.jsonl"
@@ -653,3 +676,364 @@ node    = "26.13.0"
 proof   = "proofs/op.or.jsonl"
 status  = "verified"
 why     = "the left operand where it is truthy ([] and {} are), else the right one, evaluated only then"
+
+# ---- relational comparison: < <= > >= (IsLessThan) ---------------------------------------------
+# J105-LM10 (M24). A `binop` row's operands are read as doubles (`_js_num` where one is not proven to be one).
+# Known gap of `_js_le` and `_js_gt`, no case shows it: they convert the RIGHT operand first (two `valueOf` run in the
+# wrong order).
+
+[[meaning]]
+id      = "op.lt"
+js      = "op:<"
+py      = "_js_lt"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.lt.jsonl"
+status  = "verified"
+why     = "IsLessThan for less than: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.lt.same-number"
+js      = "op:<"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "<"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.lt.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS < is IEEE comparison (false with a NaN, -0 equal to 0), as Python < of two doubles"
+
+[[meaning]]
+id      = "op.le"
+js      = "op:<="
+py      = "_js_le"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.le.jsonl"
+status  = "verified"
+why     = "IsLessThan for less than or equal to: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.le.same-number"
+js      = "op:<="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "<="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.le.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS <= is IEEE comparison (false with a NaN, -0 equal to 0), as Python <= of two doubles"
+
+[[meaning]]
+id      = "op.gt"
+js      = "op:>"
+py      = "_js_gt"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.gt.jsonl"
+status  = "verified"
+why     = "IsLessThan for greater than: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.gt.same-number"
+js      = "op:>"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = ">"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.gt.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS > is IEEE comparison (false with a NaN, -0 equal to 0), as Python > of two doubles"
+
+[[meaning]]
+id      = "op.ge"
+js      = "op:>="
+py      = "_js_ge"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.ge.jsonl"
+status  = "verified"
+why     = "IsLessThan for greater than or equal to: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.ge.same-number"
+js      = "op:>="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = ">="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.ge.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS >= is IEEE comparison (false with a NaN, -0 equal to 0), as Python >= of two doubles"
+
+# ---- + - * / % ----------------------------------------------------------------------------------
+# J105-LM10 (M24). The row says the operator or the helper; the number model around it is the lowering's: an answer
+# int-when-exact (`_js_num(a + b)`), native where an operand is a proven float or both are indices, `/` native beside a
+# divisor that is not zero, `+` native where no surrogate pair can meet.
+
+[[meaning]]
+id      = "op.add"
+js      = "op:+"
+py      = "_js_add"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.add.jsonl"
+status  = "verified"
+why     = "ToPrimitive (hint default) of each, left first; with a string on either side the two texts joined, else ToNumeric and the sum: 1 + '2' is '12', null + 1 is 1, [] + {} is '[object Object]'; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.add.same-number"
+js      = "op:+"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "+"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.add.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE sum, Python + of two doubles; the number model spells it (an integral sum as an int)"
+
+[[meaning]]
+id      = "op.add.same-string"
+js      = "op:+"
+when    = { args = ["string", "string"] }
+py      = "_js_cat"
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/op.add.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings joined; a lead surrogate ending the left one and a trail surrogate starting the right one become one character"
+
+[[meaning]]
+id      = "op.sub"
+js      = "op:-"
+py      = "_js_sub"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.sub.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE difference: '12' - 1 is 11, undefined - 1 NaN; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.sub.same-number"
+js      = "op:-"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "-"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.sub.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE difference, Python - of two doubles; the number model spells it (an integral difference as an int)"
+
+[[meaning]]
+id      = "op.mul"
+js      = "op:*"
+py      = "_js_mul"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.mul.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE product; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.mul.same-number"
+js      = "op:*"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "*"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.mul.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE product, Python * of two doubles; the number model spells it (an integral answer as an int unless an operand is a proven float)"
+
+[[meaning]]
+id      = "op.div"
+js      = "op:/"
+py      = "_js_div"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.div.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE quotient (a zero divisor a signed Infinity, 0 / 0 NaN); two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.div.same-number"
+js      = "op:/"
+when    = { args = ["number", "number"] }
+py      = "_js_fdiv"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.div.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE quotient, Python / of two doubles but for a zero divisor, a signed Infinity or NaN; the number model spells it (an integral answer as an int unless an operand is a proven float)"
+
+[[meaning]]
+id      = "op.mod"
+js      = "op:%"
+py      = "_js_mod"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.mod.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE remainder with the dividend's sign (-7 % 2 is -1, -4 % 2 is -0, x % 0 NaN); two BigInts exactly, a BigInt and a number a TypeError"
+
+# ---- & | ^ << >> >>> ----------------------------------------------------------------------------
+# J105-LM10 (M24). Two small integer literals are folded by the lowering.
+
+[[meaning]]
+id      = "op.bitwise-and"
+js      = "op:&"
+py      = "_js_band"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-and.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their AND; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.bitwise-or"
+js      = "op:|"
+py      = "_js_bor"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-or.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their OR; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.bitwise-xor"
+js      = "op:^"
+py      = "_js_bxor"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-xor.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their XOR; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-left"
+js      = "op:<<"
+py      = "_js_shl"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-left.jsonl"
+status  = "verified"
+why     = "ToInt32 of the left, shifted by the right's low five bits, wrapped to Int32; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-right"
+js      = "op:>>"
+py      = "_js_sar"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right.jsonl"
+status  = "verified"
+why     = "ToInt32 of the left, shifted right by the right's low five bits, its sign kept; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-right-zero"
+js      = "op:>>>"
+py      = "_js_ushr"
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right-zero.jsonl"
+status  = "verified"
+why     = "ToUint32 of the left, shifted right by the right's low five bits: from 0 to 2^32 - 1; NaN and the infinities as 0; a BigInt met at run time has no unsigned shift: a TypeError"
+
+# ---- + ** & | ^ << >> >>> with a proven BigInt --------------------------------------------------
+# J105-LM10 (M24). Where one operand only is proven a BigInt the general row answers, in the helper's words of
+# the BigInt row for `& | ^ << >> >>>`: the other operand is a BigInt too, or the operator throws.
+
+[[meaning]]
+id      = "op.add.bigint"
+js      = "op:+"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_add"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.add.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::add: the exact sum of the two integers at any size, with no rounding past 2^53"
+
+[[meaning]]
+id      = "op.pow.bigint"
+js      = "op:**"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_pow"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.pow.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::exponentiate: exact at any size up to V8's limit (Maximum BigInt size exceeded), a negative exponent a RangeError"
+
+[[meaning]]
+id      = "op.bitwise-and.bigint"
+js      = "op:&"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_and"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-and.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseAND: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.bitwise-or.bigint"
+js      = "op:|"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_or"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-or.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseOR: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.bitwise-xor.bigint"
+js      = "op:^"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_xor"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-xor.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseXOR: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.shift-left.bigint"
+js      = "op:<<"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_shl"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.shift-left.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::leftShift: exact, the count not taken mod 32; a negative count shifts right (rounding down)"
+
+[[meaning]]
+id      = "op.shift-right.bigint"
+js      = "op:>>"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_sar"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::signedRightShift: rounds down, the count not taken mod 32; a negative count shifts left"
+
+[[meaning]]
+id      = "op.shift-right-zero.bigint"
+js      = "op:>>>"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_ushr"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right-zero.bigint.jsonl"
+status  = "verified"
+why     = "a BigInt has no unsigned right shift: always a TypeError"

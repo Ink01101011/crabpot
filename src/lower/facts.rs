@@ -677,7 +677,7 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
                         if !m.optional && m.property.name == "isArray"
                             && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Array"))
-                    && !self.is_local("Array") =>
+                    && self.names_global("Array") =>
             {
                 match c.arguments[0]
                     .as_expression()
@@ -697,7 +697,7 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
                         if !m.optional && m.property.name == "isFinite"
                             && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Number"))
-                    && !self.is_local("Number") =>
+                    && self.names_global("Number") =>
             {
                 let Some(key) = c.arguments[0]
                     .as_expression()
@@ -755,13 +755,8 @@ impl<'s> Lowerer<'s> {
                 }
                 // `x === null` / `x == undefined` ...: rules out what it names when unequal.
                 for (side, other) in [(&b.left, &b.right), (&b.right, &b.left)] {
-                    if !is_nullish_literal(other) {
+                    if !self.is_nullish_literal(other) {
                         continue;
-                    }
-                    if matches!(strip_parens(other), Expression::Identifier(_))
-                        && self.is_local("undefined")
-                    {
-                        return Vec::new();
                     }
                     let Some(key) = self.narrowable(side) else {
                         return Vec::new();
@@ -841,7 +836,7 @@ impl<'s> Lowerer<'s> {
     /// J87: record a binding's annotated data fields (SUBSET.md, *A data field read as data*).
     pub(super) fn declare_annotation(
         &mut self,
-        name: &str,
+        id: &BindingIdentifier<'_>,
         annotation: Option<&TSTypeAnnotation<'_>>,
     ) {
         let Some(annotation) = annotation else { return };
@@ -856,32 +851,55 @@ impl<'s> Lowerer<'s> {
         }
         let promise_fns = &self.ctx.promise_fns;
         if types::returns_promise(&annotation.type_annotation, &|n| promise_fns.contains(n)) {
-            self.async_locals.insert(name.to_string());
+            self.async_locals.insert(self.decl_key(id));
         }
         self.check_inline_async(&annotation.type_annotation, annotation.span);
-        let owner = match self.scopes.iter().rposition(|s| s.contains(name)) {
-            Some(i) => self.scope_owner[i],
-            None => MODULE,
-        };
+        let key = self.decl_key(id);
         // J105-G1A (row 2): a binding TypeScript types (`receiver_unproven`).
         if !matches!(
             annotation.type_annotation,
             TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_)
         ) {
-            self.annotated.insert((owner, name.to_string()));
+            self.annotated.insert(key.clone());
         }
         if let Some(props) = self.types.annotation_sync_fns(&annotation.type_annotation) {
-            self.declared_sync.insert((owner, name.to_string()), props);
+            self.declared_sync.insert(key.clone(), props);
         }
         // J103-U5: what the annotation declares, for the read and async checks.
         let decl = self.decl_of_type(&annotation.type_annotation);
         if !decl.is_empty() {
-            self.decl_tys.insert((owner, name.to_string()), decl);
+            self.decl_tys.insert(key.clone(), decl);
         }
         let Some(fields) = self.types.annotation_fields(&annotation.type_annotation) else {
             return;
         };
-        self.declared.insert((owner, name.to_string()), fields);
+        self.declared.insert(key, fields);
+    }
+
+    /// J105-LM7b: the declaration `id` makes, as `declared_key` finds it from a reference.
+    pub(super) fn decl_key(&self, id: &BindingIdentifier<'_>) -> DeclKey {
+        let name = id.name.as_str();
+        let owner = match self.scopes.iter().rposition(|s| s.contains(name)) {
+            Some(i) => self.scope_owner[i],
+            None => MODULE,
+        };
+        (owner, name.to_string(), self.site_at(name, id.span.start))
+    }
+
+    /// `id` is bound by a declaration annotated Promise-callable (`async_locals`).
+    pub(super) fn is_async_local(&self, id: &IdentifierReference<'_>) -> bool {
+        self.reference_key(id)
+            .is_some_and(|key| self.async_locals.contains(&key))
+    }
+
+    /// The local binding `id` reaches is in `set`.
+    pub(super) fn holds(&self, set: &HashSet<Binding>, id: &IdentifierReference<'_>) -> bool {
+        let name = id.name.as_str();
+        !set.is_empty()
+            && self.is_scoped(name)
+            && self
+                .binding_at(name, id.span.start)
+                .is_some_and(|b| set.contains(&b))
     }
 
     /// J87: the receiver's declared type proves `name` is a data field, not a method.
@@ -921,15 +939,12 @@ impl<'s> Lowerer<'s> {
 
     /// J103-U5: record `decl` as what the binding `name` declares (nothing when it declares
     /// nothing).
-    pub(super) fn declare_decl(&mut self, name: &str, decl: DeclTy) {
+    pub(super) fn declare_decl(&mut self, id: &BindingIdentifier<'_>, decl: DeclTy) {
         if decl.is_empty() {
             return;
         }
-        let owner = match self.scopes.iter().rposition(|s| s.contains(name)) {
-            Some(i) => self.scope_owner[i],
-            None => MODULE,
-        };
-        self.decl_tys.insert((owner, name.to_string()), decl);
+        let key = self.decl_key(id);
+        self.decl_tys.insert(key, decl);
     }
 
     /// J103-U5: what TypeScript DECLARES the value of `e` to be, where the compiler can read it:
@@ -1042,11 +1057,15 @@ impl<'s> Lowerer<'s> {
         self.current(&key).is_some_and(|f| f.dict_ && !f.top)
     }
 
-    /// The (scope owner, name) a receiver that is a binding was declared under.
-    pub(super) fn declared_key(&self, object: &Expression<'_>) -> Option<(u32, String)> {
+    /// The declaration of a receiver that is a binding.
+    pub(super) fn declared_key(&self, object: &Expression<'_>) -> Option<DeclKey> {
         let Expression::Identifier(id) = strip_parens(object) else {
             return None;
         };
+        self.reference_key(id)
+    }
+
+    fn reference_key(&self, id: &IdentifierReference<'_>) -> Option<DeclKey> {
         let owner = match self
             .scopes
             .iter()
@@ -1056,7 +1075,8 @@ impl<'s> Lowerer<'s> {
             None if self.globals.contains_key(id.name.as_str()) => MODULE,
             None => return None,
         };
-        Some((owner, id.name.to_string()))
+        let name = id.name.as_str();
+        Some((owner, name.to_string(), self.site_at(name, id.span.start)))
     }
 
     /// J87: lower `e`, a read whose value cannot escape when `e` is a local: the object of a
@@ -1149,7 +1169,7 @@ impl<'s> Lowerer<'s> {
     /// they write no code.
     pub(super) fn is_code_point(&self, e: &Expression<'_>) -> bool {
         matches!(strip(e), Expression::Identifier(id)
-            if self.var_key(id.name.as_str()).is_some_and(|k| self.code_points.contains(&k)))
+            if self.binding_at(id.name.as_str(), id.span.start).is_some_and(|b| self.code_points.contains(&b)))
     }
 
     /// J103-U3: `dict_read`, counting a read of a name the current `split_dict` copy proves.
@@ -1197,7 +1217,7 @@ impl<'s> Lowerer<'s> {
             || m.optional
             || m.property.name != "trunc"
             || !matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Math")
-            || self.is_local("Math")
+            || !self.names_global("Math")
         {
             return None;
         }
@@ -1231,7 +1251,7 @@ impl<'s> Lowerer<'s> {
         if !self.is_scoped(&name) || self.catch_params.iter().any(|(n, _)| *n == name) {
             return None;
         }
-        if self.is_local("Array") || self.is_local("undefined") {
+        if !self.names_global("Array") || !self.names_global("undefined") {
             return None;
         }
         let when = dict_decides(test, &name)?;
@@ -1318,8 +1338,8 @@ impl<'s> Lowerer<'s> {
     ///
     /// Each test implies `_js_is_number(x)`, and a bool fails `type(x) is int`, so exactly the
     /// values the guard admitted run `N`, and each copy only under facts its test checked. The
-    /// caller emits the rest (`else:` ...). A refusal in the first two copies is one the third
-    /// records too. `narrow`: the guard itself, narrowed true over each copy (as the general
+    /// caller emits the rest (`else:` ...). A refusal of any copy is kept (each site prints once,
+    /// `lib.rs`): a `refuse` row guarded by a type may hold in one copy only (J105-LMF1). `narrow`: the guard itself, narrowed true over each copy (as the general
     /// lowering does for a consequent).
     pub(super) fn split_number(
         &mut self,
@@ -1331,7 +1351,6 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
     ) {
         let p = pad(indent);
-        let refusals = self.refusals.len();
         let tests = [
             (
                 format!("if type({x}) is int and -9007199254740992 <= {x} <= 9007199254740992:"),
@@ -1351,7 +1370,6 @@ impl<'s> Lowerer<'s> {
             self.lower_region(&region, indent + 1, out);
             self.narrow.truncate(mark);
         }
-        self.refusals.truncate(refusals);
         out.push(format!("{p}elif _js_is_number({x}):"));
         let mark = self.narrow.len();
         if let Some(t) = narrow {

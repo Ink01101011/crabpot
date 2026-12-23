@@ -71,7 +71,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `id` | string, `[A-Za-z0-9][A-Za-z0-9_.:-]*` | always | Stable name of the row. Unique in the effective dictionary (all layers). Convention: `<group>.<name>` (`math.round`, `method.split`, `global.parseInt`, `op.loose-eq.same-string`). | (none: the JS name was the key) |
 | `js` | string, grammar below | always | The JS phrase this row means. | the name columns |
 | `when` | inline table (section 3) | no | The guard: when this meaning applies. Omitted = always (for its `js`). | none (code) |
-| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). J105-LM7 (2.7, T): with `emit = "template"`, one text of the fixed template list. | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
+| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1) or a negated number loanword, `-_JS_[A-Z0-9_]+` (X2); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). J105-LM7 (2.7, T): with `emit = "template"`, one text of the fixed template list. | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
 | `emit` | `"call"` \| `"value"` \| `"binop"` \| `"template"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
 | `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` \| `"index"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). `"undefined"` to `"same"` are J105-LM0a's (section 2.7, R1), `"index"` is J105-LM0c's (2.7, I). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
@@ -84,7 +84,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `why` | string, one line | always | `verified`: what the helper preserves, in plain words. `refuse`: the refusal text printed as `unsupported <why>`. | the comments; for refusals, code strings |
 | `warn` | string | no | A compile-time warning printed for every site the row translates: `<path>:<line>:<col>: warning: <warn>` on stderr. The exit status is unchanged. | none (new: the eval-class ruling) |
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
-| `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row. | none (code) |
+| `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row; J105-LM5c: also on an `op:instanceof` row with `when.right`, one word: the right operand (2.7, O). | none (code) |
+| `as_callback` | string, a runtime helper (`_js_[a-z0-9_]+`) | no | J105-LM1b (2.7, K): the helper a callback slot calls when the row's global is named there (`xs.map(String)`). Only on a verified `emit = "call"` row of a global's call. | `String`'s `_js_fx_string` and a list of seven names in `args_py` |
 
 ### 2.2 The `js` grammar
 
@@ -309,7 +310,7 @@ key"). They are lists:
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
+| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the globals a binding in a nested block may not shadow (`is_mapped_global`, with the `scoped-globals` below and the globals a host file's rows mean). J105-LM2c: a core row does not reserve its name; the list does |
 | `proto` | string | for `builtin-methods` | The prototype the names belong to (`String`, `Array`, `Map/Set`, `RegExp`, `Number`, `Function`, `Object`, `Buffer`) |
 | `names` | array of strings | always | The names, in today's order |
 | `node` | string | always | The Node version the list was checked against (5.6) |
@@ -365,6 +366,11 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   literal is a load error naming the rule. A negative literal is written in parentheses
   (`(-9007199254740991)`), as the lowering writes `Number.MIN_SAFE_INTEGER`, so `(-1) ** 2` stays
   `1`. That the value equals Node's is the row's proof: each case compares the answer.
+- **X2 — a negated number loanword as `py`** (J105-LM1b). `py = "-_JS_<NAME>"` with `emit = "value"` and
+  `returns = "number"`: the constant is the loanword negated, written in parentheses as a negative literal
+  is (`Number.NEGATIVE_INFINITY` is `(-_JS_INFINITY)`), so `** 2` binds to the whole. The runtime must
+  define the loanword; that it holds a number, and that its negation is JS's value, is the row's proof.
+  With any other `emit` or `returns` it is a load error.
 - **C — class loanword.** `py` may name a runtime class `_Js<Name>` (`_Js[A-Z][A-Za-z0-9]*`:
   `_JsMap`, `_JsBigInt`) for an `emit = "call"` row at `position = "new"` or `"call"` (a statement
   included): the site calls the class with its arguments (`BigInt(5)` is `_JsBigInt(5)`,
@@ -395,7 +401,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   four names are a load error, as is `position = "new"` (no site of the lowering constructs a path).
   The row is asked for only where every link is written plainly (`Ns.a.b`, through parentheses and TS
   casts; no `?.`, no `["a"]`), `Ns` is unshadowed (no local, module binding, import or catch
-  parameter of the name; a `const` alias of a builtin counts as the builtin, as for `Ns.name`), and
+  parameter of the name; a `const` alias of a builtin counts as the builtin, as for `Ns.name`: the site
+  then reads the alias first, `(<alias>, <the row's text>)[1]`, J105-LM1b), and
   the host declares no `[[adapter]]` of any prefix: `Ns`, `Ns.a` or `Ns.a.b`. A host adapter of a
   prefix wins: the site is then lowered (or refused) as if the row did not exist. A
   path is asked for before the rows of its last name alone (`.b`). The lowering has no code of its
@@ -423,8 +430,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `"any"`, as an object may hold anything under the name.
   J105-LM4: the core's read rows are `.constructor`, `.size` and `.length` (any receiver, a proven
   string, a proven array: `len({x})`, T), named `method.<name>.value` and `method.<name>.<receiver>`; a
-  host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's general `.length` row
-  must replace the three rows, as rule 3 holds it against the typed ones). Three phrases over them stay
+  host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's `.length` row in the place of
+  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Three phrases over them stay
   code, keyed by the row's id and written only where the core's own row answers (7.2):
   `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`) and `.length` of
   a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
@@ -446,11 +453,14 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   section 3: `left`, `operand` and, for `instanceof`, `right`. The unit that adds an
   operator's site sets its flag in `OPERATORS` (`src/dictionary.rs`; `pick_op` asserts it): J105-LM5 did for
   `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`), and
-  J105-LM5b for `===`, `!==`, `??`, `&&` and `||` (5.4e). Until then such a row in a host file is a load error (`the lowering consults only
+  J105-LM5b for `===`, `!==`, `??`, `&&` and `||`, J105-LM10 for comparison, arithmetic and the bitwise operators
+  (5.4e); only `!` has none now. Until then such a row in a host file is a load error (`the lowering consults only
   the operators ...`), as it was before, so that no host row is ignored in silence; a core row loads and
-  fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` is given the right
-  operand as its helper takes it: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its
-  name, any other helper only the left operand; a compiled class, and `Promise` in package mode, are
+  fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` says how its
+  helper takes the right operand (J105-LM5c): `bind` is one word written after the left operand, the
+  builtin's runtime class (`["_JsMap"]`: `_js_instanceof(x, _JsMap)`; the runtime must define it) or a
+  Python literal, its name (`['"Set"']`: `_js_instanceof_builtin(x, "Set")`); without `bind` the helper
+  takes the left operand only (`_js_is_date(x)`). A compiled class, and `Promise` in package mode, are
   the class and async models' (no row). A case of an `op:` row
   is `(a) <op> (b)`, `-(a)`, or `<op> (a)`; a row with `when.right` has the left operand only in `args`,
   and the right one is the global's name. An `op:delete` row's cases are all `program`s, none generated
@@ -499,6 +509,25 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   case whose operands lack the shape is answered by another row of the phrase, and its answer is still
   compared with Node's. The hand `program`s of a template row with `returns = "index"` answer the phrase
   itself, and are checked as its other cases are.
+
+- **K — a builtin named as a callback** (J105-LM1b). `as_callback = "<helper>"` on the call row of a global:
+  where the unshadowed global is named in a callback slot (`xs.map(String)`, `xs.map(parseInt)`), the site
+  is `lambda _js_a0=_JS_UNDEFINED, ..., *_: <helper>(_js_a0, ...)` with as many parameters as the row's
+  `arity` has at most. So the builtin gets the callback's arguments JS gives it and no others: `parseInt`
+  reads the index as its radix, `Number` never sees it. The helper is named apart from `py` because the
+  two calls may differ: `String(x)` written as a call is `_js_str` (ToString), and `String` called with a
+  symbol answers its description (`_js_fx_string`). A global with no such row is handed over as its value
+  object (`global.<name>.value`: `xs.map(encodeURIComponent)`), and a `const` alias of any builtin is too.
+  The row that answers is the one that holds (section 3) for a call with three arguments nothing is proven
+  of (the value, the index, the array), so a guard on a type or a literal never holds there. The key is
+  allowed only on a `status = "verified"`, `emit = "call"` row whose `js` is a global (`name`), at
+  `position = "call"`, with no `when.args` or `when.literal`, and with a maximum arity of 1 or more (not
+  `"inf"`); anything else is a load error. A host row that takes the place of a core row with the key
+  should name its own; if it does not, its `py` is called the same way. If it is `status = "refuse"`, the
+  callback is refused with its `why`. `dict verify` generates the callback cases of a row that names the key
+  (5.2): `[v, v, v].map(G)` for every hard value and a symbol, then `filter`, `find`, `some`, `every`,
+  `flatMap`, `Array.from(xs, G)` and `reduce`, which pass other arguments. Each must select the row, and at
+  least one must match Node, or the row fails.
 
 - **Fast forms** (J105-LM7). The core rows of `.push`, `.includes`, `.indexOf`, `.join`, `.slice`,
   `.replace`, `.startsWith`, `.endsWith`, `.toString` and `.codePointAt` with a `when.receiver` type say
@@ -651,6 +680,12 @@ refuses (exit 2, nothing written) on any of these, naming both rows:
 3. **Shadowing across layers**: a higher-layer row with another `id`, the same `js`, and a guard that
    overlaps a lower-layer row's, without `override = true`, or with a guard less specific than the row it
    shadows: `crabpot: dictionary: <file>: row <id> overlaps the <layer> row <id2> (both apply to <js> <guard>): set override = true with a more specific guard, or narrow it`.
+   J105-LMF1: a row that replaces a core row by its id (rule 2) stands where that row stood, so a core row
+   of the phrase more specific than both is no conflict: **the narrower core sibling keeps answering
+   its own guard**. A host's `op.unary-minus` answers `-x` except of a proven BigInt, which stays
+   `op.unary-minus.bigint`'s; a host's `global.Map.new` leaves the refusal of two arguments
+   (`global.Map.new.many`); a host's `method.includes` leaves `x.includes(v, i)`. A host that means every
+   site of the phrase replaces each row.
 4. **Ambiguity within a layer**: two rows with the same `js` whose guards overlap and neither is more
    specific: `crabpot: dictionary: <file>: rows <id> and <id2> both apply to <js> <guard> (make one guard more specific)`.
 5. Schema errors (unknown key, wrong type, a `py` that is not a helper or loanword name the runtime
@@ -666,6 +701,15 @@ values, different positions). Both questions are decidable on the fixed vocabula
 
 **Selection at a site.** Among the rows for the site's `js` whose guard holds, the most specific is
 taken (rules 3 and 4 guarantee there is exactly one); with none, the site is refused as today (section 7.3).
+
+**Code that writes a row's meaning in its own words** (J105-LMF1; the phrases of 7.2, the inline forms of an
+operator) does so only where the core's own verified row answers (`Meaning::is_cores_own`). An id does not say
+that: a host row may have it. With a host row in a part's place, a `refuse` row refuses the site with its text,
+a verified row's helper is written, and its `warn` is printed. Where the parts can be written apart, each asks
+its own rows. Four phrases ask the host's row themselves: `Object.prototype.hasOwnProperty.call(o, k)` of
+a proven string or number `k` gives `object.hasOwn`'s helper `(o, k)`; `BigInt(Math.trunc(y))` of a proven finite float
+gives the row of `BigInt` of an integer `int(y)`; the sleep on a fresh buffer gives `atomics.wait.sleep`'s helper the
+timeout alone; `new Date().toISOString()` reads the clock of `date.now`'s helper, or is refused by it.
 
 ### 4.4 K2's facade rows (Q6 = yes)
 
@@ -753,6 +797,7 @@ For every verified row the generator adds cases from the declared types (the `wh
 value of their type (the first entry below); every required argument varies, an optional one up to the
 third (J105-LM2b); the order is fixed (no randomness); at most 64 generated
 cases per row (ESTIMATE: enough for every list below with one varying argument).
+A row with `as_callback` gets its callback cases beside these (J105-LM1b, 2.7 K).
 
 | Declared type | Hard values (always included) |
 |---|---|
@@ -1177,6 +1222,12 @@ the base `_js_in` and `_js_delete` test for:
   J105-GEX (J105-GER m3): `tests/fixtures/host_forms/` runs the `new`, `statement` and method
   `emit = "value"` (`(receiver, py)[1]`) forms against Node v26.13.0's recordings.
 
+- **`const t = new Float64Array(n)`** (J105-LM2c): the row `global.Float64Array.new.length` is taken by id where the
+  phrase is a `const`'s initializer, which no guard key says; anywhere else `new Float64Array(...)` is refused in the
+  words of `global.Float64Array.new`. A generated case, or a hand case with `args`, of the row is
+  `const t = new Float64Array(<n>); result = [t.length, t[0], t[t.length - 1]];`. Two refusals stay in the lowering:
+  a lone spread argument (no guard key says one is there) and a binding that is no `const`.
+
 ### 5.4e What J105-OP1 built (operator rows, sections 2.2, 2.3, 3)
 
 - **The operators** (`src/dictionary.rs` `OPERATORS`): `==`, `!=` and `**` (two operands), `unary+`,
@@ -1184,7 +1235,7 @@ the base `_js_in` and `_js_delete` test for:
   `op.pow` row (`_js_pow`, proven against V8's `Math.pow` in `docs/compiler/bigint.md` section 4)
   before its own folding, so a host `op:**` row can take that site like any other operator row.
   An `op:` row of another operator, or with more `when.args` than its operator
-  has operands, is a load error (`js "op:%": the lowering consults only the operators == != unary+
+  has operands, is a load error (`js "op:!": the lowering consults only the operators == != unary+
   void truthy **`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
   The host layer loads `op:` rows like any other (J105-DXX's load refusal is lifted).
 - **The sites** (`src/lower/rows.rs` `pick_op` / `write_op`): the operands are lowered first, left to
@@ -1226,6 +1277,21 @@ the base `_js_in` and `_js_delete` test for:
     effect), a conditional expression (one that assigns or awaits) and Python's `and` / `or` (two booleans). A
     host row's helper is always given the function; a right side that assigns or awaits is then refused.
   - The compound assignments (`??=`, `&&=`, `||=`) ask no row yet.
+- **Comparison, arithmetic, bitwise** (J105-LM10, M24). Every operator has an unguarded row (`op.lt` ...
+  `op.shift-right-zero`); the guarded ones are `.same-number` (`< <= > >= + - * /`), `op.add.same-string` and `.bigint`
+  (`+ ** & | ^ << >> >>>`, both operands).
+  - The number model stays code (section 1), around the row's word. Two proven numbers: `a < b` as the row says; `a + b`
+    and `a - b` in `_js_num(...)`, or bare beside a proven float or between two indices; `a * b` and `_js_fdiv(a, b)` where
+    one is a proven float (`/` native beside a divisor that is not zero), else, int-when-exact, the operator's general row's
+    helper (`_js_mul`, `_js_div`). A number not proven a double is one once `_js_num` wraps it.
+  - `_js_cat` is `+` where no surrogate pair can meet. Python's `-` also stands for `_js_sub` where each operand is a number or
+    a BigInt, one of them only known as an arithmetic helper's answer: no guard says that.
+  - One proven BigInt beside another operand is the general row's site, written with the `.bigint` row's helper (that operator, or
+    its TypeError): rows `[bigint, any]` and `[any, bigint]` would be ambiguous (section 4.3).
+  - Two small integer literals are folded (`1 << 3`, `2 ** 3`) only while the row is the core's.
+  - A row with a helper these forms do not know is written as `py(a, b)`.
+  - The compound assignments (`+=`, `&=`, `**=`) and `++` / `--` ask no row at the site: `+= -= *= /= %=` take the core's
+    words, the rest still name the helpers in code (`combine`, `temps.rs`).
 - **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
   722b5ed), so it has no row.
 

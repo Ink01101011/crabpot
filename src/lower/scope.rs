@@ -663,6 +663,27 @@ impl<'s> Lowerer<'s> {
         None
     }
 
+    /// J105-LM7b: the binding a reference to `name` at `pos` reaches: `var_key`'s key and where the
+    /// name of its declaration starts (0: a parameter, a `var` or a module-level name). Two sibling
+    /// declarations of one name in a function share a `Key`, whose facts are the meet of both; a fact
+    /// only one declaration proves and nothing meets (an entry that is only ever inserted) is kept
+    /// under this.
+    pub(super) fn binding_at(&self, name: &str, pos: u32) -> Option<Binding> {
+        let key = self.var_key(name)?;
+        Some((key, self.site_at(name, pos)))
+    }
+
+    /// Where the name of the `let` / `const` / class declaration a reference to `name` at `pos`
+    /// reaches starts, or 0 (`binding_at`).
+    pub(super) fn site_at(&self, name: &str, pos: u32) -> u32 {
+        self.scopes
+            .iter()
+            .rposition(|s| s.contains(name))
+            .and_then(|i| self.scope_all_sites.get(i)?.get(name))
+            .and_then(|sites| DeclSite::resolve(sites, pos))
+            .map_or(0, |site| site.at)
+    }
+
     /// J87: what this round assumes for `key` (None: nothing yet, so anything), noting the read.
     pub(super) fn lookup(&mut self, key: &Key) -> Option<Fact> {
         self.observed.read.insert(key.clone());
@@ -697,19 +718,28 @@ impl<'s> Lowerer<'s> {
         if !self.is_scoped(id.name.as_str()) {
             return None;
         }
-        let key = self.var_key(id.name.as_str())?;
-        self.observed.unit_reads.insert(key.clone());
+        let binding = self.binding_at(id.name.as_str(), id.span.start)?;
+        self.observed.unit_reads.insert(binding.0.clone());
         self.assume
             .hoist
-            .contains(&key)
+            .contains(&binding)
             .then(|| units_name(&self.local_base(id.name.as_str())))
     }
 
     /// J87: `_jsu_<name> = _js_code_units(<name>)` after a binding whose view is hoisted.
-    pub(super) fn hoist_line(&mut self, name: &str, indent: usize, out: &mut Vec<String>) {
-        if let Some(key) = self.var_key(name)
-            && self.assume.hoist.contains(&key)
-        {
+    pub(super) fn hoist_line(
+        &mut self,
+        id: &BindingIdentifier<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let name = id.name.as_str();
+        let Some(binding) = self.binding_at(name, id.span.start) else {
+            return;
+        };
+        let hoisted = self.assume.hoist.contains(&binding);
+        self.observed.views.insert(binding);
+        if hoisted {
             out.push(format!(
                 "{}{} = _js_code_units({})",
                 pad(indent),
@@ -1542,8 +1572,8 @@ impl<'s> Lowerer<'s> {
             // J89-3: a Float64Array is only indexed, written by index and measured; any other
             // read would hand its list of floats to code that takes it for a plain array.
             if self
-                .var_key(name)
-                .is_some_and(|key| self.typed_arrays.contains(&key))
+                .binding_at(name, span.start)
+                .is_some_and(|b| self.typed_arrays.contains(&b))
             {
                 return self.refuse(
                     span,

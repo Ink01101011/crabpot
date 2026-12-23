@@ -234,6 +234,9 @@ impl<'s> Lowerer<'s> {
             && !self.globals.contains_key(name)
             && self.scope_of(name, pos).is_none()
             && !self.catch_params.iter().any(|(n, _)| n == name)
+            && !self.node_imports.contains_key(name)
+            && !self.namespaces.contains_key(name)
+            && self.self_name(name).is_none()
     }
     /// ADLC B3 (#27): the module `spec` names from this one, extensionless specifiers resolved
     /// among the modules of the call (`resolve_module`).
