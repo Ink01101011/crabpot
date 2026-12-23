@@ -1,0 +1,9 @@
+{"id": "equal", "args": ["abc", "abc"]}
+{"id": "unequal", "args": ["abc", "abd"]}
+{"id": "empty", "args": ["", ""]}
+{"id": "astral", "args": ["\ud83d\ude04", "\ud83d\ude04"]}
+{"id": "lone", "args": [{"$": "units", "v": [55296]}, {"$": "units", "v": [55296]}]}
+{"id": "built", "program": "const a = String(12) + \"c\"; const b = \"1\" + String(\"2c\"); result = [a === b, a === a, `${a}` === `1${b}`];"}
+{"id": "typeof", "program": "const f = (x: any) => [typeof x === \"string\", \"number\" === typeof x, typeof x === \"object\"]; result = [f(\"\"), f(NaN), f(null), f(undefined)];"}
+{"id": "case", "args": ["a", "A"]}
+{"id": "number-text", "args": ["1", 1], "guard": false, "note": "a string and a number: the general row"}

@@ -67,7 +67,7 @@ impl<'s> Lowerer<'s> {
         match b.operator {
             Op::StrictEquality | Op::StrictInequality => {
                 let negate = b.operator == Op::StrictInequality;
-                self.strict_eq(&b.left, &b.right, negate)
+                self.strict_eq(&b.left, &b.right, negate, b.span)
             }
             Op::Equality | Op::Inequality => {
                 let negate = b.operator == Op::Inequality;
@@ -375,7 +375,13 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    fn strict_eq(&mut self, left: &Expression<'_>, right: &Expression<'_>, negate: bool) -> Py {
+    fn strict_eq(
+        &mut self,
+        left: &Expression<'_>,
+        right: &Expression<'_>,
+        negate: bool,
+        span: Span,
+    ) -> Py {
         // J90-P: `typeof x === 'string'` (or 'number', 'boolean', 'undefined', either side, or
         // `!==`): the one type test `_js_typeof` answers that name for, without the name.
         for (side, other) in [(left, right), (right, left)] {
@@ -397,13 +403,28 @@ impl<'s> Lowerer<'s> {
                 if let Some(test) = test {
                     let value = self.expr(&u.argument);
                     // J105-LM5: the test stands for the core row `op.typeof`; another row (a host's) is
-                    // written as itself and compared.
-                    if let rows::OpPick::Row(row) =
-                        self.pick_op("typeof", &[(&value, Some(&u.argument))], u.span)
-                    {
-                        let l = self.write_op(row, vec![settled(value)], u.span);
-                        let r = self.expr(other);
-                        return self.strict_eq_parts(l, Some(side), r, other, negate);
+                    // written as itself and compared. J105-LM5b: so it is where the comparison of the two
+                    // strings is not the core's own row.
+                    let typeof_row = self.pick_op("typeof", &[(&value, Some(&u.argument))], u.span);
+                    let text = Py {
+                        is_str: true,
+                        ..Py::atom(String::new())
+                    };
+                    let pair = [(&text, None), (&text, Some(other))];
+                    let (compared, _) = self.pick_strict(&pair, negate, span);
+                    let native = matches!(&compared, rows::OpPick::Row(row)
+                        if row.status == dictionary::Status::Verified && matches!(row.helper(), "==" | "!="));
+                    match typeof_row {
+                        rows::OpPick::Row(row) | rows::OpPick::Base(row)
+                            if !native
+                                || row.guarded
+                                || row.status == dictionary::Status::Refuse =>
+                        {
+                            let l = self.write_op(row, vec![settled(value)], u.span);
+                            let r = self.expr(other);
+                            return self.strict_eq_parts(l, Some(side), r, other, negate, span);
+                        }
+                        _ => {}
                     }
                     let operand = if test.starts_with('{') {
                         value.at(CMP + 1)
@@ -435,7 +456,7 @@ impl<'s> Lowerer<'s> {
         } else {
             self.eq_operand(right)
         };
-        self.strict_eq_parts(l, Some(left), r, right, negate)
+        self.strict_eq_parts(l, Some(left), r, right, negate, span)
     }
 
     /// J105-FM4: an operand of `===` / `!==`; a `<Builtin>.prototype` there is its stand-in.
@@ -456,52 +477,111 @@ impl<'s> Lowerer<'s> {
         right: &Expression<'_>,
         negate: bool,
     ) -> Py {
-        self.strict_eq_parts(l, None, r, right, negate)
+        self.strict_eq_parts(l, None, r, right, negate, right.span())
+    }
+
+    /// The row of `===` / `!==` for two lowered operands (J105-LM5b, M22), and whether its answer is to be
+    /// negated: `a !== b` is `!(a === b)`, so where no `op:!==` row holds the `op:===` one answers.
+    fn pick_strict(
+        &mut self,
+        operands: &[(&Py, Option<&Expression<'_>>)],
+        negate: bool,
+        span: Span,
+    ) -> (rows::OpPick, bool) {
+        if negate {
+            match self.pick_op("!==", operands, span) {
+                rows::OpPick::None => {}
+                row => return (row, false),
+            }
+        }
+        (self.pick_op("===", operands, span), negate)
     }
 
     fn strict_eq_parts(
         &mut self,
-        l: Py,
+        mut l: Py,
         left: Option<&Expression<'_>>,
-        r: Py,
+        mut r: Py,
         right: &Expression<'_>,
         negate: bool,
+        span: Span,
     ) -> Py {
-        // `x === null` / `x === undefined`: identity against the one sentinel.
-        for (value, other) in [(&l, Some(right)), (&r, left)] {
-            let Some(other) = other else { continue };
-            let literal = match strip(other) {
-                Expression::NullLiteral(_) => Some("None"),
-                Expression::Identifier(id)
-                    if id.name == "undefined" && !self.is_local("undefined") =>
-                {
-                    Some("_JS_UNDEFINED")
-                }
-                _ => None,
-            };
-            if let Some(literal) = literal {
-                let op = if negate { "is not" } else { "is" };
-                return Py::boolean(format!("{} {op} {literal}", value.at(CMP + 1)), CMP);
+        // `x === null` / `x === undefined`: identity against the one sentinel. The row reads the literal
+        // on the right, whichever side it is written on (reading it has no effect).
+        let literal = |e: &Expression<'_>| match strip(e) {
+            Expression::NullLiteral(_) => Some(Py {
+                is_null: true,
+                ..Py::atom("None")
+            }),
+            Expression::Identifier(id) if id.name == "undefined" && !self.is_local("undefined") => {
+                Some(Py {
+                    is_undef: true,
+                    ..Py::atom("_JS_UNDEFINED")
+                })
             }
+            _ => None,
+        };
+        if let Some(sentinel) = literal(right) {
+            return self.write_strict([(l, left), (sentinel, Some(right))], negate, span);
         }
-        // Against a string literal, Python `==` is already exact: it never equates a str with
-        // anything that is not a str. Two known numbers compare by value in both languages.
-        // J87: two proven bools compare by value in both languages too.
-        let exact = l.is_str || r.is_str || (l.is_num && r.is_num) || (l.is_bool && r.is_bool);
-        if exact {
-            let (l, r) = if l.is_str || r.is_str {
-                (l, r)
-            } else {
-                (js_num(l), js_num(r))
-            };
-            let op = if negate { "!=" } else { "==" };
-            return Py::boolean(format!("{} {op} {}", l.at(CMP + 1), r.at(CMP + 1)), CMP);
+        if let Some(e) = left
+            && let Some(sentinel) = literal(e)
+        {
+            return self.write_strict([(r, Some(right)), (sentinel, Some(e))], negate, span);
         }
-        let test = format!("_js_strict_eq({}, {})", l.code, r.code);
+        // An operand only proven `undefined` is no literal: it keeps the general row (its text is as it
+        // was before the rows).
+        l.is_undef = false;
+        r.is_undef = false;
+        self.write_strict([(l, left), (r, Some(right))], negate, span)
+    }
+
+    fn write_strict(
+        &mut self,
+        operands: [(Py, Option<&Expression<'_>>); 2],
+        negate: bool,
+        span: Span,
+    ) -> Py {
+        let [(l, left), (r, right)] = operands;
+        let (row, negate) = self.pick_strict(&[(&l, left), (&r, right)], negate, span);
+        let test = match row {
+            rows::OpPick::None => {
+                return self.refuse(
+                    span,
+                    if negate {
+                        "operator !=="
+                    } else {
+                        "operator ==="
+                    },
+                );
+            }
+            // The lowering's own text for the core's general row. Against a string, Python `==` is already
+            // exact: it never equates a str with anything that is not a str (a `binop` row needs both
+            // operands proven). Two numbers one of which is not proven a double, and two bools (J87),
+            // compare by value in both languages, through `_js_num`.
+            rows::OpPick::Base(row)
+                if row.helper() == "_js_strict_eq"
+                    && (l.is_str
+                        || r.is_str
+                        || (l.is_num && r.is_num)
+                        || (l.is_bool && r.is_bool)) =>
+            {
+                let (l, r) = if l.is_str || r.is_str {
+                    (l, r)
+                } else {
+                    (js_num(l), js_num(r))
+                };
+                let op = if negate { "!=" } else { "==" };
+                return Py::boolean(format!("{} {op} {}", l.at(CMP + 1), r.at(CMP + 1)), CMP);
+            }
+            rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                self.write_op(row, vec![settled(l), settled(r)], span)
+            }
+        };
         if negate {
-            Py::boolean(format!("not {test}"), NOT)
+            Py::boolean(format!("not {}", test.at(NOT)), NOT)
         } else {
-            Py::boolean(test, ATOM)
+            test
         }
     }
 
