@@ -1869,10 +1869,14 @@ fn emit(
                 .values()
                 .flatten()
                 .any(|n| rebound.contains(&imported_name(n)));
-            let used: Vec<&str> = runtime_names()
-                .into_iter()
+            // J105-CPU: the body's identifiers are gathered once; a runtime name is looked up in
+            // them (`uses` for each of the runtime's names scanned the body once per name).
+            let idents = identifiers(body);
+            let used: Vec<&str> = runtime_names_cached()
+                .iter()
+                .copied()
                 .filter(|n| {
-                    uses(body, n)
+                    uses_ident(&idents, body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
                         || (*n == "_js_p_main" && pm_used)
@@ -2189,6 +2193,31 @@ pub fn runtime_names() -> Vec<&'static str> {
     names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
     names.dedup();
     names
+}
+
+/// J105-CPU: [`runtime_names`], computed once per process (it reads the whole runtime's text).
+fn runtime_names_cached() -> &'static [&'static str] {
+    static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(runtime_names)
+}
+
+/// J105-CPU: every whole identifier of `code`: its maximal runs of the characters [`uses`] counts
+/// as an identifier's. For a `name` made only of those characters, `uses(code, name)` is
+/// `identifiers(code).contains(name)`.
+fn identifiers(code: &str) -> HashSet<&str> {
+    code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// [`uses`] through the identifiers of `code` already gathered ([`identifiers`]); a `name` with
+/// any other character (none of the runtime's) is looked for in `code` itself.
+fn uses_ident(idents: &HashSet<&str>, code: &str, name: &str) -> bool {
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        idents.contains(name)
+    } else {
+        uses(code, name)
+    }
 }
 
 /// `name` appears in `code` as a whole identifier.
@@ -2590,4 +2619,36 @@ fn class_registry(
     }
     ctx.class_infos = infos;
     ctx.async_overrides = overrides;
+}
+
+#[cfg(test)]
+mod cpu_tests {
+    use super::*;
+
+    /// J105-CPU: the lookup `emit` makes through a body's identifiers answers as `uses` does, for
+    /// every runtime name, on bodies with names at the edges, inside longer names, beside
+    /// non-ASCII characters and in strings.
+    #[test]
+    fn uses_ident_answers_as_uses() {
+        let bodies = [
+            "_js_get(x, 'a')\n_js_getx = 1\nx_js_get = 2",
+            "é_js_str(1)ü _js_add_js_add(_JS_UNDEFINED)",
+            "\"_js_list_join\" + _js_list_join_\n_JsAny: int",
+            "",
+            "_js_str",
+        ];
+        for body in bodies {
+            let idents = identifiers(body);
+            for name in runtime_names_cached() {
+                assert_eq!(
+                    uses_ident(&idents, body, name),
+                    uses(body, name),
+                    "{name} in {body:?}"
+                );
+            }
+            for name in ["", "a.b", "_js_get(", "x"] {
+                assert_eq!(uses_ident(&idents, body, name), uses(body, name));
+            }
+        }
+    }
 }
