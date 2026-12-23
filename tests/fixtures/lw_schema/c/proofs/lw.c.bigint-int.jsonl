@@ -1,0 +1,8 @@
+{"id": "five", "args": [5]}
+{"id": "zero", "args": [0]}
+{"id": "minus-one", "args": [-1]}
+{"id": "max-safe", "args": [9007199254740991]}
+{"id": "min-safe", "args": [-9007199254740991]}
+{"id": "sum", "program": "result = BigInt(5) + BigInt(7);"}
+{"id": "equal", "program": "result = BigInt(3) === 3n;"}
+{"id": "off-float", "args": [2.5], "guard": false, "note": "a float is not a proven int: the core row's RangeError"}

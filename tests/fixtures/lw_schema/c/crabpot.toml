@@ -1,0 +1,44 @@
+# J105-LM0a (C, docs/compiler/dictionary.md 2.7): host rows whose `py` is a runtime class
+# (`_Js<Name>`), called (`position = "call"`) or constructed (`position = "new"`) with the site's
+# arguments. Each narrows a core row whose helper answers that class's instance, so the class is the
+# same meaning without the helper's call. `tests/lw_schema.rs` loads it; its proofs' Node answers
+# are recorded by `crabpot dict verify --config <this file> --record-node`.
+
+[[meaning]]
+id       = "lw.c.bigint-int"
+js       = "BigInt"
+when     = { args = ["int"] }
+py       = "_JsBigInt"
+arity    = [1, 1]
+returns  = "bigint"
+node     = "26.13.0"
+proof    = "proofs/lw.c.bigint-int.jsonl"
+status   = "verified"
+override = true
+why      = "BigInt of a proven safe integer: the runtime's BigInt of that integer, as _js_bigint's first branch makes it"
+
+[[meaning]]
+id       = "lw.c.weakset-new"
+js       = "WeakSet"
+when     = { position = "new", spread = false, arity = [1, 1] }
+py       = "_JsWeakSet"
+arity    = [1, 1]
+returns  = "any"
+node     = "26.13.0"
+proof    = "proofs/lw.c.weakset-new.jsonl"
+status   = "verified"
+override = true
+why      = "new WeakSet(iterable): the runtime's WeakSet, each item added, null and undefined empty"
+
+[[meaning]]
+id       = "lw.c.syntax-error-new"
+js       = "SyntaxError"
+when     = { position = "new", spread = false, arity = [1, 1] }
+py       = "_JsSyntaxError"
+arity    = [1, 1]
+returns  = "any"
+node     = "26.13.0"
+proof    = "proofs/lw.c.syntax-error-new.jsonl"
+status   = "verified"
+override = true
+why      = "new SyntaxError(message): the runtime's SyntaxError with the message ToString'd, undefined none"

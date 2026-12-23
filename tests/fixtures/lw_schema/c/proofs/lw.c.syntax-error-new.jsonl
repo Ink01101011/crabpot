@@ -1,0 +1,7 @@
+{"id": "message", "args": ["bad token"]}
+{"id": "empty", "args": [""]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "number", "args": [42]}
+{"id": "fields", "program": "const e = new SyntaxError('x'); result = [e.name, e.message, e instanceof SyntaxError, e instanceof Error];"}
+{"id": "thrown", "program": "let r: unknown = 'none'; try { throw new SyntaxError('boom'); } catch (e) { r = (e as Error).message; } result = r;"}
+{"id": "off-no-argument", "program": "const e = new SyntaxError(); result = [e.name, e.message];", "guard": false, "note": "no argument: the core row answers"}

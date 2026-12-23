@@ -189,7 +189,17 @@ pub(super) fn ret_of(returns: Option<Returns>) -> Ret {
         Some(Returns::Number) => Ret::Num,
         Some(Returns::Array) => Ret::List,
         Some(Returns::Match) => Ret::Match,
-        Some(Returns::Any | Returns::Function) | None => Ret::Any,
+        // J105-LM0a (R1): `undefined`, `bigint`, `proto` and `same` carry their facts where a row
+        // writes the site (`rows.rs` `write`); the lowering's own code for a row sets its own.
+        Some(
+            Returns::Any
+            | Returns::Function
+            | Returns::Undefined
+            | Returns::Bigint
+            | Returns::Proto
+            | Returns::Same,
+        )
+        | None => Ret::Any,
     }
 }
 

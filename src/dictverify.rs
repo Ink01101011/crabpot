@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Status, V_ALL,
-    V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
+    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Returns, Status,
+    V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
     V_OBJECT, V_STR, V_UNDEF,
 };
 
@@ -1768,6 +1768,7 @@ pub fn verify_row_with(
             take_zone(&cases, tz, p1, &mut py[1]);
         }
         let wall = now_ms();
+        let mut kinds_checked = 0usize;
         for (n, c) in cases.iter().enumerate() {
             let key = format!("c{n}");
             let refused_at_compile = compile_refused.get(&n);
@@ -1828,6 +1829,27 @@ pub fn verify_row_with(
             let Some(node_text) = node.get(&key) else {
                 continue; // already reported (stale recording)
             };
+            // J105-LM0a (R1, spec 5.3): Node's answer is of the kind the row's `returns` declares.
+            if !c.guard_off
+                && c.props.is_empty()
+                && matches!(c.body, Body::Expr(_))
+                && let Some(ok) = row
+                    .returns
+                    .and_then(|r| r.admits(node_text, c.receiver_class))
+            {
+                kinds_checked += 1;
+                if !ok {
+                    fail(
+                        &mut outcome,
+                        &c.id,
+                        format!(
+                            "returns = {:?}, but Node's answer {node_text} is of typeof {}",
+                            row.returns.map_or("", |r| r.name()),
+                            crate::dictionary::typeof_canon(node_text).unwrap_or("?")
+                        ),
+                    );
+                }
+            }
             let (p0, p1) = (py[0].get(&key), py[1].get(&key));
             let python_text: String = match (refused_at_compile, p0) {
                 (Some(m), _) => format!("<refused at compile time: {m}>"),
@@ -1917,6 +1939,16 @@ pub fn verify_row_with(
                     python: Some(python_text.clone()),
                 }),
             }
+        }
+        if row.returns.is_some_and(Returns::checked) && kinds_checked == 0 {
+            fail(
+                &mut outcome,
+                "-",
+                format!(
+                    "returns = {:?}: no case's answer shows the kind (a case whose body is the row's own phrase, not a program)",
+                    row.returns.map_or("", |r| r.name())
+                ),
+            );
         }
         Ok(outcome.clone())
     })();

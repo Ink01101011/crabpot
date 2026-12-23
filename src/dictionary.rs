@@ -134,6 +134,110 @@ pub enum Returns {
     Match,
     Any,
     Function,
+    /// J105-LM0a (R1): always `undefined` (`_JS_UNDEFINED`).
+    Undefined,
+    /// J105-LM0a (R1): always a BigInt (a `_JsBigInt` itself).
+    Bigint,
+    /// J105-LM0a (R1): an object of the prototype model (a prototype, a stand-in): never a
+    /// primitive, never `null` or `undefined`; the site claims no Python type.
+    Proto,
+    /// J105-LM0a (R1): of the receiver's JS type (`typeof`), on method rows only.
+    Same,
+}
+
+impl Returns {
+    /// The `returns` value as written in a row.
+    pub fn name(self) -> &'static str {
+        match self {
+            Returns::Boolean => "boolean",
+            Returns::String => "string",
+            Returns::Number => "number",
+            Returns::Array => "array",
+            Returns::Match => "match",
+            Returns::Any => "any",
+            Returns::Function => "function",
+            Returns::Undefined => "undefined",
+            Returns::Bigint => "bigint",
+            Returns::Proto => "proto",
+            Returns::Same => "same",
+        }
+    }
+
+    /// J105-LM0a (R1): `dict verify` checks Node's answers against this kind (`admits`).
+    pub fn checked(self) -> bool {
+        matches!(
+            self,
+            Returns::Undefined | Returns::Bigint | Returns::Proto | Returns::Same
+        )
+    }
+
+    /// J105-LM0a (R1, spec 5.3): whether Node's answer `canon` (the harness's canonical text, the
+    /// answer of a case whose body is the row's own expression) is of the kind this `returns`
+    /// declares; `receiver` is the case's receiver's value class (`V_*`), for `same`. `None`: the
+    /// kind is not checked this way (the kinds before R1, `any`), or the answer says nothing of it
+    /// (a throw).
+    pub fn admits(self, canon: &str, receiver: Option<u16>) -> Option<bool> {
+        let got = typeof_canon(canon)?;
+        Some(match self {
+            Returns::Undefined => got == "undefined",
+            Returns::Bigint => got == "bigint",
+            Returns::Proto => matches!(got, "object" | "function") && canon != "null",
+            Returns::Same => got == typeof_class(receiver?)?,
+            _ => return None,
+        })
+    }
+}
+
+/// J105-LM0a (R1): JS's `typeof` of the value the harness printed as `canon`
+/// (`scripts/corpus/node_driver.mjs` `canon`); `None` for a throw.
+pub fn typeof_canon(canon: &str) -> Option<&'static str> {
+    if canon.starts_with("throw(") {
+        return None;
+    }
+    let number = |t: &str| {
+        let t = t.strip_prefix('-').unwrap_or(t);
+        t == "Infinity"
+            || t == "NaN"
+            || t.starts_with(|c: char| c.is_ascii_digit()) && t.parse::<f64>().is_ok()
+    };
+    Some(match canon {
+        "undefined" => "undefined",
+        "null" => "object",
+        "true" | "false" => "boolean",
+        "<function>" => "function",
+        "<symbol>" => "symbol",
+        t if t.starts_with('"') => "string",
+        t if t.strip_suffix('n').is_some_and(|d| {
+            let d = d.strip_prefix('-').unwrap_or(d);
+            !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())
+        }) =>
+        {
+            "bigint"
+        }
+        t if number(t) => "number",
+        _ => "object",
+    })
+}
+
+/// J105-LM0a (R1): JS's `typeof` of every value of the value classes `class` (`V_*`), if they share
+/// one (`None` for a class set that holds two kinds, or values no type names).
+fn typeof_class(class: u16) -> Option<&'static str> {
+    let number = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
+    let object = V_ARRAY | V_MAP | V_OBJECT | V_MATCH | V_NULL;
+    let kinds: [(u16, &str); 5] = [
+        (V_STR, "string"),
+        (number, "number"),
+        (V_BOOL, "boolean"),
+        (V_BIGINT, "bigint"),
+        (V_UNDEF, "undefined"),
+    ];
+    if class != 0 && class & !object == 0 {
+        return Some("object");
+    }
+    kinds
+        .iter()
+        .find(|(k, _)| class != 0 && class & !k == 0)
+        .map(|(_, name)| *name)
 }
 
 /// A row's status (spec 2.1, section 6): nothing else exists.
@@ -320,6 +424,8 @@ struct RawMeaning {
     warn: Option<String>,
     #[serde(rename = "override")]
     override_: Option<bool>,
+    /// J105-LM0a (B): Python literals written before the call's arguments.
+    bind: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -405,6 +511,9 @@ pub struct Meaning {
     pub warn: Option<String>,
     /// `override = true` (spec 2.1; host rows only, J105-DX4).
     pub override_: bool,
+    /// J105-LM0a (B, spec 2.7): the Python literals written before the call's arguments (after a
+    /// method's receiver), as the row writes them.
+    pub bind: Vec<String>,
     /// The file the row was read from (below `dictionary/` for core rows).
     pub file: String,
 }
@@ -617,6 +726,77 @@ fn helper_name(s: &str) -> bool {
                 .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
     }
     false
+}
+
+/// J105-LM0a (B): a Python literal a row may bind: a numeric literal (`1`, `-2.5`), a
+/// double-quoted string as the compiler writes one (`"getTime"`), `None`, `True` or `False`.
+fn python_literal(s: &str) -> bool {
+    if matches!(s, "None" | "True" | "False") || is_numeric_literal(s) {
+        return true;
+    }
+    s.len() >= 2
+        && s.starts_with('"')
+        && s.ends_with('"')
+        && crate::pyfmt::py_str(&s[1..s.len() - 1]) == s
+}
+
+/// J105-LM0a (C): `_Js[A-Z][A-Za-z0-9]*`, a runtime class's name (spec 2.7).
+fn class_name(s: &str) -> bool {
+    s.strip_prefix("_Js").is_some_and(|rest| {
+        rest.starts_with(|c: char| c.is_ascii_uppercase())
+            && rest.chars().all(|c| c.is_ascii_alphanumeric())
+    })
+}
+
+/// J105-LM0a (X1): `py` is written as a decimal or float literal: `-`? digits, then `.` digits
+/// and/or an exponent (`e`, a sign, digits) optional.
+pub fn is_numeric_literal(s: &str) -> bool {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    let (mantissa, exponent) = match body.split_once(['e', 'E']) {
+        Some((m, e)) => (m, Some(e.strip_prefix(['+', '-']).unwrap_or(e))),
+        None => (body, None),
+    };
+    let (int, frac) = match mantissa.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (mantissa, None),
+    };
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    digits(int) && frac.is_none_or(digits) && exponent.is_none_or(digits)
+}
+
+/// J105-LM0a (X1): a numeric literal Python reads as the double JS holds: an integer within
+/// +-2^53 (exact in both), no leading zero, not `-0` (Python's `-0` is the int 0, JS's `-0` is not
+/// `0`); a float finite and, when integral within +-2^53, written as the integer (Python prints
+/// `2.0` where JS prints `2`).
+fn check_numeric_literal(s: &str) -> Result<(), String> {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    if body.len() > 1 && body.starts_with('0') && !body.starts_with("0.") {
+        return Err("a leading zero is not a Python literal".to_string());
+    }
+    let integer = !body.contains(['.', 'e', 'E']);
+    if integer {
+        let n: i128 = s.parse().map_err(|_| "not an integer".to_string())?;
+        if n.unsigned_abs() > 1u128 << 53 {
+            return Err("an integer past 2^53 is not the double JS holds".to_string());
+        }
+        if n == 0 && s.starts_with('-') {
+            return Err("-0 is the integer 0 in Python, not JS's -0".to_string());
+        }
+        return Ok(());
+    }
+    let v: f64 = s.parse().map_err(|_| "not a float".to_string())?;
+    if !v.is_finite() {
+        return Err(
+            "a float literal must be finite (a non-finite constant is a loanword)".to_string(),
+        );
+    }
+    if v.fract() == 0.0 && v.abs() <= (1u64 << 53) as f64 {
+        return Err(
+            "an integral float within 2^53 is written as the integer (Python prints 2.0 where JS prints 2)"
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 /// J105-MO1 (C02): the module of a `node:` row group's file (`node/<module>.toml`), if `file` is one.
@@ -1025,6 +1205,31 @@ fn check_meaning(
                 )));
             }
         }
+        // J105-LM0a (X1): a numeric literal, the constant itself (no helper, no runtime bytes).
+        Some(py) if is_numeric_literal(py) => {
+            if emit != Emit::Value || raw.returns != Some(Returns::Number) {
+                return Err(row(format!(
+                    "py {py:?}: a numeric literal is for emit = \"value\" rows with returns = \"number\""
+                )));
+            }
+            check_numeric_literal(py).map_err(|e| row(format!("py {py:?}: {e}")))?;
+        }
+        // J105-LM0a (C): a runtime class (`_JsMap`, `_JsBigInt`), called or constructed with the
+        // site's arguments.
+        Some(py) if class_name(py) => {
+            let called = matches!(
+                guard.position,
+                Some(Position::Call | Position::Statement | Position::New)
+            );
+            if emit != Emit::Call || !called {
+                return Err(row(format!(
+                    "py {py:?}: a runtime class is for emit = \"call\" rows at position = \"call\" or \"new\""
+                )));
+            }
+            if !defined.contains(py.as_str()) {
+                return Err(row(format!("py {py:?} is not defined by the runtime")));
+            }
+        }
         Some(py) => {
             if !helper_name(py) {
                 return Err(row(format!(
@@ -1063,11 +1268,27 @@ fn check_meaning(
                 ));
             }
         }
+        // J105-LM0a (V): a getter at a value read (`process.pid` is `_js_node_pid()`): the read
+        // passes no argument, so the row takes none.
+        Emit::Call if verified && guard.position == Some(Position::Value) => {
+            if arity != Some((0, 0)) {
+                return Err(row(
+                    "emit = \"call\" at position = \"value\" writes py() (a value read passes no argument): arity must be [0, 0]"
+                        .to_string(),
+                ));
+            }
+        }
         Emit::Call => {}
     }
     if verified && raw.returns.is_none() {
         return Err(row(
             "returns is required when status = \"verified\"".to_string()
+        ));
+    }
+    // J105-LM0a (R1): "the receiver's type" needs a receiver.
+    if raw.returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
+        return Err(row(
+            "returns = \"same\" is for method rows (js = \".name\") only".to_string(),
         ));
     }
     match raw.node.as_deref() {
@@ -1096,6 +1317,32 @@ fn check_meaning(
             "node_flags {flag:?}: only {CODEGEN_FLAG:?} is allowed"
         )));
     }
+    // J105-LM0a (B): bound leading literals, on a call row the dictionary writes (`when` keeps it
+    // from the lowering's own code for the phrase, which writes the arguments only).
+    let bound = raw.bind.is_some();
+    let bind = raw.bind.unwrap_or_default();
+    if bound {
+        if emit != Emit::Call || op || raw.py.is_none() {
+            return Err(row(
+                "bind is for emit = \"call\" rows of a method, a static, a global or a node: export"
+                    .to_string(),
+            ));
+        }
+        if raw.when.is_none() {
+            return Err(row(
+                "bind needs a when guard (an unguarded row is written by the lowering's own code)"
+                    .to_string(),
+            ));
+        }
+        if bind.is_empty() {
+            return Err(row("bind names at least one literal".to_string()));
+        }
+        if let Some(bad) = bind.iter().find(|b| !python_literal(b)) {
+            return Err(row(format!(
+                "bind {bad:?} is not a Python literal (a number, a double-quoted string, None, True, False)"
+            )));
+        }
+    }
     let callback = match raw.callback {
         None => None,
         Some(n) => Some(
@@ -1122,6 +1369,7 @@ fn check_meaning(
         why: raw.why,
         warn: raw.warn,
         override_: raw.override_.unwrap_or(false),
+        bind,
         file: file.to_string(),
     })
 }
@@ -1571,6 +1819,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         why: String::new(),
         warn: None,
         override_: false,
+        bind: Vec::new(),
         file: file.to_string(),
     })
 }
@@ -1654,14 +1903,20 @@ mod tests {
     // ---- J105-GE1: the guard evaluator (`Guard::holds`, `Dictionary::select`) -----------------
 
     /// A row of `js` with the guard `when` (TOML inline table, empty = unguarded), helper `_js_round`.
+    /// A row at a value read is a getter, so it takes no argument (V, dictionary.md 2).
     fn grow(id: &str, js: &str, when: &str) -> String {
+        let arity = if when.contains("position = \"value\"") {
+            "[0, 0]"
+        } else {
+            "[0, \"inf\"]"
+        };
         let when = if when.is_empty() {
             String::new()
         } else {
             format!("when = {{ {when} }}\n")
         };
         format!(
-            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\n{when}py = \"_js_round\"\narity = [0, \"inf\"]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\n{when}py = \"_js_round\"\narity = {arity}\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p\"\nstatus = \"verified\"\nwhy = \"w\"\n"
         )
     }
 
@@ -1887,7 +2142,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`"
     );
     bad!(
         unknown_guard_key,

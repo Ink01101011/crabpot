@@ -1,0 +1,14 @@
+{"node": "26.13.0", "flags": []}
+{"id": "five", "canon": "5n"}
+{"id": "zero", "canon": "0n"}
+{"id": "minus-one", "canon": "-1n"}
+{"id": "max-safe", "canon": "9007199254740991n"}
+{"id": "min-safe", "canon": "-9007199254740991n"}
+{"id": "sum", "canon": "12n"}
+{"id": "equal", "canon": "true"}
+{"id": "off-float", "canon": "throw(\"RangeError\",\"The number 2.5 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "gen.arg0.0", "canon": "1n"}
+{"id": "gen.arg0.1", "canon": "0n"}
+{"id": "gen.arg0.2", "canon": "-1n"}
+{"id": "gen.arg0.3", "canon": "9007199254740991n"}
+{"id": "gen.arg0.4", "canon": "-9007199254740991n"}

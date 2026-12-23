@@ -1,0 +1,7 @@
+{"id": "value"}
+{"id": "length", "program": "result = navigator.languages.length;"}
+{"id": "same-every-read", "program": "result = navigator.languages === navigator.languages;"}
+{"id": "first-is-language", "program": "result = navigator.languages[0] === navigator.language;"}
+{"id": "frozen", "program": "result = Object.isFrozen(navigator.languages);"}
+{"id": "is-array", "program": "result = Array.isArray(navigator.languages);"}
+{"id": "off-shadowed", "program": "const navigator = { languages: [1, 2] }; result = navigator.languages;", "guard": false, "note": "a binding of the name never reaches the row"}

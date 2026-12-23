@@ -1,0 +1,31 @@
+# J105-LM0a (B, docs/compiler/dictionary.md 2.7): host rows with `bind`, Python literals written
+# before the call's arguments (after a method's receiver). `_js_date_method(d, "getTime")` is the
+# lowering's own form of `d.getTime()` on a receiver it cannot prove a Date. `tests/lw_schema.rs`
+# loads it; its proofs' Node answers are recorded by `crabpot dict verify --config <this file>
+# --record-node`.
+
+[[meaning]]
+id      = "lw.b.get-time"
+js      = ".getTime"
+when    = { arity = [0, 0] }
+py      = "_js_date_method"
+bind    = ['"getTime"']
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/lw.b.get-time.jsonl"
+status  = "verified"
+why     = "a Date's getTime: its time value in milliseconds, NaN for an invalid Date"
+
+[[meaning]]
+id      = "lw.b.to-iso-string"
+js      = ".toISOString"
+when    = { arity = [0, 0] }
+py      = "_js_date_method"
+bind    = ['"toISOString"']
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/lw.b.to-iso-string.jsonl"
+status  = "verified"
+why     = "a Date's toISOString: YYYY-MM-DDTHH:mm:ss.sssZ in UTC; an invalid Date is RangeError 'Invalid time value'"

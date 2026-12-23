@@ -1,0 +1,56 @@
+# J105-LM0a (X1, docs/compiler/dictionary.md 2.7): host rows whose `py` is a numeric literal, the
+# constant itself (`emit = "value"`, `returns = "number"`). `tests/lw_schema.rs` loads it; its proofs'
+# Node answers are recorded by `crabpot dict verify --config <this file> --record-node`.
+
+[[meaning]]
+id      = "lw.x1.pi"
+js      = "Math.PI"
+when    = { position = "value" }
+emit    = "value"
+py      = "3.141592653589793"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/lw.x1.pi.jsonl"
+status  = "verified"
+why     = "the double nearest pi, Python's float of the same digits"
+
+[[meaning]]
+id      = "lw.x1.sqrt1-2"
+js      = "Math.SQRT1_2"
+when    = { position = "value" }
+emit    = "value"
+py      = "0.7071067811865476"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/lw.x1.sqrt1-2.jsonl"
+status  = "verified"
+why     = "the double nearest the square root of one half"
+
+[[meaning]]
+id      = "lw.x1.u8-bytes"
+js      = "Uint8Array.BYTES_PER_ELEMENT"
+when    = { position = "value" }
+emit    = "value"
+py      = "1"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/lw.x1.u8-bytes.jsonl"
+status  = "verified"
+why     = "a Uint8Array's element size in bytes: the integer 1"
+
+[[meaning]]
+id       = "lw.x1.sign-minus-five"
+js       = "Math.sign"
+when     = { arity = [1, 1], spread = false, literal = [{ arg = 0, kind = "number", value = -5 }] }
+emit     = "value"
+py       = "-1"
+arity    = [1, 1]
+returns  = "number"
+node     = "26.13.0"
+proof    = "proofs/lw.x1.sign-minus-five.jsonl"
+status   = "verified"
+override = true
+why      = "Math.sign of the literal -5 is the constant -1 (written (-1): a negative literal is an operator in Python)"

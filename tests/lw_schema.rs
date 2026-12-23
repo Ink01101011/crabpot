@@ -1,0 +1,560 @@
+//! J105-LM0a: the row forms job LM moves the lowering's meanings into (`docs/compiler/dictionary.md`
+//! sections 2 and 3): R1 (`returns` kinds `undefined`, `bigint`, `proto`, `same`), X1 (a numeric
+//! literal as `py`), C (a runtime class `_Js<Name>` as `py`), B (`bind`, bound leading literals) and
+//! V (`emit = "call"` at `position = "value"`). Each form is proven by host rows in
+//! `tests/fixtures/lw_schema/<form>/` (generic phrases, each a true JS meaning): their proofs' Node
+//! answers were recorded by `crabpot dict verify --config <file> --record-node` from Node v26.13.0,
+//! and the Python half runs here against the recording (no Node needed).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crabpot::dictverify::{self, NodeSource, Tools};
+
+fn fixture(form: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/lw_schema/{form}"))
+}
+
+/// A scratch copy of `tests/fixtures/lw_schema/<form>/` (the config and its proofs, no stamps).
+fn copy(form: &str, name: &str) -> PathBuf {
+    let from = fixture(form);
+    let to = std::env::temp_dir().join(format!("crabpot-lw-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&to);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    to
+}
+
+fn tools() -> Tools {
+    Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    }
+}
+
+/// The host file of `dir`, read without the load rule's stamps (what `dict verify --config` reads).
+fn unstamped(dir: &Path) -> Result<crabpot::Host, String> {
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    crabpot::Host::parse_named(&text, dir, "crabpot.toml", false)
+}
+
+/// Every host row of `dir` against its recording: (row id, outcome).
+fn verify_all(dir: &Path) -> Vec<(String, dictverify::Outcome)> {
+    let host = unstamped(dir).unwrap_or_else(|e| panic!("{e}"));
+    let checks = dictverify::host_checks(&host, "crabpot.toml").unwrap();
+    checks
+        .iter()
+        .map(|(row, setup, name, _)| {
+            let outcome =
+                dictverify::verify_row_with(row, dir, &tools(), NodeSource::Recorded, setup)
+                    .unwrap();
+            (name.clone(), outcome)
+        })
+        .collect()
+}
+
+/// The form's rows all pass their proofs, each with at least five hand-written cases (spec 5.3).
+fn rows_pass(form: &str, count: usize) {
+    let dir = copy(form, &format!("{form}-verify"));
+    let outcomes = verify_all(&dir);
+    assert_eq!(outcomes.len(), count, "{outcomes:?}");
+    for (id, outcome) in &outcomes {
+        assert!(outcome.ok(), "{id}: {:?}", outcome.failures);
+        assert!(outcome.matched >= 5, "{id}: {outcome:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Write every row's stamp as a passing `crabpot dict verify --config` writes it, then load the
+/// host file with the load rule.
+fn stamped_host(dir: &Path) -> Arc<crabpot::Host> {
+    let host = unstamped(dir).unwrap_or_else(|e| panic!("{e}"));
+    for (row, _, name, canonical) in dictverify::host_checks(&host, "crabpot.toml").unwrap() {
+        let proof = row.proof.unwrap();
+        let bytes = std::fs::read(dir.join(&proof)).unwrap();
+        std::fs::write(
+            crabpot::dictionary::stamp_path(dir, &proof),
+            crabpot::dictionary::stamp_text(&name, &canonical, &bytes),
+        )
+        .unwrap();
+    }
+    Arc::new(crabpot::Host::load(&dir.join("crabpot.toml")).unwrap_or_else(|e| panic!("{e}")))
+}
+
+fn compile(source: &str, host: Arc<crabpot::Host>) -> Result<String, Vec<String>> {
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        host,
+        ..crabpot::Options::default()
+    };
+    crabpot::compile(source, "src/lw.ts", &options)
+}
+
+/// A host file of one row (`body`, TOML keys after `id`) over the core layer, without stamps.
+fn one_row(body: &str) -> Result<crabpot::Host, String> {
+    let text = format!("[[meaning]]\nid = \"lw.t\"\n{body}");
+    crabpot::Host::parse_named(&text, Path::new("."), "t.toml", false)
+}
+
+// ---- R1: `returns` kinds -------------------------------------------------------------------------
+
+#[test]
+fn r1_rows_of_the_new_returns_kinds_pass_their_proofs() {
+    rows_pass("r1", 4);
+}
+
+/// A row's `returns` sets the facts its site carries: `undefined` is never a float, so an assignment
+/// of it to a binding that may hold one is not wrapped (`_js_double_out`); a BigInt is a `_JsBigInt`
+/// itself, so `+` of two adds their values; `same` keeps the receiver's string type, so `+` of it
+/// and a string is Python's `+`.
+#[test]
+fn r1_kinds_set_the_facts_of_the_site() {
+    let dir = copy("r1", "r1-facts");
+    let host = stamped_host(&dir);
+    let undefined = "export function g(n: number): unknown[] {\n  const x = new Map([[1, 2]]);\n  let v: unknown = n + 0.5;\n  const out = [v, (v = x.clear())];\n  return out;\n}\n";
+    let py = compile(undefined, host.clone()).unwrap();
+    assert!(
+        py.contains(
+            "out = [v if type(v) is not float else _js_double_out(v), (v := _js_m_clear(x))]"
+        ),
+        "{py}"
+    );
+    // The core row (`returns = "any"`) claims nothing: the assignment is wrapped.
+    let core = compile(undefined, Arc::default()).unwrap();
+    assert!(
+        core.contains("_js_double_out((v := _js_m_clear(x)))"),
+        "{core}"
+    );
+
+    let bigint = "export function h() {\n  const b = BigInt(5);\n  return b + BigInt(7);\n}\n";
+    let py = compile(bigint, host.clone()).unwrap();
+    assert!(py.contains("b = _js_bigint(5)"), "{py}");
+    assert!(
+        py.contains("_JsBigInt(b.value + _js_bigint(7).value)"),
+        "{py}"
+    );
+
+    let same = "export function k() {\n  const s = \"abc\".slice(1);\n  return s + \"x\";\n}\n";
+    let py = compile(same, host.clone()).unwrap();
+    assert!(py.contains("s = _js_m_slice(\"abc\", 1)"), "{py}");
+    assert!(py.contains("return s + \"x\""), "{py}");
+
+    let proto = "export const p = Object.getPrototypeOf({ a: 1 });\n";
+    let py = compile(proto, host).unwrap();
+    assert!(py.contains("_js_get_prototype_of({\"a\": 1})"), "{py}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `dict verify` checks the declared kind against Node's `typeof` of each recorded answer (a case
+/// whose body is the row's phrase): a row that declares another kind fails.
+#[test]
+fn r1_dict_verify_checks_the_kind_against_nodes_answers() {
+    let dir = copy("r1", "r1-wrong");
+    let config = dir.join("crabpot.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let wrong = text
+        .replace("returns  = \"bigint\"", "returns  = \"undefined\"")
+        .replace(
+            "returns  = \"undefined\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.clear-map",
+            "returns  = \"bigint\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.clear-map",
+        )
+        .replace("returns  = \"proto\"", "returns  = \"same\"");
+    std::fs::write(&config, &wrong).unwrap();
+    // `same` is for method rows only.
+    let err = unstamped(&dir).unwrap_err();
+    assert!(
+        err.ends_with(
+            "row lw.r1.proto-object: returns = \"same\" is for method rows (js = \".name\") only"
+        ),
+        "{err}"
+    );
+    std::fs::write(
+        &config,
+        wrong.replace(
+            "returns  = \"same\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.proto-object",
+            "returns  = \"bigint\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.proto-object",
+        ),
+    )
+    .unwrap();
+    let outcomes = verify_all(&dir);
+    let reasons = |id: &str| -> Vec<String> {
+        outcomes
+            .iter()
+            .find(|(i, _)| i == id)
+            .unwrap()
+            .1
+            .failures
+            .iter()
+            .map(|f| format!("{} {}", f.case, f.reason))
+            .collect()
+    };
+    let bigint = reasons("lw.r1.bigint-int");
+    assert!(
+        bigint.contains(
+            &"five returns = \"undefined\", but Node's answer 5n is of typeof bigint".to_string()
+        ),
+        "{bigint:?}"
+    );
+    let clear = reasons("lw.r1.clear-map");
+    assert!(
+        clear.contains(
+            &"empty returns = \"bigint\", but Node's answer undefined is of typeof undefined"
+                .to_string()
+        ),
+        "{clear:?}"
+    );
+    let proto = reasons("lw.r1.proto-object");
+    assert!(
+        proto.contains(
+            &"empty returns = \"bigint\", but Node's answer NullProto{} is of typeof object"
+                .to_string()
+        ),
+        "{proto:?}"
+    );
+    // The slice row was not changed: it still passes.
+    assert!(reasons("lw.r1.slice-same").is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The canonical answers' `typeof` (`dictionary::typeof_canon`), as Node's harness prints them.
+#[test]
+fn r1_typeof_of_canonical_answers() {
+    use crabpot::dictionary::typeof_canon;
+    for (canon, want) in [
+        ("undefined", Some("undefined")),
+        ("null", Some("object")),
+        ("true", Some("boolean")),
+        ("\"abc\"", Some("string")),
+        ("5n", Some("bigint")),
+        ("-18446744073709551616n", Some("bigint")),
+        ("NaN", Some("number")),
+        ("-Infinity", Some("number")),
+        ("-0", Some("number")),
+        ("1e+21", Some("number")),
+        ("5e-324", Some("number")),
+        ("<function>", Some("function")),
+        ("<symbol>", Some("symbol")),
+        ("[1,2]", Some("object")),
+        ("NullProto{}", Some("object")),
+        ("Map[]", Some("object")),
+        ("throw(\"TypeError\",\"x\")", None),
+    ] {
+        assert_eq!(typeof_canon(canon), want, "{canon}");
+    }
+}
+
+// ---- X1: a numeric literal as `py` ---------------------------------------------------------------
+
+#[test]
+fn x1_numeric_literal_rows_pass_their_proofs() {
+    rows_pass("x1", 4);
+}
+
+/// The site is the constant itself (no helper); a negative one in parentheses (`(-1) ** 2` is 1,
+/// `-1 ** 2` is -1 in Python); the core layer alone refuses `Math.PI` (`global Math`).
+#[test]
+fn x1_the_site_is_the_literal() {
+    let dir = copy("x1", "x1-bytes");
+    let host = stamped_host(&dir);
+    let source = "export const a = Math.PI * 2;\nexport const b = Math.sign(-5) ** 2;\nexport const c = Uint8Array.BYTES_PER_ELEMENT + 1;\nexport const d = [Math.SQRT1_2];\n";
+    let py = compile(source, host).unwrap();
+    for line in [
+        "a: _JsAny = _js_mul(3.141592653589793, 2)",
+        "b: _JsAny = _js_pow((-1), 2)",
+        "c: _JsAny = _js_num(1 + 1)",
+        "d: _JsAny = [0.7071067811865476]",
+    ] {
+        assert!(py.contains(line), "{line}\n{py}");
+    }
+    let core = compile("export const a = Math.PI;\n", Arc::default()).unwrap_err();
+    assert_eq!(core, ["src/lw.ts:1:18: unsupported global Math: Math"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The load rules of a numeric-literal `py` (spec 2.7 X1).
+#[test]
+fn x1_load_rules() {
+    let row = |py: &str, emit: &str, returns: &str| {
+        one_row(&format!(
+            "js = \"Math.LW\"\nwhen = {{ position = \"value\" }}\nemit = \"{emit}\"\npy = \"{py}\"\narity = [0, 0]\nreturns = \"{returns}\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    for py in [
+        "1",
+        "0",
+        "-7",
+        "9007199254740992",
+        "2.5",
+        "-0.5",
+        "1e+21",
+        "5e-324",
+        "1.7976931348623157e+308",
+    ] {
+        row(py, "value", "number").unwrap_or_else(|e| panic!("{py}: {e}"));
+    }
+    let want = |py: &str, emit: &str, returns: &str, why: &str| {
+        let err = row(py, emit, returns).unwrap_err();
+        assert!(
+            err.ends_with(&format!("row lw.t: py {py:?}: {why}")),
+            "{py}: {err}"
+        );
+    };
+    let kind = "a numeric literal is for emit = \"value\" rows with returns = \"number\"";
+    want("1", "call", "number", kind);
+    want("1", "value", "any", kind);
+    want(
+        "9007199254740993",
+        "value",
+        "number",
+        "an integer past 2^53 is not the double JS holds",
+    );
+    want(
+        "-0",
+        "value",
+        "number",
+        "-0 is the integer 0 in Python, not JS's -0",
+    );
+    want(
+        "007",
+        "value",
+        "number",
+        "a leading zero is not a Python literal",
+    );
+    want(
+        "2.0",
+        "value",
+        "number",
+        "an integral float within 2^53 is written as the integer (Python prints 2.0 where JS prints 2)",
+    );
+    want(
+        "1e400",
+        "value",
+        "number",
+        "a float literal must be finite (a non-finite constant is a loanword)",
+    );
+    // Not a numeric literal: the helper-name rule answers as before.
+    let err = row("1x", "value", "number").unwrap_err();
+    assert!(
+        err.ends_with("is not a runtime helper (_js_..., _js_m_...) or loanword (_JS_...)"),
+        "{err}"
+    );
+}
+
+// ---- C: a runtime class `_Js<Name>` as `py` ------------------------------------------------------
+
+#[test]
+fn c_class_loanword_rows_pass_their_proofs() {
+    rows_pass("c", 3);
+}
+
+/// The site calls the class with the site's arguments; the BigInt row writes the lowering's own
+/// bytes for `BigInt(<int>)` (`_JsBigInt(5)`), and its answer's facts let `+` add the values.
+#[test]
+fn c_the_site_calls_the_class() {
+    let dir = copy("c", "c-bytes");
+    let host = stamped_host(&dir);
+    let source = "export const a = BigInt(5);\nexport const b = new WeakSet([]);\nexport const c = new SyntaxError(\"x\");\nexport const d = a + BigInt(2);\n";
+    let py = compile(source, host).unwrap();
+    for line in [
+        "a: _JsAny = _JsBigInt(5)",
+        "b: _JsAny = _JsWeakSet([])",
+        "c: _JsAny = _JsSyntaxError(\"x\")",
+        "d: _JsAny = _JsBigInt(a.value + 2)",
+    ] {
+        assert!(py.contains(line), "{line}\n{py}");
+    }
+    let core = compile(source, Arc::default()).unwrap();
+    for line in [
+        "a: _JsAny = _JsBigInt(5)",
+        "b: _JsAny = _js_weak_set_new([])",
+        "c: _JsAny = _js_make_syntax_error(\"x\")",
+    ] {
+        assert!(core.contains(line), "{line}\n{core}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The load rules of a class `py` (spec 2.7 C).
+#[test]
+fn c_load_rules() {
+    let row = |js: &str, when: &str, emit: &str, py: &str| {
+        one_row(&format!(
+            "js = \"{js}\"\nwhen = {{ {when} }}\nemit = \"{emit}\"\npy = \"{py}\"\narity = [0, 1]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    row("LwThing", "position = \"new\"", "call", "_JsMap").unwrap();
+    row("LwThing", "position = \"call\"", "call", "_JsMap").unwrap();
+    row("LwThing", "position = \"statement\"", "call", "_JsMap").unwrap();
+    let rule = "py \"_JsMap\": a runtime class is for emit = \"call\" rows at position = \"call\" or \"new\"";
+    let err = row("LwThing", "position = \"value\"", "call", "_JsMap").unwrap_err();
+    assert!(err.ends_with(rule), "{err}");
+    let err = row(
+        "LwThing",
+        "position = \"call\", literal = [{ arg = 0, kind = \"number\" }], arity = [1, 1]",
+        "value",
+        "_JsMap",
+    )
+    .unwrap_err();
+    assert!(err.ends_with(rule), "{err}");
+    let err = row("LwThing", "position = \"new\"", "call", "_JsNoSuchClass").unwrap_err();
+    assert!(
+        err.ends_with("py \"_JsNoSuchClass\" is not defined by the runtime"),
+        "{err}"
+    );
+    // A lower-case name after `_Js` is no class name: the helper-name rule answers as before.
+    let err = row("LwThing", "position = \"new\"", "call", "_Jsmap").unwrap_err();
+    assert!(
+        err.ends_with("is not a runtime helper (_js_..., _js_m_...) or loanword (_JS_...)"),
+        "{err}"
+    );
+}
+
+// ---- B: bound leading literals -------------------------------------------------------------------
+
+#[test]
+fn b_bound_literal_rows_pass_their_proofs() {
+    rows_pass("b", 2);
+}
+
+/// The bound literals stand after a method's receiver and before the call's arguments: the
+/// `.getTime` row writes the lowering's own bytes for `d.getTime()` (`_js_date_method(d, "getTime")`).
+#[test]
+fn b_the_literals_stand_before_the_arguments() {
+    let dir = copy("b", "b-bytes");
+    let host = stamped_host(&dir);
+    let source = "export function t(d: Date) {\n  return [d.getTime(), d.toISOString()];\n}\n";
+    let py = compile(source, host).unwrap();
+    assert!(
+        py.contains(
+            "return [_js_date_method(d, \"getTime\"), _js_date_method(d, \"toISOString\")]"
+        ),
+        "{py}"
+    );
+    let core = compile(source, Arc::default()).unwrap();
+    assert!(
+        core.contains(
+            "return [_js_date_method(d, \"getTime\"), _js_date_method(d, \"toISOString\")]"
+        ),
+        "{core}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    // The order with arguments, on a static row (a writer test: the row is no meaning of Node's).
+    let host = one_row(
+        "js = \"Math.lwPair\"\nwhen = { arity = [1, 1] }\npy = \"_js_round\"\nbind = [\"1\", '\"k\"', \"None\", \"True\", \"-2.5\"]\narity = [1, 1]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n",
+    )
+    .unwrap();
+    let py = compile("export const a = Math.lwPair(7);\n", Arc::new(host)).unwrap();
+    assert!(
+        py.contains("a: _JsAny = _js_round(1, \"k\", None, True, -2.5, 7)"),
+        "{py}"
+    );
+}
+
+/// The load rules of `bind` (spec 2.7 B).
+#[test]
+fn b_load_rules() {
+    let row = |when: &str, emit: &str, bind: &str| {
+        one_row(&format!(
+            "js = \"Math.lwPair\"\n{when}emit = \"{emit}\"\npy = \"_js_round\"\nbind = {bind}\narity = [1, 1]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    let guarded = "when = { arity = [1, 1] }\n";
+    row(guarded, "call", "[\"1\"]").unwrap();
+    let want = |when: &str, emit: &str, bind: &str, why: &str| {
+        let err = row(when, emit, bind).unwrap_err();
+        assert!(err.ends_with(&format!("row lw.t: {why}")), "{bind}: {err}");
+    };
+    want(
+        "when = { arity = [1, 1], literal = [{ arg = 0, kind = \"number\" }] }\n",
+        "value",
+        "[\"1\"]",
+        "bind is for emit = \"call\" rows of a method, a static, a global or a node: export",
+    );
+    want(
+        "",
+        "call",
+        "[\"1\"]",
+        "bind needs a when guard (an unguarded row is written by the lowering's own code)",
+    );
+    want(guarded, "call", "[]", "bind names at least one literal");
+    for bad in ["'x'", "x", "\"a\\\\\"b\"", "1x", "none", "[1]"] {
+        let list = format!("[{}]", toml_str(bad));
+        want(
+            guarded,
+            "call",
+            &list,
+            &format!(
+                "bind {bad:?} is not a Python literal (a number, a double-quoted string, None, True, False)"
+            ),
+        );
+    }
+}
+
+/// `s` as a TOML basic string (ASCII: Rust's `"` and `\\` escapes are TOML's).
+fn toml_str(s: &str) -> String {
+    format!("{s:?}")
+}
+
+// ---- V: a getter at a value read -----------------------------------------------------------------
+
+#[test]
+fn v_getter_rows_pass_their_proofs() {
+    rows_pass("v", 2);
+}
+
+/// The value read is the helper's call: `navigator.languages` is `_js_node_languages()` (the core
+/// layer reads the member of the navigator object); `Array.prototype` with its bound name is the
+/// lowering's own `_js_builtin_prototype("Array")`.
+#[test]
+fn v_the_read_is_the_call() {
+    let dir = copy("v", "v-bytes");
+    let host = stamped_host(&dir);
+    let source = "export const a = navigator.languages;\nexport const b = Array.prototype;\n";
+    let py = compile(source, host).unwrap();
+    assert!(py.contains("a: _JsAny = _js_node_languages()"), "{py}");
+    assert!(
+        py.contains("b: _JsAny = _js_builtin_prototype(\"Array\")"),
+        "{py}"
+    );
+    let core = compile(source, Arc::default()).unwrap();
+    assert!(
+        core.contains("a: _JsAny = _js_get(_JS_NODE_NAVIGATOR, \"languages\")"),
+        "{core}"
+    );
+    assert!(
+        core.contains("b: _JsAny = _js_builtin_prototype(\"Array\")"),
+        "{core}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A getter row takes no argument: `arity` other than `[0, 0]` is a load error (spec 2.7 V); a
+/// `refuse` row at a value read keeps its own arity (`global.eval.value`).
+#[test]
+fn v_load_rules() {
+    let row = |arity: &str, status: &str| {
+        let verified = if status == "verified" {
+            "py = \"_js_node_languages\"\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\n"
+        } else {
+            ""
+        };
+        one_row(&format!(
+            "js = \"navigator.lwList\"\nwhen = {{ position = \"value\" }}\n{verified}arity = {arity}\nstatus = \"{status}\"\nwhy = \"w\"\n"
+        ))
+    };
+    row("[0, 0]", "verified").unwrap();
+    row("[0, \"inf\"]", "refuse").unwrap();
+    for arity in ["[0, 1]", "[1, 1]", "[0, \"inf\"]"] {
+        let err = row(arity, "verified").unwrap_err();
+        assert!(
+            err.ends_with("row lw.t: emit = \"call\" at position = \"value\" writes py() (a value read passes no argument): arity must be [0, 0]"),
+            "{arity}: {err}"
+        );
+    }
+}

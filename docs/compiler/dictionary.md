@@ -71,10 +71,10 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `id` | string, `[A-Za-z0-9][A-Za-z0-9_.:-]*` | always | Stable name of the row. Unique in the effective dictionary (all layers). Convention: `<group>.<name>` (`math.round`, `method.split`, `global.parseInt`, `op.loose-eq.same-string`). | (none: the JS name was the key) |
 | `js` | string, grammar below | always | The JS phrase this row means. | the name columns |
 | `when` | inline table (section 3) | no | The guard: when this meaning applies. Omitted = always (for its `js`). | none (code) |
-| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
+| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
 | `emit` | `"call"` \| `"value"` \| `"binop"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
-| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
+| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). The last four are J105-LM0a's (section 2.7, R1). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
 | `callback` | integer | no | Index of the argument that must be a callback (an inline arrow, or a module or adapter function named directly). | `Option<usize>` of `METHODS`; `Array.from`'s `1` is code today (`lower.rs` static_call) |
 | `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. J105-DTX (DTR M1): a method row whose `protos` is exactly `["Date"]` claims its `returns` only for a Date; its helper passes any other receiver's own method answer through, so the site claims no type (`row_ret`, `src/lower.rs`). | none |
 | `node` | string, exactly `"26.13.0"` in core | if `status = "verified"` | The Node version the proof ran on. | none |
@@ -84,6 +84,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `why` | string, one line | always | `verified`: what the helper preserves, in plain words. `refuse`: the refusal text printed as `unsupported <why>`. | the comments; for refusals, code strings |
 | `warn` | string | no | A compile-time warning printed for every site the row translates: `<path>:<line>:<col>: warning: <warn>` on stderr. The exit status is unchanged. | none (new: the eval-class ruling) |
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
+| `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row. | none (code) |
 
 ### 2.2 The `js` grammar
 
@@ -100,6 +101,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 
 - `"call"` (default): method rows write `py(receiver, arg0, arg1, ...)`; other rows `py(arg0, ...)`. The
   receiver and the arguments are evaluated left to right, as in JS, before the helper runs.
+  J105-LM0a (2.7): at `position = "value"` the row writes `py()` where the JS reads a value (V), and
+  takes no argument (`arity = [0, 0]`); a row's `bind` literals stand before the arguments (B).
 - `"value"`: the site becomes the loanword `py` itself. Allowed only when every argument of the site is
   guarded as a literal (`when.literal`), so dropping them drops no effect.
 - `"binop"`: the site becomes `left <py> right`, `py` one of `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
@@ -311,6 +314,67 @@ names = ["__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__"
          "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
          "toString", "valueOf"]
 ```
+
+### 2.7 The row forms of job LM (J105-LM0a)
+
+Job LM moves the lowering's meanings (a JS phrase that picks a fixed Python form) into rows
+(bantamkit `.shiftwork/briefs-job105/J105-LP-plan.md` sections 4 to 7). These forms let a row say
+what the lowering's code says today. Each is backward-compatible: every row written before keeps its
+meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (`tests/lw_schema.rs`).
+
+- **R1 — `returns` kinds.** `returns` accepts, besides the kinds of 2.1, `"undefined"`, `"bigint"`,
+  `"proto"` (an object of the prototype model) and `"same"` (the type of the receiver). Where a row
+  writes the site (`lower/rows.rs` `write`, `write_op`), its `returns` sets the facts the answer
+  carries, as the lowering's code sets them for the same answer today: `undefined` is `is_undef` (the
+  global `undefined`'s read); `bigint` is `is_bigint` and `is_big`, a `_JsBigInt` itself (`BigInt(x)`
+  of a proven number); `proto` sets no Python type (`Object.prototype`'s read); `same` is the
+  receiver's JS type as far as `typeof` tells it: a string, a number, a boolean or a BigInt (an
+  object receiver gives no fact). `same` is for method rows (`js = ".name"`) only; a row of any other
+  `js` with it is a load error. `dict verify` checks the declared kind against Node's `typeof` of
+  each recorded answer of a case whose body is the row's phrase (not a `program`, not a
+  `"guard": false` case; a throw says nothing): `undefined`, `bigint`, an object or a function
+  (never `null`) for `proto`, the receiver's `typeof` for `same`. A mismatch fails the row
+  (`returns = "<kind>", but Node's answer <canon> is of typeof <t>`), and so does a row of one of
+  these kinds no case checks. The kinds of 2.1 are not checked this way.
+- **X1 — numeric literal as `py`.** `py` may be a decimal or float literal (`"9007199254740991"`,
+  `"3.141592653589793"`, `"-1"`) for a constant with `emit = "value"`: the site is the literal itself,
+  no helper, no runtime bytes. Allowed only with `returns = "number"` (the site is a proven double:
+  `is_num`, `is_double`, pure), and only a literal Python reads as the double JS holds: an integer
+  within +-2^53 with no leading zero and not `-0`; a finite float that, when integral within
+  +-2^53, is written as the integer instead (Python prints `2.0` where JS prints `2`). Any other
+  literal is a load error naming the rule. A negative literal is written in parentheses
+  (`(-9007199254740991)`), as the lowering writes `Number.MIN_SAFE_INTEGER`, so `(-1) ** 2` stays
+  `1`. That the value equals Node's is the row's proof: each case compares the answer.
+- **C — class loanword.** `py` may name a runtime class `_Js<Name>` (`_Js[A-Z][A-Za-z0-9]*`:
+  `_JsMap`, `_JsBigInt`) for an `emit = "call"` row at `position = "new"` or `"call"` (a statement
+  included): the site calls the class with its arguments (`BigInt(5)` is `_JsBigInt(5)`,
+  `new WeakSet(xs)` is `_JsWeakSet(xs)`), as a helper row calls its helper. The runtime must define
+  the class (the "every py is defined" rule of 2.1 covers it); at any other position or `emit`, a class
+  is a load error.
+- **B — bound leading argument.** `bind = ["<python literal>", …]`: literals written before the
+  call's arguments, after a method's receiver (`_js_node_stream_write(1, chunk)`,
+  `_js_date_method(d, "getTime")`). Literals only: a numeric literal (`1`, `-2.5`), a double-quoted
+  string exactly as the compiler writes one (`'"getTime"'` in TOML), `None`, `True`, `False`; they
+  have no effect, so JS's left-to-right evaluation of the receiver and the arguments is kept, and
+  they do not count toward `arity`. `bind` is allowed only on an `emit = "call"` row of a method, a
+  static, a global or a `node:` export, and only with a `when` guard: an unguarded verified row hands
+  its site to the lowering's own code for the phrase (`Pick::Base`, GE1), which writes the arguments
+  only, so a bound row is always written by the dictionary (`lower/rows.rs` `write`). Any other use is
+  a load error.
+- **V — getter at value position.** `emit = "call"` with `position = "value"`: the row writes `py()`
+  where the JS reads a value (`process.pid` is `_js_node_pid()`, `navigator.languages` is
+  `_js_node_languages()`), for a global (`name`) or a namespace member (`Ns.name`) read and not
+  called. The read passes no argument, so a verified row of this form has `arity = [0, 0]` (any other
+  arity is a load error; a `refuse` row at a value read keeps its own, as `global.eval.value` does).
+  Its answer carries what `returns` says and is not pure (a getter may answer differently each
+  time), as the lowering's own `process.pid` read is. GE1 already wrote such a row
+  (`global.self.value`); LM0a adds the arity rule and the proof rows.
+
+Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
+rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,
+`d.getTime()` as `_js_date_method(d, "getTime")`, `Array.prototype` as
+`_js_builtin_prototype("Array")`) write the lowering's own bytes. No core row uses a form yet; the
+units LM1 to LM3 move the lowering's meanings into rows of these forms.
 
 ---
 
