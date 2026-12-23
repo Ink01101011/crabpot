@@ -176,93 +176,12 @@ impl<'s> Lowerer<'s> {
             }
 
             Op::Exponential => self.exponent(b),
-            // J88-2: `a << b`, folded when both are small non-negative integer literals.
-            Op::ShiftLeft => {
-                if let (Expression::NumericLiteral(l), Expression::NumericLiteral(r)) =
-                    (strip(&b.left), strip(&b.right))
-                    && l.value >= 0.0
-                    && l.value.fract() == 0.0
-                    && r.value >= 0.0
-                    && r.value.fract() == 0.0
-                    && r.value < 31.0
-                    && l.value < 2f64.powi(31 - r.value as i32)
-                {
-                    let folded = (l.value as i64) << (r.value as i64);
-                    return Py {
-                        is_num: true,
-                        is_double: true,
-                        pure: true,
-                        ..Py::atom(folded.to_string())
-                    };
-                }
-                let left = self.expr(&b.left);
-                let right = self.expr(&b.right);
-                // J103-U6 (B4): an operand proven a BigInt (never an optimistic one here: `<<`
-                // of anything else keeps its J88-2 lowering and fact).
-                if !left.top
-                    && !right.top
-                    && let Some(big) = big_bitwise("_js_big_shl", &left, &right)
-                {
-                    return big;
-                }
-                returned(Ret::Num, format!("_js_shl({}, {})", left.code, right.code))
-            }
-            // J89-4a: `a >> b`, the sign-propagating shift (`_js_sar`: ToInt32 of the left, the
-            // count mod 32; a Python `>>` of an int in Int32 range is the same arithmetic shift).
-            Op::ShiftRight => {
-                let left = self.expr(&b.left);
-                let right = self.expr(&b.right);
-                if !left.top
-                    && !right.top
-                    && let Some(big) = big_bitwise("_js_big_sar", &left, &right)
-                {
-                    return big;
-                }
-                returned(Ret::Num, format!("_js_sar({}, {})", left.code, right.code))
-            }
-            // J103-U6 (B4): `&`, `|`, `^` (ToInt32 of each operand, an int in Int32 range) and
-            // `>>>` (ToUint32 of the left, an int in [0, 2**32)); two whole literals in Int32 range
-            // folded. An operand proven a BigInt takes the BigInt helper (`big_bitwise`).
-            Op::BitwiseAnd | Op::BitwiseOR | Op::BitwiseXOR | Op::ShiftRightZeroFill => {
-                let (helper, big) = match b.operator {
-                    Op::BitwiseAnd => ("_js_band", "_js_big_and"),
-                    Op::BitwiseOR => ("_js_bor", "_js_big_or"),
-                    Op::BitwiseXOR => ("_js_bxor", "_js_big_xor"),
-                    _ => ("_js_ushr", "_js_big_ushr"),
-                };
-                if b.operator != Op::ShiftRightZeroFill
-                    && let (Expression::NumericLiteral(l), Expression::NumericLiteral(r)) =
-                        (strip(&b.left), strip(&b.right))
-                    && let (Some(l), Some(r)) = (int32_literal(l.value), int32_literal(r.value))
-                {
-                    let folded = match b.operator {
-                        Op::BitwiseAnd => l & r,
-                        Op::BitwiseOR => l | r,
-                        _ => l ^ r,
-                    };
-                    return Py {
-                        is_num: true,
-                        is_double: true,
-                        is_int: true,
-                        pure: true,
-                        ..Py::atom(folded.to_string())
-                    };
-                }
-                let left = self.expr(&b.left);
-                let right = self.expr(&b.right);
-                if let Some(big) = big_bitwise(big, &left, &right) {
-                    return big;
-                }
-                let value = Py {
-                    is_int: true,
-                    ..returned(Ret::Num, format!("{helper}({}, {})", left.code, right.code))
-                };
-                if b.operator == Op::ShiftRightZeroFill {
-                    len_idx(value)
-                } else {
-                    value
-                }
-            }
+            Op::ShiftLeft
+            | Op::ShiftRight
+            | Op::BitwiseAnd
+            | Op::BitwiseOR
+            | Op::BitwiseXOR
+            | Op::ShiftRightZeroFill => self.bitwise(b),
             // J86: `key in obj`, own keys plus what Object.prototype supplies.
             Op::In => {
                 let key = self.expr(&b.left);
@@ -271,6 +190,44 @@ impl<'s> Lowerer<'s> {
             }
             Op::Instanceof => self.instance_of(b),
         }
+    }
+
+    /// `& | ^ << >> >>>`. J105-LM10 (M24): the operator's row; the lowering folds two small literals and gives the
+    /// general row's answer its facts: a number (J88-2, J89-4a), an int in Int32 range of `&`, `|` and `^`, an
+    /// index of `>>>` (J103-U6, B4).
+    fn bitwise(&mut self, b: &BinaryExpression<'_>) -> Py {
+        use BinaryOperator as Op;
+        let left = self.expr(&b.left);
+        let right = self.expr(&b.right);
+        let sites = rows::operand_sites(&left, &right, b);
+        let row = match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
+            rows::OpPick::None => return self.refuse_operator(b),
+            rows::OpPick::Row(row) => return self.write_op(row, vec![left, right], b.span),
+            rows::OpPick::Base(row) => row,
+        };
+        let whole = matches!(row.helper(), "_js_band" | "_js_bor" | "_js_bxor");
+        if !whole && !matches!(row.helper(), "_js_shl" | "_js_sar" | "_js_ushr") {
+            return self.write_op(row, vec![left, right], b.span);
+        }
+        // J103-U6 (B4): an operand proven a BigInt: the BigInt operator, or its TypeError. A shift does not take
+        // an optimistic operand for one (it keeps its J88-2 lowering and fact).
+        let shift = matches!(b.operator, Op::ShiftLeft | Op::ShiftRight);
+        if !(shift && (left.top || right.top))
+            && let Some(big) = big_bitwise(big_word(b.operator), &left, &right)
+        {
+            return big;
+        }
+        if let Some(folded) = fold_bits(b) {
+            return folded;
+        }
+        let value = Py {
+            is_int: whole,
+            ..returned(
+                Ret::Num,
+                format!("{}({}, {})", row.helper(), left.code, right.code),
+            )
+        };
+        if row.index { len_idx(value) } else { value }
     }
 
     /// No row of the operator holds: the site is refused.
@@ -1392,6 +1349,54 @@ pub(super) fn len_idx(value: Py) -> Py {
         is_int: true,
         is_idx: true,
         ..value
+    }
+}
+
+/// J88-2, J103-U6 (B4): `a << b` of two small non-negative integer literals, and `&`, `|`, `^` of two whole literals
+/// in Int32 range, folded.
+fn fold_bits(b: &BinaryExpression<'_>) -> Option<Py> {
+    use BinaryOperator as Op;
+    let (Expression::NumericLiteral(l), Expression::NumericLiteral(r)) =
+        (strip(&b.left), strip(&b.right))
+    else {
+        return None;
+    };
+    let folded = if b.operator == Op::ShiftLeft {
+        let small = l.value >= 0.0
+            && l.value.fract() == 0.0
+            && r.value >= 0.0
+            && r.value.fract() == 0.0
+            && r.value < 31.0
+            && l.value < 2f64.powi(31 - r.value as i32);
+        small.then(|| (l.value as i64) << (r.value as i64))?
+    } else {
+        let (l, r) = (int32_literal(l.value)?, int32_literal(r.value)?);
+        match b.operator {
+            Op::BitwiseAnd => l & r,
+            Op::BitwiseOR => l | r,
+            Op::BitwiseXOR => l ^ r,
+            _ => return None,
+        }
+    };
+    Some(Py {
+        is_num: true,
+        is_double: true,
+        is_int: b.operator != Op::ShiftLeft,
+        pure: true,
+        ..Py::atom(folded.to_string())
+    })
+}
+
+/// The BigInt helper of a bitwise operator.
+fn big_word(op: BinaryOperator) -> &'static str {
+    use BinaryOperator as Op;
+    match op {
+        Op::BitwiseAnd => "_js_big_and",
+        Op::BitwiseOR => "_js_big_or",
+        Op::BitwiseXOR => "_js_big_xor",
+        Op::ShiftLeft => "_js_big_shl",
+        Op::ShiftRight => "_js_big_sar",
+        _ => "_js_big_ushr",
     }
 }
 

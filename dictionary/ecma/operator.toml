@@ -859,3 +859,66 @@ node    = "26.13.0"
 proof   = "proofs/op.mod.jsonl"
 status  = "verified"
 why     = "ToNumeric of each, left first, then the IEEE remainder with the dividend's sign (-7 % 2 is -1, -4 % 2 is -0, x % 0 NaN); two BigInts exactly, a BigInt and a number a TypeError"
+
+# ---- & | ^ << >> >>> ----------------------------------------------------------------------------
+# J105-LM10 (M24). Two small integer literals are folded by the lowering.
+
+[[meaning]]
+id      = "op.bitwise-and"
+js      = "op:&"
+py      = "_js_band"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-and.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their AND; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.bitwise-or"
+js      = "op:|"
+py      = "_js_bor"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-or.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their OR; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.bitwise-xor"
+js      = "op:^"
+py      = "_js_bxor"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-xor.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their XOR; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-left"
+js      = "op:<<"
+py      = "_js_shl"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-left.jsonl"
+status  = "verified"
+why     = "ToInt32 of the left, shifted by the right's low five bits, wrapped to Int32; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-right"
+js      = "op:>>"
+py      = "_js_sar"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right.jsonl"
+status  = "verified"
+why     = "ToInt32 of the left, shifted right by the right's low five bits, its sign kept; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-right-zero"
+js      = "op:>>>"
+py      = "_js_ushr"
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right-zero.jsonl"
+status  = "verified"
+why     = "ToUint32 of the left, shifted right by the right's low five bits: from 0 to 2^32 - 1; NaN and the infinities as 0; a BigInt met at run time has no unsigned shift: a TypeError"

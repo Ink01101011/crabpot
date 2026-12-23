@@ -772,3 +772,49 @@ fn a_power_is_its_row() {
         );
     }
 }
+
+/// The bitwise operators: the operator, its row, its helper, its BigInt helper, and `6 <op> 3` as it is written.
+const BITWISE: &[(&str, &str, &str, &str, &str)] = &[
+    ("&", "op.bitwise-and", "_js_band", "_js_big_and", "2"),
+    ("|", "op.bitwise-or", "_js_bor", "_js_big_or", "7"),
+    ("^", "op.bitwise-xor", "_js_bxor", "_js_big_xor", "5"),
+    ("<<", "op.shift-left", "_js_shl", "_js_big_shl", "48"),
+    (
+        ">>",
+        "op.shift-right",
+        "_js_sar",
+        "_js_big_sar",
+        "_js_sar(6, 3)",
+    ),
+    (
+        ">>>",
+        "op.shift-right-zero",
+        "_js_ushr",
+        "_js_big_ushr",
+        "_js_ushr(6, 3)",
+    ),
+];
+
+/// J105-LM10: a bitwise operator is its row, folded literals included.
+#[test]
+fn a_bitwise_operator_is_its_row() {
+    for (op, id, py, _, folded) in BITWISE {
+        let (from, to) = (format!("\"{py}\""), "\"_js_loose_eq\"");
+        for (left, right) in [("x", "y"), ("x", "3"), ("6", "3")] {
+            let core = match left {
+                "6" => folded.to_string(),
+                _ => format!("{py}({left}, {right})"),
+            };
+            row_decides(
+                &format!("{left} {op} {right}"),
+                id,
+                &format!("return {core}\n"),
+                &from,
+                to,
+                &format!("return _js_loose_eq({left}, {right})\n"),
+            );
+            let text = refused(&format!("{left} {op} {right}"), &[refusing(id)]);
+            assert!(text.contains("unsupported the row's own words, "), "{text}");
+        }
+    }
+}
