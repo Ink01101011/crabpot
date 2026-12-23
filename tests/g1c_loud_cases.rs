@@ -153,3 +153,27 @@ fn maybe_symbol_keys() {
         "a unit with Symbol did not promote:\n{made}"
     );
 }
+
+/// Row 2: `Symbol.prototype` (`python/crabpot/_symbol.py`): lodash's `symbolProto.toString.call(sym)` and
+/// `symbolProto.valueOf.call(sym)`, one object for every read and for `Object.getPrototypeOf(sym)`, V8's own keys,
+/// flags, method faces and TypeErrors. `r2_to_string_own_primitive` and `r2_symbol_reads_unchanged` are neighbours
+/// (the first answered `"b"` for `o.toString()` at the start: a silent answer this row's `_js_text` rule ends); a
+/// method read as a value, `symbol.valueOf()` and `Object(symbol)` keep their loud stops.
+#[test]
+fn symbol_prototype() {
+    agree(&[
+        fixture!("r2_lodash_symbol_proto", "js"),
+        fixture!("r2_proto_identity", "js"),
+        fixture!("r2_proto_reflection", "js"),
+        fixture!("r2_method_faces", "js"),
+        fixture!("r2_wrong_this", "js"),
+        fixture!("r2_description_and_primitive", "js"),
+        fixture!("r2_symbol_reads_unchanged", "js"),
+        fixture!("r2_to_string_own_primitive", "js"),
+    ]);
+    loud(&[
+        fixture!("r2_method_value_loud", "js"),
+        fixture!("r2_symbol_value_of_loud", "js"),
+        fixture!("r2_object_symbol_loud", "js"),
+    ]);
+}

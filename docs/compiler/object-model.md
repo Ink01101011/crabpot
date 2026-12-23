@@ -510,6 +510,21 @@ No corpus line needs more (ledger: 0 array receivers).
 `asyncDispose, asyncIterator, dispose, hasInstance, isConcatSpreadable, iterator, match, matchAll,
 replace, search, species, split, toPrimitive, toStringTag, unscopables`.
 
+J105-G1C row 2: `Symbol.prototype` is one promoted plain object (`_JsObj`), made at its first read, which
+`Object.getPrototypeOf(symbol)` also answers. Its own properties are V8's, in V8's key order, each
+non-enumerable and configurable: `constructor` (the `Symbol` value), `toString`, `valueOf`, the getter
+`description`, `[Symbol.toStringTag]` (`"Symbol"`) and `[Symbol.toPrimitive]`. Each method takes its `this`
+(lodash's `symbolProto.toString.call(sym)`, `symbolValueOf.call(sym)`), has V8's text, `name` and `length`, and
+throws V8's TypeError (`Symbol.prototype.valueOf requires that 'this' be a Symbol`) for any other `this`. Every
+other answer about it (keys, descriptors, JSON, `in`) is the one any `_JsObj` gives. It lives in `_class.py`
+beside the accessor literal it is built like: `_object.py` is at its 150,000 B limit, and a submodule of its own
+needs a line of the core's index (`runtime.py`, not this unit's to edit). A module that names `Symbol` passes
+`o.toString()` its callee text (`_js_text`, as a module that can make a null-prototype object does), so an object
+whose own `[Symbol.toPrimitive]` is not its `toString` answers `o.toString()` by [[Get]] of `toString` (at
+39b82ad8 `({toString() {return 'a'}, [Symbol.toPrimitive]() {return 'b'}}).toString()` answered `b`). Still
+loud: a symbol's method read as a value (`s.toString === Symbol.prototype.toString`), `s.valueOf()` called on
+the symbol, and `Object(symbol)`.
+
 ### 4.2 Symbols as keys
 
 A symbol-keyed property lives in `_js_side.props`, never in the dict storage. A symbol-keyed write

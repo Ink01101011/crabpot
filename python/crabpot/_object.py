@@ -1892,7 +1892,9 @@ class _JsObSymbolFn:
                 return "Symbol"
             if key == "length":
                 return 0
-            if key in ("prototype", "constructor") or key in _JS_OBJECT_PROTO_NAMES or key in (
+            if key == "prototype":
+                return _js_module_getattr("_js_cls_symbol_proto")()  # J105-G1C row 2 (`_class.py`)
+            if key == "constructor" or key in _JS_OBJECT_PROTO_NAMES or key in (
                 "call", "apply", "bind"
             ):
                 raise TypeError(f"crabpot: reading {key!r} of Symbol is outside the subset")
@@ -1903,6 +1905,7 @@ class _JsObSymbolFn:
 
 
 _JS_OB_SYMBOL: _Final = _JsObSymbolFn()
+
 
 
 # ---------------------------------------------------------------- builtin prototypes as values (5.5, 7.2)
@@ -3233,6 +3236,8 @@ def _js_ob_get_prototype_of(value):
         if base is _JS_OBJECT_CLASS:
             # J105-PMX (SY2R B3): a root class is a function: its prototype is `Function.prototype`.
             return _JS_FUNCTION_PROTOTYPE
+    if type(value) is _JsSymbol:
+        return _js_module_getattr("_js_cls_symbol_proto")()  # J105-G1C row 2: `Symbol.prototype`
     if not isinstance(value, type) and _js_typeof(value) == "function":
         # J105-RF2 (5.5): every function's prototype is `Function.prototype`.
         return _JS_FUNCTION_PROTOTYPE

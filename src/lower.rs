@@ -1260,7 +1260,8 @@ impl Breaks {
 pub struct Lowerer<'s> {
     src: &'s str,
     /// J105-RFX (RFR B6): the module's text can make an object with no prototype
-    /// (`Object.create(`, `setPrototypeOf(`, a `__proto__: null` literal key), so a call of an `Object.prototype` method name on a receiver
+    /// (`Object.create(`, `setPrototypeOf(`, a `__proto__: null` literal key; J105-G1C row 2: or
+    /// names `Symbol`, so an object may have its own `[Symbol.toPrimitive]`), so a call of an `Object.prototype` method name on a receiver
     /// not proven ordinary passes its callee text (`_js_text=`), which V8 prints when the receiver
     /// has no such method (`n.toString is not a function`). Other modules' output does not move.
     null_proto_text: bool,
@@ -2252,6 +2253,9 @@ impl<'s> Lowerer<'s> {
                 "setPrototypeOf(",
                 "__proto__: null",
                 "__proto__:null",
+                // J105-G1C row 2: an object whose own `[Symbol.toPrimitive]` is not its `toString`
+                // (`Symbol.prototype`, a literal with that key) answers `o.toString()` by [[Get]].
+                "Symbol",
             ]
             .iter()
             .any(|word| src.contains(word)),
