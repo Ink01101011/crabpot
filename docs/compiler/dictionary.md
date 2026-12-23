@@ -84,7 +84,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `why` | string, one line | always | `verified`: what the helper preserves, in plain words. `refuse`: the refusal text printed as `unsupported <why>`. | the comments; for refusals, code strings |
 | `warn` | string | no | A compile-time warning printed for every site the row translates: `<path>:<line>:<col>: warning: <warn>` on stderr. The exit status is unchanged. | none (new: the eval-class ruling) |
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
-| `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row. | none (code) |
+| `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row; J105-LM5c: also on an `op:instanceof` row with `when.right`, one word: the right operand (2.7, O). | none (code) |
 
 ### 2.2 The `js` grammar
 
@@ -440,9 +440,11 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`), and
   J105-LM5b for `===`, `!==`, `??`, `&&` and `||` (5.4e). Until then such a row in a host file is a load error (`the lowering consults only
   the operators ...`), as it was before, so that no host row is ignored in silence; a core row loads and
-  fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` is given the right
-  operand as its helper takes it: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its
-  name, any other helper only the left operand; a compiled class, and `Promise` in package mode, are
+  fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` says how its
+  helper takes the right operand (J105-LM5c): `bind` is one word written after the left operand, the
+  builtin's runtime class (`["_JsMap"]`: `_js_instanceof(x, _JsMap)`; the runtime must define it) or a
+  Python literal, its name (`['"Set"']`: `_js_instanceof_builtin(x, "Set")`); without `bind` the helper
+  takes the left operand only (`_js_is_date(x)`). A compiled class, and `Promise` in package mode, are
   the class and async models' (no row). A case of an `op:` row
   is `(a) <op> (b)`, `-(a)`, or `<op> (a)`; a row with `when.right` has the left operand only in `args`,
   and the right one is the global's name. An `op:delete` row's cases are all `program`s, none generated

@@ -538,7 +538,8 @@ struct RawMeaning {
     warn: Option<String>,
     #[serde(rename = "override")]
     override_: Option<bool>,
-    /// J105-LM0a (B): Python literals written before the call's arguments.
+    /// J105-LM0a (B): Python literals written before the call's arguments. J105-LM5c: on an
+    /// `op:instanceof` row with `when.right`, the right operand's word.
     bind: Option<Vec<String>>,
 }
 
@@ -669,7 +670,8 @@ pub struct Meaning {
     /// `override = true` (spec 2.1; host rows only, J105-DX4).
     pub override_: bool,
     /// J105-LM0a (B, spec 2.7): the Python literals written before the call's arguments (after a
-    /// method's receiver), as the row writes them.
+    /// method's receiver), as the row writes them. J105-LM5c: of an `op:instanceof` row with
+    /// `when.right`, the second argument: the builtin's runtime class or its name.
     pub bind: Vec<String>,
     /// J105-LM7: a fast form of the core (`FAST_METHODS`).
     pub fast: bool,
@@ -692,6 +694,13 @@ impl Meaning {
     /// J105-LM0b (P): a read of the property (`js = ".k"` at `position = "value"`), not a call of it.
     pub fn is_read(&self) -> bool {
         matches!(self.js, Js::Method(_)) && self.guard.position == Some(Position::Value)
+    }
+
+    /// J105-LM5c: the runtime class every instance of the builtin `when.right` names is one of, where
+    /// the row tests one.
+    pub fn tested_class(&self) -> Option<&str> {
+        self.guard.right.as_ref()?;
+        self.bind.iter().map(String::as_str).find(|b| class_name(b))
     }
 
     /// J105-LM0c (I): the `returns` value as the row writes it.
@@ -1647,9 +1656,10 @@ fn check_meaning(
     let bound = raw.bind.is_some();
     let bind = raw.bind.unwrap_or_default();
     if bound {
-        if emit != Emit::Call || op || raw.py.is_none() {
+        let right = guard.right.is_some();
+        if emit != Emit::Call || (op && !right) || raw.py.is_none() {
             return Err(row(
-                "bind is for emit = \"call\" rows of a method, a static, a global or a node: export"
+                "bind is for emit = \"call\" rows of a method, a static, a global, a node: export or op:instanceof with when.right"
                     .to_string(),
             ));
         }
@@ -1662,7 +1672,21 @@ fn check_meaning(
         if bind.is_empty() {
             return Err(row("bind names at least one literal".to_string()));
         }
-        if let Some(bad) = bind.iter().find(|b| !python_literal(b)) {
+        // J105-LM5c: the right operand `when.right` names, as the row's helper takes it.
+        if right {
+            let [operand] = bind.as_slice() else {
+                return Err(row(
+                    "bind of an op:instanceof row is one word, its right operand".to_string(),
+                ));
+            };
+            if class_name(operand) && !defined.contains(operand.as_str()) {
+                return Err(row(format!(
+                    "bind {operand:?} is not defined by the runtime"
+                )));
+            }
+        }
+        let word = |b: &str| python_literal(b) || right && class_name(b);
+        if let Some(bad) = bind.iter().find(|b| !word(b)) {
             return Err(row(format!(
                 "bind {bad:?} is not a Python literal (a number, a double-quoted string, None, True, False)"
             )));

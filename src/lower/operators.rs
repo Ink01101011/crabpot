@@ -298,7 +298,12 @@ impl<'s> Lowerer<'s> {
         let unread = Py::atom(String::new());
         let operands = [(&value, Some(&b.left)), (&unread, None)];
         match self.pick_op_named("instanceof", &operands, Some(&builtin), b.span) {
-            rows::OpPick::Row(row) => self.write_instance_of(row, value, &builtin, b.span),
+            // J105-LM5c: the row says how its helper takes the right operand (`bind`).
+            rows::OpPick::Row(row) => {
+                let right = row.bind.iter().map(|word| Py::atom(word.clone()));
+                let operands = std::iter::once(settled(value)).chain(right).collect();
+                self.write_op(row, operands, b.span)
+            }
             // A host global no row names (`Uint16Array`, ...) keeps its owner's refusal.
             rows::OpPick::None | rows::OpPick::Base(_) => {
                 self.refuse(b.span, "instanceof anything but a compiled or Error class")
@@ -319,30 +324,6 @@ impl<'s> Lowerer<'s> {
                 self.write_op(row, vec![settled(value), settled(ctor)], b.span)
             }
         }
-    }
-
-    /// J105-LM5 (M21): write `value instanceof <builtin>` with `row`. The row's helper says how it takes the
-    /// right operand: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its name; any
-    /// other helper is the test of that one builtin.
-    fn write_instance_of(
-        &mut self,
-        row: &'static dictionary::Meaning,
-        value: Py,
-        builtin: &str,
-        span: Span,
-    ) -> Py {
-        let mut operands = vec![settled(value)];
-        match row.py.as_deref() {
-            Some("_js_instanceof") => match builtin_class(builtin) {
-                Some(class) => operands.push(Py::atom(class)),
-                None => {
-                    return self.refuse(span, "instanceof anything but a compiled or Error class");
-                }
-            },
-            Some("_js_instanceof_builtin") => operands.push(Py::atom(py_str(builtin))),
-            _ => {}
-        }
-        self.write_op(row, operands, span)
     }
 
     /// `-x`. J105-LM5 (M23): the row of `op:unary-` names the helper; a proven BigInt's row answers one

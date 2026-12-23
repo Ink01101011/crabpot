@@ -480,7 +480,7 @@ fn b_load_rules() {
         "when = { arity = [1, 1], literal = [{ arg = 0, kind = \"number\" }] }\n",
         "value",
         "[\"1\"]",
-        "bind is for emit = \"call\" rows of a method, a static, a global or a node: export",
+        "bind is for emit = \"call\" rows of a method, a static, a global, a node: export or op:instanceof with when.right",
     );
     want(
         "",

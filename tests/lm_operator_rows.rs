@@ -103,11 +103,34 @@ fn instanceof_a_builtin_is_the_row_of_its_name() {
             &format!("return {py}(x{right})"),
             &format!("\"{py}\""),
             "\"_js_boolean\"",
-            "return _js_boolean(x)",
+            &format!("return _js_boolean(x{right})"),
         );
     }
     let rows = dictionary::core().rows_of("op:instanceof").count();
     assert_eq!(rows, INSTANCEOF.len() + 1, "a row this list does not name");
+}
+
+/// J105-LM5c: the right operand is the row's word (`bind`), a runtime class or the builtin's name.
+#[test]
+fn the_right_operand_is_the_word_of_its_row() {
+    for (name, from, to, line) in [
+        (
+            "Map",
+            "[\"_JsMap\"]",
+            "[\"_JsRegExp\"]",
+            "_js_instanceof(x, _JsRegExp)",
+        ),
+        (
+            "Set",
+            "'\"Set\"'",
+            "'\"Map\"'",
+            "_js_instanceof_builtin(x, \"Map\")",
+        ),
+    ] {
+        let id = format!("op.instanceof.{name}");
+        let (code, _) = compile(&format!("x instanceof {name}"), &[(&id, from, to)]).unwrap();
+        assert!(code.contains(&format!("return {line}")), "{name}: {code}");
+    }
 }
 
 #[test]
