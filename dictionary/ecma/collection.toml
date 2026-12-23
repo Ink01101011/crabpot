@@ -253,3 +253,16 @@ when    = { position = "new", spread = false, arity = [2, "inf"] }
 arity   = [0, "inf"]
 status  = "refuse"
 why     = "argument count for new WeakSet"
+
+# J105-LM4 (M06): a read of `x.size` on any receiver.
+[[meaning]]
+id      = "method.size.value"
+js      = ".size"
+when    = { position = "value" }
+py      = "_js_size"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.size.value.jsonl"
+status  = "verified"
+why     = "x.size: the count of a Map or a Set, else whatever the object holds under the name (undefined when nothing); null and undefined throw Node's TypeError"

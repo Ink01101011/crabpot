@@ -1,0 +1,11 @@
+{"id": "array", "receiver": [1, 2, 3]}
+{"id": "empty", "receiver": []}
+{"id": "hole", "receiver": [1, {"$": "hole"}, 3]}
+{"id": "nested", "receiver": [[1, 2], [3]]}
+{"id": "second-reference", "program": "const xs = [1]; const ys = xs; ys.push(2); result = xs.length * 10 + ys.length;"}
+{"id": "in-loop", "program": "const xs = [3, 1]; let n = 0; for (let i = 0; i < xs.length; i++) { if (xs.length < 4) { xs.push(i); } n = n * 10 + xs.length; } result = n;"}
+{"id": "sibling-blocks", "program": "let n = 0; { const t = [1, 2]; n += t.length; } { const t = [[1]]; n += t.length * 10; } result = n;"}
+{"id": "as-index", "program": "const xs = [10, 20, 30]; result = xs[xs.length - 1];"}
+{"id": "split", "program": "const s = `${'a,b,,c'}`; const e = `${''}`; result = [s.split(',').length, s.split(',,').length, s.split('').length, e.split(',').length, e.split('').length, s.split(',', 2).length].reduce((a, b) => a * 10 + b, 0);", "note": "the count of a split's parts"}
+{"id": "off-string", "program": "const s = 'abc'; result = s.length;", "guard": false, "note": "a proven string takes its own row"}
+{"id": "off-any", "program": "const r: any = JSON.parse('[1, 2]'); result = r.length;", "guard": false, "note": "a receiver not proven an array takes the general row"}

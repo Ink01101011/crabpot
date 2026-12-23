@@ -7,3 +7,5 @@
 {"id": "sibling-blocks", "program": "const out: number[] = []; { const t = \"ab\"; out.push(t.length - 1); } { const t = \"\"; out.push(t.length - 1); } result = out;"}
 {"id": "recursion", "program": "const f = (s: string): number => { const t = `${s}`; return t.length === 0 ? 0 : t.length + f(t.slice(1)); }; result = f(\"abcd\");"}
 {"id": "as-index", "program": "const xs = [10, 20, 30]; const t = \"ab\"; result = [xs[t.length], xs[`${t}c`.length], xs[t.trim().length - 1]];"}
+{"id": "hoisted-view", "program": "const s = 'a😀b'; let c = 0; for (let i = 0; i < s.length; i++) { c = (c * 31 + s.charCodeAt(i)) % 65521; } result = [c, s.length];", "note": "the string read by unit in a loop"}
+{"id": "off-any", "program": "const r: any = JSON.parse('\"ab\"'); result = r.length;", "guard": false, "note": "a receiver not proven a string takes the general row"}

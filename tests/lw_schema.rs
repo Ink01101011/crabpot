@@ -23,7 +23,8 @@ fn copy(form: &str, name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&to);
     std::fs::create_dir_all(to.join("proofs")).unwrap();
     std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
-    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+    // A form of `refuse` rows only has no proofs.
+    for entry in std::fs::read_dir(from.join("proofs")).into_iter().flatten() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "jsonl") {
             std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
@@ -100,6 +101,12 @@ fn compile(source: &str, host: Arc<crabpot::Host>) -> Result<String, Vec<String>
 /// A host file of one row (`body`, TOML keys after `id`) over the core layer, without stamps.
 fn one_row(body: &str) -> Result<crabpot::Host, String> {
     let text = format!("[[meaning]]\nid = \"lw.t\"\n{body}");
+    crabpot::Host::parse_named(&text, Path::new("."), "t.toml", false)
+}
+
+/// `one_row` in the place of the core row `id` (spec 4.3 rule 2).
+fn in_place_of(id: &str, body: &str) -> Result<crabpot::Host, String> {
+    let text = format!("[[meaning]]\nid = \"{id}\"\noverride = true\n{body}");
     crabpot::Host::parse_named(&text, Path::new("."), "t.toml", false)
 }
 
@@ -760,17 +767,10 @@ fn d_load_rules() {
 
 // ---- P: property reads ---------------------------------------------------------------------------
 
-#[test]
-fn p_read_rows_pass_their_proofs() {
-    rows_pass("p", 3);
-}
-
 /// A read is the row its receiver's proven type chooses, each time it stands: in a loop, in sibling
 /// blocks, in a recursion and through a second name of the value. The receiver is evaluated once.
 #[test]
 fn p_the_receivers_type_chooses_the_row() {
-    let dir = copy("p", "p-bytes");
-    let host = stamped_host(&dir);
     let source = "\
 export function f(s: string, xs: number[], m: Map<string, number>, u: any): number {
   const t = `${s}!`;
@@ -783,10 +783,13 @@ export function f(s: string, xs: number[], m: Map<string, number>, u: any): numb
   return n > 0 ? n : f(s, xs, m, u);
 }
 ";
-    let py = compile(source, host).unwrap();
+    // J105-LM4: the core's own rows.
+    let py = compile(source, Arc::default()).unwrap();
     for written in [
-        "_js_str_len(t) + 1",
+        // The string's view is hoisted: the phrase over its row.
+        "len(_jsu_t) + 1",
         "_js_str_len(w + \"?\")",
+        "(len(other)",
         "_js_len(other)",
         "_js_size(m)",
     ] {
@@ -794,13 +797,13 @@ export function f(s: string, xs: number[], m: Map<string, number>, u: any): numb
     }
     // `f` is written twice (its typed twin), one call in each.
     assert_eq!(py.matches("u, \"next\"").count(), 2, "{py}");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// The row decides what is written: another `py` in the row is another output.
 #[test]
 fn p_the_rows_helper_is_written() {
-    let host = one_row(
+    let host = in_place_of(
+        "method.length.string",
         "js = \".length\"\nwhen = { position = \"value\", receiver = \"string\" }\npy = \"_js_m_trim\"\narity = [0, 0]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n",
     )
     .unwrap();
@@ -839,11 +842,26 @@ fn p_no_row_holding_keeps_the_lowerings_read() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// The reads the rows are not asked for compile as without them.
+/// The reads the rows are not asked for compile as with other rows in their place.
 #[test]
 fn p_other_reads_keep_the_lowerings_code() {
-    let dir = copy("p", "p-other");
-    let host = stamped_host(&dir);
+    let rows: String = [
+        ("length", "value", ""),
+        ("length", "string", ", receiver = \"string\""),
+        ("length", "array", ", receiver = \"array\""),
+        ("size", "value", ""),
+    ]
+    .iter()
+    .map(|(name, last, receiver)| {
+        format!(
+            "[[meaning]]\nid = \"method.{name}.{last}\"\noverride = true\njs = \".{name}\"\nwhen = {{ position = \"value\"{receiver} }}\npy = \"_js_structured_clone\"\narity = [0, 0]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        )
+    })
+    .collect();
+    let host = crabpot::Host::parse_named(&rows, Path::new("."), "t.toml", false).unwrap();
+    let host = Arc::new(host);
+    let read = compile("export const f = (x: any) => x.length;\n", host.clone()).unwrap();
+    assert!(read.contains("_js_structured_clone(x)"), "{read}");
     for source in [
         "export const f = (x: any) => x?.length;\n",
         "export const f = (x: any) => x[\"length\"];\n",
@@ -863,7 +881,6 @@ fn p_other_reads_keep_the_lowerings_code() {
             "{source}"
         );
     }
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A read row of a name that is also a method changes no call of the method: the call's rows are
@@ -898,9 +915,12 @@ export const g = (s: string) => { s.trim(); return `${s}`.at(0); };
 #[test]
 fn p_load_rules() {
     let row = |arity: &str| {
-        one_row(&format!(
-            "js = \".length\"\nwhen = {{ position = \"value\" }}\npy = \"_js_len\"\narity = {arity}\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
-        ))
+        in_place_of(
+            "method.size.value",
+            &format!(
+                "js = \".size\"\nwhen = {{ position = \"value\" }}\npy = \"_js_size\"\narity = {arity}\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+            ),
+        )
     };
     row("[0, 0]").unwrap();
     for arity in ["[0, 1]", "[1, 1]", "[0, \"inf\"]"] {
@@ -934,7 +954,7 @@ export function f(s: string, xs: number[]): number {
 }
 ";
     let row = |returns: &str| {
-        let host = one_row(&format!(
+        let host = in_place_of("method.length.string", &format!(
             "js = \".length\"\nwhen = {{ position = \"value\", receiver = \"string\" }}\npy = \"_js_str_len\"\narity = [0, 0]\nreturns = \"{returns}\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
         ))
         .unwrap();
@@ -949,7 +969,7 @@ export function f(s: string, xs: number[]): number {
 #[test]
 fn i_dict_verify_checks_that_the_answer_is_an_index() {
     let dir = copy("i", "i-wrong");
-    let proof = "lw.i.length.array";
+    let (row, proof) = ("method.length.array", "lw.i.length.array");
     let case =
         |id: &str, receiver: &str| format!("{{\"id\": \"{id}\", \"receiver\": {receiver}}}\n");
     let path = dir.join(format!("proofs/{proof}.jsonl"));
@@ -981,7 +1001,7 @@ fn i_dict_verify_checks_that_the_answer_is_an_index() {
     std::fs::write(&path, cases).unwrap();
     std::fs::write(&recording, lines).unwrap();
     let outcomes = verify_all(&dir);
-    let (_, outcome) = outcomes.iter().find(|(id, _)| id == proof).unwrap();
+    let (_, outcome) = outcomes.iter().find(|(id, _)| id == row).unwrap();
     for (n, (canon, ok)) in answers.iter().enumerate() {
         let canon = canon.replace('\\', "");
         let want =
@@ -998,9 +1018,12 @@ fn i_dict_verify_checks_that_the_answer_is_an_index() {
 #[test]
 fn i_load_rules() {
     let row = |keys: &str| {
-        one_row(&format!(
-            "js = \".length\"\nreturns = \"index\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n{keys}"
-        ))
+        in_place_of(
+            "method.size.value",
+            &format!(
+                "js = \".size\"\nreturns = \"index\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n{keys}"
+            ),
+        )
     };
     let read = "when = { position = \"value\" }\narity = [0, 0]\n";
     let host = row(&format!("py = \"_js_len\"\n{read}")).unwrap();
@@ -1034,9 +1057,10 @@ fn i_load_rules() {
 /// (no `protos`) leaves strings and arrays to the typed rows, and is still tried on the rest.
 #[test]
 fn g_a_general_read_row_is_proven_beside_typed_ones() {
-    rows_pass("g", 3);
+    // J105-LM4: the core's own three rows of `.length`.
     let recorded = |id: &str| -> Vec<String> {
-        std::fs::read_to_string(fixture("g").join(format!("proofs/{id}.node.jsonl")))
+        let proofs = Path::new(env!("CARGO_MANIFEST_DIR")).join("dictionary/proofs");
+        std::fs::read_to_string(proofs.join(format!("{id}.node.jsonl")))
             .unwrap()
             .lines()
             .filter_map(|l| l.strip_prefix("{\"id\": \"gen.recv.")?.split('"').next())
@@ -1046,36 +1070,15 @@ fn g_a_general_read_row_is_proven_beside_typed_ones() {
     // Two numbers, two booleans, two objects, two BigInts, two Maps, `undefined`, `null`: the full
     // list without strings (2, 3) and arrays (6, 7), each case under its number there.
     assert_eq!(
-        recorded("lw.g.length"),
+        recorded("method.length.value"),
         [
             "0", "1", "4", "5", "8", "9", "10", "11", "12", "13", "14", "15"
         ]
     );
-    assert_eq!(recorded("lw.g.length.string").len(), 7);
-    assert_eq!(recorded("lw.g.length.array").len(), 4);
-}
-
-/// Without the typed rows the general one is tried on every receiver.
-#[test]
-fn g_the_typed_rows_decide_what_the_general_one_is_tried_on() {
-    let dir = copy("g", "g-alone");
-    let config = dir.join("crabpot.toml");
-    let text = std::fs::read_to_string(&config).unwrap();
-    let general = &text[..text.find("# typed").unwrap()];
-    std::fs::write(&config, general).unwrap();
-    let outcomes = verify_all(&dir);
-    let missing: Vec<&str> = outcomes[0]
-        .1
-        .failures
-        .iter()
-        .filter(|f| f.reason.contains("the recording has no answer"))
-        .map(|f| f.case.as_str())
-        .collect();
-    assert_eq!(
-        missing,
-        ["gen.recv.2", "gen.recv.3", "gen.recv.6", "gen.recv.7"]
-    );
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(recorded("method.length.string").len(), 7);
+    assert_eq!(recorded("method.length.array").len(), 4);
+    // Without typed rows the general one is tried on every receiver.
+    assert_eq!(recorded("method.constructor.value").len(), 16);
 }
 
 // ---- T: Python-word templates (J105-LM7) --------------------------------------------------------

@@ -502,3 +502,31 @@ node    = "26.13.0"
 proof   = "proofs/method.join.array.default.jsonl"
 status  = "verified"
 why     = "Array.prototype.join of a proven array with no argument: the separator is ','."
+
+# J105-LM4 (M06): a read of `x.length` on any receiver (`string.toml` has a proven string's).
+[[meaning]]
+id      = "method.length.value"
+js      = ".length"
+when    = { position = "value" }
+py      = "_js_len"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.length.value.jsonl"
+status  = "verified"
+why     = "x.length: an array's or a string's length, else whatever the object holds under the name (undefined when nothing); null and undefined throw Node's TypeError"
+
+# J105-LM4 (M06): `xs.length` of a proven array. The lowering fuses `s.split(sep).length` over this row and
+# `method.split` (`_js_split_len`).
+[[meaning]]
+id      = "method.length.array"
+js      = ".length"
+when    = { position = "value", receiver = "array" }
+emit    = "template"
+py      = "len({x})"
+arity   = [0, 0]
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/method.length.array.jsonl"
+status  = "verified"
+why     = "an array's length, its holes counted, is Python's len of the list"

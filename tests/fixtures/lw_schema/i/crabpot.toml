@@ -5,7 +5,8 @@
 # `crabpot dict verify --config <this file> --record-node`.
 
 [[meaning]]
-id      = "lw.i.length.string"
+id      = "method.length.string"
+override = true
 js      = ".length"
 when    = { position = "value", receiver = "string" }
 py      = "_js_str_len"
@@ -17,7 +18,8 @@ status  = "verified"
 why     = "a string's length in UTF-16 code units"
 
 [[meaning]]
-id      = "lw.i.length.array"
+id      = "method.length.array"
+override = true
 js      = ".length"
 when    = { position = "value", receiver = "array" }
 py      = "_js_len"

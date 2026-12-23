@@ -1,6 +1,0 @@
-{"id": "array", "receiver": [1, 2, 3]}
-{"id": "empty", "receiver": []}
-{"id": "hole", "receiver": [1, {"$": "hole"}, 3]}
-{"id": "nested", "receiver": [[1, 2], [3]]}
-{"id": "second-reference", "program": "const xs = [1]; const ys = xs; ys.push(2); result = [xs.length + 1, ys.length / 4];"}
-{"id": "off-string", "program": "const s = \"abc\"; result = s.length;", "guard": false, "note": "a proven string: the string's row answers"}

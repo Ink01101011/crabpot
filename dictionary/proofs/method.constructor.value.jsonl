@@ -1,0 +1,10 @@
+{"id": "own-member", "receiver": {"constructor": "mine"}}
+{"id": "class", "program": "class K { a = 1; } const k: any = new K(); result = [k.constructor === K, new k.constructor().a];"}
+{"id": "derived", "program": "class A {} class B extends A {} const f = (v: any) => v.constructor; result = [f(new B()) === B, f(new B()) === A, f(new A()) === A];"}
+{"id": "name", "program": "class K {} const f = (v: any) => v.constructor.name; result = [f(new K()), f([]), f({}), f('a'), f(1), f(true), f(new Map()), f(new Set()), f(new TypeError('x'))];", "note": "the fused read of the name"}
+{"id": "own-name", "program": "const o: any = { constructor: { name: 'mine' } }; result = [o.constructor.name, o.constructor];"}
+{"id": "null-proto", "program": "const o: any = Object.create(null); let r = ''; try { r = o.constructor.name; } catch (e: any) { r = 'threw'; } result = [o.constructor, r];"}
+{"id": "undefined-throws", "program": "const u: any = undefined; let r = ''; try { r = String(u.constructor); } catch (e: any) { r = 'threw'; } result = r;", "note": "the generated null and undefined receivers compare the message"}
+{"id": "in-loop", "program": "class A {} class B {} const out: boolean[] = []; for (const v of [new A(), new B(), new A()] as any[]) { out.push(v.constructor === A); } result = out;"}
+{"id": "receiver-once", "program": "class K {} let n = 0; const next = (): any => { n += 1; return new K(); }; const same = next().constructor === K; result = [same, n];"}
+{"id": "off-indexed", "program": "class K {} const k: any = { constructor: 5 }; result = k['constructor'];", "guard": false, "note": "an indexed read keeps the lowering's code"}

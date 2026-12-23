@@ -744,7 +744,46 @@ impl Lowerer<'_> {
         if row.status == Status::Refuse {
             return Ok(self.refuse(m.span, row.why.clone()));
         }
+        if let Some(code) = self.fused_length(row, m, &object) {
+            return Ok(len_idx(returned(super::Ret::Num, code)));
+        }
         Ok(self.write(row, &call, Some(object), Vec::new()))
+    }
+
+    /// J105-LM4 (M06): a phrase that reads `.length` and means it in fewer steps than its row
+    /// writes (dictionary.md 7.2): code, keyed by the core row that answers the read.
+    fn fused_length(
+        &mut self,
+        row: &Meaning,
+        m: &StaticMemberExpression<'_>,
+        object: &Py,
+    ) -> Option<String> {
+        if object.top || !core_row(row) {
+            return None;
+        }
+        match row.id.as_str() {
+            // J87: a string whose UTF-16 view is hoisted: the view's count.
+            "method.length.string" => {
+                let units = self.units_of(&m.object, true)?;
+                Some(format!("len({units})"))
+            }
+            // J94-4P: `s.split(sep).length` (the call itself, the `method.split` row's helper) is
+            // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a non-empty
+            // `str` separator of a `str`, else the general call's `len`.
+            "method.length.array" => {
+                let split = dictionary::active()
+                    .method("split")
+                    .filter(|split| split.id == "method.split" && core_row(split))?;
+                let inner = object
+                    .code
+                    .strip_prefix(split.helper())?
+                    .strip_prefix('(')?
+                    .strip_suffix(')')
+                    .filter(|inner| super::one_expression(inner))?;
+                Some(format!("_js_split_len({inner})"))
+            }
+            _ => None,
+        }
     }
 
     /// J105-FM4: whether the global `name` has a verified `position = "value"` row that writes a
@@ -1044,6 +1083,23 @@ pub(super) fn fused_row(
     let row = d.select(js, &site).filter(|row| row.id == id)?;
     let (min, max) = row.min_max();
     (min..=max).contains(&args.len()).then_some(row)
+}
+
+/// J105-LM4: `fused_row` for a property read: the core read row `id` of `.name`, where it alone answers
+/// every read of the name (a host's row of the name, or in its place, means something else on some
+/// receiver: the phrase is then not fused, and each of its reads asks `pick_read`).
+pub(super) fn fused_read(name: &str, id: &str) -> Option<&'static Meaning> {
+    let js = format!(".{name}");
+    let mut reads = dictionary::active()
+        .rows_of(&js)
+        .filter(|row| row.is_read());
+    let row = reads.next().filter(|row| row.id == id && core_row(row))?;
+    reads.next().is_none().then_some(row)
+}
+
+/// J105-LM4: a row of the core's own files (a host row may take a core row's id, spec 4.3 rule 2).
+fn core_row(row: &Meaning) -> bool {
+    row.file.starts_with("ecma/")
 }
 
 fn has_spread(args: &[Argument<'_>]) -> bool {
