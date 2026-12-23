@@ -10,6 +10,11 @@ use std::path::Path;
 
 /// Every fixture of `group` answers as Node.
 fn agree(group: &str) {
+    agree_with(group, &[]);
+}
+
+/// `agree`, each fixture compiled with the modules `beside`.
+fn agree_with(group: &str, beside: &[(&str, &str)]) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/lm7c")
         .join(group);
@@ -27,7 +32,9 @@ fn agree(group: &str) {
         let node = std::fs::read_to_string(path.with_extension("node.txt")).unwrap();
         let file = format!("src/{name}.ts");
         let run = std::panic::catch_unwind(|| {
-            b3_support::try_run(&format!("lm7c-{name}"), &[(&file, &src)], &name)
+            let mut sources = vec![(file.as_str(), src.as_str())];
+            sources.extend(beside);
+            b3_support::try_run(&format!("lm7c-{name}"), &sources, &name)
         });
         match run {
             Ok(Ok(got)) if got.trim_end() == node.trim_end() => {}
@@ -101,4 +108,12 @@ fn a_parameter_default_reads_no_view_before_it_is_written() {
 #[test]
 fn a_local_classs_method_is_one_in_a_function_above_it() {
     agree("later_classes");
+}
+
+/// An import whose name a builtin or a proven string has too: a binding of its own, beside an alias
+/// of the builtin, a hoisted view and a method of that name.
+#[test]
+fn an_import_shadows_a_builtin_and_a_view() {
+    let own = include_str!("fixtures/lm7c/imports/lib/own.ts");
+    agree_with("imports", &[("src/own.ts", own)]);
 }
