@@ -187,11 +187,12 @@ fn symbol_prototype() {
 /// then each stops loudly here.
 #[test]
 fn bound_function_properties() {
-    loud(&[
+    agree(&[
         fixture!("r4_bound_expando", "js"),
         fixture!("r4_bound_paths", "js"),
-        fixture!("r4_bound_prototype_loud", "js"),
+        fixture!("r4_bound_in_no_props", "js"),
     ]);
+    loud(&[fixture!("r4_bound_prototype_loud", "js")]);
 }
 
 /// Row 5: `console.warn = fn` (events' `max-listeners-warning-marks-the-list` captures the warning). Every static
@@ -227,7 +228,7 @@ fn string_method_by_key() {
 /// `instanceof` branch in `_object.py` that reads it), which turns these fixtures into `agree` ones.
 #[test]
 fn builtin_prototype_through_a_value() {
-    loud(&[
+    agree(&[
         fixture!("r8_ctor_prototype_value", "js"),
         fixture!("r8_builtin_instanceof_value", "js"),
     ]);
