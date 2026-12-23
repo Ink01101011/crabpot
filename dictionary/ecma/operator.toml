@@ -427,3 +427,70 @@ node    = "26.13.0"
 proof   = "proofs/op.instanceof.URLSearchParams.jsonl"
 status  = "verified"
 why     = "every URLSearchParams, that of url.searchParams included, is a _JsURLSearchParams"
+
+# ---- typeof, delete, unary - and ~ -------------------------------------------------------------
+# J105-LM5 (M23). The lowering keeps the forms that read no value or fuse the read: `typeof` of an unresolvable
+# name or of a member named like a method (`_js_typeof_get`), `typeof x === "string"`, a signed numeric
+# literal. `!x` has no row: it is Python's `not` of `op.truthy`.
+
+[[meaning]]
+id      = "op.typeof"
+js      = "op:typeof"
+py      = "_js_typeof"
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/op.typeof.jsonl"
+status  = "verified"
+why     = "the eight answers of typeof: null is 'object', a boolean never 'number', a function or class 'function', a BigInt 'bigint', undefined 'undefined'"
+
+[[meaning]]
+id      = "op.delete"
+js      = "op:delete"
+py      = "_js_delete"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.delete.jsonl"
+status  = "verified"
+why     = "[[Delete]] of an own key: true, there or not; a re-added key goes last; a nullish receiver and, in strict code, a non-configurable key are a TypeError"
+
+[[meaning]]
+id      = "op.unary-minus"
+js      = "op:unary-"
+py      = "_js_neg"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.unary-minus.jsonl"
+status  = "verified"
+why     = "ToNumeric, then the negation: -0 of 0 and 0 of -0, NaN of undefined, '3' as 3; a BigInt met at run time is negated exactly"
+
+[[meaning]]
+id      = "op.unary-minus.bigint"
+js      = "op:unary-"
+when    = { operand = "bigint" }
+py      = "_js_neg"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.unary-minus.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::unaryMinus: exact, and 0n has no negative zero"
+
+[[meaning]]
+id      = "op.bitwise-not"
+js      = "op:~"
+py      = "_js_bnot"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-not.jsonl"
+status  = "verified"
+why     = "ToNumeric, ToInt32, then the complement: NaN and Infinity as 0, 2**32 wraps; a BigInt met at run time is complemented exactly"
+
+[[meaning]]
+id      = "op.bitwise-not.bigint"
+js      = "op:~"
+when    = { operand = "bigint" }
+py      = "_js_big_not"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-not.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseNOT: -x - 1n, exact at any size"

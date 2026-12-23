@@ -1,0 +1,6 @@
+{"id": "one", "args": [{"$": "bigint", "v": "1"}]}
+{"id": "zero", "args": [{"$": "bigint", "v": "0"}]}
+{"id": "negative", "args": [{"$": "bigint", "v": "-5"}]}
+{"id": "large", "args": [{"$": "bigint", "v": "123456789012345678901234567890"}]}
+{"id": "twice", "program": "const a = 5n; const b = ~a; result = [a, b, ~b];"}
+{"id": "unproven", "program": "const f = (x: any) => ~x; result = [f(5n), f(5)];", "guard": false}

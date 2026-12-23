@@ -332,6 +332,49 @@ impl<'s> Lowerer<'s> {
         self.write_op(row, operands, span)
     }
 
+    /// `-x`. J105-LM5 (M23): the row of `op:unary-` names the helper; a proven BigInt's row answers one
+    /// (J103-UX2 e6: so a bitwise operator with it takes the BigInt helper, `big_bitwise`).
+    fn negation(&mut self, u: &UnaryExpression<'_>) -> Py {
+        let value = self.expr(&u.argument);
+        match self.pick_op("unary-", &[(&value, Some(&u.argument))], u.span) {
+            rows::OpPick::None => self.refuse(u.span, "operator -"),
+            // Negating a proven BigInt has no effect of its own.
+            rows::OpPick::Row(row) => Py {
+                pure: value.pure && value.is_bigint && !value.top,
+                ..self.write_op(row, vec![value], u.span)
+            },
+            // Any other operand: a double's negation, a number where the operand is proven one.
+            rows::OpPick::Base(row) => {
+                let negated = Py {
+                    is_num: value.is_num,
+                    is_double: true,
+                    pure: value.pure,
+                    canon: true,
+                    ..Py::atom(format!("{}({})", row.helper(), value.code))
+                };
+                if value.top {
+                    negated.with_fact(None)
+                } else {
+                    negated
+                }
+            }
+        }
+    }
+
+    /// `delete object[key]`, `key` as Python text. J105-LM5 (M23): the helper is the row `op:delete`'s,
+    /// in sloppy code its sloppy twin (`write_helper`). The operand is a reference: nothing is proven of it.
+    fn delete_member(&mut self, object: Py, key: String, span: Span) -> Py {
+        let reference = Py::atom(String::new());
+        match self.pick_op("delete", &[(&reference, None)], span) {
+            rows::OpPick::None => self.refuse(span, "operator delete"),
+            rows::OpPick::Row(row) => self.write_op(row, vec![object, Py::atom(key)], span),
+            rows::OpPick::Base(row) => {
+                let helper = self.write_helper(row.helper(), span.start);
+                Py::boolean(format!("{helper}({}, {key})", object.code), ATOM)
+            }
+        }
+    }
+
     fn strict_eq(&mut self, left: &Expression<'_>, right: &Expression<'_>, negate: bool) -> Py {
         // J90-P: `typeof x === 'string'` (or 'number', 'boolean', 'undefined', either side, or
         // `!==`): the one type test `_js_typeof` answers that name for, without the name.
@@ -353,6 +396,15 @@ impl<'s> Lowerer<'s> {
                 };
                 if let Some(test) = test {
                     let value = self.expr(&u.argument);
+                    // J105-LM5: the test stands for the core row `op.typeof`; another row (a host's) is
+                    // written as itself and compared.
+                    if let rows::OpPick::Row(row) =
+                        self.pick_op("typeof", &[(&value, Some(&u.argument))], u.span)
+                    {
+                        let l = self.write_op(row, vec![settled(value)], u.span);
+                        let r = self.expr(other);
+                        return self.strict_eq_parts(l, Some(side), r, other, negate);
+                    }
                     let operand = if test.starts_with('{') {
                         value.at(CMP + 1)
                     } else {
@@ -606,32 +658,21 @@ impl<'s> Lowerer<'s> {
             }
             UnaryOperator::UnaryNegation => {
                 // J86: only a non-zero literal is negated in place; anything else may be 0 (whose
-                // negation is -0, which only a float holds) or a BigInt, so `_js_neg`.
-                if !matches!(strip(&u.argument), Expression::NumericLiteral(n) if n.value != 0.0) {
+                // negation is -0, which only a float holds) or a BigInt: the row's helper.
+                // J105-LM5 (M23): `-5` is how a number is written (`rows::literal`), so no row is asked.
+                let literal =
+                    matches!(strip(&u.argument), Expression::NumericLiteral(n) if n.value != 0.0);
+                if !literal {
+                    return self.negation(u);
+                }
+                // `-(5)` is the operator on a value: a row other than the core's own writes it.
+                if !matches!(&u.argument, Expression::NumericLiteral(_)) {
                     let value = self.expr(&u.argument);
-                    let optimistic = value.top;
-                    // J103-UX2 (e6): the negation of a proven BigInt is a fresh BigInt (`-1n`), so
-                    // a bitwise operator with it takes the BigInt helper (`big_bitwise`).
-                    if value.is_bigint && !optimistic {
-                        return Py {
-                            is_big: true,
-                            is_bigint: true,
-                            pure: value.pure,
-                            ..Py::atom(format!("_js_neg({})", value.code))
-                        };
+                    if let rows::OpPick::Row(row) =
+                        self.pick_op("unary-", &[(&value, Some(&u.argument))], u.span)
+                    {
+                        return self.write_op(row, vec![value], u.span);
                     }
-                    let negated = Py {
-                        is_num: value.is_num,
-                        is_double: true,
-                        pure: value.pure,
-                        canon: true,
-                        ..Py::atom(format!("_js_neg({})", value.code))
-                    };
-                    return if optimistic {
-                        negated.with_fact(None)
-                    } else {
-                        negated
-                    };
                 }
                 // Negating a double is exact, so normalising the operand is enough.
                 let value = js_num(self.expr(&u.argument));
@@ -689,6 +730,14 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 let value = self.expr(&u.argument);
+                // J105-LM5 (M23): the row of `op:typeof`; the member forms below fuse the read into it.
+                let row = match self.pick_op("typeof", &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => return self.refuse(u.span, "operator typeof"),
+                    rows::OpPick::Row(row) => {
+                        return self.write_op(row, vec![settled(value)], u.span);
+                    }
+                    rows::OpPick::Base(row) => row,
+                };
                 // J105-FM2b row 1: `typeof o.m` / `typeof o?.m`, `m` named like a method, read
                 // through `_js_get`: a method answers `function` without being read as a value
                 // (yaml's `typeof value?.toJSON === 'function'`).
@@ -714,28 +763,25 @@ impl<'s> Lowerer<'s> {
                         ..Py::atom(format!("{}{}", rest.0, rest.1))
                     };
                 }
-                Py {
-                    is_str: true,
-                    ..Py::atom(format!("_js_typeof({})", value.code))
-                }
+                self.write_op(row, vec![settled(value)], u.span)
             }
-            // J103-U6 (B4): `~x`, ToInt32 and its complement (`_js_bnot`); a proven BigInt's
-            // complement exactly (`_js_big_not`).
+            // J103-U6 (B4): `~x`. J105-LM5 (M23): the row of `op:~`; a proven BigInt's row answers one,
+            // any other operand's an int in Int32 range.
             UnaryOperator::BitwiseNot => {
                 let value = self.expr(&u.argument);
-                if value.top {
-                    return Py::atom(format!("_js_bnot({})", value.code)).with_fact(None);
-                }
-                if value.is_bigint {
-                    return Py {
-                        is_big: true,
-                        is_bigint: true,
-                        ..Py::atom(format!("_js_big_not({})", value.code))
-                    };
-                }
-                Py {
-                    is_int: true,
-                    ..returned(Ret::Num, format!("_js_bnot({})", value.code))
+                match self.pick_op("~", &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => self.refuse(u.span, "operator ~"),
+                    rows::OpPick::Row(row) => self.write_op(row, vec![value], u.span),
+                    rows::OpPick::Base(row) => {
+                        let code = format!("{}({})", row.helper(), value.code);
+                        if value.top {
+                            return Py::atom(code).with_fact(None);
+                        }
+                        Py {
+                            is_int: true,
+                            ..returned(Ret::Num, code)
+                        }
+                    }
                 }
             }
             // J94-8: `delete o[k]` / `delete o.k` (no optional chain): `_js_delete`, the own key of
@@ -744,14 +790,12 @@ impl<'s> Lowerer<'s> {
                 Expression::ComputedMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = self.expr(&m.expression);
-                    let helper = self.write_helper("_js_delete", u.span.start);
-                    Py::boolean(format!("{helper}({}, {})", object.code, key.code), ATOM)
+                    self.delete_member(object, key.code, u.span)
                 }
                 Expression::StaticMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = py_str(m.property.name.as_str());
-                    let helper = self.write_helper("_js_delete", u.span.start);
-                    Py::boolean(format!("{helper}({}, {key})", object.code), ATOM)
+                    self.delete_member(object, key, u.span)
                 }
                 _ => self.refuse(u.span, "delete of anything but a member"),
             },

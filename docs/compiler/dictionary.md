@@ -430,7 +430,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `^`, `<<`, `>>` and `>>>` (`**`, `==`, `!=`, `unary+`, `void` and `truthy` were rows before). Guard keys of
   section 3: `left`, `operand` and, for `instanceof`, `right`. The unit that adds an
   operator's site sets its flag in `OPERATORS` (`src/dictionary.rs`; `pick_op` asserts it): J105-LM5 did for
-  `instanceof`. Until then such a row in a host file is a load error (`the lowering consults only
+  `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`). Until then such a row in a host file is a load error (`the lowering consults only
   the operators ...`), as it was before, so that no host row is ignored in silence; a core row loads and
   fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` is given the right
   operand as its helper takes it: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its

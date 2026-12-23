@@ -231,3 +231,73 @@ fn the_right_operand_is_the_global_only_where_nothing_shadows_it() {
         );
     }
 }
+
+#[test]
+fn a_unary_operator_is_its_row() {
+    for (body, id, py) in [
+        ("typeof x", "op.typeof", "_js_typeof"),
+        ("-x", "op.unary-minus", "_js_neg"),
+        ("-(x as any).a", "op.unary-minus", "_js_neg"),
+        ("-BigInt(3)", "op.unary-minus.bigint", "_js_neg"),
+        ("~x", "op.bitwise-not", "_js_bnot"),
+        ("~BigInt(3)", "op.bitwise-not.bigint", "_js_big_not"),
+    ] {
+        row_decides(
+            body,
+            id,
+            &format!("return {py}("),
+            &format!("\"{py}\""),
+            "\"_js_boolean\"",
+            "return _js_boolean(",
+        );
+    }
+    // A signed number is a literal: no row is asked.
+    let (code, ids) = compile("[-5, -0.5]", &[]).unwrap();
+    assert!(code.contains("return [-5, -0.5]"), "{code}");
+    assert!(ids.is_empty(), "{ids:?}");
+}
+
+/// The row names strict code's helper; a sloppy script writes its sloppy twin.
+#[test]
+fn delete_is_its_row_in_strict_and_sloppy_code() {
+    for (body, args) in [("delete x.a", "(x, \"a\")"), ("delete x[y]", "(x, y)")] {
+        row_decides(
+            body,
+            "op.delete",
+            &format!("return _js_delete{args}"),
+            "\"_js_delete\"",
+            "\"_js_loose_eq\"",
+            &format!("return _js_loose_eq{args}"),
+        );
+    }
+    let src = "module.exports = function (o) { return delete o.a; };\n";
+    let modules = crabpot::compile_modules(&[("src/a.js", src)], &options(&[])).unwrap();
+    let code = &modules[0].code;
+    assert!(
+        code.contains("return _js_delete_sloppy(o, \"a\")"),
+        "{code}"
+    );
+}
+
+/// Where the lowering fuses `typeof` with a comparison or a member read, the row still has its say.
+#[test]
+fn a_refused_typeof_refuses_the_fused_forms_too() {
+    let refuse = (
+        "op.typeof",
+        "status  = \"verified\"\nwhy     = \"",
+        "status  = \"refuse\"\nwhy     = \"the row's own words, ",
+    );
+    for (body, fused) in [
+        ("typeof x === \"string\"", "isinstance(x, str)"),
+        ("\"number\" !== typeof x", "not _js_is_number(x)"),
+        ("typeof x.toString", "_js_typeof_get(x, \"toString\")"),
+        ("typeof x?.toString", "_js_typeof_opt_get(x, \"toString\")"),
+        ("typeof x", "_js_typeof(x)"),
+    ] {
+        let (code, ids) = compile(body, &[]).unwrap();
+        assert!(code.contains(&format!("return {fused}")), "{body}: {code}");
+        assert_eq!(ids, ["op.typeof"], "{body}");
+        let text = refused(body, &[refuse]);
+        assert!(text.contains("unsupported the row's own words, "), "{text}");
+    }
+}
