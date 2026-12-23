@@ -2,6 +2,8 @@
 # Classes are those of job105's J105-G6C report. Names are matched exactly, per gate: no prefixes, no wildcards.
 # Add a name only with its cause explained. A crabpot defect is never listed: it stays red until it is fixed.
 # g3self and g8self are g3 and g8 run again with crabpot as the suites' own compiler.
+# [passed] is what one recorded run passed per gate; never edit it by hand (`trial_verdict.py --record`). `needs` is a text
+# the failure itself must still say: a listed name that fails for another cause is red.
 
 [gates]
 g3 = "node"
@@ -11,13 +13,31 @@ g8 = "pytest"
 g3self = "node"
 g8self = "pytest"
 
+[passed]
+g3 = 644
+g4 = 32092
+g5 = 6564
+g8 = 142
+g3self = 688
+g8self = 205
+
 [[expected]]
 class = "A"
 owner = "job S"
 reason = "the committed file is not ts2py's bytes: the suite rebuilds ts2py and compares it with what crabpot wrote (g3self compares crabpot with crabpot)"
 gates = ["g3", "g4"]
+needs = "committedWithoutAFreshCompile"
 names = [
     "ts2py/committed/coverage",
+]
+
+[[expected]]
+class = "A"
+owner = "job S"
+reason = "the committed file is not ts2py's bytes: the suite rebuilds ts2py and compares it with what crabpot wrote (g3self compares crabpot with crabpot)"
+gates = ["g3", "g4"]
+needs = "differs from what ts2py writes now"
+names = [
     "ts2py/committed/_ts2py_runtime.py",
     "ts2py/committed/assets.py",
     "ts2py/committed/bashturn.py",
@@ -89,9 +109,28 @@ class = "A"
 owner = "job S"
 reason = "the committed file is not ts2py's bytes: the suite rebuilds ts2py and compares it with what crabpot wrote (g3self compares crabpot with crabpot)"
 gates = ["g5", "g8"]
+needs = "bantamkit/_generated holds ["
 names = [
     "runtime-py/tests/test_ts2py_fresh.py::test_every_file_in_generated_is_gated",
+]
+
+[[expected]]
+class = "A"
+owner = "job S"
+reason = "the committed file is not ts2py's bytes: the suite rebuilds ts2py and compares it with what crabpot wrote (g3self compares crabpot with crabpot)"
+gates = ["g5", "g8"]
+needs = "differs from tools/ts2py/python/ts2py/runtime.py"
+names = [
     "runtime-py/tests/test_ts2py_fresh.py::test_generated_runtime_is_the_one_ts2py_emits",
+]
+
+[[expected]]
+class = "A"
+owner = "job S"
+reason = "the committed file is not ts2py's bytes: the suite rebuilds ts2py and compares it with what crabpot wrote (g3self compares crabpot with crabpot)"
+gates = ["g5", "g8"]
+needs = "differs from what ts2py writes now"
+names = [
     "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[_ts2py_runtime.py]",
     "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[assets.py]",
     "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[bashturn.py]",
@@ -163,9 +202,28 @@ class = "B"
 owner = "job S"
 reason = "an instructions case re-runs the pytest, ruff or conformance command of classes A, D and F in a throwaway tree"
 gates = ["g4"]
+needs = "test_ts2py_python_object_guard.py - AttributeError"
 names = [
     "instructions/d/claude-md/02/.venv-bin-python--m-pytest-runtime-py-tests--q",
+]
+
+[[expected]]
+class = "B"
+owner = "job S"
+reason = "an instructions case re-runs the pytest, ruff or conformance command of classes A, D and F in a throwaway tree"
+gates = ["g4"]
+needs = "exit 1:  | Found "
+names = [
     "instructions/d/claude-md/03/.venv-bin-ruff-check-runtime-py-tools",
+]
+
+[[expected]]
+class = "B"
+owner = "job S"
+reason = "an instructions case re-runs the pytest, ruff or conformance command of classes A, D and F in a throwaway tree"
+gates = ["g4"]
+needs = "exit 1:   note: [ts2py] "
+names = [
     "instructions/d/claude-md/06/node-tools-conformance-run.mjs---suite-ts2py",
 ]
 
@@ -184,8 +242,18 @@ class = "E"
 owner = "job S"
 reason = "the test's scan of the runtime picks up crabpot's type aliases"
 gates = ["g5"]
+needs = "cannot create 'generator' instances"
 names = [
     "runtime-py/tests/test_builtin_faced_pickle.py::test_a_builtin_faced_class_pickles_as_the_builtin[generator:generator]",
+]
+
+[[expected]]
+class = "E"
+owner = "job S"
+reason = "the test's scan of the runtime picks up crabpot's type aliases"
+gates = ["g5"]
+needs = "method expected 2 arguments, got 1"
+names = [
     "runtime-py/tests/test_builtin_faced_pickle.py::test_a_builtin_faced_class_pickles_as_the_builtin[method:method]",
 ]
 
@@ -241,8 +309,27 @@ class = "self-files"
 owner = "job S"
 reason = "test_ts2py_fresh.py expects ts2py's file list and runtime source: crabpot writes more submodules"
 gates = ["g8self"]
+needs = "bantamkit/_generated holds ["
 names = [
     "runtime-py/tests/test_ts2py_fresh.py::test_every_file_in_generated_is_gated",
+]
+
+[[expected]]
+class = "self-files"
+owner = "job S"
+reason = "test_ts2py_fresh.py expects ts2py's file list and runtime source: crabpot writes more submodules"
+gates = ["g8self"]
+needs = "differs from tools/ts2py/python/ts2py/runtime.py"
+names = [
     "runtime-py/tests/test_ts2py_fresh.py::test_generated_runtime_is_the_one_ts2py_emits",
+]
+
+[[expected]]
+class = "self-files"
+owner = "job S"
+reason = "test_ts2py_fresh.py expects ts2py's file list and runtime source: crabpot writes more submodules"
+gates = ["g8self"]
+needs = "ts2py wrote ["
+names = [
     "runtime-py/tests/test_ts2py_fresh.py::test_fresh_emit_covers_every_generated_file",
 ]

@@ -196,8 +196,12 @@ under their timeouts with a PID file, a `summary.txt` and a `done` sentinel, and
 exit code is the result. `trial_verdict.py` compares every failing test name of every gate with `bantamkit-expected.toml`
 (class, owner, reason; exact names per gate, no prefix or wildcard), prints a class / count / reason table (also in
 `gates/verdict.txt`) and ends with `VERDICT: GREEN` (exit 0) or `VERDICT: RED` (exit 1). Red rows are `UNLISTED` (a failure
-nobody has explained: read that gate's log) and `BROKEN` (a gate gave no verdict, or a regenerate command reported
-refusals). `STALE` names are listed but no longer fail: take them off the list; they do not turn it red. A crabpot defect
+nobody has explained: read that gate's log; a listed name is also `UNLISTED` when its failure no longer says the entry's
+`needs` text) and `BROKEN` (a gate gave no verdict, a regenerate command reported refusals, or a gate ran 0 cases or
+passed fewer than `[passed]` records; the line names the gate and both numbers). Passing more is a `NOTE`; skipped tests
+are counted and shown per gate, and a test that became skipped is not passed. A lost test is hidden if as many new ones
+pass in the same gate. Refresh `[passed]` from a full run you have read, never by hand:
+`trial_verdict.py --record --expected scripts/corpus/bantamkit-expected.toml --gates <scratch>/gates`. `STALE` names are listed but no longer fail: take them off the list; they do not turn it red. A crabpot defect
 is never listed. The pass line: `VERDICT: GREEN`, and a listed answer is one explained above, never one that moved away
 from Node. `trial_verdict.py --selftest` (cargo test `trial_verdict_is_red_on_an_unlisted_name_and_reports_a_stale_one`)
 is the red proof.
