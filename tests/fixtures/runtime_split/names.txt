@@ -35,11 +35,13 @@ unguarded _js_delete _js_ob_fn_delete _object
 unguarded _js_delete _js_regexp_delete _regex
 unguarded _js_destructure _js_ob_destructure _object
 unguarded _js_destructure _js_px_iterate _proxy
+unguarded _js_for_in _js_cls_for_in _class
 unguarded _js_for_in _js_ob_for_in _object
 unguarded _js_for_of _js_ob_iterate _object
 unguarded _js_for_of _js_px_iterate _proxy
 unguarded _js_get _js_regexp_get _regex
 unguarded _js_has_own_member _js_ob_has_own _object
+unguarded _js_invoke _js_cls_invoke _class
 unguarded _js_is_frozen _js_ob_is_frozen _object
 unguarded _js_iterable _js_ob_iterable _object
 unguarded _js_iterable _js_px_iterate _proxy

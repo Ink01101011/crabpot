@@ -4706,6 +4706,8 @@ def _js_class_in(cls, key):
         own = klass.__dict__
         if slot in own or type(own.get(key)) is _js_b_staticmethod:
             return True
+    if _js_b_hasattr(cls, "_js_fn_base"):
+        return cls._js_has(key)
     return key in _JS_FUNCTION_IN_NAMES or key in _JS_OBJECT_PROTO_NAMES
 
 
@@ -4789,6 +4791,8 @@ def _js_invoke(receiver, name, *args):
         return receiver._js_method(name)(*args)
     if receiver is None or receiver is _JS_UNDEFINED:
         raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
+    if _js_b_hasattr(receiver, "_js_fn_base"):
+        return _js_cls_invoke(receiver, name, args)
     raise _js_outside(name, receiver)
 
 
@@ -6369,6 +6373,8 @@ def _js_for_in(value):
         raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
     if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE:
         return _js_ob_for_in(value)  # J105-PM (5.7)
+    if type(value) is not dict and _js_b_hasattr(value, "_js_fn_base"):
+        return _js_cls_for_in(value)
     if (type(value) is _js_types.FunctionType or type(value) is _JsBound) and value in _JS_FN_PROPS:
         return _js_for_in(_JS_FN_PROPS[value])
     if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):

@@ -1,0 +1,1 @@
+[[true,"undefined",0,"TypeError: this.nope3 is not a function"],{"a":1,"n":1,"extra":3,"on":5},5,"TypeError: c.on is not a function","TypeError: c.nope is not a function"]

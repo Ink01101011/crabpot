@@ -3242,7 +3242,7 @@ def _js_ob_get_prototype_of(value):
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
         base = value.__mro__[1]
         if "_js_own" in base.__dict__ and base is not _JS_OBJECT_CLASS:
-            return base
+            return base.__dict__.get("_js_fn_base", base)  # J105-G1CXb: the function extended
         if base is _JS_OBJECT_CLASS:
             # J105-PMX (SY2R B3): a root class is a function: its prototype is `Function.prototype`.
             return _JS_FUNCTION_PROTOTYPE
