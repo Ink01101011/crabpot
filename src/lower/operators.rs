@@ -648,6 +648,42 @@ impl<'s> Lowerer<'s> {
         };
         self.length_ok = length_ok;
         self.narrow.truncate(depth);
+        let thunk = |code: &str| {
+            if binds.is_empty() {
+                format!("lambda: {code}")
+            } else {
+                format!("lambda {}: {code}", binds.join(", "))
+            }
+        };
+        // J105-LM5b (M22): the operator's row. The forms below (Python's `and` / `or`, a test kept inline, the
+        // helper's `_value` twin for a right side with no effect) are the lowering's own text for the core's
+        // row; any other row is written as itself, its right operand a function of no arguments.
+        let helper = match l.operator {
+            LogicalOperator::Coalesce => {
+                let operands = [(&left, Some(&l.left)), (&right, Some(&l.right))];
+                match self.pick_op(l.operator.as_str(), &operands, l.span) {
+                    rows::OpPick::None => {
+                        let construct = format!("operator {}", l.operator.as_str());
+                        return self.refuse(l.span, construct);
+                    }
+                    rows::OpPick::Base(row) if row.helper() == "_js_coalesce" => row.helper(),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                        if inline && row.status == dictionary::Status::Verified {
+                            let construct = format!(
+                                "operator {} by row {} (its right operand assigns or awaits, so it is no function)",
+                                l.operator.as_str(),
+                                row.id
+                            );
+                            return self.refuse(l.span, construct);
+                        }
+                        let right = Py::atom(thunk(&right.code));
+                        return self.write_op(row, vec![left, right], l.span);
+                    }
+                }
+            }
+            LogicalOperator::And => "_js_and",
+            LogicalOperator::Or => "_js_or",
+        };
         // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side
         // only where JS does, so a write there stays inline too).
         let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
@@ -695,20 +731,10 @@ impl<'s> Lowerer<'s> {
                 )
             }
             op => {
-                let helper = match op {
-                    LogicalOperator::And => "_js_and",
-                    LogicalOperator::Or => "_js_or",
-                    LogicalOperator::Coalesce => "_js_coalesce",
-                };
                 let code = if right.pure {
                     format!("{helper}_value({}, {})", left.code, right.code)
                 } else {
-                    let lambda = if binds.is_empty() {
-                        "lambda".to_string()
-                    } else {
-                        format!("lambda {}", binds.join(", "))
-                    };
-                    format!("{helper}({}, {lambda}: {})", left.code, right.code)
+                    format!("{helper}({}, {})", left.code, thunk(&right.code))
                 };
                 // The value is one of the two operands (J87: so is what it proves). J91-3
                 // (#341): `a ?? b` is `a` only where `a` is neither `null` nor `undefined`, so

@@ -46,7 +46,7 @@ pub const OPERATORS: &[(&str, usize, bool)] = &[
     ("instanceof", 2, true),
     ("===", 2, true),
     ("!==", 2, true),
-    ("??", 2, false),
+    ("??", 2, true),
     ("&&", 2, false),
     ("||", 2, false),
     ("typeof", 1, true),

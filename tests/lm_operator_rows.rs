@@ -534,3 +534,56 @@ fn loose_equality_with_null_is_its_row() {
     assert!(code.contains("return _js_loose_eq(x, "), "{code}");
     assert!(!ids.contains(&"op.loose-eq.null".to_string()), "{ids:?}");
 }
+
+/// The core rows of the logical operators: the operator, its row, its helper, the text of two
+/// booleans, and the text of a right side that assigns.
+const LOGICAL: &[(&str, &str, &str, &str, &str)] = &[(
+    "??",
+    "op.coalesce",
+    "_js_coalesce",
+    "_js_coalesce(x is None, lambda: y is None)",
+    "(_js_u1 if not _js_is_nullish(_js_u1 := x) else (y := 3))",
+)];
+
+/// J105-LM5b: the row decides every form the lowering has for it. Another helper is given the right operand as a
+/// function; where that operand assigns, no function can be written, so the site is refused, not kept.
+#[test]
+fn a_logical_operator_is_its_row() {
+    for (op, id, py, booleans, assigns) in LOGICAL {
+        let (from, to) = (format!("\"{py}\""), "\"_js_strict_eq\"");
+        for (right, core, other) in [
+            ("y", format!("{py}_value(x, y)"), "lambda: y"),
+            (
+                "y.k",
+                format!("{py}(x, lambda: _js_get(y, \"k\"))"),
+                "lambda: _js_get(y, \"k\")",
+            ),
+        ] {
+            row_decides(
+                &format!("x {op} {right}"),
+                id,
+                &format!("return {core}\n"),
+                &from,
+                to,
+                &format!("return _js_strict_eq(x, {other})\n"),
+            );
+        }
+        for (body, text) in [
+            (format!("(x === null) {op} (y === null)"), booleans),
+            (format!("x {op} (y = 3)"), assigns),
+        ] {
+            let (code, ids) = compile(&body, &[]).unwrap();
+            assert!(code.contains(&format!("return {text}\n")), "{body}: {code}");
+            assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
+            let text = refused(&body, &[refusing(id)]);
+            assert!(text.contains("unsupported the row's own words, "), "{text}");
+        }
+        let text = refused(&format!("x {op} (y = 3)"), &[(id, &from, to)]);
+        assert!(
+            text.contains(&format!(
+                "unsupported operator {op} by row {id} (its right operand assigns or awaits, so it is no function)"
+            )),
+            "{text}"
+        );
+    }
+}

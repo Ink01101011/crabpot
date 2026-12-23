@@ -618,3 +618,18 @@ node    = "26.13.0"
 proof   = "proofs/op.strict-ne.same-number.jsonl"
 status  = "verified"
 why     = "two proven numbers: JS !== is IEEE inequality (NaN unequal to itself, -0 equal to 0), as Python != of two doubles"
+
+# ---- ?? && || ----------------------------------------------------------------------------------
+# J105-LM5b (M22). The helper is given the left operand and a function of no arguments for the right one. For the
+# core's own rows the lowering also writes the same meaning without the function: `<helper>_value` where the right
+# side has no effect, a conditional expression where it assigns or awaits, Python's `and` / `or` of two booleans.
+
+[[meaning]]
+id      = "op.coalesce"
+js      = "op:??"
+py      = "_js_coalesce"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.coalesce.jsonl"
+status  = "verified"
+why     = "the right operand, evaluated only then, where the left is null or undefined; 0, '', NaN and false stay"
