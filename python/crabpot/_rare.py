@@ -148,6 +148,7 @@ __all__ = [
     "_js_ta_set",
     "_js_ta_update",
     "_js_fdiv",
+    "_js_xp_in",
 ]
 
 
@@ -873,3 +874,13 @@ def _js_fdiv(left, right):
     """`left / right` for two numbers at least one of which is a float: IEEE division, and a zero
     divisor is `_js_div`'s answer (NaN or a signed Infinity, never Python's ZeroDivisionError)."""
     return left / right if right else _js_div(left, right)
+
+
+def _js_xp_in(key, obj):
+    """J105-G1CXb (row 4): `key in xs`, `key` a string that is no array index: `length` and what `Array.prototype` and
+    `Object.prototype` hold (`'[1]'`, `'1.5'` and `'-1'` name nothing). A match array's own keys stay outside the subset."""
+    if key == "length" or key in _JS_ARRAY_METHODS:
+        return True
+    if type(obj) not in (list, _JS_HOLEY_CLASS):
+        raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
+    return False

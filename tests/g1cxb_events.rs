@@ -111,3 +111,14 @@ fn class_extends_a_function() {
         fixture!("r1_has_instance", "mjs"),
     ]);
 }
+
+/// Row 4: `key in xs` for a string that is no index is `Array.prototype`'s and `Object.prototype`'s names, else
+/// `false`; a match array's own names stop loudly.
+#[test]
+fn in_of_an_array() {
+    agree(&[
+        fixture!("r4_in_array", "mjs"),
+        fixture!("r4_in_mutation", "mjs"),
+    ]);
+    loud(&[fixture!("r4_in_match_loud", "mjs")]);
+}

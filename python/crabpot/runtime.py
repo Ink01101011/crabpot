@@ -7205,9 +7205,8 @@ def _js_in(key, obj):
         index = _js_index_key(key)
         if index is not None:
             return 0 <= index < len(obj) and not _js_is_hole(obj, index)
-        if key == "length":
-            return True
-        raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
+        _js_submodule("_rare")
+        return _js_xp_in(key, obj)
     if isinstance(obj, _JsProxyBase):
         # J105-RF2 (7.1): a proxy's [[HasProperty]].
         return obj._px_has(key)
@@ -10265,6 +10264,7 @@ _JS_SUBMODULES: _Final = {
         "_js_typeof_",
         "_js_update_with",
         "_js_weak_set_",
+        "_js_xp_",
     ),
     "_numeric": (
         "_js_band",
