@@ -372,8 +372,8 @@ impl<'s> Lowerer<'s> {
 
     /// J90-P2: an expression that cannot change any array's length or run code that could: names,
     /// literals, member reads (a getter is assumed to have no effect, as the key sorts assume),
-    /// `typeof`, `!`, `-`, comparisons, arithmetic, `&&` / `||` / `??`, `?:`, and calls of
-    /// `Number.isInteger`, `Number.isNaN` and `Array.isArray` on such expressions.
+    /// `typeof`, `!`, `-`, comparisons, arithmetic, `&&` / `||` / `??`, `?:`, and the calls of the
+    /// `pure-builtins` list on such expressions.
     pub(super) fn pure_test(&self, e: &Expression<'_>) -> bool {
         match strip(e) {
             Expression::Identifier(_)
@@ -408,8 +408,8 @@ impl<'s> Lowerer<'s> {
                 let known = matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
                     if !m.optional
                         && matches!(strip(&m.object), Expression::Identifier(o)
-                            if (o.name == "Number" && matches!(m.property.name.as_str(), "isInteger" | "isNaN"))
-                                || (o.name == "Array" && m.property.name == "isArray")));
+                            if is_pure_builtin(&format!("{}.{}()", o.name, m.property.name))
+                                && !self.is_local(&o.name)));
                 known
                     && !self.is_local("Number")
                     && !self.is_local("Array")

@@ -1,6 +1,6 @@
 # J105-LM0c: the names lists of job LM (docs/compiler/dictionary.md 2.6, 5.6): facts about Node's names the
-# lowering's checks read (`Dictionary::is_listed`). A list is empty until its Rust list moves here
-# (J105-LM6); `dict verify` holds a list that has names to Node's own answer.
+# lowering's checks read (`Dictionary::is_listed`; J105-LM6 moved them here from Rust); `dict verify`
+# holds each list to Node's own answer.
 
 # The identifier-named properties of `globalThis` and its prototype chain in an ES module.
 [[names]]
@@ -215,4 +215,24 @@ names = [
 [[names]]
 kind  = "pure-builtins"
 node  = "26.13.0"
-names = []
+names = [
+    "Number.MAX_SAFE_INTEGER",
+    "Number.MIN_SAFE_INTEGER",
+    "Number.EPSILON",
+    "Number.MAX_VALUE",
+    "Number.MIN_VALUE",
+    "Number.POSITIVE_INFINITY",
+    "Number.NEGATIVE_INFINITY",
+    "Number.NaN",
+    "Math.PI",
+    "Math.E",
+    "Math.LN2",
+    "Math.LN10",
+    "Math.LOG2E",
+    "Math.LOG10E",
+    "Math.SQRT1_2",
+    "Math.SQRT2",
+    "Number.isInteger()",
+    "Number.isNaN()",
+    "Array.isArray()",
+]

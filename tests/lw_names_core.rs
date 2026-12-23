@@ -36,3 +36,8 @@ fn this_arg_callbacks() {
 fn legacy_html() {
     moved(NamesKind::LegacyHtml);
 }
+
+#[test]
+fn pure_builtins() {
+    moved(NamesKind::PureBuiltins);
+}
