@@ -1,0 +1,25 @@
+[0,true,true,false,0,true,0,0,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [0,true,true,false,0,true,0,0,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [0,true,true,false,0,true,0,0,"TypeError"] TypeError [1,false,false,false,1,false,1,0,"TypeError"] [0,true,true,false,0,true,0,0,"TypeError"]
+[1,false,false,false,"bigint",false,true,true,true,false,1]
+[1,false,false,true,1,false,1,1,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [1,false,false,false,1,false,1,1,"TypeError"] [0,true,true,false,0,true,0,0,"TypeError"] TypeError [1,false,false,false,1,false,1,0,"TypeError"] [1,false,false,true,1,false,1,1,"TypeError"]
+[1,false,false,false,"bigint",false,true,true,true,false,1]
+[1,false,false,false,1,false,1,1,"TypeError"] [0,true,true,false,0,true,0,0,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [1,false,false,false,1,false,1,0,"TypeError"] [0,true,true,false,0,true,0,1,"TypeError"] [0,true,true,false,0,true,0,1,"TypeError"] TypeError [0,true,true,false,0,true,0,0,"TypeError"] RangeError
+[1,false,true,false,"bigint",true,false,false,false,true,0]
+[0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"1"] [0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"0"]
+[1,false,false,false,"number",false,true,true,true,false,1]
+[1,false,false,true,1,false,1,1,"1"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,1,"1"] [0,true,true,false,0,true,0,0,"1"] [0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,true,1,false,1,1,"0"]
+[1,false,false,false,"number",false,true,true,true,false,1]
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+[1,false,false,false,"bigint",false,true,true,true,false,1]
+[0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"1"] [0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"0"]
+[1,false,false,false,"number",false,false,false,false,false,1]
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+[1,false,false,false,"number",false,false,false,false,false,1]
+[1,false,false,false,1,false,1,1,"1"] [0,true,true,false,0,true,0,0,"0"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,1,"0"] [0,true,true,false,0,true,0,1,"0"] [0,true,true,false,0,true,0,1,"0"] [0,true,true,false,0,true,0,0,"0"] [0,true,true,false,0,true,0,0,"0"]
+[1,false,true,false,"number",false,false,false,false,true,0]
+[0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"1"] [0,true,true,false,0,true,0,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,0,"0"]
+[1,false,false,false,"number",false,true,true,true,false,1]
+TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError TypeError
+[1,false,false,false,"number",false,false,false,false,false,1]
+[0,true,false,false,0,true,0,0,"0"] [0,true,true,false,0,true,0,0,"0"] [1,false,false,false,1,false,1,0,"1"] [1,false,false,false,1,false,1,0,"1"] [0,true,true,false,0,true,0,1,"0"] [0,true,true,false,0,true,0,1,"0"] [0,true,true,false,0,true,0,1,"0"] [0,true,false,false,0,true,0,0,"0"] [0,true,false,false,0,true,0,0,"0"]
+[1,false,true,false,"number",false,false,false,false,true,0]
+[5,8,"6n",1,7]

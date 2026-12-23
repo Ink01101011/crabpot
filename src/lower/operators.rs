@@ -237,12 +237,14 @@ impl<'s> Lowerer<'s> {
         if let Some(folded) = fold_bits(b) {
             return folded;
         }
+        let code = format!("{}({}, {})", row.helper(), left.code, right.code);
+        // J105-LM8 (J105-LMR4 B1): the row says `any`: two BigInts answer one. Not `>>>`, which has none.
+        if !(optimistic || no_bigint(&left) || no_bigint(&right) || row.helper() == "_js_ushr") {
+            return big_or_num(code);
+        }
         let value = Py {
             is_int: whole,
-            ..returned(
-                Ret::Num,
-                format!("{}({}, {})", row.helper(), left.code, right.code),
-            )
+            ..returned(Ret::Num, code)
         };
         if row.index { len_idx(value) } else { value }
     }
@@ -850,6 +852,9 @@ impl<'s> Lowerer<'s> {
                         if value.top {
                             return Py::atom(code).with_fact(None);
                         }
+                        if !no_bigint(&value) {
+                            return big_or_num(code);
+                        }
                         Py {
                             is_int: true,
                             ..returned(Ret::Num, code)
@@ -984,6 +989,26 @@ fn arith_by(d: &Dictionary, row: &Meaning, left: &Py, right: &Py) -> Option<Py> 
     })
 }
 
+/// J105-LM8: `p` is proven a value whose ToNumeric is a number. (An object's `valueOf` may answer a BigInt.)
+fn no_bigint(p: &Py) -> bool {
+    !p.top && (p.is_num || p.is_str || p.is_bool || p.is_list || p.is_null || p.is_undef)
+}
+
+/// J105-LM8: a BigInt and a number do not mix (a TypeError), so one operand proven no BigInt makes the answer a number.
+/// An optimistic operand's answer is optimistic (`arith_by`).
+fn one_no_bigint(left: &Py, right: &Py) -> bool {
+    left.top || right.top || no_bigint(left) || no_bigint(right)
+}
+
+/// J105-LM8: the answer of an operator on operands that may be BigInts: one, or a number a double holds.
+fn big_or_num(code: String) -> Py {
+    Py {
+        is_double: true,
+        canon: true,
+        ..Py::atom(code)
+    }
+}
+
 fn arith_word(word: &str, left: &Py, right: &Py) -> Option<Py> {
     let call = || Py::atom(format!("{word}({}, {})", left.code, right.code));
     Some(match word {
@@ -1014,19 +1039,22 @@ fn arith_word(word: &str, left: &Py, right: &Py) -> Option<Py> {
         // arithmetic helper (`_js_mul(...)`: a number or a BigInt), keep Python's `-`, which
         // `_JsBigInt`'s `__sub__` makes exact or JS's TypeError for a BigInt.
         "_js_sub" if numeric(left) && numeric(right) => {
+            let is_num = one_no_bigint(left, right);
             let (left, right) = (js_num(left.clone()), js_num(right.clone()));
-            rounded(format!("{} - {}", left.at(ADD), right.at(ADD + 1)))
+            Py {
+                is_num,
+                ..rounded(format!("{} - {}", left.at(ADD), right.at(ADD + 1)))
+            }
         }
         // J105-FX3 row 4 (OPR M1, the general part): an operand not proven a number (a string,
         // `null`, `undefined`, a Set member, an `any` local) goes through `_js_sub`: ToNumeric of
         // each side, left first, two BigInts exactly, a BigInt and a number JS's catchable
         // TypeError, else the difference of the two doubles int-when-exact. Python's own `-`
         // raised a TypeError no JS `catch` meant (`"12" - 1`), or answered what JS does not
-        // (`True - 1`, a Set difference). The answer keeps the facts `_js_num(a - b)` had (a
-        // number), so nothing that reads it is lowered differently; two unproven BigInts subtract
-        // to a BigInt as they did before.
+        // (`True - 1`, a Set difference). J105-LM8 (J105-LMR4 B1): it is a number where one operand is
+        // proven no BigInt; two that are not may be BigInts, and so may their difference.
         "_js_sub" => Py {
-            is_num: true,
+            is_num: one_no_bigint(left, right),
             is_double: true,
             canon: true,
             ..call()

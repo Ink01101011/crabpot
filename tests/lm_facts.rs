@@ -19,6 +19,7 @@ fn the_answers_and_the_narrowed_bindings_are_nodes() {
     let mut wrong = Vec::new();
     for name in [
         "answers",
+        "bigint_answers",
         "classes",
         "narrowed",
         "own_methods",

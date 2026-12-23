@@ -503,6 +503,11 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   receiver's **binding** after the call, met with what it held (it can only take facts away), and it needs the
   arguments' own facts; `returns` is about the answer. What `.map` gives is what
   its callback answers, which the row cannot know.
+- **An operator that BigInts share** (J105-LM8; review J105-LMR4 B1). The rows of `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>` and
+  `~` on any operands say `returns = "any"`, since two BigInts answer a BigInt. The site claims a number only where one
+  operand is proven no BigInt (a number, string, boolean, array, `null` or `undefined`): a BigInt beside it is a
+  TypeError. `>>>` has no BigInt form and always answers a number. An object proves nothing, as its `valueOf` may answer a BigInt.
+
 - **R3 — `narrows`** (J105-LM8). `narrows = { arg = 0, to = "array" }` on a predicate: where the call answers
   `true`, argument `arg` is of that type, and a binding tested by it is so in the branch. `to` is one of:
   - `"array"` (`Array.isArray`): the binding is an array. Read the other way too: a plain object is none, so the
