@@ -223,3 +223,11 @@ fn string_method_by_key() {
     loud(&[fixture!("r7_string_method_by_key", "js")]);
     loud(&[fixture!("r7_string_method_by_key_loud", "js")]);
 }
+
+/// lodash's `isPrototype`: `Ctor.prototype` with `Ctor` a builtin constructor read through a value
+/// (`value.constructor`). The builtin value's read is the core's (`_JsBuiltin._js_read`): G1X's, proven by
+/// `J105-G1C-scripts/core-patch/r8_builtin_proto.py`, which turns this fixture into an `agree` one.
+#[test]
+fn builtin_prototype_through_a_value() {
+    loud(&[fixture!("r8_ctor_prototype_value", "js")]);
+}
