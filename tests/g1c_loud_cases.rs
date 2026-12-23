@@ -21,12 +21,16 @@ macro_rules! fixture {
 /// submodule beside the core, as `--emit-runtime` writes them) and compares it with Node's answer.
 fn agree(fixtures: &[(&str, &str, &str, &str)]) {
     for (name, ext, src, node) in fixtures {
-        let path = format!("src/{name}.{ext}");
-        match b3_support::try_run_entry(&format!("g1c-{name}"), &[(&path, src)], name, "probe") {
+        let (sources, entry) = unit(name, ext, src);
+        let sources: Vec<(&str, &str)> = sources
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        match b3_support::try_run_entry(&format!("g1c-{name}"), &sources, entry, "probe") {
             Ok(got) => assert_eq!(&got, node, "{name}: crabpot is not Node"),
             Err(stderr) => panic!("{name} raised where Node answers {node:?}:\n{stderr}"),
         }
-        match b3_support::try_run_split(&format!("g1c-{name}"), &[(&path, src)], name) {
+        match b3_support::try_run_split(&format!("g1c-{name}"), &sources, entry) {
             Ok(got) => assert_eq!(&got, node, "{name} (split layout): crabpot is not Node"),
             Err(stderr) => {
                 panic!("{name} (split layout) raised where Node answers {node:?}:\n{stderr}")
@@ -39,8 +43,12 @@ fn agree(fixtures: &[(&str, &str, &str, &str)]) {
 /// answers what the `.node.txt` says: a form whose Node answer the subset does not reproduce.
 fn loud(fixtures: &[(&str, &str, &str, &str)]) {
     for (name, ext, src, node) in fixtures {
-        let path = format!("src/{name}.{ext}");
-        match b3_support::try_run_entry(&format!("g1c-{name}"), &[(&path, src)], name, "probe") {
+        let (sources, entry) = unit(name, ext, src);
+        let sources: Vec<(&str, &str)> = sources
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        match b3_support::try_run_entry(&format!("g1c-{name}"), &sources, entry, "probe") {
             Ok(got) => {
                 panic!("{name}: answered {got:?} where crabpot should stop (Node: {node:?})")
             }
@@ -50,6 +58,22 @@ fn loud(fixtures: &[(&str, &str, &str, &str)]) {
             ),
         }
     }
+}
+
+/// The unit of a fixture and its entry module: the fixture alone, or (J105-G1CY) a CommonJS fixture (`.cjs`, whose
+/// `exports.probe` is no module attribute) behind an ES entry that imports it and calls its `probe`.
+fn unit<'a>(name: &'a str, ext: &str, src: &str) -> (Vec<(String, String)>, &'a str) {
+    let path = format!("src/{name}.{ext}");
+    if ext != "cjs" {
+        return (vec![(path, src.to_string())], name);
+    }
+    let entry = format!(
+        "import m from './{name}.{ext}';\nexport function probe() {{ return m.probe(); }}\n"
+    );
+    (
+        vec![(path, src.to_string()), ("src/entry.js".to_string(), entry)],
+        "entry",
+    )
 }
 
 /// The emitted module text of a one-module unit.
@@ -232,4 +256,37 @@ fn builtin_prototype_through_a_value() {
         fixture!("r8_ctor_prototype_value", "js"),
         fixture!("r8_builtin_instanceof_value", "js"),
     ]);
+}
+
+/// J105-G1CY (G1CR B1): a sloppy-mode write, update or delete that strict code throws for is ignored (`false` for
+/// `delete`) on a frozen, sealed or non-extensible `_JsObj` and class instance too: `_scope`'s `_js_write_fails`
+/// reads the side record (an own read-only property, an own or inherited accessor without a setter, an inherited
+/// read-only property, a new key on an object that is not extensible), where at c7b9b33a it read only `_JS_FROZEN`
+/// and so threw. Strict code keeps V8's TypeErrors; a delete on a class instance stays loud.
+#[test]
+fn sloppy_writes_on_side_records() {
+    agree(&[
+        fixture!("cy_b1_freeze_sloppy_p3", "cjs"),
+        fixture!("cy_b1_freeze_sloppy_plain", "cjs"),
+        fixture!("cy_b1_freeze_sloppy_statements", "cjs"),
+        fixture!("cy_b1_sloppy_inherited", "cjs"),
+        fixture!("cy_b1_sloppy_update_ops", "cjs"),
+        fixture!("cy_b1_frozen_array_and_json", "cjs"),
+        fixture!("cy_b1_sloppy_class_writes", "cjs"),
+        fixture!("cy_b1_strict_still_throws", "mjs"),
+    ]);
+    loud(&[fixture!("cy_b1_class_delete_loud", "cjs")]);
+}
+
+/// J105-G1CY (G1CR B2): a member read off a symbol (any key but `description`) is `Symbol.prototype`'s (G1C's
+/// `_JsObj`, `_class`'s `_js_cls_symbol_proto`), a getter run with the symbol as `this`; at c7b9b33a every such
+/// read answered `undefined`, also after `Symbol.prototype.x = v`. A write on a symbol primitive stays loud.
+#[test]
+fn symbol_reads_through_symbol_prototype() {
+    agree(&[
+        fixture!("cy_b2_symbol_proto_define_read", "mjs"),
+        fixture!("cy_b2_symbol_proto_write", "mjs"),
+        fixture!("cy_b2_symbol_reads", "mjs"),
+    ]);
+    loud(&[fixture!("cy_b2_symbol_write_loud", "cjs")]);
 }
