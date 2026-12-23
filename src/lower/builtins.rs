@@ -620,9 +620,14 @@ impl<'s> Lowerer<'s> {
         if arrow.r#async || arrow.params.items.len() != 1 || arrow.params.rest.is_some() {
             return None;
         }
+        // J105-LMF2: a default is part of the test (`(x = 5) => Number.isInteger(x)` holds of a
+        // missing element), and a parameter named `Number` is not the global.
         let BindingPattern::BindingIdentifier(param) = &arrow.params.items[0].pattern else {
             return None;
         };
+        if arrow.params.items[0].initializer.is_some() || param.name == "Number" {
+            return None;
+        }
         let is_param = |e: &Expression<'_>| matches!(strip(e), Expression::Identifier(id) if id.name == param.name);
         let body = arrow.body.as_expression()?;
         match strip(body) {

@@ -7,6 +7,8 @@ mod b3_support;
 #[allow(dead_code)]
 mod lm_support;
 
+use lm_support::compile;
+
 /// The two answers, line by line, so a failure names its program.
 fn answers_as_node(name: &str, source: &str, node: &str) {
     let out = b3_support::try_run(name, &[("src/t.ts", source)], "t").unwrap();
@@ -100,5 +102,17 @@ fn an_includes_is_in_where_neither_side_changes_the_other() {
     ] {
         let code = body(stmt);
         assert!(code.contains(words), "{stmt}: no {words} in {code}");
+    }
+}
+
+/// A default parameter is refused, as in every other callback, where the test used to drop it.
+#[test]
+fn a_default_parameter_is_not_dropped() {
+    for test in ["Number.isInteger(v)", "typeof v === 'string'"] {
+        let error = compile(&format!("x.every((v: any = 5) => {test})"), &[]).unwrap_err();
+        assert!(
+            error.contains("unsupported default parameter in a callback"),
+            "{error}"
+        );
     }
 }

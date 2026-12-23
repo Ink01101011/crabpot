@@ -6,6 +6,7 @@
 {"id": "array-arg", "canon": "true"}
 {"id": "stops-early", "canon": "2"}
 {"id": "truthy-result", "canon": "true"}
+{"id": "default-parameter", "canon": "true"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.every is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.every is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".every is not a function\")"}
