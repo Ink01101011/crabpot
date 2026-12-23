@@ -1445,31 +1445,63 @@ pub fn compile_modules(
         .iter()
         .any(|word| text.contains(word))
     };
+    // J105-CPU: each such module runs its own rounds of the type-fact fixpoint, as a pass does, so
+    // a site only the settled facts reach (a branch the optimistic facts prove dead: yaml's
+    // `addPairToJSMap`) is in the guess too. Once the notes so far promote every literal (rule P.3)
+    // the guess is settled whatever the rest would add (two such plans lower alike), and the
+    // pre-pass stops. When the guess is the plan the pre-pass lowered under (the empty one), each
+    // module's last round is exactly the first pass's first lowering of it (the same context, the
+    // same facts), so the first pass takes it from `prelowered` instead of lowering it again.
+    let mut prelowered: HashMap<&str, (lower::Lowerer<'_>, String, usize)> = HashMap::new();
     {
-        let notes: Vec<(&str, lower::Lowerer<'_>)> = sources
-            .iter()
-            .zip(&programs)
-            .filter(|((_, source), _)| reflective_text(source))
-            .map(|((display_path, source), program)| {
+        let mut notes: Vec<(&str, Vec<reflect::Site>, reflect::Binds)> = Vec::new();
+        let guess = |notes: &[(&str, Vec<reflect::Site>, reflect::Binds)]| {
+            reflect::plan(
+                notes
+                    .iter()
+                    .map(|(path, sites, binds)| (*path, &sites[..], binds)),
+            )
+        };
+        'modules: for ((display_path, source), program) in sources.iter().zip(&programs) {
+            if !reflective_text(source) {
+                continue;
+            }
+            let module_ctx = module_ctx_of(&ctx, display_path, &HashSet::new());
+            let mut assume = types::Assume::default();
+            let mut rounds = 0;
+            loop {
                 let at = profile.now();
-                let mut lowerer = lower::Lowerer::with_assume(
-                    source,
-                    module_ctx_of(&ctx, display_path, &HashSet::new()),
-                    types::Assume::default(),
-                );
-                lowerer.program(program);
+                let mut lowerer =
+                    lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
+                let body = lowerer.program(program);
                 if let Some(at) = at {
                     profile.prepass.0 += 1;
                     profile.prepass.1 += at.elapsed();
                 }
-                (*display_path, lowerer)
-            })
-            .collect();
+                let next = lowerer.next_assume();
+                rounds += 1;
+                let done = next == *lowerer.assumed() || rounds >= MAX_ROUNDS;
+                notes.push((
+                    display_path,
+                    lowerer.reflect_sites.clone(),
+                    lowerer.reflect_binds.clone(),
+                ));
+                if guess(&notes).promote_all {
+                    break 'modules;
+                }
+                if done {
+                    prelowered.insert(display_path, (lowerer, body, rounds));
+                    break;
+                }
+                notes.pop();
+                assume = next;
+            }
+        }
         if !notes.is_empty() {
-            ctx.reflect =
-                Arc::new(reflect::plan(notes.iter().map(|(path, l)| {
-                    (*path, &l.reflect_sites[..], &l.reflect_binds)
-                })));
+            ctx.reflect = Arc::new(guess(&notes));
+        }
+        if *ctx.reflect != reflect::Plan::default() {
+            prelowered.clear();
         }
     }
     let mut settled: Vec<(lower::Lowerer<'_>, String, usize)> = Vec::new();
@@ -1492,6 +1524,11 @@ pub fn compile_modules(
                 settled.clear();
                 let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
                 for ((display_path, source), program) in sources.iter().zip(&programs) {
+                    if let Some((lowerer, body, rounds)) = prelowered.remove(*display_path) {
+                        proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                        settled.push((lowerer, body, rounds));
+                        continue;
+                    }
                     let module_ctx = module_ctx_of(&ctx, display_path, &ordered);
                     // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
                     // under the facts the last one left standing, until a round observes exactly what it
