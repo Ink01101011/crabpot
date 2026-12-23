@@ -107,7 +107,7 @@ fn appendix_a_counts() {
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
         // J105-LM1: + Object.prototype, three of its functions, four refusals, eight stand-ins.
-        ("ecma/object.toml", 59),
+        ("ecma/object.toml", 59 + 1),
         // J105-LM1: Function.prototype and its toString.
         ("ecma/function.toml", 2),
         ("ecma/reflect.toml", 14),
@@ -150,7 +150,7 @@ fn appendix_a_counts() {
     // J105-RF2: + method.hasOwnProperty, method.propertyIsEnumerable.
     assert_eq!(
         kinds(|j| matches!(j, Js::Method(_))),
-        111 + FAST_FORMS.len()
+        111 + FAST_FORMS.len() + READS.len()
     );
     // J105-NG1: + 5 static (process.emitWarning, crypto.randomUUID and its value, console.debug,
     // console.dir) and + 10 global (process, navigator, console, global, self, escape, unescape and
@@ -196,6 +196,9 @@ const FAST_FORMS: &[(&str, &str)] = &[
     ("method.toString.decimal", "_js_b_format({x}, \"d\")"),
     ("method.toString.hex", "_js_b_format({x}, \"x\")"),
 ];
+
+/// J105-LM4 (M04, M06): the property-read rows (spec 2.7, P) and what each writes.
+const READS: &[(&str, &str)] = &[("method.constructor.value", "_js_constructor_of")];
 
 /// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
 /// two constant globals, the prototypes and their functions (less four refusals),
@@ -334,6 +337,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 || arity_spread_guard(&row.file, id)
                 || LM_STATICS.contains(&id.as_str())
                 || row.fast
+                || row.is_read()
                 // J105-TF1: the receiver-typed `.concat` rows (a proven array or string answers
                 // its own type fact) and the two-argument rows of `.split` and `.includes` (their
                 // own helper, so the one-argument helper pays nothing for the second).
@@ -372,6 +376,12 @@ fn every_row_has_the_keys_the_spec_requires() {
         assert_eq!(row.fast, form.is_some(), "{id}");
         if let Some((_, writes)) = form {
             assert!(row.helper().ends_with(writes), "{id}: {}", row.helper());
+            continue;
+        }
+        let read = READS.iter().find(|(r, _)| r == id);
+        assert_eq!(row.is_read(), read.is_some(), "{id}");
+        if let Some((_, writes)) = read {
+            assert_eq!(row.helper(), *writes, "{id}");
             continue;
         }
         // J105-TF1: the two-argument rows of `.split` and `.includes` name their own helper.
@@ -469,7 +479,8 @@ fn the_names_lists_are_what_the_lowering_expects() {
         .meanings
         .iter()
         .filter_map(|r| match &r.js {
-            Js::Method(m) if !distinct.contains(m.as_str()) => Some(m.as_str()),
+            // J105-LM4: a property that is read is no method.
+            Js::Method(m) if !r.is_read() && !distinct.contains(m.as_str()) => Some(m.as_str()),
             _ => None,
         })
         .collect();
@@ -621,5 +632,6 @@ fn every_verified_row_is_proven() {
             + LM1_ROWS
             + 3
             + FAST_FORMS.len()
+            + READS.len()
     );
 }

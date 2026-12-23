@@ -312,21 +312,26 @@ impl<'s> Lowerer<'s> {
             return self.refuse(id.span, "global process");
         }
         // ADLC B3 (#27, B3-X1F1): `x.constructor.name` is the constructor's JS name
-        // (`_js_constructor_name`); the constructor itself is read by the arm below.
+        // (`_js_constructor_name`); the constructor itself is read by the arm below. J105-LM4 (M04): the
+        // read of `.constructor` its row answers, fused with the read of its `name`.
         if m.property.name == "name"
             && let Expression::StaticMemberExpression(inner) = strip(&m.object)
             && inner.property.name == "constructor"
             && !inner.optional
             && !self.class_this(&inner.object)
+            && let Some(row) = rows::fused_read("constructor", "method.constructor.value")
         {
             let object = self.expr(&inner.object);
+            self.rows.selected.push((inner.span, row.id.clone()));
             return Py::atom(format!("_js_constructor_name({})", object.code));
         }
-        // J88-2: `x.constructor` as a value: an own data property, else a compiled class
-        // (`_js_constructor_of`); a built-in's constructor is refused at run time.
+        // J88-2: `x.constructor` as a value: an own data property, else a compiled class; a built-in's
+        // constructor is refused at run time. J105-LM4 (M04): its row (`object.toml`).
         if m.property.name == "constructor" && !self.class_this(&m.object) {
             let object = self.expr(&m.object);
-            return Py::atom(format!("_js_constructor_of({})", object.code));
+            return self.pick_read(m, object).unwrap_or_else(|object| {
+                Py::atom(format!("_js_get({}, \"constructor\")", object.code))
+            });
         }
         // J105-CM1 (row 3): `this.m` where the class assigns a member named like its method `m`:
         // the own value once assigned, else the method read as a value (refused at run time).

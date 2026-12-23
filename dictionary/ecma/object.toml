@@ -749,3 +749,17 @@ node    = "26.13.0"
 proof   = "proofs/method.toString.hex.jsonl"
 status  = "verified"
 why     = "Number.prototype.toString(16) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+# J105-LM4 (M04): a read of `x.constructor` on any receiver. The lowering fuses `x.constructor.name` over this
+# row (`_js_constructor_name`): it answers the name also where the constructor itself is refused as a value.
+[[meaning]]
+id      = "method.constructor.value"
+js      = ".constructor"
+when    = { position = "value" }
+py      = "_js_constructor_of"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.constructor.value.jsonl"
+status  = "verified"
+why     = "x.constructor: an own property of the name, else the compiled class of an instance, else the builtin's value object; null and undefined throw Node's TypeError, and a builtin with no value object is refused at run time"

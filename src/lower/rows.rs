@@ -1026,6 +1026,23 @@ pub(super) fn fused_row(
     (min..=max).contains(&args.len()).then_some(row)
 }
 
+/// J105-LM4: `fused_row` for a property read: the core read row `id` of `.name`, where it alone answers
+/// every read of the name (a host's row of the name, or in its place, means something else on some
+/// receiver: the phrase is then not fused, and each of its reads asks `pick_read`).
+pub(super) fn fused_read(name: &str, id: &str) -> Option<&'static Meaning> {
+    let js = format!(".{name}");
+    let mut reads = dictionary::active()
+        .rows_of(&js)
+        .filter(|row| row.is_read());
+    let row = reads.next().filter(|row| row.id == id && core_row(row))?;
+    reads.next().is_none().then_some(row)
+}
+
+/// J105-LM4: a row of the core's own files (a host row may take a core row's id, spec 4.3 rule 2).
+fn core_row(row: &Meaning) -> bool {
+    row.file.starts_with("ecma/")
+}
+
 fn has_spread(args: &[Argument<'_>]) -> bool {
     args.iter().any(|a| matches!(a, Argument::SpreadElement(_)))
 }
