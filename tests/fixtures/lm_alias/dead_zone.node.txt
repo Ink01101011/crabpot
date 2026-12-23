@@ -1,0 +1,73 @@
+instanceof: ReferenceError: Cannot access 'M' before initialization
+instanceof reads its left side first: ReferenceError: Cannot access 'M' before initialization
+not instanceof: ReferenceError: Cannot access 'M' before initialization
+instanceof Error: ReferenceError: Cannot access 'E' before initialization
+instanceof in a class: ReferenceError: Cannot access 'M' before initialization
+instanceof in an arrow: ReferenceError: Cannot access 'M' before initialization
+new: ReferenceError: Cannot access 'M' before initialization
+new reads its callee first: ReferenceError: Cannot access 'M' before initialization
+new of entries: ReferenceError: Cannot access 'M' before initialization
+new Error: ReferenceError: Cannot access 'E' before initialization
+throw new: ReferenceError: Cannot access 'E' before initialization
+new Date: ReferenceError: Cannot access 'D' before initialization
+new RegExp: ReferenceError: Cannot access 'R' before initialization
+new Object: ReferenceError: Cannot access 'O' before initialization
+new Array: ReferenceError: Cannot access 'A' before initialization
+new Array of two: ReferenceError: Cannot access 'A' before initialization
+new Array filled: ReferenceError: Cannot access 'A' before initialization
+Array: ReferenceError: Cannot access 'A' before initialization
+Array filled: ReferenceError: Cannot access 'A' before initialization
+static call: ReferenceError: Cannot access 'N' before initialization
+static call reads its object first: ReferenceError: Cannot access 'N' before initialization
+Object.keys: ReferenceError: Cannot access 'O' before initialization
+Array.from: ReferenceError: Cannot access 'A' before initialization
+Array.isArray: ReferenceError: Cannot access 'A' before initialization
+static value: ReferenceError: Cannot access 'N' before initialization
+static callback: ReferenceError: Cannot access 'N' before initialization
+constant: ReferenceError: Cannot access 'N' before initialization
+prototype: ReferenceError: Cannot access 'M' before initialization
+call: ReferenceError: Cannot access 'S' before initialization
+callback: ReferenceError: Cannot access 'N' before initialization
+typeof: ReferenceError: Cannot access 'M' before initialization
+entries arrow: ReferenceError: Cannot access 'X' before initialization
+Array.prototype method: ReferenceError: Cannot access 'P' before initialization
+Array.prototype method read: ReferenceError: Cannot access 'P' before initialization
+Array.prototype of arguments: ReferenceError: Cannot access 'P' before initialization
+Array.prototype by var: TypeError: Cannot read properties of undefined (reading 'slice')
+operands: x
+instanceof: true
+instanceof reads its left side first: true
+not instanceof: true
+instanceof Error: true
+instanceof in a class: true
+instanceof in an arrow: true
+new: 2
+new reads its callee first: 1
+new of entries: 1
+new Error: "m"
+throw new: Error: m
+new Date: "1970-01-01T00:00:00.000Z"
+new RegExp: true
+new Object: "object"
+new Array: 3
+new Array of two: "1,2"
+new Array filled: "0,0"
+Array: 3
+Array filled: "0,0"
+static call: true
+static call reads its object first: true
+Object.keys: "a"
+Array.from: 2
+Array.isArray: true
+static value: "function"
+static callback: "true"
+constant: 9007199254740991
+prototype: true
+call: "5"
+callback: "1"
+typeof: "function"
+entries arrow: 1
+Array.prototype method: "2"
+Array.prototype method read: "function"
+Array.prototype of arguments: 2
+Array.prototype by var: "2"

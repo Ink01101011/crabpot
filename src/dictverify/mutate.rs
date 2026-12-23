@@ -44,7 +44,7 @@ impl Memo {
 struct Mutant {
     row: String,
     file: &'static str,
-    /// What was changed: `helper`, `returns`, `arity`, `guard`, `bind`.
+    /// What was changed: `helper`, `returns`, `fact`, `arity`, `guard`, `bind`.
     class: &'static str,
     /// The change, `<old> -> <new>`.
     what: String,
@@ -128,7 +128,7 @@ fn core_with(mutant: &Mutant) -> Result<&'static dictionary::Dictionary, String>
     Ok(Box::leak(Box::new(loaded)))
 }
 
-const RETURNS: [&str; 12] = [
+const RETURNS: [&str; 15] = [
     "string",
     "number",
     "boolean",
@@ -139,6 +139,9 @@ const RETURNS: [&str; 12] = [
     "bigint",
     "proto",
     "same",
+    "same-as-receiver",
+    "element-of-receiver",
+    "array-of-string",
     "index",
     "any",
 ];
@@ -204,6 +207,26 @@ fn mutants_of(row: &Table, file: &'static str, rows: &[Table]) -> Vec<Mutant> {
         push("returns", format!("{returns} -> {kind}"), &|t| {
             t.insert("returns".into(), Value::String(kind.into()));
         });
+    }
+
+    // J105-LM8: the claims beside the kind, each put on, taken off or changed
+    for key in ["fresh", "own_method"] {
+        push("fact", key.to_string(), &|t| {
+            if t.remove(key).is_none() {
+                t.insert(key.into(), Value::Boolean(true));
+            }
+        });
+    }
+    for to in ["array", "finite-number", "typeof"] {
+        let mut said = Table::new();
+        said.insert("arg".into(), Value::Integer(0));
+        said.insert("to".into(), Value::String(to.into()));
+        let said = Value::Table(said);
+        if row.get("narrows") != Some(&said) {
+            push("fact", format!("narrows to {to}"), &|t| {
+                t.insert("narrows".into(), said.clone());
+            });
+        }
     }
 
     // arity: one more, one fewer at either end; the guard's own count follows it

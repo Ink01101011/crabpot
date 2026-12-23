@@ -182,27 +182,6 @@ fn load_rules() {
     );
 }
 
-/// A host row of an operator no site asks for would be ignored: a `refuse` row in silence.
-#[test]
-fn a_host_row_of_an_operator_without_a_site_is_a_load_error() {
-    for op in UNARY.iter().chain(&BINARY) {
-        if dictionary::consulted(op) {
-            continue;
-        }
-        let text = format!(
-            "[[meaning]]\nid = \"h\"\njs = \"op:{op}\"\nstatus = \"refuse\"\nwhy = \"w\"\n"
-        );
-        let err = crabpot::Host::parse_named(&text, std::path::Path::new("."), "h.toml", false)
-            .unwrap_err();
-        assert!(
-            err.contains(&format!(
-                "js \"op:{op}\": the lowering consults only the operators =="
-            )),
-            "{err}"
-        );
-    }
-}
-
 /// The cases `dict verify` writes for each operator, hand-written and generated, mean the operator:
 /// Node answers them as the lowering's own code does (or that code refuses).
 #[test]

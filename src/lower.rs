@@ -12,7 +12,7 @@ use oxc_parser::Parser;
 use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
-use crate::dictionary::{self, Returns};
+use crate::dictionary;
 use crate::pyfmt::{
     is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
 };
@@ -25,9 +25,12 @@ mod local_class;
 use local_class::local_class_binding;
 // J105-G1B (row 3): an array literal with a hole.
 mod array_holes;
+// J105-LMF4: a module-level `const` alias of a builtin, read in its dead zone.
+mod alias_tdz;
 // J105-G1B (row 1): `Array.prototype`'s methods read as values.
 mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
+mod answers;
 mod assign;
 mod asyncs;
 mod builtins;
@@ -49,7 +52,10 @@ mod object_methods;
 mod object_names;
 mod operators;
 mod order;
+mod own_answers;
 mod patterns;
+mod receiver;
+mod receiver_flow;
 mod reflect;
 mod reflect_values;
 mod regex;
@@ -57,6 +63,7 @@ mod rows;
 mod scope;
 mod temps;
 mod text;
+use answers::*;
 use assign::*;
 use asyncs::*;
 pub use asyncs::{
@@ -192,6 +199,11 @@ struct Py {
     is_list: bool,
     /// J91-1 (#341): always a `_JsMap` itself (`types::Fact::map`).
     is_map: bool,
+    /// J105-LM8b: always a `_JsSet` itself (`types::Fact::set`).
+    is_set: bool,
+    /// J105-LM8b: what the call answers unless its receiver has an own method of the name (`own_answers.rs`):
+    /// proves nothing, and never part of the value's own fact.
+    usual: Ret,
     /// J91-1: always a safe int (`types::Fact::int_`); set only with `is_num` and `is_double`.
     is_int: bool,
     /// J91-1: always an index (`types::Fact::idx`); set only with `is_int`.
@@ -262,6 +274,7 @@ impl Py {
             bool_: self.is_bool,
             list: self.is_list,
             map: self.is_map,
+            set: self.is_set,
             int_: self.is_int && self.is_num && self.is_double,
             idx: self.is_idx && self.is_int && self.is_num && self.is_double,
             match_: self.is_match,
@@ -293,6 +306,7 @@ impl Py {
                 || self.is_bool
                 || self.is_list
                 || self.is_map
+                || self.is_set
                 || self.is_dict
                 || self.is_bigint
                 || self.is_match
@@ -315,6 +329,7 @@ impl Py {
                 self.is_bool = true;
                 self.is_list = true;
                 self.is_map = true;
+                self.is_set = true;
                 self.is_int = true;
                 self.is_idx = true;
                 self.own = true;
@@ -337,6 +352,7 @@ impl Py {
                 self.is_bool |= f.bool_;
                 self.is_list |= f.list;
                 self.is_map |= f.map;
+                self.is_set |= f.set;
                 if f.int_ {
                     self.is_num = true;
                     self.is_double = true;
@@ -384,6 +400,7 @@ impl Py {
             is_str: both.str_,
             is_list: both.list,
             is_map: both.map,
+            is_set: both.set,
             is_int: both.int_,
             is_idx: both.idx,
             own: both.own,
@@ -413,7 +430,7 @@ impl Py {
 }
 
 /// What a builtin method is known to return.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 enum Ret {
     Bool,
     Str,
@@ -423,6 +440,7 @@ enum Ret {
     List,
     /// J87: `None` or a match array (`_js_m_exec`).
     Match,
+    #[default]
     Any,
 }
 
@@ -447,6 +465,10 @@ pub struct ModuleCtx {
     /// J105-MA1 (C02): what `esm::desugar` rewrote in this module (namespace members and values,
     /// the `export * as` namespaces, the name exported as `default`).
     pub esm: crate::esm::Desugar,
+    /// J105-LM8b: a file of the compile can make a Proxy (`proxies.rs`), so `Array.isArray(x)` is a call of
+    /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one) that proves no list, not the inline
+    /// `isinstance(x, list)`. J105-RFX (RFR B4) asked it of the module's own text.
+    pub proxies: bool,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J105-LM7c: builtin method names an object of some compiled module declares itself (a
@@ -690,10 +712,6 @@ pub struct Lowerer<'s> {
     /// not proven ordinary passes its callee text (`_js_text=`), which V8 prints when the receiver
     /// has no such method (`n.toString is not a function`). Other modules' output does not move.
     null_proto_text: bool,
-    /// J105-RFX (RFR B4): the module's text names `Proxy`, so `Array.isArray(x)` is a call of
-    /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one), not the inline
-    /// `isinstance(x, list)`. Other modules' output does not move.
-    proxy_text: bool,
     /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
     /// order (`program.comments`), so a textual check can read code without them.
     comments: Vec<Span>,
@@ -898,6 +916,10 @@ pub struct Lowerer<'s> {
     builtin_aliases: HashMap<Binding, String>,
     /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
     module_builtin_inits: HashMap<String, String>,
+    /// J105-LMF4: for each of those aliases, the source ranges that may run in its dead zone (`alias_tdz.rs`).
+    alias_dead_zones: HashMap<String, Vec<Span>>,
+    /// J105-LMF4: the aliases some site reads there (for `_JS_TDZ_NAMES`).
+    early_alias_reads: BTreeSet<String>,
     /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through
     /// (`builtin_values.rs`), and the span starts of those `Array.prototype` initializers.
     array_proto_aliases: HashSet<String>,
@@ -1164,6 +1186,10 @@ pub struct Lowerer<'s> {
     fn_objects: HashMap<String, HashMap<String, String>>,
     /// J87: `const` bindings (never reassigned), which a guard may narrow.
     consts: HashSet<Key>,
+    /// J105-LMF5: the receivers the program's own order proves defined (`lower/receiver_flow.rs`).
+    solid_receivers: HashMap<u32, receiver_flow::Proof>,
+    /// J105-LMF5b: the number of receivers bound where they are tested (`_js_o1`, ...).
+    receiver_tmp: usize,
     /// J87: narrowed facts in force, innermost last: (binding, what it is here).
     narrow: Vec<(Key, Fact)>,
     /// J87: the identifier being lowered is read where its value cannot escape (`peek`).
@@ -1328,6 +1354,8 @@ pub struct Lowerer<'s> {
     def_frames: Vec<DefFrame>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
+    /// J105-LM8b: the temporaries of `own_answers.rs` (`_js_usual1`, ...), counted apart so that no other text moves.
+    usual_tmp: usize,
     /// J105-LMF2: the same for the values a statement binds before its fast form (`bound_item`).
     item_tmp: usize,
     /// J105-LMF2: the name a `push` template's items are bound to and their text, evaluated before the

@@ -714,6 +714,7 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-CFX2 (ruling 2): a value not proven to iterate through `_js_for_of`.
                 let iterable = for_of_iterable(&f.right, &right, true);
+                let iterable = self.usual_walk(&right, iterable);
                 // J105-SCX (SCR M2): a head binding with a per-iteration cell gets a fresh one
                 // holding each element.
                 let cell = name.strip_suffix("[0]").map(str::to_string);

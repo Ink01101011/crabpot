@@ -8,6 +8,7 @@ js      = ".toFixed"
 py      = "_js_m_toFixed"
 arity   = [0, 1]
 returns = "string"
+own_method = true
 protos  = ["Number"]
 node    = "26.13.0"
 proof   = "proofs/method.toFixed.jsonl"
@@ -32,6 +33,7 @@ js      = "Number.isInteger"
 py      = "_js_number_is_integer"
 arity   = [1, 1]
 returns = "boolean"
+narrows = { arg = 0, to = "finite-number" }
 node    = "26.13.0"
 proof   = "proofs/number.isInteger.jsonl"
 status  = "verified"
@@ -54,6 +56,7 @@ js      = "Number.isFinite"
 py      = "_js_number_is_finite"
 arity   = [1, 1]
 returns = "boolean"
+narrows = { arg = 0, to = "finite-number" }
 node    = "26.13.0"
 proof   = "proofs/number.isFinite.jsonl"
 status  = "verified"

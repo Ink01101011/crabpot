@@ -69,7 +69,7 @@ fn a_wrong_returns_is_noticed() {
     for (id, right, wrong) in [
         ("json.stringify.with", "any", "string"),
         ("math.sign", "number", "string"),
-        ("array.isArray", "boolean", "number"),
+        ("object.isFrozen", "boolean", "number"),
         ("method.trim", "string", "array"),
         ("method.trim", "string", "function"),
         ("math.sign", "number", "boolean"),

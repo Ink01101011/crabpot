@@ -17,3 +17,6 @@
 {"id": "concat", "program": "result = '' + [1, 2].entries();", "expect": "refused"}
 {"id": "includes-on", "program": "const e: any = [1, 2].entries(); result = e.includes(1);", "expect": "refused"}
 {"id": "map-on", "program": "const m: any = [1, 2].entries().map((x: unknown) => x); result = [...m];", "expect": "refused"}
+{"id": "own-method-object", "program": "const o: any = { entries: () => ({ length: 'mine' }) }; result = o.entries();", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { entries: () => 1 }; result = o.entries();"}
+{"id": "own-method-used", "program": "const o: any = { entries: () => ({ length: 'mine' }) }; const one: any = { entries: () => 1 }; const r = o.entries(); result = [r.length, o.entries().length, one.entries() === true, !one.entries(), typeof one.entries(), one.entries() + 1];"}

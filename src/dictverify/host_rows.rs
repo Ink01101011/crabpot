@@ -7,7 +7,17 @@ use crate::dictionary::{CORE_FILES, host_layer};
 /// A host row in the place of the core row `raw`.
 fn in_place_of(raw: &toml::Table, refuse: bool) -> toml::Value {
     let mut row = raw.clone();
-    for key in ["emit", "bind", "node_flags", "protos", "warn", "own_args"] {
+    for key in [
+        "emit",
+        "bind",
+        "node_flags",
+        "protos",
+        "warn",
+        "fresh",
+        "own_method",
+        "own_args",
+        "narrows",
+    ] {
         row.remove(key);
     }
     if refuse {
@@ -30,9 +40,9 @@ fn in_place_of(raw: &toml::Table, refuse: bool) -> toml::Value {
 
 const HELPER: &str = "_js_px_revocable";
 
-/// Rows whose own answer proves their operand in a loop (`s = s + c`): a host row that answers `any`, or none, leaves
-/// `s` unproven, so its guard does not hold there and the general row answers. The other helper keeps `returns`, which
-/// shows that the site honours the row; the `loop` case is not asked of the refusal.
+/// Rows whose own answer proves their operand in a loop (`s = s + c`): after a helper that answers `any`, `s` is not
+/// proven, so the row's guard does not hold there and the general row rightly answers. The other helper keeps
+/// `returns`, which shows that the site honours the row. (A refused site is optimistic, J105-LM5e: no exception.)
 const FED_BY_ITS_ANSWER: [&str; 2] = ["op.add.same-string", "op.add.bigint"];
 
 /// How many of a row's hand-written expressions, and of its generated cases, are compiled beside its hand-written
@@ -123,10 +133,6 @@ fn a_host_row_of_a_core_id_is_honoured_at_every_site_of_the_row() {
                         }
                     };
                 for (n, case) in kept.iter().enumerate() {
-                    let looped = matches!(&case.body, Body::Program(t) if t.contains("for ("));
-                    if refuse && looped && FED_BY_ITS_ANSWER.contains(&id) {
-                        continue;
-                    }
                     checked += 1;
                     let ok = match (refuse, refused.get(&n)) {
                         (true, Some(text)) => text.contains("HOSTREFUSED"),

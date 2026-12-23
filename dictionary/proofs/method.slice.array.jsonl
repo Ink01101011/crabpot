@@ -1,0 +1,12 @@
+{"id": "middle", "receiver": [1, 2, 3, 4], "args": [1, 3]}
+{"id": "negative", "receiver": ["a", "b", "c"], "args": [-2]}
+{"id": "none", "receiver": [1, "a", null], "args": []}
+{"id": "start-after-end", "receiver": [1, 2, 3], "args": [2, 1]}
+{"id": "fraction", "receiver": [1, 2, 3, 4], "args": [1.9, 3.9]}
+{"id": "undefined-end", "receiver": [1, 2], "args": [1, {"$": "undefined"}]}
+{"id": "undefined-kept", "receiver": [1, {"$": "undefined"}, null], "args": [1]}
+{"id": "a-copy", "program": "const xs = [\"a\", \"b\"]; const ys = xs.slice(0); ys.push(\"c\"); ys[0] = \"z\"; result = [xs, ys, ys.join(\"\")];"}
+{"id": "elements-are-shared", "program": "const o = { n: 1 }; const xs = [o]; xs.slice()[0].n = 2; result = [o.n, xs[0] === xs.slice()[0]];"}
+{"id": "of-a-loop", "program": "let xs: any[] = [\"a\"]; const out: any[] = []; for (let i = 0; i < 3; i++) { xs = [...xs.slice(0), i]; out.push(xs.slice(-1)[0], xs.slice(0, 1).join(\"-\")); } result = out;", "at": "xs.slice(0)"}
+{"id": "off-string", "receiver": "abc", "args": [1], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('[1, 2]'); result = r.slice(1);", "guard": false}

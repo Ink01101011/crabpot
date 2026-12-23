@@ -155,11 +155,21 @@ impl<'s> Lowerer<'s> {
         self.names_global(name)
     }
 
+    /// J105-LMF4: `id` is `undefined`, the global, and the core's own row says what it is: a site may take it for the
+    /// runtime's one value. With a host's row it is lowered as any other read, so the row answers or refuses.
+    pub(super) fn is_undefined(&self, id: &IdentifierReference<'_>) -> bool {
+        id.name == "undefined"
+            && self.names_global("undefined")
+            && dictionary::active()
+                .rows_of("undefined")
+                .all(dictionary::Meaning::is_cores_own)
+    }
+
     /// J105-LM5c: `e` is `null`, or `undefined` meaning the global.
     pub(super) fn is_nullish_literal(&self, e: &Expression<'_>) -> bool {
         match strip(e) {
             Expression::NullLiteral(_) => true,
-            Expression::Identifier(id) => id.name == "undefined" && self.names_global("undefined"),
+            Expression::Identifier(id) => self.is_undefined(id),
             _ => false,
         }
     }
@@ -275,8 +285,12 @@ impl<'s> Lowerer<'s> {
             row.guard.position() == Some(Position::Value)
                 && (!named || matches!(row.returns, Some(Returns::Number | Returns::Proto)))
         });
-        if !constant || py.code == "None" {
+        if py.code == "None" {
             return py;
+        }
+        // J105-LMF4: any other row (`N.isInteger` as a value) only where the alias may not be bound yet.
+        if !constant {
+            return self.alias_first(root, py);
         }
         let alias = self.resolve(root.name.as_str(), root.span).code;
         Py {

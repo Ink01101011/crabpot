@@ -32,6 +32,9 @@ pub struct Fact {
     /// J91-1 (#341): `type(v) is _JsMap`: a value `new Map(...)` made (never a subclass, never `None`
     /// or `undefined`). A property of the value, so a binding keeps it.
     pub map: bool,
+    /// J105-LM8b: `type(v) is _JsSet`: a value `new Set(...)` made (never a subclass). A property of the
+    /// value, so a binding keeps it: no property is ever written on a Set, so it has no own method.
+    pub set: bool,
     /// J91-1 (#341): `type(v) is int` and `-2**53 <= v <= 2**53` (so also `num`): an int a JS
     /// double holds exactly, which is its own `_js_key` and compares by value under `===`.
     pub int_: bool,
@@ -187,7 +190,14 @@ impl Fact {
     }
 
     fn typed_flag(&self) -> bool {
-        self.str_ || self.num || self.bool_ || self.list || self.map || self.bigint || self.dict_
+        self.str_
+            || self.num
+            || self.bool_
+            || self.list
+            || self.map
+            || self.set
+            || self.bigint
+            || self.dict_
     }
 
     /// J105-TF2: `canon`, or a value no float can be: a string, a safe int, a boolean, an array,
@@ -201,6 +211,7 @@ impl Fact {
                 || self.bool_
                 || self.list
                 || self.map
+                || self.set
                 || self.big
                 || self.bigint
                 || self.dict_
@@ -229,6 +240,7 @@ impl Fact {
             bool_: self.bool_,
             list: self.list,
             map: self.map,
+            set: self.set,
             int_: self.int_,
             idx: self.idx,
             match_: self.match_,
@@ -278,6 +290,7 @@ impl Fact {
             bool_: self.bool_ && other.bool_,
             list: self.list && other.list,
             map: self.map && other.map,
+            set: self.set && other.set,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
             match_: self.match_ && other.match_,
@@ -324,6 +337,7 @@ impl Fact {
             bool_: self.bool_ && other.bool_,
             list: self.list && other.list,
             map: self.map && other.map,
+            set: self.set && other.set,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
             own: self.own && other.own,
@@ -361,6 +375,7 @@ impl Fact {
                 && (!need.bool_ || self.bool_)
                 && (!need.list || self.list)
                 && (!need.map || self.map)
+                && (!need.set || self.set)
                 && (!need.int_ || self.int_)
                 && (!need.idx || self.idx)
                 && (!need.big || self.big)

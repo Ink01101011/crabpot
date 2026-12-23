@@ -22,8 +22,8 @@ use oxc_span::Span;
 
 use super::object_methods::dispatch_with_text;
 use super::{
-    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, js_num, len_idx, py_str, quiet, receiver_ret, ret_of,
-    returned, row_ret, strip,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, js_num, len_idx, py_str, quiet,
+    ret_of, returned, row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
@@ -187,6 +187,13 @@ pub(super) fn bigint_row(op: &str) -> Option<&'static Meaning> {
 /// J105-LM10: the helper of the unguarded row of the phrase `js` in `d`.
 pub(super) fn general_word<'d>(d: &'d Dictionary, js: &str) -> Option<&'d str> {
     d.rows_of(js).find(|row| !row.guarded).map(Meaning::helper)
+}
+
+/// J105-LM5d: every row of `op:<op>` is the core's own, and none refuses.
+pub(super) fn all_core(op: &str) -> bool {
+    dictionary::active()
+        .rows_of(&format!("op:{op}"))
+        .all(|row| row.is_cores_own() && row.status == Status::Verified)
 }
 
 /// The site of an operator (spec 3): its operands, and the global the right one of `instanceof` names.
@@ -647,11 +654,17 @@ impl Lowerer<'_> {
             self.rows.warnings.push((call.span, warn.clone()));
         }
         let optimistic = receiver.as_ref().is_some_and(|r| r.top) || args.iter().any(|a| a.top);
-        let receiver_fact = receiver.as_ref().map(|r| Py {
-            is_list: r.is_list,
-            is_map: r.is_map,
-            own: r.own,
-            ..Py::atom(String::new())
+        // J105-LMF5: JS tests the receiver before it runs an argument.
+        let receiver = match (receiver, call.receiver, call.phrase) {
+            (Some(r), Some(object), Phrase::Method(name, _)) => {
+                let codes = args.iter().map(|a| a.code.as_str());
+                Some(self.receiver_first((object, name), r, codes))
+            }
+            (receiver, ..) => receiver,
+        };
+        let claim = receiver.as_ref().map(|r| Py {
+            code: String::new(),
+            ..r.clone()
         });
         // J105-LM0a (R1): `returns = "same"` claims the receiver's JS type (`typeof`), the part of
         // its facts dict verify checks: a string, a number, a boolean or a BigInt.
@@ -664,6 +677,7 @@ impl Lowerer<'_> {
             ..Py::atom(String::new())
         });
         let py = row.helper();
+        let mut dispatch = false;
         let code = match row.emit {
             Emit::Template => {
                 let r = receiver.as_ref().expect("a template's row has a receiver");
@@ -683,13 +697,14 @@ impl Lowerer<'_> {
                 None if py.starts_with('-') => format!("({py})"),
                 None => py.to_string(),
             },
+            Emit::Not => unreachable!("the loader allows not on op: rows only"),
             Emit::Call | Emit::Binop => {
                 let mut all: Vec<String> = Vec::new();
                 // J105-RFX (TF2R m1, merge of TF2 #94): `null_proto_text_arg` keeps RF's original
                 // guard, `dispatches()` alone, so it does not run for a receiver TF2 proves is an
                 // array; TF2's `receiver_not_instance` narrows only the dispatch itself.
                 let rf_dispatch = dispatches(call, row);
-                let dispatch = rf_dispatch
+                dispatch = rf_dispatch
                     && !receiver_not_instance(receiver.as_ref(), args.len(), row, spread);
                 let text = match (call.phrase, &receiver, call.callee) {
                     (Phrase::Method(m, _), Some(r), Some(callee)) if !rf_dispatch || dispatch => {
@@ -765,6 +780,8 @@ impl Lowerer<'_> {
             }
         };
         let result = match row.returns {
+            // J105-LM8: a class's own method may answer, whatever the row says of the builtin's.
+            _ if dispatch => Py::atom(code),
             // J105-GE1 (spec 2.4): a Python callable taking JS's arguments positionally: defined
             // (never `null` or `undefined`), nothing more. Held in a binding, a later call of it is
             // a call of that binding (`g(...)`, positionally); called where it stands
@@ -783,10 +800,8 @@ impl Lowerer<'_> {
                 },
                 None => Py::atom(code),
             },
-            _ => match (call.phrase, &receiver_fact) {
-                // J105-NG2X (NG2R B1): `.sort` / `.delete` claim their type only for a receiver
-                // that answers it (`receiver_ret`).
-                (Phrase::Method(m, _), Some(r)) => returned(receiver_ret(m, r, row_ret(row)), code),
+            _ => match (call.phrase, &claim) {
+                (Phrase::Method(..), Some(r)) => answered(row, r, code),
                 _ => returned(row_ret(row), code),
             },
         };
@@ -984,7 +999,18 @@ impl Lowerer<'_> {
         if let Some(code) = self.fused_length(row, m, &object) {
             return Ok(len_idx(returned(super::Ret::Num, code)));
         }
-        Ok(self.write(row, &call, Some(object), Vec::new()))
+        let split = (object.usual == super::Ret::List).then(|| object.code.clone());
+        let value = self.write(row, &call, Some(object), Vec::new());
+        Ok(
+            match split.and_then(|split| self.usual_length(&split, &value)) {
+                Some(code) => Py {
+                    code,
+                    usual: super::Ret::Num,
+                    ..value
+                },
+                None => value,
+            },
+        )
     }
 
     /// J105-LM4 (M06): a phrase that reads `.length` and means it in fewer steps than its row
@@ -1008,6 +1034,15 @@ impl Lowerer<'_> {
             // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a non-empty
             // `str` separator of a `str`, else the general call's `len`.
             "method.length.array" => {
+                // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str` by code
+                // point, so `[*s]` holds `len(s)` items whatever `s` holds; the list is not built. (JS
+                // counts code points too, the J94-3P for-of argument.)
+                if let Some(arg) = self.str_spread.take()
+                    && matches!(strip(&m.object), Expression::ArrayExpression(_))
+                    && object.code == format!("[*{arg}]")
+                {
+                    return Some(format!("len({arg})"));
+                }
                 let split = dictionary::active()
                     .method("split")
                     .filter(|split| split.id == "method.split" && split.is_cores_own())?;
@@ -1120,6 +1155,13 @@ pub(super) enum OpPick {
     Row(&'static Meaning),
 }
 
+/// J105-LM5d: `row` says `not <helper>(operands)`, `helper` the core's word of the operator that JS defines this one
+/// as the negation of (`a !== b` is `!(a === b)`). The lowering then writes `not` of what THAT operator's row says at
+/// the site, so a host's row of `===`, of `== null` or of `truthy` also has its say in the negated form.
+pub(super) fn negation_of(row: &Meaning, helper: &str) -> bool {
+    row.status == Status::Verified && row.emit == Emit::Not && row.helper() == helper
+}
+
 impl Lowerer<'_> {
     /// J105-OP1: choose the row of `op:<op>` for an operator site whose operands are already lowered
     /// (left to right, as JS evaluates them). Each operand's proven fact and, when it is written as
@@ -1147,14 +1189,47 @@ impl Lowerer<'_> {
         self.pick_op_site(op, args.collect(), right, span)
     }
 
-    /// J105-LM5b (M22): the row of `==` that answers `value == null` (`value` lowered from `e`). `null` and
+    /// J105-LM5b (M22): the row of `==` (`op`, or `!=`) that answers `value == null` (`value` lowered from `e`). `null` and
     /// `undefined`, on either side, are the one site `x == null`: IsLooselyEqual tells neither apart.
-    pub(super) fn pick_nullish(&mut self, value: &Py, e: &Expression<'_>, span: Span) -> OpPick {
+    pub(super) fn pick_nullish(
+        &mut self,
+        op: &str,
+        value: &Py,
+        e: &Expression<'_>,
+        span: Span,
+    ) -> OpPick {
         let null = ArgSite {
             values: LitKind::Null.values(),
             literal: Some((LitKind::Null, None)),
         };
-        self.pick_op_site("==", vec![operand_site(value, Some(e)), null], None, span)
+        self.pick_op_site(op, vec![operand_site(value, Some(e)), null], None, span)
+    }
+
+    /// J105-LM5d: `pick_op` of `===` / `!==`, which mean the same with their operands exchanged: a row guarded by
+    /// one string (`args = ["any", "string"]`) also answers where only the LEFT operand is proven one (two rows,
+    /// one a side, would be ambiguous). The row is written with the operands as the source has them.
+    pub(super) fn pick_strict_op(
+        &mut self,
+        op: &str,
+        operands: &[(&Py, Option<&Expression<'_>>)],
+        span: Span,
+    ) -> OpPick {
+        let mut args: Vec<ArgSite> = operands
+            .iter()
+            .map(|(py, e)| operand_site(py, *e))
+            .collect();
+        if args[0].values == V_STR && args[1].values != V_STR {
+            let guarded = |args: &[ArgSite]| {
+                row_of(dictionary::active(), op, args.to_vec()).is_some_and(|row| row.guarded)
+            };
+            if !guarded(&args) {
+                args.reverse();
+                if !guarded(&args) {
+                    args.reverse();
+                }
+            }
+        }
+        self.pick_op_site(op, args, None, span)
     }
 
     pub(super) fn pick_op_site(
@@ -1219,6 +1294,10 @@ impl Lowerer<'_> {
                     .into_iter()
                     .map(|o| if numbers { js_num(o) } else { o });
                 let (l, r) = (parts.next(), parts.next());
+                let py = match (py, &l, &r) {
+                    ("is" | "is not", Some(l), Some(r)) => identity(py, l, r),
+                    _ => py,
+                };
                 match (l, r) {
                     // Python chains comparisons (`a == b == c`), so a comparison's left operand
                     // is parenthesized as its right one is.
@@ -1232,6 +1311,10 @@ impl Lowerer<'_> {
             Emit::Call => {
                 let all: Vec<String> = operands.into_iter().map(|o| o.code).collect();
                 (format!("{py}({})", all.join(", ")), ATOM)
+            }
+            Emit::Not => {
+                let all: Vec<String> = operands.into_iter().map(|o| o.code).collect();
+                (format!("not {py}({})", all.join(", ")), NOT)
             }
             Emit::Value => match operands.into_iter().next() {
                 Some(o) if !o.pure => (format!("({}, {py})[1]", o.code), ATOM),
@@ -1260,6 +1343,45 @@ impl Lowerer<'_> {
             result
         }
     }
+}
+
+/// J105-LM5d: the operator of an identity test (`py`, `is` or `is not`). Python prints a SyntaxWarning for `is` beside a
+/// constant (`1 is _JS_UNDEFINED`), Node nothing: there `==` (`!=`) answers the same, as no constant equals `None` or
+/// `_JS_UNDEFINED` (which compare by identity).
+pub(super) fn identity(py: &'static str, l: &Py, r: &Py) -> &'static str {
+    match (py, constant_text(&l.code) || constant_text(&r.code)) {
+        ("is not", true) => "!=",
+        (_, true) => "==",
+        (py, false) => py,
+    }
+}
+
+/// The Python text `code` is made of number and string literals and operators only, so CPython may fold it to a
+/// constant (`1`, `-1`, `"a" + "b"`): no name, no keyword (`None` and `True` do not warn), no display.
+fn constant_text(code: &str) -> bool {
+    let mut chars = code.chars().peekable();
+    let mut number = false;
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' | '\'' => {
+                number = false;
+                while let Some(inner) = chars.next() {
+                    if inner == '\\' {
+                        chars.next();
+                    } else if inner == ch {
+                        break;
+                    }
+                }
+            }
+            '[' | '{' => return false,
+            c if c.is_ascii_digit() || c == '.' => number = true,
+            // `1e21`, `1e-7`: the exponent of a number.
+            'e' if number => {}
+            c if c.is_alphanumeric() || c == '_' => return false,
+            _ => number = false,
+        }
+    }
+    !code.is_empty()
 }
 
 /// J105-LM0a (R1): the answer of a row whose `returns` is `undefined`, `bigint` or `proto`, with the

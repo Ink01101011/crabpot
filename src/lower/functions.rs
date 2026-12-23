@@ -1210,6 +1210,11 @@ impl<'s> Lowerer<'s> {
         let Some(args) = self.args(&c.arguments, None, false) else {
             return Py::atom("None");
         };
+        let codes = args.iter().map(String::as_str);
+        let receiver = match literal {
+            true => receiver,
+            false => self.receiver_first((&m.object, method), receiver, codes),
+        };
         // J105-LM7c: an object that declares its own `call`, `apply` or `bind`.
         if !literal
             && let Some(called) = self.object_method_call(

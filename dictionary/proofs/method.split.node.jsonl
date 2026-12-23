@@ -10,6 +10,9 @@
 {"id": "trailing-separator", "canon": "[\"a\",\"b\",\"\"]"}
 {"id": "adjacent-separators", "canon": "[\"a\",\"\",\"b\"]"}
 {"id": "null-separator", "canon": "[\"a\",\"b\"]"}
+{"id": "own-method-object", "canon": "{\"length\":\"mine\"}"}
+{"id": "own-method-primitive", "canon": "1"}
+{"id": "own-method-used", "canon": "[\"mine\",\"mine\",false,false,\"number\",2]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.split is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.split is not a function\")"}
 {"id": "gen.recv.2", "canon": "[\"abc\"]"}

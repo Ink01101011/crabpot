@@ -3,18 +3,6 @@
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL};
 
-/// J103-U3: `xs.sort(...)` answers `xs` itself, reordered: what every element of a proven list is
-/// still holds of the answer (not `own`: the binding reaches the same list).
-pub(super) fn sorted_in_place(receiver: &Py, result: Py) -> Py {
-    match &receiver.elem {
-        Some(e) if receiver.is_list && !receiver.top && !e.top => Py {
-            elem: Some(e.clone()),
-            ..result
-        },
-        _ => result,
-    }
-}
-
 /// J103-U3: `obj.key` / `obj['key']` of a value proven `type(obj) is dict` (`types::Fact::dict_`),
 /// `key` a literal that names no `Object.prototype` member: the dict's own value or `undefined`,
 /// which is `_js_get`'s first branch for exactly that pair (`dict`, `str`). A receiver that is a
@@ -87,18 +75,18 @@ impl<'s> Lowerer<'s> {
         let value = self.expr(value);
         self.rows.chose(m.object.span(), array);
         self.rows.chose(c.span, fill);
-        if !is_length && !quiet(&value) {
+        let filled = if !is_length && !quiet(&value) {
             let (array, fill) = (array.helper(), fill.helper());
-            return Some(Py {
-                is_list: true,
-                ..Py::atom(format!("{fill}({array}({}), {})", length.code, value.code))
-            });
-        }
-        Some(Py {
+            format!("{fill}({array}({}), {})", length.code, value.code)
+        } else {
+            format!("_js_array_filled({}, {})", length.code, value.code)
+        };
+        let filled = Py {
             is_list: true,
             pure: false,
-            ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
-        })
+            ..Py::atom(filled)
+        };
+        Some(self.alias_of_callee(callee, filled))
     }
 
     /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
@@ -676,9 +664,12 @@ impl<'s> Lowerer<'s> {
                         if u.operator == UnaryOperator::Typeof && is_param(&u.argument))
                 };
                 let string = |e: &Expression<'_>| matches!(strip(e), Expression::StringLiteral(s) if s.value == "string");
-                ((typeof_param(&b.left) && string(&b.right))
-                    || (string(&b.left) && typeof_param(&b.right)))
-                .then_some("string")
+                let test = (typeof_param(&b.left) && string(&b.right))
+                    || (string(&b.left) && typeof_param(&b.right));
+                // J105-LM5d (LMR2 m1): the helper stands for the core's rows of `typeof` and of the comparison. With
+                // another row of either (a host's, a `refuse`) the test is lowered as written, and asks them.
+                (test && rows::all_core("typeof") && rows::all_core(b.operator.as_str()))
+                    .then_some("string")
             }
             _ => None,
         }
@@ -1067,8 +1058,8 @@ impl<'s> Lowerer<'s> {
         let Expression::ComputedMemberExpression(read) = strip(&c.consequent) else {
             return None;
         };
-        let undefined = matches!(strip(&c.alternate), Expression::Identifier(u)
-            if u.name == "undefined" && self.names_global("undefined"));
+        let undefined =
+            matches!(strip(&c.alternate), Expression::Identifier(u) if self.is_undefined(u));
         let same_name = |a: &Expression<'_>, b: &Expression<'_>| matches!((strip(a), strip(b)), (Expression::Identifier(x), Expression::Identifier(y)) if x.name == y.name);
         let same_key = same_name(key, &read.expression)
             || matches!((strip(key), strip(&read.expression)),
@@ -1476,9 +1467,9 @@ impl<'s> Lowerer<'s> {
         }
         let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
         // J90-P3: `Array.isArray(x)` is `_js_is_array`'s own test, inline (no call).
-        // J105-RFX (RFR B4): not in a module that names `Proxy`: a proxy is not a `list`, and a
+        // J105-RFX (RFR B4): not where a file of the compile can make a Proxy (J105-LM8b): a proxy is not a `list`, and a
         // revoked one throws (`_js_is_array`).
-        if helper == "_js_is_array" && args.len() == 1 && !self.proxy_text {
+        if helper == "_js_is_array" && args.len() == 1 && !self.ctx.proxies {
             return Py::boolean(format!("isinstance({}, list)", args[0]), ATOM);
         }
         // J90-P3: `Number.isInteger(x)`, `x` a name or an element read: a plain int a double holds

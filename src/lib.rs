@@ -12,6 +12,7 @@ pub mod esm;
 pub mod fnsrc;
 pub mod host;
 pub mod lower;
+mod proxies;
 pub mod pyfmt;
 pub mod reflect;
 pub mod types;
@@ -985,6 +986,7 @@ pub fn compile_modules(
         mixed: !options.host.async_kept.is_empty(),
         packages: packages.clone(),
         promise_model: !options.host.host_file,
+        proxies: proxies::made(sources, &options.host),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods

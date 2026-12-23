@@ -9,3 +9,6 @@
 {"id": "trailing-separator", "receiver": "a,b,", "args": [","]}
 {"id": "adjacent-separators", "receiver": "a,,b", "args": [","]}
 {"id": "null-separator", "receiver": "anullb", "args": [null]}
+{"id": "own-method-object", "program": "const o: any = { split: () => ({ length: 'mine' }) }; result = o.split(',');", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { split: () => 1 }; result = o.split(',');"}
+{"id": "own-method-used", "program": "const o: any = { split: () => ({ length: 'mine' }) }; const one: any = { split: () => 1 }; const r = o.split(','); result = [r.length, o.split(',').length, one.split(',') === true, !one.split(','), typeof one.split(','), one.split(',') + 1];"}

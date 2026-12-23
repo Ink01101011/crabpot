@@ -19,6 +19,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+pub mod facts;
 pub mod template;
 
 /// The Node version every core proof runs on (spec 2.1 `node`, 5.3).
@@ -31,6 +32,16 @@ const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
 const BINOPS: &[&str] = &[
     "==", "!=", "<", "<=", ">", ">=", "+", "-", "*", "is", "is not",
 ];
+
+/// The load error of a `binop` row whose guard does not prove what Python's operator needs.
+const BINOP_OPERANDS: &str = "emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)";
+
+/// J105-LM5d (driver ruling 2026-12-24): a `binop` row of strict equality with ONE operand guarded as a string.
+/// Python never equates a `str` with a value of another type, and neither does `===`; `==` does (`"1" == 1`).
+fn one_string(js: &str, py: &str, guard: &Guard) -> bool {
+    matches!((js, py), ("op:===", "==") | ("op:!==", "!="))
+        && (0..2).any(|i| guard.arg_values(i) == V_STR)
+}
 
 /// J105-LM7: the methods whose core rows with a `when.receiver` type are FAST FORMS (`Meaning::fast`):
 /// what the phrase's general row means, said in fewer steps for a receiver proven that type.
@@ -45,6 +56,7 @@ const FAST_METHODS: &[&str] = &[
     "push",
     "replace",
     "slice",
+    "split",
     "startsWith",
     "toString",
 ];
@@ -72,7 +84,7 @@ pub const OPERATORS: &[(&str, usize, bool)] = &[
     ("delete", 1, true),
     ("unary-", 1, true),
     ("~", 1, true),
-    ("!", 1, false),
+    ("!", 1, true),
     ("<", 2, true),
     ("<=", 2, true),
     (">", 2, true),
@@ -217,6 +229,17 @@ pub enum Returns {
     Proto,
     /// J105-LM0a (R1): of the receiver's JS type (`typeof`), on method rows only.
     Same,
+    /// J105-LM8 (R): of an array receiver, an array whose every element is an element of it (`.sort`);
+    /// of any other receiver, nothing is claimed.
+    #[serde(rename = "same-as-receiver")]
+    SameAsReceiver,
+    /// J105-LM8 (R): of a Map receiver, one of its values or `undefined` (`.get`); of any other
+    /// receiver, nothing is claimed.
+    #[serde(rename = "element-of-receiver")]
+    ElementOfReceiver,
+    /// J105-LM8 (R): an array without holes whose every element is a string (`.split` of a string).
+    #[serde(rename = "array-of-string")]
+    ArrayOfString,
 }
 
 /// J105-LM0c (I): `returns` as a row writes it: a kind, or `"index"`, which is the kind `number`
@@ -259,6 +282,9 @@ impl Returns {
             Returns::Bigint => "bigint",
             Returns::Proto => "proto",
             Returns::Same => "same",
+            Returns::SameAsReceiver => "same-as-receiver",
+            Returns::ElementOfReceiver => "element-of-receiver",
+            Returns::ArrayOfString => "array-of-string",
         }
     }
 
@@ -285,6 +311,11 @@ impl Returns {
             // The runtime answers a builtin iterator (`.keys()`) as a list.
             Returns::Array => canon.starts_with('[') || canon == "Iterator{}",
             Returns::Match => canon.starts_with('[') || canon == "null",
+            Returns::ArrayOfString => canon.starts_with('['),
+            // J105-LM8: of an array it is an array; the rest of the claim, and all of it of a
+            // Map's, is what the row's fact cases ask (`dictverify/facts.rs`).
+            Returns::SameAsReceiver if receiver? == V_ARRAY => canon.starts_with('['),
+            Returns::SameAsReceiver | Returns::ElementOfReceiver => return None,
             Returns::Any => return None,
         })
     }
@@ -365,6 +396,8 @@ pub enum Emit {
     Call,
     Value,
     Binop,
+    /// J105-LM5d: `not py(operands)`, an operator row only.
+    Not,
     /// J105-LM7 (T): `py` is a text of the fixed list `template::TEMPLATES`.
     Template,
 }
@@ -546,6 +579,11 @@ struct RawMeaning {
     bind: Option<Vec<String>>,
     /// J105-LM1b (K): the helper of the builtin named as a callback (`xs.map(String)`).
     as_callback: Option<String>,
+    /// J105-LM8 (R): the answer is an array nothing else holds.
+    fresh: Option<bool>,
+    own_method: Option<bool>,
+    /// J105-LM8 (R3): what the predicate proves of an argument where it holds.
+    narrows: Option<facts::Narrows>,
     /// J105-LMF6: the argument counts with which the helper hands a plain object's own method every argument.
     own_args: Option<Vec<toml::Value>>,
 }
@@ -684,6 +722,13 @@ pub struct Meaning {
     pub bind: Vec<String>,
     /// J105-LM1b (K, spec 2.7): the helper a callback slot calls when the builtin is named there.
     pub as_callback: Option<String>,
+    /// J105-LM8 (R, spec 2.7): the answer is a new array, which only the site holds.
+    pub fresh: bool,
+    /// J105-LM8 (R): the helper calls an object's own method of the name and passes its answer on, so
+    /// `returns` is claimed only of a receiver proven a builtin's.
+    pub own_method: bool,
+    /// J105-LM8 (R3, spec 2.7): what the answer `true` (of `op:typeof`, a word) proves of an argument.
+    pub narrows: Option<facts::Narrows>,
     /// J105-LMF6 (spec 2.7 M): with `min` to `max` arguments the helper calls a plain object's own
     /// method of the row's name with every one of them; `None`: with no count does it.
     pub own_args: Option<(usize, usize)>,
@@ -1629,17 +1674,23 @@ fn check_meaning(
             };
             // J105-LM5b (Q-LP-3): Python's identity is JS's `===` only against a value there is one of:
             // two equal strings or numbers may be two Python objects.
-            if matches!(raw.py.as_deref(), Some("is" | "is not")) {
+            let py = raw.py.as_deref().unwrap_or_default();
+            if matches!(py, "is" | "is not") {
                 let one = |i: usize| matches!(guard.arg_values(i), V_NULL | V_UNDEF);
                 if !op || !(one(0) || one(1)) {
                     return Err(row(format!(
-                        "py {:?} (identity) needs an op: row with an operand guarded as null or undefined",
-                        raw.py.as_deref().unwrap_or_default()
+                        "py {py:?} (identity) needs an op: row with an operand guarded as null or undefined"
                     )));
                 }
-            } else if !op || !proven(0) || !proven(1) {
+            } else if !op || !(proven(0) && proven(1) || one_string(&raw.js, py, &guard)) {
+                return Err(row(BINOP_OPERANDS.to_string()));
+            }
+        }
+        Emit::Not => {
+            let helper = raw.py.as_deref().is_none_or(|py| py.starts_with("_js_"));
+            if !op || !helper || verified && returns != Some(Returns::Boolean) {
                 return Err(row(
-                    "emit = \"binop\" needs an op: row with when.args proving both operand types"
+                    "emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
                         .to_string(),
                 ));
             }
@@ -1686,6 +1737,14 @@ fn check_meaning(
             "returns = \"same\" is for method rows (js = \".name\") only".to_string(),
         ));
     }
+    let said = facts::Declared {
+        returns,
+        fresh: raw.fresh,
+        own_method: raw.own_method,
+        narrows: raw.narrows,
+        protos: raw.protos.as_deref().unwrap_or_default(),
+    };
+    facts::check(&said, &js, &guard, emit, arity).map_err(row)?;
     match raw.node.as_deref() {
         Some(NODE) => {}
         Some(other) => {
@@ -1848,6 +1907,9 @@ fn check_meaning(
         core: layer == Layer::Core,
         bind,
         as_callback: raw.as_callback,
+        fresh: raw.fresh.unwrap_or(false),
+        own_method: raw.own_method.unwrap_or(false),
+        narrows: raw.narrows,
         own_args,
         fast,
         file: file.to_string(),
@@ -2359,6 +2421,9 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         core: false,
         bind: Vec::new(),
         as_callback: None,
+        fresh: false,
+        own_method: false,
+        narrows: None,
         own_args: None,
         fast: false,
         file: file.to_string(),
@@ -2684,7 +2749,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `own_args`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `fresh`, `own_method`, `narrows`, `own_args`"
     );
     bad!(
         unknown_guard_key,
@@ -2769,7 +2834,29 @@ mod tests {
     bad!(
         binop_without_types,
         "binop-without-types.toml",
-        "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types"
+        "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    // J105-LM5d: `not` writes `not helper(...)`, a boolean, at an operator's site.
+    bad!(
+        not_of_a_method,
+        "not-of-a-method.toml",
+        "crabpot: dictionary: not-of-a-method.toml: row method.includes: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+    );
+    bad!(
+        not_of_a_value,
+        "not-of-a-value.toml",
+        "crabpot: dictionary: not-of-a-value.toml: row op.not: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+    );
+    // J105-LM5d: one proven string is enough for `===` only: `"1" == 1` holds in JS.
+    bad!(
+        binop_one_string_loose,
+        "binop-one-string-loose.toml",
+        "crabpot: dictionary: binop-one-string-loose.toml: row op.loose-eq.string: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    bad!(
+        binop_one_number,
+        "binop-one-number.toml",
+        "crabpot: dictionary: binop-one-number.toml: row op.strict-eq.number: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
     );
     bad!(
         binop_identity_of_strings,

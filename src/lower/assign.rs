@@ -817,6 +817,7 @@ impl<'s> Lowerer<'s> {
                     let right = self.expr(&a.right);
                     let value =
                         self.compound(BinaryOperator::Addition, target.clone(), right.clone(), a);
+                    let value = self.usual_sum(&target, &right, value);
                     self.check_carried(id.name.as_str(), &value);
                     self.note_float(id.name.as_str(), &a.right, &value);
                     self.bind(id.name.as_str(), value.fact());

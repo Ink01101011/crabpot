@@ -9,6 +9,9 @@
 {"id": "longer-needle", "canon": "false"}
 {"id": "array-nan", "canon": "true"}
 {"id": "regex-needle-one-arg", "canon": "throw(\"TypeError\",\"First argument to String.prototype.includes must not be a regular expression\")"}
+{"id": "own-method-object", "canon": "{\"length\":\"mine\"}"}
+{"id": "own-method-primitive", "canon": "1"}
+{"id": "own-method-used", "canon": "[\"mine\",\"mine\",false,false,\"number\",2]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.includes is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.includes is not a function\")"}
 {"id": "gen.recv.2", "canon": "false"}

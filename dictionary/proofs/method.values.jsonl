@@ -18,3 +18,6 @@
 {"id": "index-0", "program": "const v: any = [1, 2].values(); result = v[0];", "expect": "refused"}
 {"id": "slice-on", "program": "const v: any = [1, 2].values(); result = v.slice(0, 1);", "expect": "refused"}
 {"id": "to-array", "program": "result = [1, 2].values().toArray();", "expect": "refused"}
+{"id": "own-method-object", "program": "const o: any = { values: () => ({ length: 'mine' }) }; result = o.values();", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { values: () => 1 }; result = o.values();"}
+{"id": "own-method-used", "program": "const o: any = { values: () => ({ length: 'mine' }) }; const one: any = { values: () => 1 }; const r = o.values(); result = [r.length, o.values().length, one.values() === true, !one.values(), typeof one.values(), one.values() + 1];"}

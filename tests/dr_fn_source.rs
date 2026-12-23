@@ -244,6 +244,16 @@ fn strip_as_node() {
 /// `generate_code_hashes` (both sides' lines together).
 /// Merge of main 81d873d (AS #93) into feat/type-facts-2 (J105-TF2, driver): regenerated with
 /// `generate_code_hashes` (both sides' lines together).
+/// J105-LM8 (`own_method`) moved 3: `dr/tt1_template.ts` (a condition reads the answer of `includes` on an unproven
+/// receiver through `_js_truthy(...)`), `b3/t22_structured_clone_dag.ts` and `b3/x6_live_for_of.ts` (`keys()` and
+/// `values()` of one are walked through `_js_spread_list` / `_js_for_of`); regenerated with `generate_code_hashes`.
+/// J105-LM8 (BigInt answers) moved `dr/t13_callbacks.ts`: the difference of two unproven operands
+/// may be a BigInt, so `+` and `<` on it are the general helpers; regenerated with `generate_code_hashes`.
+/// Merge of feat/lm 86a210f7 into J105-LM8b: regenerated with `generate_code_hashes` (both sides' lines together;
+/// an answer that is a boolean, a number or an array unless it is an own method's is told in line in a loop).
+/// J105-LMF5 moved 4 (`x01_real`, `t14e_rest_params_edges`, `t14f_rest_params_closures`, `t26_inline_bounded`): a
+/// receiver nothing proves defined is tested before an argument that acts; regenerated with `generate_code_hashes`.
+/// Merge of J105-LM8b and J105-LMF5b (driver): regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
