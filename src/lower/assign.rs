@@ -567,7 +567,7 @@ impl<'s> Lowerer<'s> {
             // J89-3: `const t = new Float64Array(n)`: a list of floats (SUBSET.md, *Typed arrays*).
             if let Some(Expression::NewExpression(n)) = d.init.as_ref().map(strip)
                 && matches!(strip(&n.callee), Expression::Identifier(c) if c.name == "Float64Array")
-                && !self.is_local("Float64Array")
+                && self.names_global("Float64Array")
             {
                 if v.kind != VariableDeclarationKind::Const {
                     self.refuse(d.span, "a Float64Array bound by anything but a const");
@@ -897,7 +897,7 @@ impl<'s> Lowerer<'s> {
                     )
                     || (m.property.name == "lastIndex"
                         && op.is_none()
-                        && matches!(strip(&a.right), Expression::Identifier(id) if id.name == "undefined")) =>
+                        && self.is_nullish_literal(&a.right)) =>
             {
                 self.refuse(a.span, "assignment of a non-number to lastIndex");
             }

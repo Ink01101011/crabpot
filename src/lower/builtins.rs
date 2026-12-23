@@ -114,9 +114,7 @@ impl<'s> Lowerer<'s> {
             || has.property.name != "hasOwnProperty"
             || proto.property.name != "prototype"
             || !matches!(strip(&proto.object), Expression::Identifier(o) if o.name == "Object")
-            || self.is_local("Object")
-            || self.scopes.iter().any(|s| s.contains("Object"))
-            || self.globals.contains_key("Object")
+            || !self.names_global("Object")
             || c.arguments.len() != 2
         {
             return None;
@@ -152,9 +150,7 @@ impl<'s> Lowerer<'s> {
         if id.name != "Array" {
             return self.builtin_alias(id.name.as_str()).as_deref() == Some("Array");
         }
-        !self.is_local("Array")
-            && !self.scopes.iter().any(|s| s.contains("Array"))
-            && !self.globals.contains_key("Array")
+        self.names_global("Array")
     }
 
     /// ADLC B3 (#27, owner ruling: a list that tracks its holes): `new Array(n)` / `Array(n)` (the
@@ -424,10 +420,8 @@ impl<'s> Lowerer<'s> {
                     if !m.optional
                         && matches!(strip(&m.object), Expression::Identifier(o)
                             if is_pure_builtin(&format!("{}.{}()", o.name, m.property.name))
-                                && !self.is_local(&o.name)));
+                                && self.names_global(&o.name)));
                 known
-                    && !self.is_local("Number")
-                    && !self.is_local("Array")
                     && !c.optional
                     && c.arguments
                         .iter()
@@ -636,7 +630,7 @@ impl<'s> Lowerer<'s> {
                 };
                 let number =
                     matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Number");
-                if !number || m.property.name != "isInteger" || self.is_local("Number") {
+                if !number || m.property.name != "isInteger" || !self.names_global("Number") {
                     return None;
                 }
                 let row = rows::fused_row(
@@ -1008,7 +1002,7 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let builtin = matches!(strip(&n.callee), Expression::Identifier(id)
-            if id.name == "Set" && !self.is_local("Set") && !self.classes.contains_key("Set"));
+            if id.name == "Set" && self.names_global("Set"));
         if !builtin
             || n.arguments.len() != 1
             || matches!(n.arguments[0], Argument::SpreadElement(_))
@@ -1040,7 +1034,7 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let builtin = matches!(strip(&callee.object), Expression::Identifier(id)
-            if id.name == "Object" && !self.is_local("Object") && !self.classes.contains_key("Object"));
+            if id.name == "Object" && self.names_global("Object"));
         if !builtin || call.optional || callee.optional || callee.property.name != "hasOwn" {
             return None;
         }
@@ -1051,7 +1045,7 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let undefined = matches!(strip(&c.alternate), Expression::Identifier(u)
-            if u.name == "undefined" && !self.is_local("undefined"));
+            if u.name == "undefined" && self.names_global("undefined"));
         let same_name = |a: &Expression<'_>, b: &Expression<'_>| matches!((strip(a), strip(b)), (Expression::Identifier(x), Expression::Identifier(y)) if x.name == y.name);
         let same_key = same_name(key, &read.expression)
             || matches!((strip(key), strip(&read.expression)),
@@ -1074,7 +1068,7 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let builtin = matches!(strip(&callee.object), Expression::Identifier(id)
-            if id.name == "Object" && !self.is_local("Object") && !self.classes.contains_key("Object"));
+            if id.name == "Object" && self.names_global("Object"));
         if !builtin || callee.property.name != "keys" {
             return None;
         }
@@ -1192,7 +1186,7 @@ impl<'s> Lowerer<'s> {
     /// refused in the `atomics.wait` row's words; so is one where `Int32Array` or `SharedArrayBuffer`
     /// is not the global (J105-LM9b: Node throws a TypeError for a module class of the name).
     fn atomics_wait(&mut self, c: &CallExpression<'_>) -> Option<Py> {
-        if self.is_local("Atomics") {
+        if !self.names_global("Atomics") {
             return Some(self.refuse(c.span, "builtin call Atomics.wait"));
         }
         let made_by = |a: &Argument<'_>, name: &str| match a.as_expression().map(strip) {
@@ -1509,10 +1503,12 @@ impl<'s> Lowerer<'s> {
                 !m.optional
                     && m.property.name == "entries"
                     && matches!(strip(&m.object), Expression::Identifier(o)
-                        if o.name == "Object" && !self.is_local("Object"))
+                        if o.name == "Object" && self.names_global("Object"))
             }
             Expression::Identifier(f) => {
-                self.entries_aliases.contains(f.name.as_str()) && !self.is_scoped(f.name.as_str())
+                self.entries_aliases.contains(f.name.as_str())
+                    && !self.is_scoped(f.name.as_str())
+                    && self.names_global("Object")
             }
             _ => false,
         };

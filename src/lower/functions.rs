@@ -1074,10 +1074,7 @@ impl<'s> Lowerer<'s> {
     /// `Array.prototype.slice.call(arguments, ...)`, a new array of them.
     pub(super) fn arguments_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let first = c.arguments.first()?.as_expression()?;
-        if !self.is_arguments(first)
-            || self.is_scoped("Array")
-            || self.globals.contains_key("Array")
-        {
+        if !self.is_arguments(first) || !self.names_global("Array") {
             return None;
         }
         let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
@@ -1275,7 +1272,7 @@ impl<'s> Lowerer<'s> {
         matches!(strip(e), Expression::StaticMemberExpression(p)
             if p.property.name == "prototype"
                 && matches!(strip(&p.object), Expression::Identifier(id)
-                    if id.name == "Object" && !self.is_local("Object")))
+                    if id.name == "Object" && self.names_global("Object")))
     }
 
     /// J105-FM3: the body of a non-arrow function begins: its `this` is its own, whatever class

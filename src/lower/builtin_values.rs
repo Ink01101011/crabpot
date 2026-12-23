@@ -78,7 +78,7 @@ impl Lowerer<'_> {
         !p.optional
             && p.property.name == "prototype"
             && matches!(strip(&p.object), Expression::Identifier(id)
-                if id.name == "Array" && !self.is_local("Array"))
+                if id.name == "Array" && self.names_global("Array"))
     }
 
     /// Module pre-scan: `name` (a module-level binding) bound to `init`. An alias of `Array.prototype` is

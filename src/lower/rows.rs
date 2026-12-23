@@ -639,16 +639,6 @@ impl Lowerer<'_> {
         self.pick_value(Phrase::Global(name), span)
     }
 
-    /// The global `name` itself is meant here: nothing the module or an enclosing function binds
-    /// (a catch parameter and an import included) shadows it.
-    pub(super) fn names_global(&self, name: &str) -> bool {
-        !self.catch_params.iter().any(|(n, _)| n == name)
-            // J105-BYX (merge of MO): an import from a `node:` module shadows the global of its
-            // name (`import { btoa } from 'node:buffer'` reads node:buffer's row, not global.btoa's).
-            && !self.node_imports.contains_key(name)
-            && self.is_host_global(name)
-    }
-
     /// The unshadowed global `e` names, or the builtin a `const` alias of one stands for.
     fn global_of(&self, e: &Expression<'_>) -> Option<String> {
         let Expression::Identifier(id) = strip(e) else {

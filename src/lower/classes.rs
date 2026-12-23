@@ -190,7 +190,7 @@ impl<'s> Lowerer<'s> {
         let error_base: Option<String> = match &c.heritage {
             None => None,
             Some(h) => match strip(&h.expression) {
-                Expression::Identifier(base) if base.name == "Error" && !self.is_local("Error") => {
+                Expression::Identifier(base) if base.name == "Error" && self.names_global("Error") => {
                     Some("_JsError".to_string())
                 }
                 // J94-8: not one imported through an import cycle, which is bound only after the
@@ -1925,7 +1925,7 @@ impl<'s> Lowerer<'s> {
         matches!(key, PropertyKey::StaticMemberExpression(m)
             if m.property.name == "iterator"
                 && matches!(&m.object, Expression::Identifier(s) if s.name == "Symbol")
-                && !self.is_local("Symbol"))
+                && self.names_global("Symbol"))
     }
 
     /// Whether `object` is `this` in an instance method, constructor or field initializer.

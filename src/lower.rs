@@ -2255,7 +2255,7 @@ impl<'s> Lowerer<'s> {
                 {
                     return self.refuse(id.span, ASYNC_BINDING_REFUSAL);
                 }
-                if name == "Promise" && !self.is_local(name) {
+                if name == "Promise" && self.names_global(name) {
                     return self.refuse(id.span, PROMISE_REFUSAL);
                 }
                 // J105-GE1: a `position = "value"` row of the global (`rows.rs`).

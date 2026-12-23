@@ -154,9 +154,7 @@ impl<'s> Lowerer<'s> {
                     // `Math.abs` ignores them.
                     Expression::StaticMemberExpression(m)
                         if matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Math")
-                            && !self.is_local("Math")
-                            && !self.scopes.iter().any(|s| s.contains("Math"))
-                            && !self.globals.contains_key("Math")
+                            && self.names_global("Math")
                             && let Some(helper) = dictionary::active()
                                 .static_call("Math", m.property.name.as_str())
                                 .filter(|row| row.min_max() == (1, 1))
@@ -172,8 +170,7 @@ impl<'s> Lowerer<'s> {
                     // callback's arguments as the builtin takes, as JS passes them (`parseInt`
                     // reads the index as its radix: `1,NaN,NaN`).
                     Expression::Identifier(id)
-                        if !self.is_scoped(id.name.as_str())
-                            && !self.globals.contains_key(id.name.as_str())
+                        if self.names_global(id.name.as_str())
                             && matches!(
                                 id.name.as_str(),
                                 "String"
@@ -623,8 +620,7 @@ impl<'s> Lowerer<'s> {
         if self.ctx.promise_model
             && let Expression::Identifier(id) = strip(&c.callee)
             && pm_timer_global(id.name.as_str()).is_some()
-            && !self.is_local(id.name.as_str())
-            && !self.globals.contains_key(id.name.as_str())
+            && self.names_global(id.name.as_str())
         {
             for arg in &c.arguments {
                 if let Some(Expression::ArrowFunctionExpression(a)) = arg.as_expression().map(strip)
@@ -792,7 +788,7 @@ impl<'s> Lowerer<'s> {
         // J105-AS1: `Promise(...)` called without `new`: V8's TypeError, after its arguments.
         if self.ctx.promise_model
             && matches!(strip(&c.callee), Expression::Identifier(id)
-                if id.name == "Promise" && !self.is_local("Promise") && !self.is_scoped("Promise"))
+                if id.name == "Promise" && self.names_global("Promise"))
         {
             self.pm_used = true;
             let Some(args) = self.args(&c.arguments, None, false) else {
@@ -808,7 +804,7 @@ impl<'s> Lowerer<'s> {
         }
         if let Expression::StaticMemberExpression(m) = strip(&c.callee) {
             let name = m.property.name.as_str();
-            if matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Promise" && !self.is_local("Promise"))
+            if matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Promise" && self.names_global("Promise"))
             {
                 // J105-AS1: package mode: the statics of `_async.py`.
                 if self.ctx.promise_model {
@@ -874,7 +870,7 @@ impl<'s> Lowerer<'s> {
                 // (below 16**13 = 2**52, an index). `x` is evaluated first and nothing else can
                 // throw before the hash reads it, as in JS.
                 if name == "parseInt"
-                    && !self.is_local(name)
+                    && self.names_global(name)
                     && let Some((alg, data, digits)) = self.hash_int_chain(c)
                 {
                     self.imports
@@ -909,7 +905,7 @@ impl<'s> Lowerer<'s> {
                         }
                     };
                 }
-                if !self.is_local(name) {
+                if self.names_global(name) {
                     // J105-LM3 (M11): a phrase whose rows read type facts has its arguments lowered before a
                     // row is chosen; a count no row of it takes is refused first (a spread counts as one).
                     if self.no_row_takes(name, c.arguments.len()) {
@@ -931,7 +927,7 @@ impl<'s> Lowerer<'s> {
                     span: c.span,
                     callee: None,
                 };
-                if !self.is_local(name)
+                if self.names_global(name)
                     && let Some(row) = match self.pick(&call) {
                         rows::Pick::Done(py) => return py,
                         rows::Pick::Base(row) => Some(row),
@@ -1183,7 +1179,7 @@ impl<'s> Lowerer<'s> {
                     && c.arguments.is_empty()
                     && let Expression::NewExpression(n) = strip(&m.object)
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
-                    && !self.is_local("Date")
+                    && self.names_global("Date")
                     && n.arguments.is_empty()
                     && let Some(now) = dictionary::active().static_call("Date", "now")
                 {
@@ -1196,7 +1192,7 @@ impl<'s> Lowerer<'s> {
                     && c.arguments.is_empty()
                     && let Expression::NewExpression(n) = strip(&m.object)
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
-                    && !self.is_local("Date")
+                    && self.names_global("Date")
                     && n.arguments.len() == 1
                 {
                     let Some(args) = self.args(&n.arguments, None, false) else {
@@ -1220,7 +1216,7 @@ impl<'s> Lowerer<'s> {
                     && c.arguments.is_empty()
                     && let Expression::NewExpression(n) = strip(&m.object)
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
-                    && !self.is_local("Date")
+                    && self.names_global("Date")
                     && n.arguments.len() == 1
                 {
                     let Some(args) = self.args(&n.arguments, None, false) else {
@@ -1276,8 +1272,8 @@ impl<'s> Lowerer<'s> {
                     ));
                 }
                 if let Expression::Identifier(object) = strip(&m.object)
-                    && !self.is_local(object.name.as_str())
-                    && !self.classes.contains_key(object.name.as_str())
+                    && (self.names_global(object.name.as_str())
+                        || self.is_namespace(object.name.as_str()))
                 {
                     return self.static_call(object.name.as_str(), method, c);
                 }
@@ -1292,8 +1288,7 @@ impl<'s> Lowerer<'s> {
                 // with the arguments as given; no row is a refusal, as for `ns.f(...)`.
                 if let Expression::StaticMemberExpression(inner) = strip(&m.object)
                     && let Expression::Identifier(ns) = strip(&inner.object)
-                    && !self.is_local(ns.name.as_str())
-                    && self.namespaces.contains_key(ns.name.as_str())
+                    && self.is_namespace(ns.name.as_str())
                 {
                     let dotted = format!("{}.{method}", inner.property.name);
                     return self.static_call(ns.name.as_str(), &dotted, c);
@@ -2577,13 +2572,5 @@ pub(super) fn callee_text_opt(e: &Expression<'_>) -> Option<String> {
         }
         Expression::CallExpression(c) => Some(format!("{}(...)", callee_text_opt(&c.callee)?)),
         other => (!has_optional(other)).then(|| callee_text(other)).flatten(),
-    }
-}
-
-pub(super) fn is_nullish_literal(e: &Expression<'_>) -> bool {
-    match strip(e) {
-        Expression::NullLiteral(_) => true,
-        Expression::Identifier(id) => id.name == "undefined",
-        _ => false,
     }
 }

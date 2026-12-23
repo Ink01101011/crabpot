@@ -58,9 +58,9 @@ impl<'s> Lowerer<'s> {
         self.note_compared_builtins(b); // J105-G1C (row 1, `reflect_values.rs`)
         // J103-CX: a Promise-callable name or member compared with `null` / `undefined`.
         if b.operator.is_equality() {
-            if is_nullish_literal(&b.right) {
+            if self.is_nullish_literal(&b.right) {
                 self.allow_async_read(&b.left);
-            } else if is_nullish_literal(&b.left) {
+            } else if self.is_nullish_literal(&b.left) {
                 self.allow_async_read(&b.right);
             }
         }
@@ -74,9 +74,9 @@ impl<'s> Lowerer<'s> {
                 let op = if negate { "!=" } else { "==" };
                 // J105-OP1: `x == null` (`undefined`): the operand is only peeked (J87). J105-LM5b (M22):
                 // where no more specific row holds of the operands as written, `op:==`'s row of `null`.
-                let nullish = if is_nullish_literal(&b.right) {
+                let nullish = if self.is_nullish_literal(&b.right) {
                     Some((&b.left, &b.right, true))
-                } else if is_nullish_literal(&b.left) {
+                } else if self.is_nullish_literal(&b.left) {
                     Some((&b.right, &b.left, false))
                 } else {
                     None
@@ -459,12 +459,12 @@ impl<'s> Lowerer<'s> {
             }
         }
         // J87: comparing a local with null or undefined does not let its value escape.
-        let l = if is_nullish_literal(right) {
+        let l = if self.is_nullish_literal(right) {
             self.peek(left)
         } else {
             self.eq_operand(left)
         };
-        let r = if is_nullish_literal(left) {
+        let r = if self.is_nullish_literal(left) {
             self.peek(right)
         } else {
             self.eq_operand(right)
@@ -526,7 +526,9 @@ impl<'s> Lowerer<'s> {
                 is_null: true,
                 ..Py::atom("None")
             }),
-            Expression::Identifier(id) if id.name == "undefined" && !self.is_local("undefined") => {
+            Expression::Identifier(id)
+                if id.name == "undefined" && self.names_global("undefined") =>
+            {
                 Some(Py {
                     is_undef: true,
                     ..Py::atom("_JS_UNDEFINED")
@@ -832,9 +834,7 @@ impl<'s> Lowerer<'s> {
                 // reach and Node has no global `x`: an unresolvable reference, `"undefined"`.
                 if let Expression::Identifier(id) = strip(&u.argument)
                     && ((self.ambient.contains(id.name.as_str())
-                        && !self.is_scoped(id.name.as_str())
-                        && !self.globals.contains_key(id.name.as_str())
-                        && !self.classes.contains_key(id.name.as_str()))
+                        && self.names_global(id.name.as_str()))
                         || self.free_cjs_global(id.name.as_str(), id.span.start)
                         || self.undeclared_global(id.name.as_str(), id.span.start))
                 {
