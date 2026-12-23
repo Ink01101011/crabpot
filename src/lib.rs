@@ -16,7 +16,7 @@ pub mod pyfmt;
 pub mod reflect;
 pub mod types;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_allocator::Allocator;
@@ -1468,6 +1468,23 @@ pub fn compile_modules(
     // pre-pass stops. When the guess is the plan the pre-pass lowered under (the empty one), each
     // module's last round is exactly the first pass's first lowering of it (the same context, the
     // same facts), so the first pass takes it from `prelowered` instead of lowering it again.
+    // J105-G1CXa: where each module's literals and `Object` / `Reflect` values go (syntax only).
+    let flows: BTreeMap<&str, lower::reflect_flow::Flow> = sources
+        .iter()
+        .zip(&programs)
+        .map(|((path, _), program)| {
+            let made = desugared.get(*path);
+            let cjs = made.and_then(|d| d.cjs.as_ref());
+            let exported: Vec<&str> = [
+                made.and_then(|d| d.default_name.as_deref()),
+                cjs.and_then(|c| c.default_name.as_deref()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            (*path, lower::reflect_flow::Flow::of(program, &exported))
+        })
+        .collect();
     let mut prelowered: HashMap<&str, (lower::Lowerer<'_>, String, usize)> = HashMap::new();
     {
         let mut notes: Vec<(&str, Vec<reflect::Site>, reflect::Binds)> = Vec::new();
@@ -1476,6 +1493,7 @@ pub fn compile_modules(
                 notes
                     .iter()
                     .map(|(path, sites, binds)| (*path, &sites[..], binds)),
+                &flows,
             )
         };
         'modules: for ((display_path, source), program) in sources.iter().zip(&programs) {
@@ -1513,9 +1531,7 @@ pub fn compile_modules(
                 assume = next;
             }
         }
-        if !notes.is_empty() {
-            ctx.reflect = Arc::new(guess(&notes));
-        }
+        ctx.reflect = Arc::new(guess(&notes));
         if *ctx.reflect != reflect::Plan::default() {
             prelowered.clear();
         }
@@ -1606,9 +1622,9 @@ pub fn compile_modules(
                     .iter()
                     .zip(&settled)
                     .map(|((path, _), (l, _, _))| (*path, &l.reflect_sites[..], &l.reflect_binds)),
+                &flows,
             );
-            // J105-RF2: two plans that promote every literal lower alike, whatever else they list.
-            let replan = !(plan.promote_all && ctx.reflect.promote_all) && plan != *ctx.reflect;
+            let replan = !plan.lowers_as(&ctx.reflect);
             let prev_plan = ctx.reflect.clone();
             if plan != *ctx.reflect {
                 ctx.reflect = Arc::new(plan);
@@ -1673,7 +1689,7 @@ pub fn compile_modules(
     if std::env::var_os("CRABPOT_EXPLAIN_REFLECT").is_some() {
         for cause in &ctx.reflect.causes {
             eprintln!(
-                "crabpot: note: every object literal of this compile is a _JsObj (rule P.3): a reflective write's receiver is not followed at {cause}"
+                "crabpot: note: every object literal of this compile that can reach it is a _JsObj (rule P.3): a reflective write's receiver is not followed at {cause}"
             );
         }
     }

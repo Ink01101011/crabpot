@@ -376,6 +376,11 @@ impl<'s> Lowerer<'s> {
                 };
                 if let Some(test) = test {
                     let value = self.expr(&u.argument);
+                    if test == "{} is _JS_UNDEFINED"
+                        && let Some(py) = never_sentinel(&value, negate)
+                    {
+                        return py;
+                    }
                     let operand = if test.starts_with('{') {
                         value.at(CMP + 1)
                     } else {
@@ -451,6 +456,9 @@ impl<'s> Lowerer<'s> {
                 _ => None,
             };
             if let Some(literal) = literal {
+                if let Some(py) = never_sentinel(value, negate) {
+                    return py;
+                }
                 let op = if negate { "is not" } else { "is" };
                 return Py::boolean(format!("{} {op} {literal}", value.at(CMP + 1)), CMP);
             }
@@ -1251,4 +1259,16 @@ pub(super) fn truthy(value: Py) -> Py {
     } else {
         Py::boolean(format!("_js_truthy({})", value.code), ATOM)
     }
+}
+
+/// J105-G1CXa: `1 === undefined`, `'a' !== null`: a number or string literal (or arithmetic on
+/// literals, which Python folds) is never `null` or `undefined`, and Python warns on stderr about
+/// `is` with one (`SyntaxWarning`), so the answer is written itself.
+fn never_sentinel(value: &Py, negate: bool) -> Option<Py> {
+    let literal =
+        |code: &str| is_int_literal(code) || is_float_literal(code) || is_str_literal(code);
+    let folded = [" + ", " - ", " * "]
+        .iter()
+        .any(|op| value.code.split(op).all(literal));
+    folded.then(|| Py::boolean(if negate { "True" } else { "False" }, ATOM))
 }

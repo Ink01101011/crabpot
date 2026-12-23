@@ -48,6 +48,7 @@ mod module;
 mod operators;
 mod patterns;
 mod reflect;
+pub mod reflect_flow;
 mod reflect_values;
 mod regex;
 mod rows;
