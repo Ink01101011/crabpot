@@ -2,7 +2,7 @@
 //!
 //! lodash-es reads `var arrayProto = Array.prototype; var splice = arrayProto.splice;` and calls
 //! `splice.call(data, index, 1)`; events reads `[].slice.call(arguments)`. `Array.prototype` itself is the
-//! runtime's identity stand-in (`_js_builtin_prototype("Array")`, FM4), through which a read answers nothing
+//! runtime's identity stand-in (`_js_builtin_prototype("Array")`, row `array.prototype.value`), through which a read answers nothing
 //! the subset models, so it is written as a value only where every use is known:
 //!
 //! - a module-level `var` / `let` / `const X = Array.prototype` whose every other mention in the module is a
@@ -160,11 +160,12 @@ impl Lowerer<'_> {
     /// `m` read as a value: the alias declaration's `Array.prototype` (the stand-in), or a method of it
     /// (`_js_ob_array_method`); `None` for any other member.
     pub(super) fn array_proto_member(&mut self, m: &StaticMemberExpression<'_>) -> Option<Py> {
-        if self.array_proto_inits.contains(&m.span.start) && self.is_array_prototype_member(m) {
-            return Some(Py {
-                pure: true,
-                ..Py::atom("_js_builtin_prototype(\"Array\")")
-            });
+        if self.array_proto_inits.contains(&m.span.start)
+            && self.is_array_prototype_member(m)
+            // J105-LM1b: its row, `array.prototype.value`.
+            && let Some(py) = self.member_row("Array", "prototype", m.span)
+        {
+            return Some(Py { pure: true, ..py });
         }
         if !self.array_proto_method_read(m) {
             return None;

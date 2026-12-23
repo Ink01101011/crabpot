@@ -215,6 +215,15 @@ fn m05_a_builtins_stand_in_is_an_operand_of_identity_only() {
     assert!(code.contains("_js_builtin_prototype(\"Mop\")"), "{code}");
 }
 
+/// J105-LM1b: a module binding of `Array.prototype` read only as `X.name` (`builtin_values.rs`).
+#[test]
+fn m05_a_binding_of_array_prototype_is_the_row() {
+    let source = "const P = Array.prototype; export const s = P.slice;";
+    assert_eq!(selected(source), ["array.prototype.value"]);
+    let code = with_row("bind    = ['\"Array\"']", "bind    = ['\"Arroy\"']", source);
+    assert!(code.contains("_js_builtin_prototype(\"Arroy\")"), "{code}");
+}
+
 #[test]
 fn m05_an_alias_reads_as_before() {
     for source in [
