@@ -399,7 +399,11 @@ impl<'s> Lowerer<'s> {
         // JS's do. A function only ever called directly keeps its parameters as written.
         let value_fn = matches!(source, FnSource::Decl(_))
             && self.cur_fn.as_ref().is_some_and(|(f, _)| {
-                self.assume.fn_values.contains(f)
+                (self.assume.fn_values.contains(f)
+                    || self
+                        .ctx
+                        .value_fns
+                        .contains(&(self.ctx.path.clone(), f.clone())))
                     && self
                         .sigs
                         .get(f)

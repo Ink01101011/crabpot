@@ -25,6 +25,11 @@ impl<'a> Walk<'a> {
         for d in &v.declarations {
             let to = self.bind(&d.id, var, None);
             if let Some(init) = &d.init {
+                let untyped = self.untyped(d.type_annotation.as_deref());
+                let to = Use {
+                    flags: to.flags | untyped,
+                    ..to
+                };
                 self.expr(init, to);
             }
         }
@@ -180,6 +185,10 @@ impl<'a> Walk<'a> {
                     let name = specifier.local().name.as_str();
                     let n = self.declare(name, false);
                     self.classes.insert(n, name);
+                    self.imports.insert(n);
+                    if let ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) = specifier {
+                        self.namespaces.insert(n);
+                    }
                     self.nodes[n].flags |= ESC;
                     self.make(Some(Made::Other), Use::node(n));
                 }

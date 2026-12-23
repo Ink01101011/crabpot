@@ -1486,6 +1486,7 @@ pub fn compile_modules(
         })
         .collect();
     ctx.short_ctors = short_constructors(&ctx, &sources, &programs, &flows);
+    ctx.value_fns = value_functions(&ctx, &sources, &programs, &flows);
     ctx.class_calls = class_calls(&ctx, &sources, &programs, &flows);
     let mut prelowered: HashMap<&str, (lower::Lowerer<'_>, String, usize)> = HashMap::new();
     // The pass more a guess from unsettled notes may need.
@@ -2286,6 +2287,46 @@ fn short_constructors(
         .filter(|(key, n)| least.get(key).is_some_and(|args| args < n))
         .map(|(key, _)| key)
         .collect()
+}
+
+/// J105-G1CXe: the functions, by module path and name, that a TypeScript module declares and another module of
+/// the unit hands where a caller may call them with fewer arguments (`ModuleCtx::value_fns`).
+fn value_functions(
+    ctx: &lower::ModuleCtx,
+    sources: &[(&str, &str)],
+    programs: &[oxc_ast::ast::Program<'_>],
+    flows: &BTreeMap<&str, lower::reflect_flow::Flow>,
+) -> HashSet<(String, String)> {
+    let mut out = HashSet::new();
+    for ((path, _), program) in sources.iter().zip(programs) {
+        let flow = &flows[path];
+        if flow.untyped.is_empty() && flow.passed.is_empty() {
+            continue;
+        }
+        let names = lower::imported_values(program, path, &ctx.modules, &ctx.packages);
+        let passed = flow.passed.iter().filter(|(_, callee, i)| {
+            names.get(callee).is_some_and(|(at, function)| {
+                let loose = flows
+                    .get(at.as_str())
+                    .and_then(|f| f.loose_params.get(function));
+                loose.is_some_and(|l| l.get(*i).is_some_and(|l| *l))
+            })
+        });
+        for name in flow.untyped.iter().chain(passed.map(|(name, _, _)| name)) {
+            match names.get(name) {
+                Some(function) => {
+                    out.insert(function.clone());
+                }
+                // A namespace: every value of it.
+                None => {
+                    let of = |local: &str| local.split_once('.').is_some_and(|(ns, _)| ns == name);
+                    let members = names.iter().filter(|(local, _)| of(local));
+                    out.extend(members.map(|(_, function)| function.clone()));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// J105-G1CXe: the calls of a name whose value may be a class (`ModuleCtx::class_calls`), per module: in a

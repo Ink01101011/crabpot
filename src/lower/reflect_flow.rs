@@ -35,13 +35,14 @@ use std::collections::{HashMap, HashSet};
 use oxc_ast::ast::{Expression, Program, PropertyKey};
 use oxc_span::Span;
 
-use super::{ident_refs, strip};
+use super::{ident_refs, is_cast, strip};
 use crate::reflect::{Recv, Site};
 
 mod bindings;
 mod calls;
 mod exprs;
 mod stmts;
+mod untyped;
 
 /// The value is handed where the walk does not follow it.
 const ESC: u16 = 1;
@@ -64,6 +65,9 @@ const DIRECT: u16 = 128;
 /// J105-G1CXe: (a class) it is handed where the walk does not follow it: `ESC`, but for an export and a
 /// heritage (`DIRECT`), which hand it to no call.
 const HANDED: u16 = 256;
+
+/// (an import) It goes where no written type says what it is (`untyped.rs`).
+const UNTYPED: u16 = 512;
 
 /// The members of `Object` and `Reflect` through which no property, prototype or integrity level of
 /// an existing object is written (`freeze` is a `dict`'s too).
@@ -146,6 +150,12 @@ pub struct Flow {
     /// The calls of a name, by span start, whose callee may be a class (`true`), or is one only if
     /// some code of the unit hands one on.
     pub class_calls: Vec<(u32, bool)>,
+    /// The imports that go where no type checker sees them called (`untyped.rs`), by name ...
+    pub untyped: HashSet<String>,
+    /// ... those passed to an import: the name, the callee's, the argument's place; and which parameters
+    /// of each function of the module's scope take a value there.
+    pub passed: Vec<(String, String, usize)>,
+    pub loose_params: HashMap<String, Vec<bool>>,
     /// ... and any class of the unit, through `new x.constructor(...)`, `new this(...)` or a
     /// `.constructor` read as a value.
     pub made_any: Option<usize>,
@@ -156,6 +166,8 @@ impl Flow {
     /// names `esm.rs` and `cjs.rs` made for `export default` and `module.exports`).
     pub fn of<'a>(program: &'a Program<'a>, exported: &[&'a str]) -> Flow {
         let mut w = Walk::default();
+        w.typed = program.source_type.is_typescript();
+        w.text = program.source_text;
         w.scopes.push(Scope {
             parent: None,
             function: true,
@@ -254,6 +266,8 @@ struct Scope<'a> {
 /// What a call of a function of the module does with its arguments.
 struct Called {
     params: Vec<usize>,
+    /// J105-G1CXe: `Walk::note_params`.
+    loose: Vec<bool>,
     rest: bool,
     arguments: bool,
 }
@@ -283,6 +297,14 @@ struct Walk<'a> {
     calls: Vec<(&'a str, usize, Vec<usize>)>,
     /// J105-G1CXe: every call of a name: the name, its scope, the call's span start.
     called: Vec<(&'a str, usize, u32)>,
+    /// The nodes of the imported names; the module is TypeScript; its text.
+    imports: HashSet<usize>,
+    /// Those of a namespace (`import * as ns`), and the members read off one: its name, the member's
+    /// and its node.
+    namespaces: HashSet<usize>,
+    members: Vec<(String, String, usize)>,
+    typed: bool,
+    text: &'a str,
     /// J105-G1CXd: the calls `Object.create(p)`: the answer's node, `p`'s and the call's span start.
     creates: Vec<(usize, usize, u32)>,
     /// The calls of a name with one argument, which may be such: the name, its scope, the same.
@@ -563,7 +585,14 @@ impl<'a> Walk<'a> {
             creates.push(at);
         }
         // D3: an argument of a function of the module goes to its parameter.
+        let mut passed = Vec::new();
         for (name, scope, args) in std::mem::take(&mut self.calls) {
+            if self
+                .resolve(name, scope)
+                .is_some_and(|n| self.imports.contains(&n))
+            {
+                passed.extend(args.iter().enumerate().map(|(i, arg)| (name, i, *arg)));
+            }
             let callee = match self.resolve(name, scope).map(|n| self.holds(n)).as_deref() {
                 Some([Made::Function(f)]) if !self.functions[*f].arguments => Some(*f),
                 _ => None,
@@ -657,6 +686,7 @@ impl<'a> Walk<'a> {
             made_any: self.made_any,
             ..Flow::default()
         };
+        self.out_of_sight(passed, &mut flow);
         for node in &self.nodes {
             let flags = node.flags;
             match node.made {

@@ -93,3 +93,41 @@ fn a_static_method_hands_its_this_to_a_closure() {
         fixture!("s03_static_js", "mjs"),
     ]);
 }
+
+/// Row 4: a function a TypeScript module declares, called with a parameter missing (or one too many) where the
+/// type checker does not see it: through an `any`, a cast, a namespace, another module's parameter, or from a
+/// JavaScript module.
+#[test]
+fn an_imported_function_is_called_as_js_calls_it() {
+    agree(vec![
+        fixture!("f01_ts_value", "ts", ["lib.ts"]),
+        fixture!("f02_cast", "ts", ["lib.ts"]),
+        fixture!("f03_js_importer", "mjs", ["lib.ts"]),
+        fixture!("f04_namespace", "ts", ["lib.ts"]),
+        fixture!("f05_callbacks", "ts", ["lib.ts"]),
+        fixture!("f07_reexport", "ts", ["lib.ts", "barrel.ts"]),
+        fixture!("f08_reads_default", "ts", ["lib.ts"]),
+        fixture!("f09_passed_to_import", "ts", ["lib.ts", "run.ts"]),
+        fixture!("f10_instances", "ts", ["lib.ts"]),
+    ]);
+}
+
+/// Row 4: a function the type checker sees called keeps its parameters as written.
+#[test]
+fn a_checked_function_keeps_its_parameters() {
+    let lib = "export function two(a: number, b: string): string { return a + b; }\n";
+    let head = |main: &str| emitted(&[("src/lib.ts", lib), ("src/main.ts", main)]).remove(0);
+    for main in [
+        "import { two } from './lib.ts'; export function f(): string { return two(1, 'b'); }",
+        "import { two } from './lib.ts'; function run(g: (a: number, b: string) => string): string { return g(1, 'b'); }\n\
+         export function f(): string { return run(two); }",
+    ] {
+        let code = head(main);
+        assert!(code.contains("def two(a, b):"), "{main}\n{code}");
+    }
+    let code = head("import { two } from './lib.ts'; export const g: any = two;");
+    assert!(
+        code.contains("def two(a=_JS_UNDEFINED, b=_JS_UNDEFINED, *_js_extra):"),
+        "{code}"
+    );
+}

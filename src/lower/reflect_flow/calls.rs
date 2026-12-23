@@ -69,11 +69,12 @@ impl<'a> Walk<'a> {
                     return;
                 }
                 self.called.push((name, self.scope, c.span.start));
+                let cast = if is_cast(&c.callee) { UNTYPED } else { 0 };
                 if name == "eval" {
                     self.opaque = true;
                 }
                 self.reads
-                    .push((name, self.scope, Use::SAFE, id.span.start));
+                    .push((name, self.scope, Use::flag(cast), id.span.start));
                 if c.arguments.iter().any(|a| a.is_spread()) {
                     self.args(&c.arguments, Use::flag(ESC));
                 } else {

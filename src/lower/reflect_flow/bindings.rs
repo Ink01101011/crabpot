@@ -85,7 +85,8 @@ impl<'a> Walk<'a> {
         let mut nodes = Vec::new();
         for p in &params.items {
             self.opaque |= !p.decorators.is_empty();
-            let n = self.make(Some(Made::Other), Use::SAFE);
+            let untyped = self.untyped(p.type_annotation.as_deref());
+            let n = self.make(Some(Made::Other), Use::flag(untyped));
             nodes.push(n);
             let to = self.bind(&p.pattern, true, Some(n));
             if let Some(init) = &p.initializer {
@@ -106,6 +107,7 @@ impl<'a> Walk<'a> {
         let id = self.functions.len();
         self.functions.push(Called {
             params: Vec::new(),
+            loose: Vec::new(),
             rest: false,
             arguments: false,
         });
@@ -120,6 +122,7 @@ impl<'a> Walk<'a> {
         self.around.push(id);
         let (params, rest) = self.params(&f.params);
         self.functions[id].params = params;
+        self.note_params(id, &f.params);
         self.functions[id].rest = rest;
         self.stmts(&body.statements);
         self.around.pop();
@@ -131,6 +134,7 @@ impl<'a> Walk<'a> {
         let id = self.functions.len();
         self.functions.push(Called {
             params: Vec::new(),
+            loose: Vec::new(),
             rest: false,
             arguments: false,
         });
@@ -138,6 +142,7 @@ impl<'a> Walk<'a> {
         let before = self.open(true);
         let (params, rest) = self.params(&f.params);
         self.functions[id].params = params;
+        self.note_params(id, &f.params);
         self.functions[id].rest = rest;
         match &f.body {
             ArrowFunctionBody::FunctionBody(body) => self.stmts(&body.statements),
