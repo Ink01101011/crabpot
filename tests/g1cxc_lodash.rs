@@ -151,3 +151,14 @@ fn own_symbols_of_builtins() {
 fn constructor_of_a_side_record_object() {
     agree(&[fixture!("n3_constructor", "mjs")]);
 }
+
+/// `x.push(v)` where `x` is an object with its own or an inherited `push` calls that function, on a frozen one too.
+#[test]
+fn push_of_an_object() {
+    agree(&[
+        fixture!("n4_push_method", "cjs"),
+        fixture!("n4_push_getter", "mjs"),
+        fixture!("n4_push_frozen", "mjs"),
+    ]);
+    loud(&[fixture!("n4_push_missing_loud", "mjs")]);
+}

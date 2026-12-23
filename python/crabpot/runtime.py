@@ -2376,7 +2376,7 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
 
 
 def _js_m_push(receiver, *items):
-    if _JS_FROZEN and id(receiver) in _JS_FROZEN:
+    if _JS_FROZEN and id(receiver) in _JS_FROZEN and isinstance(receiver, list):
         _js_frozen_array("push", receiver, items)
     if type(receiver) is list:
         # J86-5: `_js_array` passes a list unchanged.
@@ -2384,6 +2384,8 @@ def _js_m_push(receiver, *items):
         return len(receiver)
     if isinstance(receiver, _JsProxyBase):
         return _js_px_array_method(receiver, "push", items)  # J105-RFX (RFR B3)
+    if isinstance(receiver, dict):
+        return _js_chain_method(receiver, "push", items)  # J105-G1CXc: its own or inherited `push`
     _js_array("push", receiver).extend(items)
     return len(receiver)
 
