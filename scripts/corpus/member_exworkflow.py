@@ -88,11 +88,12 @@ def row_g7(run, stage, spec, crabpot, work, clones, from_github, python):
         if emit.returncode != 0:
             raise Setup(f"--emit-runtime failed: {emit.stderr.strip()[:200]}")
         modules = []
+        submodules = set(lib.runtime_submodule_files(crabpot))
         for file in sorted(out.rglob("*.py")):
             parts = list(file.relative_to(out).with_suffix("").parts)
             if parts[-1] == "__init__":
                 parts.pop()
-            if parts in (["_regex"], ["_unidata"], ["_binary"], ["_date"], ["_inspect"], ["_node"], ["_url"], ["_class"], ["_async"], ["_object"], ["_proxy"]):  # J105-HP3, J105-PYX, J105-VR3, J105-DT1, J105-NG1, J105-NG2, J105-SY2, J105-AS1, J105-RF1, J105-RF2: runtime submodules `--emit-runtime` writes, not emitted modules
+            if len(parts) == 1 and f"{parts[0]}.py" in submodules:  # J105-HP3: runtime submodules `--emit-runtime` writes, not emitted modules (J105-RTS: the compiler's own list)
                 continue
             if parts:
                 modules.append(".".join(parts))
