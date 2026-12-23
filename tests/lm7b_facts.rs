@@ -135,3 +135,15 @@ fn a_held_promise_and_an_async_arrow_are_one_const() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn a_method_a_class_declares_wins_over_the_inline_form() {
+    agree("own_methods");
+    // Where no class declares the name, the inline form stays.
+    let src = "export function f(r: any): any { return r.startsWith('a'); }\n";
+    let code = compile(src, ERASED).unwrap();
+    assert!(
+        code.contains("r.startswith(\"a\") if type(r) is str"),
+        "{code}"
+    );
+}

@@ -586,8 +586,10 @@ impl<'s> Lowerer<'s> {
             // one argument, `r` a name not proven a `str`: the test the rows' guard makes, made at run
             // time: Python's own word for a `str` (`method.startsWith.ascii`), else the helper. No row
             // says it: a template needs a `when.receiver` type (spec 2.7, T).
+            // J105-LM7b: where a class declares the name, the receiver decides (`_js_dispatch`).
             "endsWith" | "startsWith"
                 if args.len() == 1
+                    && !self.class_method(method)
                     && !receiver.is_str
                     && is_name(&receiver.code)
                     && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
