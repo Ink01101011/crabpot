@@ -64,3 +64,9 @@ fn a_proxy_has_no_entries_of_its_own() {
 fn to_string_passes_an_object_through() {
     agree(&[fixture!("r3_to_string")]);
 }
+
+/// `{ __proto__: null } instanceof Object` is false (J105-LMR3 B5, a guard: J105-G1RT fixed it).
+#[test]
+fn a_null_prototype_is_no_object_instance() {
+    agree(&[fixture!("r4_null_prototype")]);
+}
