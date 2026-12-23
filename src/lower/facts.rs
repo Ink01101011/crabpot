@@ -1155,7 +1155,13 @@ impl<'s> Lowerer<'s> {
         if !self.is_scoped(&name) || self.catch_params.iter().any(|(n, _)| *n == name) {
             return None;
         }
-        if !self.names_global("Array") || !self.names_global("undefined") {
+        // J105-LMX1: a host's row of `undefined`, or of an operator of the test, is no core's answer for a dict.
+        if !self.names_global("Array")
+            || !self.undefined_is_cores()
+            || !["===", "!==", "==", "!=", "!", "&&", "||"]
+                .into_iter()
+                .all(rows::all_core)
+        {
             return None;
         }
         // The dict's branch does not run the test, so a host's own `Array.isArray` is not skipped.
