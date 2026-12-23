@@ -2837,7 +2837,7 @@ mod tests {
     /// J105-LM2b: a row of 4 or more required arguments has its generated cases (they panicked: J105-LM9), each of
     /// all the arguments, and each argument varies.
     #[test]
-    fn a_row_of_five_required_arguments_has_generated_cases() {
+    fn the_generator_writes_cases_of_five_required_arguments() {
         let text = "[[meaning]]\nid = \"t.five\"\njs = \"T.five\"\nwhen = { args = [\"boolean\", \"int\", \"any\", \"string\"] }\npy = \"_js_strict_eq\"\narity = [5, 6]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n";
         let d = dictionary::load(&[("t.toml", text)], crate::runtime_single()).unwrap();
         let cases = generate(&d.meanings[0], &d).unwrap();
@@ -2859,7 +2859,7 @@ mod tests {
 
     /// J105-LM2b: which rows, chosen at a generated case, answer it in the place of the tested one.
     #[test]
-    fn only_a_narrower_row_of_the_phrase_answers_a_generated_case() {
+    fn only_a_narrower_row_of_the_phrase_answers_for_the_tested_one() {
         let row = |id: &str| {
             dictionary::core()
                 .meanings

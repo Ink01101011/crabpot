@@ -576,14 +576,6 @@ fn every_verified_row_is_proven() {
     // J105-LM2b: + `new Map(...)`, `BigInt` of a number and of an int.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1
-            + 4
-            + 5
-            + 6
-            + 2
-            + 2
-            + LM1_ROWS
-            + 3
-            + 1
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2 + LM1_ROWS + 6
     );
 }
