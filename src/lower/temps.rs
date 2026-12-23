@@ -369,6 +369,9 @@ impl Lowerer<'_> {
         if let Place::Static(m) = place
             && !m.optional
             && matches!(strip(&m.object), Expression::ThisExpression(_))
+            // J105-SY3: in a function's own `this` (an object-literal method or accessor, FM3)
+            // the receiver is a value like any other: the general member path below.
+            && self.class_ctx.is_some()
         {
             return self.this_assign_expr(a, m);
         }

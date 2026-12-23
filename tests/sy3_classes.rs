@@ -128,6 +128,9 @@ fn object_literal_accessors_answer_as_node() {
         "ac17_hasownproperty_and_in",
         "ac18_symbol_key",
         "ac19_module_level_literal",
+        "ac21_descriptor_methods_get_set",
+        "ac22_merge_defs_getter_shape",
+        "ac23_this_assignment_value_outside_class",
     ] {
         answers_as_node(probe);
     }
