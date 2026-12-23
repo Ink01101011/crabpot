@@ -680,6 +680,13 @@ impl Lowerer<'_> {
             // effect; a method's receiver is still evaluated, first.
             Emit::Value => match &receiver {
                 Some(r) => format!("({}, {py})[1]", r.code),
+                // J105-LMX1: `Reflect` as a value is an object whose own functions have builtin methods' names.
+                None if matches!(call.phrase, Phrase::Global("Reflect")) => {
+                    for own in ["apply", "get", "has", "set"] {
+                        self.note_object_name(own, None);
+                    }
+                    py.to_string()
+                }
                 // J105-LM0a (X1), J105-LM1b (X2): a negative literal, or a negated loanword, is an
                 // operator in Python, so it is written in parentheses (`Number.MIN_SAFE_INTEGER`).
                 None if py.starts_with('-') => format!("({py})"),
