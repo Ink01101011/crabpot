@@ -354,12 +354,14 @@ fn q16_this_constructor() {
 /// J105-SY2 (refused): super pm parent. J105-FMX (merge of SY #87 into FM): since FM3 the
 /// function's `this` compiles; the prototype model (C06b) is what stays refused. J105-PMX (merge
 /// of PM): `Animal.prototype.speak = ...` compiles since J105-PM1; a class that extends a function
-/// constructor stays refused, now at the method it inherits from it.
+/// constructor stays refused, now at the method it inherits from it. J105-SY3: a heritage known only
+/// at run time reads an undeclared member through the chain, so the refusal is the heritage's own,
+/// when the class statement runs (`_js_cls_heritage`).
 #[test]
 fn q18_super_pm_parent() {
-    refused(
+    loud(
         "q18_super_pm_parent",
-        "this.speak() for a method the class does not declare",
+        "class extends Animal (not a compiled class) is outside the subset",
     );
 }
 

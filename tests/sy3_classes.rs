@@ -165,3 +165,30 @@ fn keyword_named_members_answer_as_node() {
         answers_as_node(probe);
     }
 }
+
+// J105-SY3 (q18): a class whose heritage is known only at run time (`extends pick()`) reads a member
+// it does not declare through the chain (`_js_get`, `_js_call_member`), as JS does; a reserved name
+// stays refused. A function-constructor heritage (q18 itself) stays a run-time refusal.
+#[test]
+fn an_open_heritage_reads_inherited_members() {
+    answers_as_node("ob02_open_base_local_class");
+    refused(
+        "ob03_open_base_reserved_names",
+        "this._js_name for a member the class does not declare",
+    );
+}
+
+// J105-SY3 (q07): `*[Symbol.iterator]()` of a class iterates as Node's; any other symbol-keyed class
+// method (a symbol held in a binding, `static [Symbol.hasInstance]`) stays refused.
+#[test]
+fn symbol_keyed_class_members() {
+    answers_as_node("sm01_class_symbol_iterator");
+    refused(
+        "sm02_class_symbol_keyed_method",
+        "static or computed method",
+    );
+    refused(
+        "sm03_class_static_symbol_hasinstance",
+        "static or computed method",
+    );
+}

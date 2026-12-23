@@ -1142,6 +1142,11 @@ struct ClassCtx {
     shadow: HashSet<String>,
     /// J105-SY2: the class's code assigns `this.constructor` (its read is then no class).
     constructor_assigned: bool,
+    /// J105-SY3 (q18): the heritage is known only at run time (`_js_cls_heritage`: a function
+    /// constructor, a class value), so a member the class does not declare may be inherited:
+    /// `this.x` is `_js_get(self, "x")` and `this.m(...)` `_js_call_member`'s, both reading the
+    /// chain as JS does.
+    open_base: bool,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value
@@ -16893,7 +16898,11 @@ impl<'s> Lowerer<'s> {
                         };
                         return Py::atom(format!("self.{method}({})", args.join(", ")));
                     }
-                    if bag || (!declared && field) {
+                    let open = !declared
+                        && !field
+                        && bag_name_ok(method, false)
+                        && self.class_ctx.as_ref().is_some_and(|class| class.open_base);
+                    if bag || (!declared && field) || open {
                         self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
@@ -16905,7 +16914,7 @@ impl<'s> Lowerer<'s> {
                             py_str(method),
                             py_str(&format!("this.{method}")),
                             arg_count(&c.arguments),
-                            if bag { ", getattr" } else { "" },
+                            if bag || open { ", getattr" } else { "" },
                             args.join(", ")
                         ));
                     }
@@ -20892,6 +20901,7 @@ impl<'s> Lowerer<'s> {
         };
         let assigned_here = types::assigned_this_members(self.text(c.span));
         ctx.constructor_assigned = assigned_here.contains("constructor");
+        ctx.open_base = dynamic_base.is_some();
         let own_bag: BTreeSet<String> = assigned_here
             .into_iter()
             .filter(|name| usable(name) && !(own.contains(name) && !own_methods.contains(name)))
@@ -22748,6 +22758,12 @@ impl<'s> Lowerer<'s> {
                         .is_some_and(|class| !class.constructor_assigned) =>
             {
                 Py::atom("type(self)")
+            }
+            Some(false)
+                if bag_name_ok(name, false)
+                    && self.class_ctx.as_ref().is_some_and(|class| class.open_base) =>
+            {
+                Py::atom(format!("_js_get(self, {})", py_str(name)))
             }
             Some(false) => {
                 let construct = format!("this.{name} for a member the class does not declare");
