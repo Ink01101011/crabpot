@@ -129,3 +129,47 @@ fn builtin_values_that_go_nowhere() {
     let stderr = run(name, sources).expect_err(node);
     assert!(stderr.contains("is outside the subset"), "{stderr}");
 }
+
+/// Row 2 (E1-E4): a literal that can reach the write answers as Node, however it gets there.
+#[test]
+fn escaping_literals_are_promoted() {
+    agree(vec![
+        fixture!("e_loop_instances", "mjs"),
+        fixture!("e_sibling_blocks", "mjs"),
+        fixture!("e_recursion", "mjs"),
+        fixture!("e_closure", "mjs"),
+        fixture!("e_stored", "mjs"),
+        fixture!("e_this_and_hooks", "mjs"),
+        fixture!("e_arguments_spread_rest", "cjs"),
+        fixture!("e_control_forms", "mjs"),
+        fixture!("e_modules", "mjs", ["lib.mjs"]),
+        fixture!("e_modules_cjs", "cjs", ["lib.cjs", "whole.cjs"]),
+        fixture!("d_proto_read_back", "mjs"),
+    ]);
+}
+
+/// Row 2 (D1-D4): a literal that cannot stays a `dict`, with the reads a `dict` has, in a unit on rule P.3.
+#[test]
+fn literals_that_stay_dicts() {
+    agree(vec![fixture!("d_shapes", "mjs")]);
+    let promoted = "const O: any = Object;\nexport function useO(): unknown { return O; }\n\
+        export function sum(i: number): any { const o: any = { a: i, b: 1 }; return o.a + o.b; }\n\
+        export function keys(i: number): number { const o: any = { a: i }; return Object.keys(o).length; }\n\
+        function get(p: any): any { return p.a; }\n\
+        export function param(i: number): any { return get({ a: i }); }\n\
+        export function out(i: number): any { return { a: i }; }\n\
+        export function same(o: any): any { const p = { a: 1 }; const q = p; o(q); return 1; }\n";
+    let plain = "export function sum(i: number): any { const o: any = { a: i }; return o.a; }\n";
+    let code = emitted(&[("src/plain.ts", plain), ("src/promoted.ts", promoted)]);
+    assert!(!promotes(&code[0]), "{}", code[0]);
+    let code = &code[1];
+    assert!(code.contains("o = {\"a\": i, \"b\": 1}"), "{code}");
+    assert!(
+        code.contains("(o[\"a\"] if \"a\" in o else _JS_UNDEFINED)"),
+        "{code}"
+    );
+    assert!(code.contains("o = {\"a\": i}"), "{code}");
+    assert!(code.contains("_get({\"a\": i})"), "{code}");
+    assert!(code.contains("return _JsObj({\"a\": i})"), "{code}");
+    assert!(code.contains("p = _JsObj({\"a\": 1})"), "{code}");
+}

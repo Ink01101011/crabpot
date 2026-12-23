@@ -16,10 +16,14 @@
 //! - P.2, followed: the receiver is a literal, or a local name whose every binding in its module is
 //!   an object literal (a `const` / `let` / `var` initializer or a plain assignment): those literals.
 //! - P.3, the unit fallback until TF2: any other receiver (a parameter, a property read, a call
-//!   result, a name bound otherwise) promotes every allocation site of the unit
-//!   (`Plan::promote_all`).
+//!   result, a name bound otherwise) may be any object that got there, so it promotes every
+//!   allocation site of the unit that can reach such a write (`Plan::promote_all`).
 //!   `Plan::causes` lists the receivers, printed as a note by `lib.rs` when
 //!   `CRABPOT_EXPLAIN_REFLECT` is set.
+//!   - J105-G1CXa: a site proven never to get there stays a `dict` (`Plan::dicts`), per literal: its
+//!     every use is one that writes no descriptor, symbol key or prototype
+//!     (`lower/reflect_flow.rs`, forms D1-D4). What is not proven is promoted, so a wrong guess
+//!     costs speed, never an answer.
 //!   - J105-G1C: the host `Object` or `Reflect` read as a value is such a site
 //!     (`lower/reflect_values.rs`): a reflective builtin reached through it is a write the lowering
 //!     never sees. J105-G1CXa: so is one read off another object (`root.Object`); neither is one
@@ -31,6 +35,9 @@
 //!   notes nothing (no key can be a symbol the unit made). J105-G1CXa: nor where the key is only
 //!   ever a primitive that is no symbol, or the receiver only ever an array; where the receiver is
 //!   only ever literals, it is a P.2 site of those (`Flow::symbol_write`).
+//!
+//! An allocation site is an object literal, `Object.create(null)` and (J105-G1CXa) `new Object()`
+//! and `Object.fromEntries(...)`. A `JSON.parse` result is none: it stays rule R's loud stop.
 //!
 //! A receiver that is `this` in a class body, a compiled class instance or a function needs no
 //! promotion (an instance gets its side record at run time; a function's own properties are
@@ -120,10 +127,13 @@ impl Binds {
 /// The unit's promotion plan, read by `Lowerer::object`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    /// Rule P.3: every allocation site of the unit is a `_JsObj`.
+    /// Rule P.3: every allocation site of the unit is a `_JsObj`, except `dicts`.
     pub promote_all: bool,
     /// Rule P.2: the literals followed to a reflective write, as (module path, span start).
     pub literals: BTreeSet<(String, u32)>,
+    /// J105-G1CXa: under `promote_all`, the sites proven never to reach a reflective write
+    /// (`Flow::dicts`), as (module path, span start).
+    pub dicts: BTreeSet<(String, u32)>,
     /// The sites that set `promote_all`, as `path:line:col: text`.
     pub causes: Vec<String>,
 }
@@ -131,13 +141,20 @@ pub struct Plan {
 impl Plan {
     /// Whether the literal at `at` of module `path` is promoted.
     pub fn promotes(&self, path: &str, at: u32) -> bool {
-        self.promote_all || self.literals.contains(&(path.to_string(), at))
+        let site = (path.to_string(), at);
+        if self.promote_all {
+            !self.dicts.contains(&site)
+        } else {
+            self.literals.contains(&site)
+        }
     }
 
     /// Whether the two plans lower the unit alike (J105-RF2: under `promote_all`, whatever else
     /// they list).
     pub fn lowers_as(&self, other: &Plan) -> bool {
-        self.promote_all == other.promote_all && self.literals == other.literals
+        self.promote_all == other.promote_all
+            && self.literals == other.literals
+            && self.dicts == other.dicts
     }
 }
 
@@ -227,6 +244,12 @@ pub fn plan<'a>(
     }
     if out.promote_all {
         out.literals.clear();
+        // J105-G1CXa: the sites no unfollowed write can reach stay dicts, per literal.
+        let prototypes = flows.values().any(|f| f.reads_prototypes);
+        for (path, flow) in flows {
+            let dicts = flow.dicts(symbols, prototypes);
+            out.dicts.extend(dicts.map(|at| (path.to_string(), at)));
+        }
     }
     out
 }
