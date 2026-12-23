@@ -45,18 +45,23 @@ the names bantamkit's hand-written modules import) out of the core, unchanged, i
 |---|---|---:|---:|
 | `_hostloop` | the erased async model and the host's loops: `_js_run_sync`, the 3.11 eager task factory, `_JsHostLoop`, `await` / `.then` / `Promise.all` / `for await` outside package mode | 49,495 | 31,100 |
 | `_console` | `console.log` and its siblings, colors on a TTY, `console.dir`, the program's exit status | 9,067 | 6,110 |
-| `_scope` | the TDZ of `let` / `const`, module cycles and ESM scope errors, the `new Error(...)` makers, private members (`#x`), sloppy-mode writes | 15,881 | 9,973 |
+| `_scope` | the TDZ marks of `let` / `const`, ESM scope errors, the `new Error(...)` makers but `ReferenceError`'s, private members (`#x`), sloppy-mode writes | 11,849 | 7,642 |
 | `_pattern` | the guards and walks of destructuring patterns (nested, open, empty, rest) | 10,736 | 7,255 |
 | `_rare` | `.shift`, `.unshift`, `.concat`, `.fill`, `.trimStart` / `.trimEnd`, `.toExponential`, `.clear`, `apply` / `bind`, `arguments`, `typeof` of a member read, `instanceof` a builtin, `atob` / `btoa` | 28,548 | 19,067 |
 | `_numeric` | `==` / `!=`, unary `+`, `**`, the bitwise and shift operators, `Math.fround` | 13,304 | 9,532 |
 
-The core is now 446,840 B source / 289,641 B shipped; all files 1,320,640 B source / 969,088 B shipped. No core function
+The core is now 450,564 B source / 291,664 B shipped; all files 1,320,332 B source / 968,780 B shipped. No core function
 calls a moved name, so no guard was added and no hot path changed: a generated module that imports a moved name gets the
 submodule's own function through the core's `__getattr__`. A name the other submodules import from the core stayed in
 the core (`_js_then_of`, `_JsBigIntPrototype`, `_JsBigIntFunction`, `_js_bigint_as_int_n`, ...), so loading `_async`,
 `_object` or `_proxy` loads nothing new; only `_node` imports `_console` (its `console` object), which is why `_console`
 comes before `_node` in the index (inlined, the bodies run in index order). Each index entry's prefixes name only names
-of its own file (exact names where a shorter prefix would also match a core name).
+of its own file (exact names where a shorter prefix would also match a core name). What raises `_JsReferenceError` stays in the core
+(`_js_tdz`, `_js_tdz_put`, `_js_cycle_get`, `_js_cycle_getattr`, `_JsPendingModule`, `_js_not_defined`,
+`_js_make_reference_error`): it is a `NameError` whose `name` is `"ReferenceError"`, and from 3.14 an uncaught one's
+last line gains "Did you mean: '_JsReferenceError'?" when the raising frame's module has fewer than 750 names (the
+core has more; `names.txt` pins each raise site in a submodule as a `nameerror` line: only `_node`'s, which predates
+the split).
 
 **What holds the layout.**
 - `tests/runtime_split.rs` `every_runtime_file_reads_only_names_it_has` runs `tests/fixtures/runtime_split/names.py`, a
