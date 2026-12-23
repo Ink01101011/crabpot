@@ -497,7 +497,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
     item may freeze the array, throw, or have an effect a frozen array must not lose: where the receiver is
     fixed the items are bound first (`_js_v1 = f()`, or the tuple of them, on the line before), else the row
     does not hold and `method.push.array` writes the site. The guarded store of a loop (`hot_stmt`) does the
-    same.
+    same. An item read before its `let` / `const` / class declaration is bound as the throw (`_js_tdz("z")`).
   - `{0} in {x}` is written where both operands are quiet or one of them is fixed.
 
   A new template that writes an operand twice, or in another order than JS, needs the same test, and a hand

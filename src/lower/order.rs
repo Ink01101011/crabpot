@@ -109,6 +109,38 @@ impl Lowerer<'_> {
             }
     }
 
+    /// J105-LMF2b: `e` is a name read before its `let` / `const` / class declaration, directly (no
+    /// function made in between, which may run later): its dead zone, Node's ReferenceError.
+    fn dead(&self, e: &Expression<'_>) -> Option<String> {
+        let Expression::Identifier(id) = strip(e) else {
+            return None;
+        };
+        let (name, pos) = (id.name.as_str(), id.span.start);
+        let at = self.scope_of(name, pos)?;
+        let vars = self.scope_vars.get(at)?;
+        if vars.iter().any(|v| v == name) {
+            return None;
+        }
+        let site = DeclSite::resolve(self.scope_all_sites.get(at)?.get(name)?, pos)?;
+        let made_between = self.def_frames.iter().any(|f| at < f.scope)
+            || self
+                .lambda_caps
+                .iter()
+                .zip(&self.lambda_start)
+                .any(|((opened, _), start)| start.is_some() && at < *opened);
+        (pos < site.at && !made_between).then(|| name.to_string())
+    }
+
+    /// The items `args` of a `push`, lowered to `items`: one read in its dead zone throws before the
+    /// array is tested, so it is written as the throw (which is not quiet).
+    pub(super) fn throw_dead(&self, args: &[Argument<'_>], items: &mut [Py]) {
+        for (arg, item) in args.iter().zip(items) {
+            if let Some(name) = arg.as_expression().and_then(|e| self.dead(e)) {
+                *item = Py::atom(format!("_js_tdz({})", py_str(&name)));
+            }
+        }
+    }
+
     /// Nothing assigns the binding `name` after its declaration.
     fn fixed_name(&self, name: &str) -> bool {
         self.var_key(name)

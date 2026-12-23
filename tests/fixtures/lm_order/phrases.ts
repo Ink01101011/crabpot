@@ -85,6 +85,24 @@ function define_data_order(): any {
 function array_holey_order(): any {
   const log: any[] = []; const f = (n: any): any => { log.push(n); return n; }; return [new Array(f(2)).length, Array(f(3)).length, log];
 }
+function date_iso_effects(): any {
+  const log: any[] = []; const f = (): any => { log.push('f'); return 0; }; return [new Date(f()).toISOString(), new Date(f()).getUTCFullYear(), log];
+}
+function args_slice_effect(): any {
+  const g = function (this: any, a: any, b: any): any { return Array.prototype.slice.call(arguments, 1); }; return g(1, 2);
+}
+function isint_elem_loop(): any {
+  const out: any[] = []; for (const r of [[1], [1.5], ['a'], []] as any[]) { if (Number.isInteger(r[0])) out.push(r[0]); else out.push('no'); } return out;
+}
+function isint_elem_nested_closure(): any {
+  const f = (r: any): any => { const g = (): any => Number.isInteger(r[1]); return [g(), Number.isInteger(r[0]) && Number.isInteger(r[1])]; }; return [f([1, 2]), f([1, 'a'])];
+}
+function isint_elem_while(): any {
+  let i = 0; const r: any[] = [1]; while (Number.isInteger(r[0]) && i < 3) { i++; r[0] = i < 2 ? i : 'x'; } return [i, r];
+}
+function entries_self_named(): any {
+  const e = function Object(v: any): any { return new Map([['mine', v]] as any); }; return [...e(1)];
+}
 function run(name: string, f: () => any): string {
   try {
     return name + ' ' + JSON.stringify(f());
@@ -122,5 +140,11 @@ export function probe(): string {
     run('max_order', max_order),
     run('define_data_order', define_data_order),
     run('array_holey_order', array_holey_order),
+    run('date_iso_effects', date_iso_effects),
+    run('args_slice_effect', args_slice_effect),
+    run('isint_elem_loop', isint_elem_loop),
+    run('isint_elem_nested_closure', isint_elem_nested_closure),
+    run('isint_elem_while', isint_elem_while),
+    run('entries_self_named', entries_self_named),
   ].join('\n');
 }

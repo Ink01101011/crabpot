@@ -453,6 +453,11 @@ impl Lowerer<'_> {
         if !d.has_fast_forms(method) || receiver.top || args.iter().any(|a| a.top) {
             return None;
         }
+        let mut args = args.to_vec();
+        if method == "push" {
+            self.throw_dead(call.args, &mut args);
+        }
+        let args = args.as_slice();
         let args_sites = call.args.iter().zip(args).map(|(arg, py)| {
             let literal = arg.as_expression().and_then(literal);
             let kind = literal.as_ref().map_or(V_ALL, |(kind, _)| kind.values());

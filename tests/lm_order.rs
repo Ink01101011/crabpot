@@ -47,13 +47,16 @@ fn a_fused_phrase_evaluates_each_operand_once_and_in_order() {
 
 /// The Python of `stmt` in a function of an unproven `r` and a function `g`.
 fn body(stmt: &str) -> String {
+    compiled(stmt, crabpot::Host::default()).unwrap_or_else(|e| panic!("{stmt}: {e}"))
+}
+
+fn compiled(stmt: &str, host: crabpot::Host) -> Result<String, String> {
     let src = format!(
         "export function f(r: any, g: any): unknown {{\n  const xs = [`${{r}}`];\n  let ys = [`${{r}}`];\n  const s = `${{r}}!`;\n  {stmt}\n  return [xs, ys, s, () => {{ ys = xs; }}];\n}}\n"
     );
-    let options = lm_support::options(crabpot::Host::default(), &[]);
-    let modules = crabpot::compile_modules(&[("src/a.ts", &src)], &options)
-        .unwrap_or_else(|e| panic!("{stmt}: {e:?}"));
-    modules[0].code.clone()
+    crabpot::compile_modules(&[("src/a.ts", &src)], &lm_support::options(host, &[]))
+        .map(|modules| modules[0].code.clone())
+        .map_err(|lines| lines.join("\n"))
 }
 
 const TEST: &str = "_JS_FROZEN and _js_frozen_write(xs, len(xs))\n    xs.";
@@ -110,6 +113,97 @@ fn an_includes_is_in_where_neither_side_changes_the_other() {
     ] {
         let code = body(stmt);
         assert!(code.contains(words), "{stmt}: no {words} in {code}");
+    }
+}
+
+/// A read before the declaration throws before the array is tested; a closure's read runs later.
+#[test]
+fn an_item_read_in_its_dead_zone_is_the_throw() {
+    let code = body("xs.push(z); const z = `${r}`; xs.push(z);");
+    assert!(
+        code.contains(&format!(
+            "_js_v1 = _js_tdz(\"z\")\n    {TEST}append(_js_v1)"
+        )),
+        "{code}"
+    );
+    assert!(code.contains(&format!("{TEST}append(z)")), "{code}");
+    let code = body("const h = () => { xs.push(z); }; const z = `${r}`; h();");
+    assert!(!code.contains("_js_tdz("), "{code}");
+}
+
+/// J105-LMF1's rule holds for the forms of this file: a host row with the core row's id is honoured, with quiet items
+/// and with items the core's template would bind first, straight and in a loop.
+#[test]
+fn a_host_row_in_the_place_of_a_template_is_honoured() {
+    const HELPER: &str = "_js_px_revocable";
+    for (id, js, when, arity, sites) in [
+        (
+            "method.push.append",
+            ".push",
+            "receiver = \"array\", position = \"statement\", arity = [1, 1]",
+            "[1, 1]",
+            &[
+                "xs.push(s);",
+                "xs.push(g());",
+                "for (const c of s) { xs.push(g(c)); }",
+            ][..],
+        ),
+        (
+            "method.push.extend",
+            ".push",
+            "receiver = \"array\", position = \"statement\", arity = [2, \"inf\"]",
+            "[2, \"inf\"]",
+            &[
+                "xs.push(s, 'b');",
+                "xs.push(g(), s);",
+                "for (const c of s) { xs.push(c, g()); }",
+                "ys.push(g(), s);",
+            ][..],
+        ),
+        (
+            "method.includes.array",
+            ".includes",
+            "receiver = \"array\", args = [\"string\"], arity = [1, 1]",
+            "[1, 1]",
+            &["return xs.includes(s);", "return xs.includes(`${g()}`);"][..],
+        ),
+    ] {
+        for refuse in [true, false] {
+            let end = if refuse {
+                "status = \"refuse\"".to_string()
+            } else {
+                format!(
+                    "status = \"verified\"\npy = \"{HELPER}\"\nreturns = \"any\"\nnode = \"{}\"",
+                    crabpot::dictionary::NODE
+                )
+            };
+            let row: toml::Table = format!(
+                "id = \"{id}\"\njs = \"{js}\"\nwhen = {{ {when} }}\narity = {arity}\noverride = true\nproof = \"p.jsonl\"\nwhy = \"HOSTREFUSED\"\n{end}\n"
+            )
+            .parse()
+            .unwrap();
+            let layer = crabpot::dictionary::host_layer(
+                "t.toml",
+                &[toml::Value::Table(row)],
+                std::path::Path::new("."),
+                false,
+            )
+            .unwrap_or_else(|e| panic!("{id}: {e}"));
+            let host = || crabpot::Host {
+                dictionary: Some(layer.clone()),
+                ..crabpot::Host::default()
+            };
+            for stmt in sites {
+                match (refuse, compiled(stmt, host())) {
+                    (true, Err(lines)) => assert!(lines.contains("HOSTREFUSED"), "{stmt}: {lines}"),
+                    (false, Ok(code)) => {
+                        assert!(code.contains(&format!("{HELPER}(")), "{stmt}: {code}");
+                        assert!(!code.contains("_js_v1"), "{stmt}: {code}");
+                    }
+                    (_, got) => panic!("{id} {stmt}: refuse {refuse}: {got:?}"),
+                }
+            }
+        }
     }
 }
 

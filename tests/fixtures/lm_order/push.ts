@@ -110,6 +110,54 @@ function push_float(): any {
 function push_callback_body(): any {
   const xs: any[] = []; const f = (v: any): any => { if (v === 2) Object.freeze(xs); return v; }; let r = 'no'; try { [1, 2, 3].forEach((v) => { xs.push(f(v)); }); } catch (e) { r = (e as Error).name; } return [xs, r];
 }
+function push_tdz(): any {
+  const xs: any[] = [1]; Object.freeze(xs); let r = 'no'; try { xs.push(z); } catch (e) { r = (e as Error).name; } const z = 5; return [r, z];
+}
+function tdz_push_plain(): any {
+  const xs: any[] = [1]; let r = 'no'; try { xs.push(z); } catch (e) { r = (e as Error).name + (e as Error).message; } const z = 5; return [r, z, xs];
+}
+function tdz_push_many(): any {
+  const xs: any[] = [1]; const log: any[] = []; Object.freeze(xs); let r = 'no'; try { xs.push(log.push(1), z); } catch (e) { r = (e as Error).name; } let z = 5; return [r, z, log];
+}
+function tdz_push_var(): any {
+  const xs: any[] = [1]; xs.push(z); var z = 5; return [xs.length, z];
+}
+function tdz_push_loop(): any {
+  const xs: any[] = []; const out: any[] = []; for (let i = 0; i < 2; i++) { try { xs.push(k); } catch (e) { out.push((e as Error).name); } const k = i; xs.push(k); } return [xs, out];
+}
+function tdz_push_closure(): any {
+  const xs: any[] = []; const f = (): any => { xs.push(z); return xs; }; const z = 5; return f();
+}
+function tdz_push_siblings(): any {
+  const xs: any[] = []; { const a = 1; xs.push(a); } { const a = 2; xs.push(a); } { try { xs.push(a); } catch (e) { xs.push((e as Error).name); } const a = 3; xs.push(a); } return xs;
+}
+function tdz_push_class(): any {
+  const xs: any[] = []; try { xs.push(K); } catch (e) { xs.push((e as Error).name); } class K {} xs.push(typeof K); return xs;
+}
+function tdz_push_fn_hoisted(): any {
+  const xs: any[] = []; xs.push(typeof h, h); function h(): number { return 1; } return [xs[0], xs[1]()];
+}
+function tdz_push_destructured(): any {
+  const xs: any[] = []; try { xs.push(b); } catch (e) { xs.push((e as Error).name); } const { a, b } = { a: 1, b: 2 }; xs.push(a, b); return xs;
+}
+function tdz_push_recursion(): any {
+  const f = (n: number): any => { const xs: any[] = []; if (n > 0) xs.push(f(n - 1)); try { xs.push(q); } catch (e) { xs.push((e as Error).name); } const q = n; xs.push(q); return xs; }; return f(2);
+}
+function push_op_valueof(): any {
+  const out: any[] = []; const o: any = { valueOf() { Object.freeze(out); return 1; } }; try { out.push(o + 1); } catch (e) { return [(e as Error).name, out.length]; } return out.length;
+}
+function push_op_lt_valueof(): any {
+  const out: any[] = []; const o: any = { valueOf() { Object.freeze(out); return 1; } }; try { out.push(o < 2, 5); } catch (e) { return [(e as Error).name, out.length]; } return out.length;
+}
+function callback_push_string(): any {
+  const out: any[] = []; const o: any = { toString() { Object.freeze(out); return 'x'; } }; try { out.push([o].map(String)); } catch (e) { return [(e as Error).name, out.length]; } return out.length;
+}
+function push_default_param(): any {
+  const f = (xs: any[], v: any = (Object.freeze(xs), 1)): any => { try { xs.push(v); } catch (e) { return (e as Error).name; } return xs.length; }; return [f([], 2), f([])];
+}
+function push_two_blocks_same_name(): any {
+  const all: any[] = []; { const xs: any[] = []; xs.push([1].concat([2])); all.push(xs.length); } { const xs: any[] = []; xs.push('q'.repeat(2), xs.length); all.push(xs); } return all;
+}
 function run(name: string, f: () => any): string {
   try {
     return name + ' ' + JSON.stringify(f());
@@ -149,5 +197,21 @@ export function probe(): string {
     run('push_module_const', push_module_const),
     run('push_float', push_float),
     run('push_callback_body', push_callback_body),
+    run('push_tdz', push_tdz),
+    run('tdz_push_plain', tdz_push_plain),
+    run('tdz_push_many', tdz_push_many),
+    run('tdz_push_var', tdz_push_var),
+    run('tdz_push_loop', tdz_push_loop),
+    run('tdz_push_closure', tdz_push_closure),
+    run('tdz_push_siblings', tdz_push_siblings),
+    run('tdz_push_class', tdz_push_class),
+    run('tdz_push_fn_hoisted', tdz_push_fn_hoisted),
+    run('tdz_push_destructured', tdz_push_destructured),
+    run('tdz_push_recursion', tdz_push_recursion),
+    run('push_op_valueof', push_op_valueof),
+    run('push_op_lt_valueof', push_op_lt_valueof),
+    run('callback_push_string', callback_push_string),
+    run('push_default_param', push_default_param),
+    run('push_two_blocks_same_name', push_two_blocks_same_name),
   ].join('\n');
 }
