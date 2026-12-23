@@ -323,7 +323,7 @@ fn a_refused_typeof_refuses_the_fused_forms_too() {
 }
 
 /// The refusing copy of the core row `id`, whose `why` starts with `why`.
-fn refusing<'a>(id: &'a str) -> (&'a str, &'a str, &'a str) {
+fn refusing(id: &str) -> (&str, &str, &str) {
     (
         id,
         "status  = \"verified\"\nwhy     = \"",
