@@ -13,8 +13,8 @@
 //!
 //! A read that is an operand of `==` / `===` / `!=` / `!==` (`global.Object === Object`,
 //! `x.constructor !== Object`) or of `typeof` hands the value to nothing and notes nothing;
-//! `x instanceof Object` and `Object.m(...)` never reach the value read. bantamkit and
-//! ex-workflow read neither name as a value, so their output does not change by one byte.
+//! `x instanceof Object` and `Object.m(...)` never reach the value read. A module that reads
+//! neither name as a value keeps its output byte for byte.
 //!
 //! Row 5 (events `event-names-order-and-symbols`): `events[type] = listener` stores a listener under
 //! a symbol its caller made, on an `Object.create(null)` the module keeps in `this._events`. A key
@@ -22,7 +22,7 @@
 //! R stops loudly). In a unit one of whose modules names `Symbol`, such a write is a site of rule P
 //! like `o[sym] = v` (`reflect::Binds::keyed`): its receiver's literals are promoted (P.2), or every
 //! literal of the unit when it is not followed (P.3). A unit that names no `Symbol` cannot make one,
-//! so its writes note nothing (bantamkit and ex-workflow name none).
+//! so its writes note nothing.
 
 use oxc_ast::ast::{
     BinaryExpression, ComputedMemberExpression, Expression, UnaryExpression, UnaryOperator,
