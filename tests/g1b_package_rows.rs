@@ -295,21 +295,6 @@ fn global_object_builtins() {
     ]);
 }
 
-/// J105-G1X (from the G1C report, core): a bound function holds own properties as a compiled function does
-/// (`w.x = 1`, keys, for-in, `Object.assign`, `delete`, `in`; at 9319c5da `'x' in bound` answered a catchable
-/// TypeError where Node answers false: silent), and `Ctor.prototype` / `instanceof` with a builtin constructor
-/// read through a value (`v.constructor`, lodash `isPrototype`, `isPlainObject`) answer Node's (at 9319c5da both
-/// stopped loudly). Fixtures are copies of G1C's r4/r8 probes, Node answers re-recorded by Node v26.13.0.
-#[test]
-fn bound_properties_and_builtin_prototype_values() {
-    agree(&[
-        fixture!("g1x_r4_bound_in_no_props", "mjs"),
-        fixture!("g1x_r4_bound_paths", "mjs"),
-        fixture!("g1x_r8_builtin_instanceof_value", "mjs"),
-        fixture!("g1x_r8_ctor_prototype_value", "mjs"),
-    ]);
-}
-
 /// J105-G1X (from the G1C report, core): `root.Promise` and `root.WeakMap` read off the global object (lodash-es
 /// `getNative(root, 'Promise')`, 36 lodash cases) are builtin values with Node's name, length, statics and tags
 /// (at 9319c5da the read stopped loudly).

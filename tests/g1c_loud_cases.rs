@@ -203,12 +203,12 @@ fn symbol_prototype() {
 }
 
 /// Row 4: an own property of a bound function (events' `_onceWrap`: `wrapped.listener = listener` on
-/// `onceWrapper.bind(state)`). It needs the core (`_JsBound` weak-referable, and the core's [[Get]], [[Delete]],
-/// keys, for-in, `in` and `Object.assign` reading the function-property table for one): that part is G1X's, proven
-/// on a throwaway copy by `J105-G1C-scripts/core-patch/r4_bound.py`, which turns `r4_bound_expando` and
-/// `r4_bound_paths` into `agree` fixtures and adds `r4_bound_in_no_props` (`'x' in bound` with no property of its
-/// own, a catchable TypeError at 39b82ad8 where Node answers `false`: a silent answer only the core can end). Until
-/// then each stops loudly here.
+/// `onceWrapper.bind(state)`). The core part is G1X's (`_JsBound` weak-referable, and the core's [[Get]], [[Delete]],
+/// keys, for-in, `in` and `Object.assign` reading the function-property table for one), first proven on a throwaway
+/// copy by `J105-G1C-scripts/core-patch/r4_bound.py`; since G1X these fixtures agree with Node.
+/// `r4_bound_in_no_props` is `'x' in bound` with no property of its own: a catchable TypeError at 39b82ad8 where Node
+/// answers `false`, a silent answer the core ended. (G1X's copies in `fixtures/g1b/` were the same probes: J105-G1CY
+/// removed them, G1CR m2.)
 #[test]
 fn bound_function_properties() {
     agree(&[
@@ -248,8 +248,8 @@ fn string_method_by_key() {
 
 /// lodash's `isPrototype` and `isPlainObject`: `Ctor.prototype` and `Ctor instanceof Ctor` with `Ctor` a builtin
 /// constructor read through a value (`value.constructor`). The builtin value's read is the core's
-/// (`_JsBuiltin._js_read`): G1X's, proven by `J105-G1C-scripts/core-patch/r8_builtin_proto.py` (with the
-/// `instanceof` branch in `_object.py` that reads it), which turns these fixtures into `agree` ones.
+/// (`_JsBuiltin._js_read`): G1X's, first proven by `J105-G1C-scripts/core-patch/r8_builtin_proto.py` (with the
+/// `instanceof` branch in `_object.py` that reads it); both stopped loudly at 9319c5da and agree with Node since G1X.
 #[test]
 fn builtin_prototype_through_a_value() {
     agree(&[
