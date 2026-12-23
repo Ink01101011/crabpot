@@ -3010,11 +3010,9 @@ def _js_m_toLowerCase(receiver):
 
 
 def _js_m_toUpperCase(receiver):
-    """ASCII only, as `.toLowerCase()`."""
+    """`s.toUpperCase()`: ASCII here, any other text by Unicode 17.0's mapping (`_unidata`)."""
     text = _js_string_receiver("toUpperCase", receiver)
-    if not text.isascii():
-        raise TypeError("crabpot: .toUpperCase() on a non-ASCII string is outside the subset")
-    return text.upper()
+    return text.upper() if text.isascii() else _js_helper("_js_unidata_upper")(text)
 
 
 def _js_m_replace(receiver, pattern, replacement):

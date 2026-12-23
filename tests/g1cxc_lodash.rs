@@ -101,3 +101,14 @@ fn string_tag_of_builtins() {
 fn own_symbol_of_builtins() {
     agree(&[fixture!("r3_own_symbol_of_builtins", "mjs")]);
 }
+
+/// Row 2: `toUpperCase()` of non-ASCII text is Unicode 17.0's full mapping, over every code point, whatever this
+/// CPython's own Unicode version.
+#[test]
+fn upper_case_of_non_ascii_text() {
+    agree(&[
+        fixture!("r2_upper", "mjs"),
+        fixture!("r2_upper_forms", "mjs"),
+        fixture!("r2_upper_sweep", "mjs"),
+    ]);
+}
