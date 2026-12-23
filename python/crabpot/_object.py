@@ -2206,15 +2206,18 @@ def _js_ob_a_type(value):
     return ("an " if kind[0] in "aeiou" else "a ") + kind
 
 
-def _js_ob_reflect_construct(target=_JS_UNDEFINED, args=_JS_UNDEFINED, new_target=_JS_UNDEFINED):
+def _js_ob_reflect_construct(target=_JS_UNDEFINED, args=_JS_UNDEFINED, *given):
     """`Reflect.construct(C, args)` of a compiled class or a builtin constructor (without a different
     `newTarget`); a function constructor is J105-PM1's. J105-RF2: a proxy's [[Construct]]."""
+    new_target = given[0] if given else target
+    if given and _js_ob_callable(target) and not _js_ob_callable(new_target):
+        raise _JsTypeError(f"{_js_ob_text(new_target)} is not a constructor")
     if isinstance(target, _JsProxyBase) and callable(target):
-        return target._px_construct(_js_ob_array_like(args), target if new_target is _JS_UNDEFINED else new_target)
+        return target._px_construct(_js_ob_array_like(args), new_target)
     if args is _JS_UNDEFINED:
         # V8 names the last argument given (`undefined is not a constructor`) when `args` is not.
         raise TypeError("crabpot: Reflect.construct without arguments is outside the subset")
-    if new_target is _JS_UNDEFINED or new_target is target:
+    if new_target is target:
         if isinstance(target, type) and _js_ob_issubclass(target):
             return target(*_js_ob_array_like(args))
         if isinstance(target, type) or type(target) is _JsBuiltin:

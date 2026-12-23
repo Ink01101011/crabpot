@@ -672,7 +672,7 @@ class _JsPxFunction(_JsPxObject):
         if trap is None:
             if isinstance(target, _JsPxFunction):
                 return target._px_construct(args, new_target)
-            return _js_ob_reflect_construct(target, list(args), _JS_UNDEFINED)
+            return _js_ob_reflect_construct(target, list(args))
         made = _js_px_call(trap, handler, [target, list(args), new_target])
         if not _js_ob_is_object(made):
             raise _JsTypeError(f"'construct' on proxy: trap returned non-object ('{_js_px_value_text(made)}')")

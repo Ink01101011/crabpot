@@ -40,3 +40,9 @@ macro_rules! fixture {
 fn a_get_prototype_of_trap_decides_for_every_kind() {
     agree(&[fixture!("trap_kinds")]);
 }
+
+/// `Reflect.construct` with a third argument that is not a constructor, `undefined` too.
+#[test]
+fn reflect_construct_checks_the_new_target() {
+    agree(&[fixture!("construct")]);
+}
