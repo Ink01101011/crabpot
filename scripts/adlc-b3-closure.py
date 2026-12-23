@@ -73,9 +73,16 @@ REFUSED_LINE = "export class Zz { v = 0; f(k: string): void { (this as any)[k] +
 REFUSAL_LINE = re.compile(r"^\S+:\d+:\d+: unsupported ")
 ASYNC = re.compile(r"\basync\b|\bawait\b")
 RUNTIME_NAME = "_crabpot_runtime.py"
-# J105-HP3: `--emit-runtime` writes the core and, beside it, each runtime submodule (`_regex.py`; `_unidata.py`, J105-PYX;
-# `_binary.py`, J105-VR3; `_date.py`, J105-DT1; `_inspect.py` and `_node.py`, J105-NG1; `_url.py`, J105-NG2; `_class.py`, J105-SY2; `_async.py`, J105-AS1; `_object.py`, J105-RF1; `_proxy.py`, J105-RF2).
-RUNTIME_FILES = {RUNTIME_NAME, "_regex.py", "_unidata.py", "_binary.py", "_date.py", "_inspect.py", "_node.py", "_url.py", "_class.py", "_async.py", "_object.py", "_proxy.py"}
+# J105-HP3: `--emit-runtime` writes the core and, beside it, each runtime submodule (`_regex.py`, ...). J105-RTS (RFR m2):
+# the set is what the compiler under test writes (`runtime_files`, filled in by `main`), not a list kept by hand.
+RUNTIME_FILES = {RUNTIME_NAME}
+
+
+def runtime_files(compiler):
+    """The files `compiler --emit-runtime` writes: the core as `RUNTIME_NAME` and each submodule beside it."""
+    with tempfile.TemporaryDirectory(prefix="crabpot-b3-rt-") as tmp:
+        subprocess.run([compiler, "--emit-runtime", str(Path(tmp) / RUNTIME_NAME)], check=True, capture_output=True)
+        return {p.name for p in Path(tmp).glob("*.py")}
 SIDECAR_SUFFIX = ".crabpot-src.json"
 HASH_SEEDS = ("0", "1", "4242")
 
@@ -649,6 +656,7 @@ def main():
     }
     try:
         require(Path(args.compiler).is_file(), f"compiler {args.compiler} does not exist")
+        RUNTIME_FILES.update(runtime_files(args.compiler))
         args.node, args.python_version = check_tools(args.python)
         if args.keep:
             require(not args.keep.exists() or not any(args.keep.iterdir()), f"--keep {args.keep} is not empty")

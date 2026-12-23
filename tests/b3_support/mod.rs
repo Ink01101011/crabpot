@@ -25,7 +25,14 @@ pub fn try_run_entry(
     entry: &str,
     function: &str,
 ) -> Result<String, String> {
-    try_run_in(name, sources, entry, function, false)
+    // J105-RTS: `CRABPOT_TEST_LAYOUT=split` runs every probe in the shipped split layout.
+    let split = std::env::var("CRABPOT_TEST_LAYOUT").is_ok_and(|v| v == "split");
+    try_run_in(name, sources, entry, function, split)
+}
+
+/// J105-RTS: `try_run` with `runtime_single()`, whatever `CRABPOT_TEST_LAYOUT` says.
+pub fn try_run_single(name: &str, sources: &[(&str, &str)], entry: &str) -> Result<String, String> {
+    try_run_in(name, sources, entry, "probe", false)
 }
 
 /// J105-RFX (RFR M3a): `try_run` in the shipped split layout: the core and each lazy submodule as
@@ -46,8 +53,13 @@ fn try_run_in(
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
     let again = crabpot::compile_modules(sources, &options()).unwrap();
     let layout = if split { "split" } else { "single" };
-    let dir =
-        std::env::temp_dir().join(format!("crabpot-b3-{name}-{layout}-{}", std::process::id()));
+    // J105-RTS: a counter too, as two tests of one file may run one probe name in one layout at once.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "crabpot-b3-{name}-{layout}-{}-{next}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();

@@ -3,7 +3,7 @@
 //! corpus (`object_cases.node.jsonl`).
 mod dr_support;
 
-use dr_support::{case_lines, exec_cases, expects_refused, rt};
+use dr_support::{case_lines, exec_cases, expects_refused, rt, rt_single};
 
 const CORPUS: &str = include_str!("fixtures/dr/object_cases.json");
 const NODE: &str = include_str!("fixtures/dr/object_cases.node.jsonl");
@@ -120,8 +120,10 @@ print(rt._js_regexp_program("x0", "") is first)
 fn plan_gets_the_tree_of_one_parse() {
     // Controller addendum (DR-T2R): `_js_regexp_fast_plan` trusts that `ast` was parsed from
     // `source`, so the program makes one parse and hands that very tree (and that source and
-    // flags) to the planner.
-    let out = rt(r#"
+    // flags) to the planner. J105-RTS: it replaces two of `rt`'s functions, which only the inlined
+    // layout's engine calls through `rt`.
+    let out = rt_single(
+        r#"
 calls = []
 parse = rt._js_regexp_parse
 plan = rt._js_regexp_fast_plan
@@ -138,7 +140,8 @@ program = rt._js_regexp_program("^a+$", "u")
 print([c[0] for c in calls])
 print(calls[0][1:3] == calls[1][1:3], calls[0][3] is calls[1][3], program.ast is calls[0][3])
 print(program.fast is not None, program.engine is None)
-"#)
+"#,
+    )
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(out, "['parse', 'plan']\nTrue True True\nTrue True\n");
 }

@@ -12,16 +12,18 @@
   "G7b": "B3 61/61, R16 72/72, methodologies all match"
  },
  "limits": {
-  "runtime": 560000,
-  "shipped": 380000,
+  "runtime": 455000,
+  "shipped": 309000,
   "submodule_max": 150000,
-  "total": 1500000
+  "total": 1500000,
+  "shipped_total": 1000000
  },
  "sizes": {
-  "runtime": 559029,
-  "shipped": 357432,
+  "runtime": 450564,
+  "shipped": 291664,
   "submodule_max": 142688,
-  "total": 1305798
+  "total": 1320332,
+  "shipped_total": 968780
  },
  "corpus": {
   "as_is": {
@@ -740,9 +742,9 @@
  "g6": {
   "state": "compiles",
   "refusal_lines": 0,
-  "outputs": 80,
+  "outputs": 86,
   "imports": {
-   "modules": 80,
+   "modules": 86,
    "failed": 0
   },
   "identical": 5,
@@ -779,7 +781,7 @@
    "maybe-float": 33,
    "proven-receiver-direct": 2,
    "regex-engine": 58,
-   "runtime-emission": 73,
+   "runtime-emission": 79,
    "sidecar": 65,
    "sort-claim": 1,
    "swap-tuple": 2,

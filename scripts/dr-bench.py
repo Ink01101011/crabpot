@@ -125,8 +125,11 @@ def main():
     cur = os.path.join(cur_dir, "_crabpot_runtime.py")
     emit_runtime(args.compiler, cur)
     runtime_source = os.path.join(ROOT, "python/crabpot/runtime.py")
-    row("runtime bytes (RUNTIME)", os.path.getsize(runtime_source), "B", 560_000)
-    row("shipped bytes (--emit-runtime)", os.path.getsize(cur), "B", 380_000)
+    row("runtime bytes (RUNTIME)", os.path.getsize(runtime_source), "B", 455_000)
+    row("shipped bytes (--emit-runtime)", os.path.getsize(cur), "B", 309_000)
+    # J105-RTS (owner ruling 2026-12-22 "total runtime size"): every file `--emit-runtime` writes, each stripped.
+    shipped_all = sum(os.path.getsize(os.path.join(cur_dir, n)) for n in os.listdir(cur_dir) if n.endswith(".py"))
+    row("shipped bytes, all files (--emit-runtime)", shipped_all, "B", 1_000_000)
 
     if wanted("import"):
         now = import_ms(cur_dir)

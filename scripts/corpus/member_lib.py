@@ -14,6 +14,17 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
+def runtime_submodule_files(crabpot):
+    """J105-RTS (RFR m2): the runtime submodule files (`_regex.py`, ...) `crabpot --emit-runtime` writes beside the core,
+    sorted: what the compiler under test ships, so a new submodule needs no edit in any gate script."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="crabpot-rt-") as tmp:
+        core = Path(tmp) / "_core.py"
+        subprocess.run([str(crabpot), "--emit-runtime", str(core)], check=True, capture_output=True)
+        return sorted(p.name for p in Path(tmp).glob("*.py") if p != core)
+
+
 def load_sibling(name):
     sys.dont_write_bytecode = True  # leave no __pycache__ beside the scripts
     spec = importlib.util.spec_from_file_location(f"corpus_{name}", HERE / f"{name}.py")
