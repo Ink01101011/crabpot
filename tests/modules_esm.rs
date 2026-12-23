@@ -65,7 +65,15 @@ fn run(case: &str) -> String {
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    std::fs::write(package.join("_crabpot_runtime.py"), crabpot::RUNTIME).unwrap();
+    // J105-RTS: the core alone was enough while no helper these cases reach lived in a submodule; the
+    // layout `--emit-runtime` writes is the core and every submodule beside it.
+    for (file, text) in crabpot::runtime_files(
+        "_crabpot_runtime",
+        Some("._crabpot_runtime"),
+        &crabpot::Host::default(),
+    ) {
+        std::fs::write(package.join(file), text).unwrap();
+    }
     for (module, repeated) in modules.iter().zip(&again) {
         assert_eq!(
             module.code, repeated.code,

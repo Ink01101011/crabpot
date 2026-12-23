@@ -1,7 +1,8 @@
 """G6: bantamkit's `runtime-ts/src` at the pinned SHA, compiled by the crabpot under test, then checked.
 
 Stages the member (members/bantamkit.toml, manifest verified), runs its five regenerate commands, and requires:
-  1. 0 refusals and all 80 outputs (69 until J105-HP3 emitted the runtime's `_regex.py` beside its core, 70 until J105-PYX added `_unidata.py`, 71 until J105-VR3 added `_binary.py`, 72 until J105-DT1 added `_date.py`, 73 until J105-NG1 added `_inspect.py`, 74 until it added `_node.py`, 75 until J105-NG2 added `_url.py`, 76 until J105-SY2 added `_class.py`, 77 until J105-AS1 added `_async.py`, 78 until J105-RF1 added `_object.py`, 79 until J105-RF2 added `_proxy.py`);
+  1. 0 refusals and all outputs: members/bantamkit.toml's `outputs` plus one per runtime submodule file the compiler's
+     `--emit-runtime` writes (J105-RTS: 80 at main 8b5117ce, 86 with J105-RTS; before: 69 until J105-HP3 emitted the runtime's `_regex.py` beside its core, 70 until J105-PYX added `_unidata.py`, 71 until J105-VR3 added `_binary.py`, 72 until J105-DT1 added `_date.py`, 73 until J105-NG1 added `_inspect.py`, 74 until it added `_node.py`, 75 until J105-NG2 added `_url.py`, 76 until J105-SY2 added `_class.py`, 77 until J105-AS1 added `_async.py`, 78 until J105-RF1 added `_object.py`, 79 until J105-RF2 added `_proxy.py`);
   2. every generated module imports (ONE fresh interpreter, the gate Python, only the generated modules: bantamkit's
      hand-written modules are not staged);
   3. each output file classified against the `_generated/` bantamkit commits at the pin: `identical`, or `changed`
@@ -1716,6 +1717,13 @@ def main(argv=None):
         spec = stage.load_member("bantamkit")
         pin = spec["repo"][0]["sha"]
         allow, rules = load_allow(args.allow)
+        # J105-RTS (RFR m2): the runtime submodule files are the compiler's own list, not one kept by hand
+        submodules = lib.runtime_submodule_files(crabpot)
+        for c in allow["class"]:
+            if c.get("new_runtime_files"):
+                c["new_files"] = [*c.get("new_files", []), *submodules]
+                c["files"] += len(submodules)
+        spec["outputs"] += len(submodules)
         if allow["pin"] != pin:
             raise Setup(f"allow-list pins {allow['pin']}, the member pins {pin}: re-pin both in one PR")
         try:

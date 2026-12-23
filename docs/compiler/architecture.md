@@ -28,9 +28,56 @@ loads when the first non-ASCII fold or group name needs one, so an ASCII-only re
 the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unicode is not 17.0 and for a U+03A3; `_binary`
 (J105-VR3), `_date` (J105-DT1), `_url` (J105-NG2) and `_async` (J105-AS1) below; `_class` (J105-SY2): `super.x` and
 run-time heritage of a class that extends a compiled class; `_object` (J105-RF1: descriptors, symbol keys, Reflect) and
-`_proxy` (J105-RF2: Proxy, docs/compiler/object-model.md 7.1); `_node` comes with the job that adds its code). A program that never needs a submodule never loads
-it. Limits: core 455,000 B source / 309,000 B shipped, each submodule 150,000 B, all files together 1,500,000 B source (owner ruling 2026-12-22 "total runtime size", was 800,000 by Q-P6-3); before GT1 unit J105-RTS ships
-(`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`).
+`_proxy` (J105-RF2: Proxy, docs/compiler/object-model.md 7.1); `_node` comes with the job that adds its code; and the
+six of J105-RTS below: `_hostloop`, `_console`, `_scope`, `_pattern`, `_rare`, `_numeric`). A program that never needs a
+submodule never loads it. Limits (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`,
+`shipped_total_size`; `scripts/corpus/gate.py` `LIMITS`): core 455,000 B source / 309,000 B shipped, each submodule
+150,000 B source, all files together 1,500,000 B source and 1,000,000 B shipped (owner ruling 2026-12-22 "total runtime
+size"; the source total was 800,000 by Q-P6-3). `--emit-runtime` writes every file in its shipped form (`crabpot::shipped`:
+comments and docstrings stay in the source).
+
+**The J105-RTS split (owner ruling 2026-12-22 "core limit").** The P6 jobs grew the core to 559,029 B (357,432 shipped)
+under a temporary 560,000 / 380,000. J105-RTS moved code that bantamkit's and ex-workflow's generated modules never reach
+(the B3 closure, DR-R16, G7 meth and G6's 80 modules: the names they import, closed over the core's call graph, plus
+the names bantamkit's hand-written modules import) out of the core, unchanged, into six new submodules:
+
+| submodule | holds | source | shipped |
+|---|---|---:|---:|
+| `_hostloop` | the erased async model and the host's loops: `_js_run_sync`, the 3.11 eager task factory, `_JsHostLoop`, `await` / `.then` / `Promise.all` / `for await` outside package mode | 49,495 | 31,100 |
+| `_console` | `console.log` and its siblings, colors on a TTY, `console.dir`, the program's exit status | 9,067 | 6,110 |
+| `_scope` | the TDZ marks of `let` / `const`, ESM scope errors, the `new Error(...)` makers but `ReferenceError`'s, private members (`#x`), sloppy-mode writes | 11,849 | 7,642 |
+| `_pattern` | the guards and walks of destructuring patterns (nested, open, empty, rest) | 10,736 | 7,255 |
+| `_rare` | `.shift`, `.unshift`, `.concat`, `.fill`, `.trimStart` / `.trimEnd`, `.toExponential`, `.clear`, `apply` / `bind`, `arguments`, `typeof` of a member read, `instanceof` a builtin, `atob` / `btoa` | 28,548 | 19,067 |
+| `_numeric` | `==` / `!=`, unary `+`, `**`, the bitwise and shift operators, `Math.fround` | 13,304 | 9,532 |
+
+The core is now 450,564 B source / 291,664 B shipped; all files 1,320,332 B source / 968,780 B shipped. No core function
+calls a moved name, so no guard was added and no hot path changed: a generated module that imports a moved name gets the
+submodule's own function through the core's `__getattr__`. A name the other submodules import from the core stayed in
+the core (`_js_then_of`, `_JsBigIntPrototype`, `_JsBigIntFunction`, `_js_bigint_as_int_n`, ...), so loading `_async`,
+`_object` or `_proxy` loads nothing new; only `_node` imports `_console` (its `console` object), which is why `_console`
+comes before `_node` in the index (inlined, the bodies run in index order). Each index entry's prefixes name only names
+of its own file (exact names where a shorter prefix would also match a core name). What raises `_JsReferenceError` stays in the core
+(`_js_tdz`, `_js_tdz_put`, `_js_cycle_get`, `_js_cycle_getattr`, `_JsPendingModule`, `_js_not_defined`,
+`_js_make_reference_error`): it is a `NameError` whose `name` is `"ReferenceError"`, and from 3.14 an uncaught one's
+last line gains "Did you mean: '_JsReferenceError'?" when the raising frame's module has fewer than 750 names (the
+core has more; `names.txt` pins each raise site in a submodule as a `nameerror` line: only `_node`'s, which predates
+the split).
+
+**What holds the layout.**
+- `tests/runtime_split.rs` `every_runtime_file_reads_only_names_it_has` runs `tests/fixtures/runtime_split/names.py`, a
+  free-name check over every runtime file (symtable): a submodule reads only builtins, its own names and what its import
+  from the core names, never `globals()` (its own namespace: `_js_helper(name)` reads the core's); the code a submodule
+  runs at import reads no name of a later submodule; the core's reads no submodule name. The core functions that read a
+  submodule's name without `_js_submodule(...)` (they hold a value only that submodule makes) and the submodule imports
+  that load another submodule are pinned in `names.txt`, so a new one is a decision. `the_free_name_check_reports_a_missing_import`
+  is its red proof (a dropped import, a `globals()` read, an import-time read of a later submodule).
+- `fixtures_answer_alike_in_both_layouts` runs every probe fixture of 24 fixture directories in the shipped split
+  layout and in `runtime_single()` and requires the same answer (or the same error).
+- `CRABPOT_TEST_LAYOUT=split cargo test` runs the whole suite's `tests/b3_support` and `tests/dr_support` programs in the
+  shipped split layout (stripped files, as `--emit-runtime` writes them) instead of `runtime_single()`; two white-box
+  tests that replace an engine global through `rt` run inlined only (`rt_single`).
+- The gate scripts take the list of runtime files from the compiler under test (`member_lib.runtime_submodule_files`,
+  `adlc-b3-closure.py` `runtime_files`, `dr-r16/run.sh`), so a new submodule needs only its file and its two index lines.
 
 **How a name in a submodule is reached.** Generated modules do not change: they import every runtime name from
 the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).

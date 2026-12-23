@@ -18,11 +18,12 @@ const BUDGET_PATH: &str = concat!(
 
 #[test]
 fn runtime_size() {
-    // Owner ruling 2026-12-22 (core limit): 560,000 / shipped 380,000 only while the P6 branches merge; unit J105-RTS
-    // splits the core back to <= 455,000 / 309,000 before GT1. Total 800,000 is Q-P6-3.
     // DR16: `crabpot::RUNTIME` (the core since J105-HP3) is at most 455,000 bytes (was 450,000; raised by DR-T22, see spec DR16).
+    // Owner ruling 2026-12-22 (core limit): 560,000 / shipped 380,000 only while the P6 branches merged; J105-RTS moved
+    // the cold code into lazy submodules (`_hostloop`, `_console`, `_scope`, `_pattern`, `_rare`, `_numeric`) and
+    // restored 455,000 / 309,000.
     assert!(
-        crabpot::RUNTIME.len() <= 560_000,
+        crabpot::RUNTIME.len() <= 455_000,
         "RUNTIME is {} bytes",
         crabpot::RUNTIME.len()
     );
@@ -36,7 +37,7 @@ fn shipped_size() {
     // rewrite of the fast translator, which its exact agreement with `translate_regex` (DR7) forbids.
     let shipped = crabpot::shipped(crabpot::RUNTIME, crabpot::host::DEFAULT_SHIPPED_NOTE);
     assert!(
-        shipped.len() <= 380_000,
+        shipped.len() <= 309_000,
         "the shipped runtime is {} bytes",
         shipped.len()
     );
@@ -52,7 +53,7 @@ fn submodule_sizes() {
 
 #[test]
 fn total_size() {
-    // Owner ruling 2026-12-22 "total runtime size": 1,500,000 source; J105-RTS adds a shipped total of 1,000,000.
+    // Owner ruling 2026-12-22 "total runtime size": 1,500,000 source (`shipped_total_size` holds the shipped 1,000,000).
     // J105-HP3: the core and every submodule together are at most 650,000 bytes; owner ruling Q-P6-3
     // (RULINGS-P1-2026-12-20): 800,000 (J105-NG2 brings `_url`).
     let total = crabpot::RUNTIME.len()
@@ -61,6 +62,27 @@ fn total_size() {
             .map(|(_, text)| text.len())
             .sum::<usize>();
     assert!(total <= 1_500_000, "the runtime is {total} bytes in all");
+}
+
+#[test]
+fn shipped_total_size() {
+    // Owner ruling 2026-12-22 "total runtime size" (J105-RTS): every file `--emit-runtime` writes (the core and each
+    // submodule, each stripped as `crabpot::shipped` strips the core) is at most 1,000,000 bytes in all.
+    let files = crabpot::runtime_files("_crabpot_runtime", None, &crabpot::Host::default());
+    assert_eq!(files.len(), 1 + crabpot::RUNTIME_SUBMODULES.len());
+    for (name, text) in &files[1..] {
+        let source = crabpot::RUNTIME_SUBMODULES
+            .iter()
+            .find(|(n, _)| format!("{n}.py") == *name)
+            .unwrap()
+            .1;
+        assert!(text.len() < source.len(), "{name} is not shipped stripped");
+    }
+    let total: usize = files.iter().map(|(_, text)| text.len()).sum();
+    assert!(
+        total <= 1_000_000,
+        "the shipped runtime is {total} bytes in all"
+    );
 }
 
 #[test]

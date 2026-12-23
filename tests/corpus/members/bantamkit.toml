@@ -6,11 +6,13 @@
 # J105-HP3: `--emit-runtime` now also writes the runtime's `_regex.py` submodule beside `_ts2py_runtime.py`; 70 until
 # J105-PYX added `_unidata.py`; 71 until J105-VR3 added `_binary.py`; 72 until J105-DT1 added `_date.py`; 73 until J105-NG1 added `_inspect.py`; 74 until it added `_node.py`;
 # 75 until J105-NG2 added `_url.py`; 76 until J105-SY2 added `_class.py`; 77 until J105-AS1 added `_async.py`;
-# 78 until J105-RF1 added `_object.py`; 79 until J105-RF2 added `_proxy.py`).
+# 78 until J105-RF1 added `_object.py`; 79 until J105-RF2 added `_proxy.py`). J105-RTS (RFR m2): `outputs` counts the
+# outputs without the runtime submodule files; member_bantamkit.py adds one per file the compiler's `--emit-runtime`
+# writes beside the core (80 with the eleven of main 8b5117ce, 86 with J105-RTS's seventeen).
 name = "bantamkit"
 manifest = "bantamkit.sha256"
 gate = "G6"
-outputs = 80
+outputs = 69
 
 [[repo]]
 name = "bantamkit"
