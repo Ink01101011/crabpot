@@ -64,3 +64,9 @@ fn sort_keeps_what_its_comparator_pushed() {
 fn an_object_as_a_key_may_be_a_symbol() {
     agree(&[fixture!("object_keys")]);
 }
+
+/// `for (const [w] of xs)` over items with their own iterator or a proxy; `valueOf` with arguments.
+#[test]
+fn an_item_of_a_for_of_iterates() {
+    agree(&[fixture!("for_items")]);
+}

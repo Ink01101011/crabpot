@@ -927,7 +927,7 @@ def _js_m_toExponential(receiver):
     return sign + head + "e" + ("+" if power >= 0 else "-") + str(abs(power))
 
 
-def _js_m_valueOf(receiver, _js_text=None):
+def _js_m_valueOf(receiver, *, _js_text=None):
     """J105-DT1: `x.valueOf()`: a Date's time value; a number, string or boolean is itself (its
     wrapper's `valueOf`). Any other receiver is outside the subset; J105-RFX (RFR B6): `_js_text`."""
     if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
