@@ -435,7 +435,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `^`, `<<`, `>>` and `>>>` (`**`, `==`, `!=`, `unary+`, `void` and `truthy` were rows before). Guard keys of
   section 3: `left`, `operand` and, for `instanceof`, `right`. The unit that adds an
   operator's site sets its flag in `OPERATORS` (`src/dictionary.rs`; `pick_op` asserts it): J105-LM5 did for
-  `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`). Until then such a row in a host file is a load error (`the lowering consults only
+  `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`), and
+  J105-LM5b for `===`, `!==`, `??`, `&&` and `||` (5.4e). Until then such a row in a host file is a load error (`the lowering consults only
   the operators ...`), as it was before, so that no host row is ignored in silence; a core row loads and
   fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` is given the right
   operand as its helper takes it: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its
@@ -1126,10 +1127,10 @@ the base `_js_in` and `_js_delete` test for:
   loanword alone when the operand is pure. With no row holding, the site is refused with today's
   text (`loose equality other than == null`, `operator +`, `operator void`).
 - **The lowering's own code for an unguarded row** (as `Pick::Base`, 5.4d): `x == null` /
-  `x != null` keep `_js_is_nullish` (the `op:==` row's meaning on a null literal), and `op:truthy`
-  is the lowering's `truthy`: a proven boolean as it is, a proven string `s != ""`, a proven number
-  named once `n != 0 and n == n`, else `_js_truthy`. Section 2.3 has no emit form for these (an
-  identity, a comparison with a constant), so they stay code; a more specific (host) row is written
+  `x != null` kept `_js_is_nullish` (the `op:==` row's meaning on a null literal) until J105-LM5b made it a
+  row, and `op:truthy` is the lowering's `truthy`: a proven boolean as it is, a proven string `s != ""`, a proven number
+  named once `n != 0 and n == n`, else `_js_truthy`. Section 2.3 has no emit form for these (a
+  comparison with a constant), so they stay code; a more specific (host) row is written
   by the dictionary. The `&&` / `||` helpers (`_js_and`, `_js_or`, the walrus forms) test with
   `_js_truthy` directly and do not consult the row.
 - **Core rows** (`dictionary/ecma/operator.toml`, 11): `op.loose-eq` / `op.loose-ne` (`_js_loose_eq`,
@@ -1139,6 +1140,24 @@ the base `_js_in` and `_js_delete` test for:
   `((a) ? true : false)`. A generated case of an unguarded row that a more specific row of the same
   phrase answers (two generated numbers at `op:==` select the binop row) still compares with Node
   and does not fail the selection check; a hand case must select its row.
+- **Equality and the logical operators** (J105-LM5b, M22):
+  - `x === null` and `x === undefined` are the `is` rows `op.strict-eq.null` / `.undefined`, `!==` the `is not`
+    rows `op.strict-ne.*`. The site is asked with the written `null` or `undefined` on the right, whichever side
+    it stands on. A value only proven `undefined` is not told to the row: it is compared by the general one.
+  - Two proven strings or numbers are the `same-string` / `same-number` rows; the rest is `op.strict-eq`
+    (`_js_strict_eq`). There is no general `op:!==` row: where none holds, `a !== b` is `not` of the `op:===`
+    row, as JS defines it. For the core's `op.strict-eq` the lowering writes Python `==` itself where one operand
+    is proven a string, and `_js_num(a) == _js_num(b)` for two booleans (a `binop` row needs both operands
+    proven, and writes no `_js_num` around a boolean).
+  - `typeof x === "string"` stays one test (`isinstance(x, str)`) while both `op.typeof` and the `same-string` row
+    are the core's; otherwise the two are written apart.
+  - `x == null` and `x == undefined`, on either side, are the row `op.loose-eq.null` (`_js_is_nullish`, given the
+    tested value only; any other helper is given both); `!=` is its `not`, unless a more specific `op:!=` row holds.
+  - `op.coalesce`, `op.and`, `op.or`: the helper is given the left operand and a function of no arguments for the
+    right one. For the core's own helper the lowering also writes `<helper>_value(a, b)` (a right side with no
+    effect), a conditional expression (one that assigns or awaits) and Python's `and` / `or` (two booleans). A
+    host row's helper is always given the function; a right side that assigns or awaits is then refused.
+  - The compound assignments (`??=`, `&&=`, `||=`) ask no row yet.
 - **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
   722b5ed), so it has no row.
 
