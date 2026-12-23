@@ -199,16 +199,14 @@ impl<'s> Lowerer<'s> {
                     spread = true;
                 }
                 ObjectPropertyKind::ObjectProperty(p) => {
-                    // J105-LM7c: a key that spells a builtin method (`object_methods.rs`).
-                    match p.key.as_expression().map(strip) {
-                        Some(Expression::StringLiteral(s)) => {
-                            if let Some(key) = s.value.as_str() {
-                                self.note_object_name(key);
-                            }
+                    // J105-LM7c: a key that spells a builtin method (`object_names.rs`).
+                    match &p.key {
+                        PropertyKey::StaticIdentifier(id) => {
+                            self.note_object_name(id.name.as_str());
                         }
-                        _ => {
-                            if let PropertyKey::StaticIdentifier(id) = &p.key {
-                                self.note_object_name(id.name.as_str());
+                        key => {
+                            if let Some(key) = key.as_expression() {
+                                self.note_object_key(key);
                             }
                         }
                     }

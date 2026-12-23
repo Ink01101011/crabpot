@@ -44,3 +44,24 @@ fn agree(group: &str) {
 fn an_own_property_that_is_no_function_is_called_as_node_does() {
     agree("not_a_function");
 }
+
+/// The name of an own property may be written by a constant key, a pattern's target or a builtin that defines it.
+#[test]
+fn an_own_property_named_by_a_constant_key_is_seen() {
+    agree("known_keys");
+}
+
+/// A binding that shadows the `const` a key names, or a key that never spells a method, declares nothing.
+#[test]
+fn a_key_that_names_no_method_declares_none() {
+    for write in [
+        "const K = 'size'; export function f(o: any): any { o[K] = 1; return o; }",
+        "export function f(o: any): any { for (let i = 0; i < 3; i++) o[i] = 'toString'; o[1 * 2] = 1; o[Symbol.iterator] = 1; return o; }",
+        "const K = 'toString'; export function f(o: any): any { const K = 'size'; o[K] = 1; return o; }",
+    ] {
+        let src =
+            format!("{write}\nexport function hex(r: any): any {{ return r.toString(16); }}\n");
+        let code = crabpot::compile(&src, "src/main.ts", &b3_support::options()).unwrap();
+        assert!(!code.contains("_js_call_member("), "{write}: {code}");
+    }
+}

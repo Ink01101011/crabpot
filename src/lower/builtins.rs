@@ -1156,7 +1156,7 @@ impl<'s> Lowerer<'s> {
         {
             return None;
         }
-        self.note_defined_name(c); // J105-LM7c
+        self.note_defining_call(method, c); // J105-LM7c
         let args: Vec<&Expression<'_>> = c
             .arguments
             .iter()

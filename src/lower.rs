@@ -46,6 +46,7 @@ mod loops;
 mod members;
 mod module;
 mod object_methods;
+mod object_names;
 mod operators;
 mod order;
 mod patterns;
@@ -962,7 +963,11 @@ pub struct Lowerer<'s> {
     pub reflect_binds: crate::reflect::Binds,
     /// J105-LM7c (`object_methods.rs`): the builtin method names an object of this module declares
     /// itself, and those a call here would answer differently for such an object.
-    pub object_names: HashSet<String>,
+    object_names: HashSet<String>,
+    /// J105-LMF6 (`object_names.rs`): the bindings an object's computed key reads, and what each
+    /// `const` of this module spells as a key, where its initializer says.
+    key_reads: BTreeSet<Key>,
+    const_keys: HashMap<Key, object_names::KeyText>,
     pub object_asks: HashSet<String>,
     /// J105-LM7c: the parameters whose defaults are being lowered: their UTF-16 views are not
     /// written yet (`param_defaults`, `units_of`).
