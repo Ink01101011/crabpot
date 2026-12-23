@@ -19,6 +19,8 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+pub mod template;
+
 /// The Node version every core proof runs on (spec 2.1 `node`, 5.3).
 pub const NODE: &str = "26.13.0";
 
@@ -27,6 +29,23 @@ const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
 
 /// The operators an `emit = "binop"` row may write (spec 2.3).
 const BINOPS: &[&str] = &["==", "!=", "<", "<=", ">", ">=", "+", "-", "*"];
+
+/// J105-LM7: the methods whose core rows with a `when.receiver` type are FAST FORMS (`Meaning::fast`):
+/// what the phrase's general row means, said in fewer steps for a receiver proven that type.
+/// `fast_method` (`lower/builtins.rs`) asks for them once the lowering has lowered the operands its
+/// own way, so they do not make the phrase a typed one (`Dictionary::typed`).
+const FAST_METHODS: &[&str] = &[
+    "codePointAt",
+    "endsWith",
+    "includes",
+    "indexOf",
+    "join",
+    "push",
+    "replace",
+    "slice",
+    "startsWith",
+    "toString",
+];
 
 /// J105-OP1: the operators an `op:<operator>` row may name (spec 2.2), how many operands each takes,
 /// and whether the lowering consults its rows. `unary+` is the prefix `+x` (spec 3: a unary
@@ -341,6 +360,8 @@ pub enum Emit {
     Call,
     Value,
     Binop,
+    /// J105-LM7 (T): `py` is a text of the fixed list `template::TEMPLATES`.
+    Template,
 }
 
 /// Where the phrase stands (spec 3 `position`).
@@ -648,6 +669,8 @@ pub struct Meaning {
     /// J105-LM0a (B, spec 2.7): the Python literals written before the call's arguments (after a
     /// method's receiver), as the row writes them.
     pub bind: Vec<String>,
+    /// J105-LM7: a fast form of the core (`FAST_METHODS`).
+    pub fast: bool,
     /// The file the row was read from (below `dictionary/` for core rows).
     pub file: String,
 }
@@ -740,9 +763,19 @@ impl Dictionary {
     /// as before). Rules 3 and 4 make the rows that hold at one site a chain, so one is more
     /// specific than every other; were it not so, `None` (the caller's refusal is loud).
     pub fn select(&self, js: &str, site: &Site) -> Option<&Meaning> {
+        self.select_where(js, site, |_| true)
+    }
+
+    /// J105-LM7: `select` among the rows of `js` that `may` answer here.
+    pub fn select_where(
+        &self,
+        js: &str,
+        site: &Site,
+        may: impl Fn(&Meaning) -> bool,
+    ) -> Option<&Meaning> {
         let holding: Vec<&Meaning> = self
             .rows_of(js)
-            .filter(|row| row.guard.holds(site))
+            .filter(|row| row.guard.holds(site) && may(row))
             .collect();
         holding
             .iter()
@@ -770,9 +803,14 @@ impl Dictionary {
     }
 
     /// J105-GE1: some call row of `js` reads type facts (`receiver`, `args`), so the site's receiver
-    /// and arguments are lowered before a row is chosen.
+    /// and arguments are lowered before a row is chosen. J105-LM7: a fast form does not count.
     pub fn typed(&self, js: &str) -> bool {
-        self.call_rows(js).any(|row| row.guard.typed())
+        self.call_rows(js).any(|row| row.guard.typed() && !row.fast)
+    }
+
+    /// J105-LM7: `method` has fast forms.
+    pub fn has_fast_forms(&self, method: &str) -> bool {
+        FAST_METHODS.contains(&method)
     }
 
     /// J105-LM0b (P): some row means a read of the property `name`.
@@ -1440,9 +1478,13 @@ fn check_meaning(
     let index = raw.returns.is_some_and(|r| r.index);
     let returns = raw.returns.map(|r| r.kind);
     // J105-LM0c (I): the fact is of a helper's answer; `protos = ["Date"]` claims no type (DTX).
-    if index && (emit != Emit::Call || matches!(raw.protos.as_deref(), Some([p]) if p == "Date")) {
+    if index
+        && (!matches!(emit, Emit::Call | Emit::Template)
+            || matches!(raw.protos.as_deref(), Some([p]) if p == "Date"))
+    {
         return Err(row(
-            "returns = \"index\" is for emit = \"call\" rows, not of a Date".to_string(),
+            "returns = \"index\" is for emit = \"call\" and \"template\" rows, not of a Date"
+                .to_string(),
         ));
     }
     let verified = raw.status == Status::Verified;
@@ -1464,6 +1506,10 @@ fn check_meaning(
                     BINOPS.join(" ")
                 )));
             }
+        }
+        // J105-LM7 (T): a text of the fixed list, with the guard its words need.
+        Some(py) if emit == Emit::Template => {
+            template::check(py, &js, &guard, arity).map_err(row)?;
         }
         // J105-LM0a (X1): a numeric literal, the constant itself (no helper, no runtime bytes).
         Some(py) if is_numeric_literal(py) => {
@@ -1538,7 +1584,7 @@ fn check_meaning(
                 ));
             }
         }
-        Emit::Call => {}
+        Emit::Call | Emit::Template => {}
     }
     if verified && returns.is_none() {
         return Err(row(
@@ -1617,6 +1663,10 @@ fn check_meaning(
                 .map_err(|_| row("callback must be a non-negative integer".to_string()))?,
         ),
     };
+    let fast = layer == Layer::Core
+        && guard.receiver != V_ALL
+        && guard.position != Some(Position::Value)
+        && matches!(&js, Js::Method(m) if FAST_METHODS.contains(&m.as_str()));
     Ok(Meaning {
         id: raw.id,
         js,
@@ -1638,6 +1688,7 @@ fn check_meaning(
         warn: raw.warn,
         override_: raw.override_.unwrap_or(false),
         bind,
+        fast,
         file: file.to_string(),
     })
 }
@@ -2045,6 +2096,11 @@ pub fn host_layer(
             if c.js_text != m.js_text || c.id == m.id || replaced.contains(c.id.as_str()) {
                 continue;
             }
+            // J105-LM7: a fast form is asked for only where the phrase's general core row holds, so
+            // the general row's own conflict says it all, and a host row that holds is always taken.
+            if c.fast {
+                continue;
+            }
             if m.guard.overlaps(&c.guard) && !(m.override_ && m.guard.more_specific(&c.guard)) {
                 return Err(err(format!(
                     "row {} overlaps the core row {} (both apply to {} {}): set override = true with a more specific guard, or narrow it",
@@ -2116,6 +2172,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         warn: None,
         override_: false,
         bind: Vec::new(),
+        fast: false,
         file: file.to_string(),
     })
 }

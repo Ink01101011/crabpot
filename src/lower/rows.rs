@@ -24,6 +24,7 @@ use super::{
     ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of, returned,
     row_ret, strip,
 };
+use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
     self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
     V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE, V_NULL,
@@ -307,7 +308,10 @@ impl Lowerer<'_> {
                 literal: lit,
             });
         }
-        let chosen = d.select(&js, &site);
+        // J105-LM7: a fast form is `pick_fast`'s; a template that cannot be written here is passed over.
+        let chosen = d.select_where(&js, &site, |row| {
+            !row.fast && self.writable(row, call, receiver.as_ref(), &args)
+        });
         if let Some(row) = chosen {
             self.rows.selected.push((call.span, row.id.clone()));
         }
@@ -334,6 +338,124 @@ impl Lowerer<'_> {
         // global's or a builtin's call refuses it: a helper takes a fixed list of arguments.
         let args = self.args_py(call.args, callback, false)?;
         Some((receiver, args))
+    }
+
+    /// J105-LM7: the fast form of `call`, a method call whose operands the lowering has lowered
+    /// (`FAST_METHODS`): the most specific core row for a receiver proven a string, a list or an
+    /// index. None: the caller lowers the call the general way.
+    pub(super) fn pick_fast(
+        &mut self,
+        call: &RowCall<'_, '_>,
+        receiver: &Py,
+        args: &[Py],
+    ) -> Option<Py> {
+        let Phrase::Method(method, _) = call.phrase else {
+            return None;
+        };
+        let d = dictionary::active();
+        let proven = if receiver.is_str {
+            V_STR
+        } else if receiver.is_list {
+            V_ARRAY | V_MATCH
+        } else if receiver.is_idx {
+            V_INDEX
+        } else {
+            return None;
+        };
+        if !d.has_fast_forms(method) || receiver.top || args.iter().any(|a| a.top) {
+            return None;
+        }
+        let args_sites = call.args.iter().zip(args).map(|(arg, py)| {
+            let literal = arg.as_expression().and_then(literal);
+            let kind = literal.as_ref().map_or(V_ALL, |(kind, _)| kind.values());
+            ArgSite {
+                values: kind & if py.is_str { V_STR } else { V_ALL },
+                literal,
+            }
+        });
+        let site = Site {
+            position: call.position,
+            receiver: proven,
+            args: args_sites.collect(),
+            spread: has_spread(call.args),
+            right: None,
+        };
+        let row = d.select_where(&call.phrase.js(), &site, |row| {
+            row.fast && self.writable(row, call, Some(receiver), args)
+        })?;
+        self.rows.selected.push((call.span, row.id.clone()));
+        Some(self.write(row, call, Some(receiver.clone()), args.to_vec()))
+    }
+
+    /// J105-LM7 (T): the site shows what the row's template needs beside its guard (`Need`). Any
+    /// other row can always be written.
+    fn writable(
+        &self,
+        row: &Meaning,
+        call: &RowCall<'_, '_>,
+        receiver: Option<&Py>,
+        args: &[Py],
+    ) -> bool {
+        if row.emit != Emit::Template {
+            return true;
+        }
+        let (Some(t), Some(r)) = (dictionary::template::find(row.helper()), receiver) else {
+            return false;
+        };
+        match t.need {
+            Need::Nothing => true,
+            Need::PureReceiver => r.pure,
+            Need::NamedReceiver => super::is_name(&r.code),
+            Need::EitherPure => r.pure || args.first().is_some_and(|a| a.pure),
+            Need::AsciiLiteral => matches!(
+                call.args.first().and_then(|a| a.as_expression()).and_then(literal),
+                Some((LitKind::String, Some(LitValue::Str(s)))) if s.is_ascii()
+            ),
+            Need::CodePoint => call.receiver.is_some_and(|e| self.is_code_point(e)),
+            Need::StripClass => self.strip_run(call.args.first()).is_some(),
+        }
+    }
+
+    /// J105-LM7 (T): the text of the row's template on these operands: `{x}` before a `.` is an
+    /// atom, inside a call's parentheses it is the operand as it stands, and beside an operator it
+    /// binds tighter than a comparison (so do the arguments).
+    fn templated(
+        &self,
+        row: &Meaning,
+        call: &RowCall<'_, '_>,
+        receiver: &Py,
+        args: &[Py],
+    ) -> String {
+        let t = dictionary::template::find(row.helper()).expect("the loader checked the template");
+        let strip = self.strip_run(call.args.first());
+        let mut out = String::new();
+        let mut rest = t.text;
+        while let Some(open) = rest.find('{') {
+            out.push_str(&rest[..open]);
+            let close = open + rest[open..].find('}').expect("a template's hole closes");
+            let hole = &rest[open + 1..close];
+            rest = &rest[close + 1..];
+            let min = if rest.starts_with('.') {
+                ATOM
+            } else if rest.starts_with([')', ',']) {
+                0
+            } else {
+                CMP + 1
+            };
+            match (hole, &strip) {
+                ("x", _) => out.push_str(&receiver.at(min)),
+                ("0", _) => out.push_str(&args[0].at(min)),
+                ("*", _) => {
+                    let all: Vec<&str> = args.iter().map(|a| a.code.as_str()).collect();
+                    out.push_str(&all.join(", "));
+                }
+                ("strip", Some((side, _))) => out.push_str(side),
+                ("chars", Some((_, chars))) => out.push_str(&py_str(chars)),
+                _ => unreachable!("`writable` checked the template's need"),
+            }
+        }
+        out.push_str(rest);
+        out
     }
 
     /// Write the site with `row` (spec 2.3): its arity checked, its `warn` recorded.
@@ -374,6 +496,10 @@ impl Lowerer<'_> {
         });
         let py = row.helper();
         let code = match row.emit {
+            Emit::Template => {
+                let r = receiver.as_ref().expect("a template's row has a receiver");
+                self.templated(row, call, r, &args)
+            }
             // Every argument is a literal (the load rule of 2.3), so dropping them drops no
             // effect; a method's receiver is still evaluated, first.
             Emit::Value => match &receiver {
@@ -452,6 +578,14 @@ impl Lowerer<'_> {
             len_idx(result)
         } else {
             result
+        };
+        // J105-LM7 (T): `{0} in {x}` is a comparison, not an atom.
+        let result = match dictionary::template::find(py) {
+            Some(t) if t.binds == Binds::Comparison => Py {
+                prec: CMP,
+                ..result
+            },
+            _ => result,
         };
         let result = if row.emit == Emit::Value && receiver_free(call) {
             Py {
@@ -583,13 +717,6 @@ impl Lowerer<'_> {
             spread: false,
             right: None,
         };
-        let Some(row) = d.select(&format!(".{name}"), &site) else {
-            return Err(object);
-        };
-        self.rows.selected.push((m.span, row.id.clone()));
-        if row.status == Status::Refuse {
-            return Ok(self.refuse(m.span, row.why.clone()));
-        }
         let call = RowCall {
             phrase: Phrase::Method(name, false),
             position: Position::Value,
@@ -598,6 +725,15 @@ impl Lowerer<'_> {
             span: m.span,
             callee: None,
         };
+        let Some(row) = d.select_where(&format!(".{name}"), &site, |row| {
+            self.writable(row, &call, Some(&object), &[])
+        }) else {
+            return Err(object);
+        };
+        self.rows.selected.push((m.span, row.id.clone()));
+        if row.status == Status::Refuse {
+            return Ok(self.refuse(m.span, row.why.clone()));
+        }
         Ok(self.write(row, &call, Some(object), Vec::new()))
     }
 
@@ -768,6 +904,7 @@ impl Lowerer<'_> {
         let optimistic = operands.iter().any(|o| o.top);
         let py = row.helper();
         let (code, prec) = match row.emit {
+            Emit::Template => unreachable!("the loader allows a template on method rows only"),
             Emit::Binop => {
                 let prec = match py {
                     "+" | "-" => ADD,

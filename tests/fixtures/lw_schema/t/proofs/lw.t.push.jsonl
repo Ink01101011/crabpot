@@ -1,0 +1,6 @@
+{"id": "one", "program": "const xs = [1]; xs.push(2); result = xs;"}
+{"id": "twice", "program": "const xs: unknown[] = []; for (let i = 0; i < 3; i++) { xs.push(i); xs.push([i]); } result = xs;"}
+{"id": "second-name", "program": "const xs = [1]; const ys = xs; xs.push(ys.length); result = [ys, xs === ys];"}
+{"id": "frozen", "program": "const xs = [1]; Object.freeze(xs); let e = ''; try { xs.push(2); } catch (x) { e = (x as Error).message; } result = [e, xs];"}
+{"id": "undefined", "program": "const xs: unknown[] = []; xs.push(undefined); result = xs;"}
+{"id": "off-value", "guard": false, "program": "const xs = [1]; result = xs.push(2);"}

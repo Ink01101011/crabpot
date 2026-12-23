@@ -505,6 +505,22 @@ impl<'s> Lowerer<'s> {
         if spread {
             return None;
         }
+        // J105-LM7 (M17): the phrase's fast form, a core row guarded by the receiver's type.
+        let site = rows::RowCall {
+            phrase: rows::Phrase::Method(method, false),
+            position: if as_statement {
+                dictionary::Position::Statement
+            } else {
+                dictionary::Position::Call
+            },
+            receiver: Some(object),
+            args: &call.arguments,
+            span: call.span,
+            callee: None,
+        };
+        if let Some(py) = self.pick_fast(&site, receiver, args) {
+            return Some(py);
+        }
         let all = |extra: &[Py]| -> String {
             let mut codes = vec![receiver.code.clone()];
             codes.extend(extra.iter().map(|a| a.code.clone()));
@@ -1636,6 +1652,15 @@ pub(super) fn is_array_index(key: &str) -> bool {
     !key.is_empty()
         && key.bytes().all(|b| b.is_ascii_digit())
         && (key == "0" || !key.starts_with('0'))
+}
+
+impl Lowerer<'_> {
+    /// J105-LM7: what `s.replace(<arg>, '')` takes off the ends of `s`, `arg` a regex literal
+    /// (`strip_class`): `str`'s method and its characters.
+    pub(super) fn strip_run(&self, arg: Option<&Argument<'_>>) -> Option<(&'static str, String)> {
+        let (pattern, global) = self.regex_pattern(arg)?;
+        strip_class(&pattern, global)
+    }
 }
 
 /// J94-4P: `^[C]+` as `("lstrip", C)` and `[C]+$` as `("rstrip", C)`, for a class `C` that lists

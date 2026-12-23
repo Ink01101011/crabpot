@@ -1004,11 +1004,11 @@ fn i_load_rules() {
     for (keys, want) in [
         (
             "py = \"7\"\nemit = \"value\"\n",
-            "returns = \"index\" is for emit = \"call\" rows, not of a Date",
+            "returns = \"index\" is for emit = \"call\" and \"template\" rows, not of a Date",
         ),
         (
             "py = \"_js_len\"\nprotos = [\"Date\"]\n",
-            "returns = \"index\" is for emit = \"call\" rows, not of a Date",
+            "returns = \"index\" is for emit = \"call\" and \"template\" rows, not of a Date",
         ),
     ] {
         let err = row(&format!("{keys}{read}")).unwrap_err();
@@ -1071,4 +1071,147 @@ fn g_the_typed_rows_decide_what_the_general_one_is_tried_on() {
         ["gen.recv.2", "gen.recv.3", "gen.recv.6", "gen.recv.7"]
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- T: Python-word templates (J105-LM7) --------------------------------------------------------
+
+#[test]
+fn t_template_rows_pass_their_proofs() {
+    rows_pass("t", 4);
+}
+
+/// A site the row's template cannot be written at (the operands' shape) keeps the general row; the
+/// holes are parenthesized where Python's precedence needs it.
+#[test]
+fn t_a_template_is_written_where_its_words_can_stand() {
+    let dir = copy("t", "t-sites");
+    let host = stamped_host(&dir);
+    let body = |stmt: &str| {
+        let src = format!(
+            "function mk(): string[] {{ return ['a']; }}\nexport function f(s: string, c: boolean): unknown {{\n  const xs = [`${{s}}`];\n  const t = `${{s}}!`;\n  {stmt}\n  return xs;\n}}\n"
+        );
+        compile(&src, host.clone()).unwrap()
+    };
+    for (stmt, want) in [
+        ("return xs.length + 1;", "len(xs) + 1"),
+        ("return xs.includes(t);", "return t in xs"),
+        ("return xs.includes(t) === true;", "(t in xs)"),
+        ("return xs.includes(c ? 'a' : 'b');", "in xs"),
+        (
+            "return (c ? t : 'b').startsWith('a');",
+            "(t if c else \"b\").startswith(\"a\")",
+        ),
+        ("return t.startsWith('\u{e9}');", "_js_m_startsWith(t, "),
+        (
+            "xs.push(t);",
+            "_JS_FROZEN and _js_frozen_write(xs, len(xs))\n    xs.append(t)",
+        ),
+        ("return xs.push(t);", "_js_m_push(xs, t)"),
+    ] {
+        let py = body(stmt);
+        assert!(py.contains(want), "{stmt}: no {want} in\n{py}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A template loads only from the fixed list, only for a receiver proven its type, and only with a
+/// guard that proves what its words read or leave out.
+#[test]
+fn t_load_rules() {
+    let row = |keys: &str| {
+        one_row(&format!(
+            "emit = \"template\"\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n{keys}"
+        ))
+    };
+    row("js = \".size9\"\nwhen = { position = \"value\", receiver = \"array\" }\npy = \"len({x})\"\narity = [0, 0]\n").unwrap();
+    row("js = \".has9\"\nwhen = { receiver = \"match\", args = [\"string\"] }\npy = \"{0} in {x}\"\narity = [1, 1]\n").unwrap_err();
+    let receiver = "needs a method row (js = \".name\") with a when.receiver type";
+    for (keys, want) in [
+        // The one rule on which facts may guard a template (Q-LP-1): not `when.args` alone.
+        (
+            "js = \"Array.has9\"\nwhen = { args = [\"array\"] }\npy = \"len({x})\"\narity = [1, 1]\n",
+            receiver,
+        ),
+        (
+            "js = \".has9\"\nwhen = { args = [\"string\"] }\npy = \"{0} in {x}\"\narity = [1, 1]\n",
+            receiver,
+        ),
+        (
+            "js = \".has9\"\npy = \"{0} in {x}\"\narity = [1, 1]\n",
+            receiver,
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"any\" }\npy = \"{0} in {x}\"\narity = [1, 1]\n",
+            receiver,
+        ),
+        (
+            "js = \"op:void\"\nwhen = { operand = \"array\" }\npy = \"len({x})\"\n",
+            receiver,
+        ),
+        // The list is fixed.
+        (
+            "js = \".has9\"\nwhen = { receiver = \"array\" }\npy = \"sorted({x})\"\narity = [0, 0]\n",
+            "is not one of the templates",
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"array\" }\npy = \"_js_len\"\narity = [0, 0]\n",
+            "is not one of the templates",
+        ),
+        // The guard proves what the words need.
+        (
+            "js = \".has9\"\nwhen = { receiver = \"string\", position = \"value\" }\npy = \"len({x})\"\narity = [0, 0]\n",
+            "needs when.receiver = \"array\"",
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"array\" }\npy = \"len({x})\"\narity = [0, 0]\n",
+            "needs when.position = \"value\"",
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"array\" }\npy = \"{0} in {x}\"\narity = [1, 1]\n",
+            "needs argument 0 guarded as a string",
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"array\", args = [\"string\"] }\npy = \"{0} in {x}\"\narity = [1, 2]\n",
+            "needs exactly 1 argument(s) (arity)",
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"string\", literal = [{ arg = 0, kind = \"number\", value = 1 }] }\npy = \"ord({x})\"\narity = [1, 1]\n",
+            "needs argument 0 guarded as the literal 0",
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"string\" }\npy = \"{x}.{strip}({chars})\"\narity = [2, 2]\n",
+            "needs argument 1 guarded as the literal \"\"",
+        ),
+        (
+            "js = \".has9\"\nwhen = { receiver = \"array\", args = [\"string\"] }\npy = \"{0} in {x}\"\narity = [1, 1]\nbind = [\"1\"]\n",
+            "bind is for emit = \"call\" rows",
+        ),
+    ] {
+        let err = row(keys).unwrap_err();
+        assert!(err.contains(want), "{keys}: {err}");
+    }
+}
+
+/// Every runtime name a template writes is one the runtime defines.
+#[test]
+fn t_templates_name_the_runtime() {
+    let runtime = crabpot::runtime_single();
+    for t in crabpot::dictionary::template::TEMPLATES {
+        let names = t
+            .text
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| w.starts_with("_js") || w.starts_with("_JS"));
+        for name in names {
+            let defined = [
+                format!("\ndef {name}("),
+                format!("\n{name} = "),
+                format!("\n{name}: "),
+            ];
+            assert!(
+                defined.iter().any(|d| runtime.contains(d.as_str())),
+                "{name} of {:?}",
+                t.text
+            );
+        }
+    }
 }

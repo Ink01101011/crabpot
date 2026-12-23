@@ -1857,13 +1857,16 @@ pub fn verify_row_with(
                 // J105-OP1: a generated case of an unguarded row that a more specific row of the
                 // same phrase answered (two numbers at `op:==`: the `binop` row, spec 4.3) still
                 // compares its answer with Node's; it is not this row's to select.
+                // J105-LM7 (T): so does one of a template row whose site does not show what the
+                // template needs (a receiver read twice that is a literal); the hand cases select it.
+                let template = row.emit == crate::dictionary::Emit::Template;
                 let shadowed = !c.hand
-                    && !row.guarded
+                    && (!row.guarded || template)
                     && !chosen.is_empty()
                     && chosen.iter().all(|id| {
                         crate::dictionary::core()
                             .rows_of(&row.js_text)
-                            .any(|r| r.id == *id && r.id != row.id && r.guarded)
+                            .any(|r| r.id == *id && r.id != row.id && (r.guarded || template))
                     });
                 if !c.guard_off && !here && !shadowed {
                     fail(
@@ -1883,7 +1886,10 @@ pub fn verify_row_with(
             // J105-LM0a (R1, spec 5.3): Node's answer is of the kind the row's `returns` declares.
             if !c.guard_off
                 && c.props.is_empty()
-                && matches!(c.body, Body::Expr(_))
+                && (matches!(c.body, Body::Expr(_))
+                    // J105-LM7 (T): the receiver `ord({x})` needs is a loop's `const`: the hand
+                    // programs of a template row with `returns = "index"` answer the phrase.
+                    || c.hand && row.index && row.emit == crate::dictionary::Emit::Template)
                 && let Some(ok) = row.admits(node_text, c.receiver_class)
             {
                 kinds_checked += 1;
