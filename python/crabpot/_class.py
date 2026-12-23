@@ -26,8 +26,11 @@ from .runtime import (  # noqa: F401
     _js_b_issubclass,
     _js_b_property,
     _js_b_staticmethod,
+    _js_class_in,
     _js_get,
     _js_num_str,
+    _js_own_keys,
+    _js_static_accessor,
     _js_submodule,
     _js_typeof,
     _JsTypeError,
@@ -44,6 +47,7 @@ __all__ = [
     "_JsClsMember",
     "_js_cls_fn_accessor",
     "_js_cls_called_on",
+    "_js_cls_keys",
     "_js_cls_for_in",
     "_js_cls_invoke",
     "_JS_CLS_PROTOCOL",
@@ -241,12 +245,41 @@ def _js_cls_called_on(value, this):
     return value if isinstance(value, type) or _js_typeof(value) != "function" else _js_with_this(value, this)
 
 
+def _js_cls_keys(cls):
+    """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos (an accessor and a method
+    are not enumerable). J105-G6E: in JS's order: array indices, a static field named `length` or `name` (a class has
+    both from the start), then the others as they were defined."""
+    names = [k[6:] for k, v in cls.__dict__.items() if k[:6] == "_js_s_" and type(v) is not _js_static_accessor]
+    return _js_own_keys([k for k in ("length", "name") if k in names] + [k for k in names if k not in ("length", "name")])
+
+
 def _js_cls_for_in(value):
     """`for (k in value)` of an instance of a class that extends a function: its own keys, then the enumerable
-    ones of the function's prototype chain; of the class itself (its statics, then the function's), a loud stop."""
-    if isinstance(value, type):
+    ones of the function's prototype chain; of the class itself (its statics, then the function's), a loud stop.
+    J105-G6E: of any other compiled class: its enumerable statics, then each base's that no nearer class hides (a
+    static method or accessor hides one too, and a class's own `name`, `length` and `prototype` always do)."""
+    if not isinstance(value, type):
+        return _js_submodule.__globals__["_js_ob_for_in"](value)
+    if _js_b_hasattr(value, "_js_fn_base"):
         raise TypeError("crabpot: for-in over a class that extends a function is outside the subset")
-    return _js_submodule.__globals__["_js_ob_for_in"](value)
+    if _js_b_issubclass(value, _JS_ERROR_CLASS):
+        # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
+        raise TypeError("crabpot: for-in over an Error class is outside the subset")
+    seen: set = set()
+    keys = []
+    for klass in value.__mro__:
+        if klass is _JS_OBJECT_CLASS:
+            break
+        own = klass.__dict__
+        if "_js_own" not in own and any(
+            k[:1] != "_" and not callable(v) and not _js_b_hasattr(type(v), "__get__") for k, v in own.items()
+        ):
+            raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
+        keys += [k for k in _js_cls_keys(klass) if k not in seen]
+        seen.update(k[6:] for k in own if k[:6] == "_js_s_")
+        seen.update(k for k, v in own.items() if type(v) is _js_b_staticmethod)
+        seen.update(("length", "name", "prototype"))
+    return (k for k in keys if _js_class_in(value, k))
 
 
 def _js_cls_invoke(receiver, name, args):

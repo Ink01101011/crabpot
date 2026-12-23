@@ -35,7 +35,6 @@ unguarded _js_delete _js_ob_fn_delete _object
 unguarded _js_delete _js_regexp_delete _regex
 unguarded _js_destructure _js_ob_destructure _object
 unguarded _js_destructure _js_px_iterate _proxy
-unguarded _js_for_in _js_cls_for_in _class
 unguarded _js_for_in _js_ob_for_in _object
 unguarded _js_for_of _js_ob_iterate _object
 unguarded _js_for_of _js_px_iterate _proxy

@@ -4710,16 +4710,6 @@ _JS_FUNCTION_IN_NAMES: _Final = frozenset(
 )
 
 
-def _js_class_keys(cls):
-    """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos, in the
-    order they were defined (an accessor, a method, `name`, `length` are not enumerable)."""
-    return [
-        k[6:]
-        for k, v in cls.__dict__.items()
-        if k[:6] == "_js_s_" and type(v) is not _js_static_accessor
-    ]
-
-
 def _js_object_get(obj, key):
     own = obj.__dict__
     if key in own and (key[:1] != "_" or key in _js_class_names(type(obj), "_js_own")):
@@ -6322,7 +6312,7 @@ def _js_own_property_names(value):
         # statics) is non-enumerable.
         return []
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
-        return _js_class_keys(value)
+        return _js_helper("_js_cls_keys")(value)
     if type(value) is _js_types.FunctionType:
         holder = _JS_FN_PROPS.get(value)  # J105-PM (6.7): its expandos
         return [] if holder is None else _js_own_property_names(holder)
@@ -6366,32 +6356,21 @@ def _js_for_in(value):
         raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
     if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE:
         return _js_ob_for_in(value)  # J105-PM (5.7)
-    if type(value) is not dict and type(value) is not list and _js_b_hasattr(value, "_js_fn_base"):
+    if type(value) is not dict and type(value) is not list and (
+        _js_b_hasattr(value, "_js_fn_base") or isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS)
+    ):
+        _js_submodule("_class")
         return _js_cls_for_in(value)
     if (type(value) is _js_types.FunctionType or type(value) is _JsBound) and value in _JS_FN_PROPS:
         return _js_for_in(_JS_FN_PROPS[value])
     if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
-        own = getattr(value, "__dict__", {})
-        if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
-            if _js_b_issubclass(value, _JsError):
-                # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
-                raise TypeError("crabpot: for-in over an Error class is outside the subset")
-            # J105-CFX (CFR m1): a compiled class's methods, static methods and accessors are not
-            # enumerable; only a static field would be an own key (the subset has none).
-            own = {key: item for key, item in own.items() if not _js_class_member(item)}
-        if any(key[:1] != "_" for key in own):
+        if any(key[:1] != "_" for key in getattr(value, "__dict__", {})):
             raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
         return ()
     keys = _js_own_property_names(value)
     if not keys or isinstance(value, str):
         return keys
     return _js_for_in_walk(value, keys)
-
-
-def _js_class_member(item):
-    """J105-CFX (CFR m1): a method, static method, accessor or slot in a compiled class's `__dict__`
-    (anything callable or a descriptor; mypyc's are builtin descriptors)."""
-    return callable(item) or _js_b_hasattr(type(item), "__get__")
 
 
 def _js_for_in_walk(value, keys):
