@@ -663,6 +663,18 @@ impl<'s> Lowerer<'s> {
         None
     }
 
+    /// J105-LM5e: `var_key`, or the key `Assume::closure_writes` keeps a module-level `let` under.
+    pub(super) fn write_key(&self, name: &str) -> Option<Key> {
+        self.var_key(name).or_else(|| {
+            self.module_lets.contains(name).then(|| Key::Var {
+                typed: false,
+                owner: MODULE,
+                name: name.to_string(),
+                ver: 0,
+            })
+        })
+    }
+
     /// J105-LM7b: the binding a reference to `name` at `pos` reaches: `var_key`'s key and where the
     /// name of its declaration starts (0: a parameter, a `var` or a module-level name). Two sibling
     /// declarations of one name in a function share a `Key`, whose facts are the meet of both; a fact

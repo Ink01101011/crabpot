@@ -1279,7 +1279,11 @@ the base `_js_in` and `_js_delete` test for:
     right one. For the core's own helper the lowering also writes `<helper>_value(a, b)` (a right side with no
     effect), a conditional expression (one that assigns or awaits) and Python's `and` / `or` (two booleans). A
     host row's helper is always given the function; a right side that assigns or awaits is then refused.
-  - The compound assignments (`??=`, `&&=`, `||=`) ask no row yet.
+  - `target ??= v`, `&&=` and `||=` (J105-LM5e; `Lowerer::logical_right`) are the site of `target ?? v`: the target is read once, and `v` is evaluated
+    and the target written only where it is not kept (no setter runs, no frozen object throws). For the core's own helper the lowering writes the
+    test and the write (`writes_when`, `kept_or`; `_js_logical_with` where no walrus can stand). Another helper is given the target's value and a function
+    of no arguments that writes the target and answers `v` (a name takes the helper's answer instead); a right side that assigns or
+    awaits is then refused.
 - **Comparison, arithmetic, bitwise** (J105-LM10, M24). Every operator has an unguarded row (`op.lt` ...
   `op.shift-right-zero`); the guarded ones are `.same-number` (`< <= > >= + - * /`), `op.add.same-string` and `.bigint`
   (`+ ** & | ^ << >> >>>`, both operands).
@@ -1293,8 +1297,18 @@ the base `_js_in` and `_js_delete` test for:
     its TypeError): rows `[bigint, any]` and `[any, bigint]` would be ambiguous (section 4.3).
   - Two small integer literals are folded (`1 << 3`, `2 ** 3`) only while the row is the core's.
   - A row with a helper these forms do not know is written as `py(a, b)`.
-  - The compound assignments (`+=`, `&=`, `**=`) and `++` / `--` ask no row at the site: `+= -= *= /= %=` take the core's
-    words, the rest still name the helpers in code (`combine`, `temps.rs`).
+- **Compound assignment** (J105-LM5e; `Lowerer::compound`). `target op= v` is the site of `target op v`: the same row, in the
+  same spelling, on every kind of target (a name, a member, a computed member, a Float64Array element, `this.x`, a private or a static
+  field; `super.x` is refused as an expression). The target is read once, before `v` is evaluated, and written after. A
+  literal guard can hold of `v` only.
+  - A counted loop writes its stride itself (`i = i + 1`) only while `+` of two numbers is the core's row (`rows::native_step`).
+  - `n **= m`, `n <<= m` and `n >>= m` of BigInts do not prove `n` a BigInt, so where `n` is a binding the site is the
+    general row's, whose helper is exact for BigInts.
+- **`++` and `--` ask no row** (J105-LM5e), prefix or postfix, on any target, for a BigInt too. JS defines `x++` as ToNumeric(x), then
+  Number::add with 1 or BigInt::add with 1n. ToNumeric has no operator of its own (`+x` is ToNumber, which throws for a BigInt), and `x + 1` is
+  another operation (it concatenates a string), so neither the row of `+x` nor one of `x + 1` says what `x++` means: a host that refuses or
+  replaces `+` does not change it. The lowering writes `_js_inc` / `_js_dec`, `_js_num(x + 1)` for a proven number, or the one call that reads,
+  converts and writes a member (`_js_prop_update`, `_js_update_at`, `_js_ta_update`, `_js_private_update`).
 - **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
   722b5ed), so it has no row.
 
