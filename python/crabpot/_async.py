@@ -23,7 +23,6 @@ from .runtime import (  # noqa: F401
     _js_b_next,
     _js_b_RecursionError,
     _js_b_StopIteration,
-    _js_b_tuple,
     _js_call_member,
     _js_catch,
     _js_iterable,
@@ -56,7 +55,6 @@ __all__ = [
     "_JS_P_NEVER",
     "_JS_P_FOREIGN",
     "_JS_P_THREAD",
-    "_JS_P_NON_ERROR",
     "_JsAsyncAgent",
     "_JS_P_AGENT",
     "JsRejected",
@@ -224,7 +222,6 @@ _JS_P_FOREIGN: _Final = (
     "hand it a JsPromise"
 )
 _JS_P_THREAD: _Final = "crabpot: a JsPromise used from a thread other than the one that made it is outside the subset"
-_JS_P_NON_ERROR: _Final = "crabpot: throwing a value that is not an Error is outside the subset"
 
 
 class _JsAsyncAgent(_js_p_threading.local):

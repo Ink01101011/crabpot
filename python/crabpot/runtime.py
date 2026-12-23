@@ -4153,26 +4153,17 @@ def _js_bigint(value):
     # J103-D7: a safe int is its own ToPrimitive and an integral number (the branch below).
     if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
         return _JsBigInt(value)
-    value = _js_to_primitive(value)
-    if isinstance(value, _JsBigInt):
-        return value
-    if isinstance(value, bool):
-        return _JsBigInt(int(value))
-    if _js_is_number(value):
-        value = _js_num(value)
-        if value != value or value in (_js_math.inf, -_js_math.inf) or value != int(value):
-            raise _JsRangeError(
-                f"The number {_js_num_str(value)} cannot be converted to a BigInt"
-                " because it is not an integer"
-            )
-        return _JsBigInt(int(value))
-    if isinstance(value, str):
-        number = _js_string_to_bigint(value)
-        if number is None:
-            raise _JsSyntaxError(f"Cannot convert {value} to a BigInt")
-        return _JsBigInt(number)
-    text = _js_symbol_text(value) if type(value) is _JsSymbol else _js_str(value)
-    raise _JsTypeError(f"Cannot convert {text} to a BigInt")
+    if type(value) is not str:
+        value = _js_to_primitive(value)
+        if _js_is_number(value):
+            value = _js_num(value)
+            if value != value or value in (_js_math.inf, -_js_math.inf) or value != int(value):
+                raise _JsRangeError(
+                    f"The number {_js_num_str(value)} cannot be converted to a BigInt"
+                    " because it is not an integer"
+                )
+            return _JsBigInt(int(value))
+    return _js_to_bigint(value)
 
 
 def _js_string_to_bigint(value):
@@ -5939,25 +5930,16 @@ class _JsTypeError(_JsError, TypeError):
     name = "TypeError"
 
 
-_JS_TYPE_ERROR_CLASS: type = _JsTypeError
-
-
 @_mypyc_attr(native_class=False)
 class _JsRangeError(_JsError, ValueError):
     _js_name = "RangeError"
     name = "RangeError"
 
 
-_JS_RANGE_ERROR_CLASS: type = _JsRangeError
-
-
 @_mypyc_attr(native_class=False)
 class _JsSyntaxError(_JsError, ValueError):
     _js_name = "SyntaxError"
     name = "SyntaxError"
-
-
-_JS_SYNTAX_ERROR_CLASS: type = _JsSyntaxError
 
 
 @_mypyc_attr(native_class=False)
@@ -7562,9 +7544,6 @@ class _JsJsonParseError(_JsSyntaxError):
 
     def __str__(self):
         return self._js_python_message
-
-
-_JS_JSON_PARSE_ERROR_CLASS: type = _JsJsonParseError
 
 
 def _js_json_int(text):

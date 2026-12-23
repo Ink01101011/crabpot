@@ -86,7 +86,6 @@ __all__ = [
     "_js_insp_group",
     "_js_insp_below",
     "_js_insp_reduce",
-    "_js_insp_inspect",
     "_js_insp_builtin_to_string",
     "_js_insp_circular",
     "_js_insp_format",
@@ -803,11 +802,6 @@ def _js_insp_reduce(ctx, output, base, open_, close, array, recurse, value):
                 return f"{head}{open_} {joined} {close}"
     indentation = "\n" + " " * ctx.indent
     return f"{head}{open_}{indentation}  " + f",{indentation}  ".join(output) + f"{indentation}{close}"
-
-
-def _js_insp_inspect(value, ctx=None):
-    """`util.inspect(value)` with `ctx`'s options (the defaults when none)."""
-    return _js_insp_value(ctx or _JsInspCtx(), value, 0)
 
 
 def _js_insp_builtin_to_string(value):

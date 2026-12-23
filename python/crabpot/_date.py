@@ -19,7 +19,6 @@ from .runtime import (  # noqa: F401
     _js_date_to_iso,
     _js_date_utc,
     _js_importlib,
-    _js_is_number,
     _js_math,
     _js_now,
     _js_re,

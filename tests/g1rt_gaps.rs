@@ -1,0 +1,44 @@
+//! J105-G1RT: forms the runtime answered silently wrong, or stopped on with a Python error: `...rest` of an object with
+//! getters, a descriptor with inherited fields, `Reflect.apply` of an Error class, `instanceof Object` on a chain that
+//! ends in null, `concat` of the two halves of a surrogate pair, a builtin method called without an argument it reads.
+//! Each probe under `tests/fixtures/g1rt/` has beside it the `.node.txt` recorded once by running Node v26.13.0 on the
+//! fixture as written; it is never edited. Every fixture but `big_bigint` (a guard) fails at a753d3d8.
+mod b3_support;
+
+/// Runs `probe` of each fixture in the single-file runtime and in the shipped split layout, and compares it with Node's
+/// answer.
+fn agree(fixtures: &[(&str, &str, &str)]) {
+    for (name, src, node) in fixtures {
+        let path = format!("src/{name}.mjs");
+        let (sources, entry) = ([(path.as_str(), *src)], *name);
+        let label = format!("g1rt-{name}");
+        for (layout, got) in [
+            (
+                "one file",
+                b3_support::try_run_entry(&label, &sources, entry, "probe"),
+            ),
+            ("split", b3_support::try_run_split(&label, &sources, entry)),
+        ] {
+            match got {
+                Ok(got) => assert_eq!(&got, node, "{name} ({layout}): crabpot is not Node"),
+                Err(stderr) => panic!("{name} ({layout}) raised where Node answers:\n{stderr}"),
+            }
+        }
+    }
+}
+
+macro_rules! fixture {
+    ($name:literal) => {
+        (
+            $name,
+            include_str!(concat!("fixtures/g1rt/", $name, ".mjs")),
+            include_str!(concat!("fixtures/g1rt/", $name, ".node.txt")),
+        )
+    };
+}
+
+/// `BigInt(x)` of each kind of value (a guard: its string branch is ToBigInt's).
+#[test]
+fn bigint_of_each_kind() {
+    agree(&[fixture!("big_bigint")]);
+}

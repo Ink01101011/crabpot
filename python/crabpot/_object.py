@@ -75,11 +75,9 @@ from .runtime import (  # noqa: F401
     _js_b_issubclass,
     _js_b_next,
     _js_b_StopIteration,
-    _js_b_tuple,
     _js_b_bytearray,
     _JsBuiltin,
     _JS_BUILTIN_PROTO_LABELS,
-    _js_call_loose,
     _js_call_member,
     _js_arguments_callee,
     _js_b_property,
@@ -158,7 +156,6 @@ __all__ = [
     "_js_ob_call",
     "_js_ob_text",
     "_js_ob_builtin_text",
-    "_js_ob_obj_text",
     "_js_ob_ctor_text",
     "_js_ob_key",
     "_js_ob_key_text",
@@ -174,7 +171,6 @@ __all__ = [
     "_js_ob_ordinary_to_primitive",
     "_js_ob_chain_to_primitive",
     "_js_ob_pairs",
-    "_js_ob_json_keys",
     "_js_ob_in",
     "_js_ob_get",
     "_js_ob_class_symbol",
@@ -493,17 +489,6 @@ def _js_ob_builtin_text(value):
     raise TypeError(f"crabpot: naming a {type(value).__name__} in a TypeError is outside the subset")
 
 
-def _js_ob_obj_text(obj):
-    """How V8 names the receiver in `... of object '<text>'` and `... of #<Object>`."""
-    if isinstance(obj, list):
-        return "[object Array]"
-    if isinstance(obj, _JS_OBJECT_CLASS):
-        return f"#<{obj._js_name}>"
-    if isinstance(obj, dict):
-        return "#<Object>"
-    return _js_ob_builtin_text(obj)
-
-
 def _js_ob_ctor_text(obj):
     """J105-PMX (PMR B6): how V8 names a promoted object in a TypeError (JSReceiver::
     GetConstructorName): `#<Name>` of the first own `constructor` data property along its chain (not
@@ -815,14 +800,6 @@ def _js_ob_pairs(source):
     ):
         return _js_ob_enumerable_entries(source)
     return [(key, _js_get(source, key)) for key in _js_own_property_names(source)]
-
-
-def _js_ob_json_keys(obj):
-    """The keys `JSON.stringify` writes for `obj` (a `_JsObj` or class instance with a side record,
-    or a class instance): its own enumerable string keys."""
-    if obj._js_side is not None:
-        return _js_ob_own_keys(obj, True, False, True)
-    return _js_own_property_names(obj)
 
 
 def _js_ob_in(key, obj):
