@@ -1903,14 +1903,20 @@ mod tests {
     // ---- J105-GE1: the guard evaluator (`Guard::holds`, `Dictionary::select`) -----------------
 
     /// A row of `js` with the guard `when` (TOML inline table, empty = unguarded), helper `_js_round`.
+    /// A row at a value read is a getter, so it takes no argument (V, dictionary.md 2).
     fn grow(id: &str, js: &str, when: &str) -> String {
+        let arity = if when.contains("position = \"value\"") {
+            "[0, 0]"
+        } else {
+            "[0, \"inf\"]"
+        };
         let when = if when.is_empty() {
             String::new()
         } else {
             format!("when = {{ {when} }}\n")
         };
         format!(
-            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\n{when}py = \"_js_round\"\narity = [0, \"inf\"]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\n{when}py = \"_js_round\"\narity = {arity}\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p\"\nstatus = \"verified\"\nwhy = \"w\"\n"
         )
     }
 
@@ -2136,7 +2142,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`"
     );
     bad!(
         unknown_guard_key,
