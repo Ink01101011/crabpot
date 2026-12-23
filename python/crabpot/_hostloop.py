@@ -1334,6 +1334,7 @@ class _JsForAwait:
             return
         try:
             await _js_await(_js_task(_js_aclose(aclose), False))
-        except Exception:  # what closing raises: see the docstring
+        # what closing raises: see the docstring
+        except Exception:
             if thrown is None:
                 raise

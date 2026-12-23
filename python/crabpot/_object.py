@@ -415,7 +415,7 @@ def _js_ob_error_side(obj, side, open_):
     for cls in type(obj).__mro__:
         if cls is _JsError:
             break
-        hidden -= cls.__dict__.get("_js_own", frozenset())
+        hidden -= _js_helper("_js_cls_fields")(cls)
     for key in ("message", "stack"):
         if key in hidden and (key == "stack" or key in obj.__dict__):
             if key == "stack":
@@ -568,7 +568,7 @@ def _js_ob_own(obj, key):
         side = obj._js_side
         if side is not None and key in side.props:
             prop = side.props[key]
-            if not prop.accessor:
+            if not prop.accessor and type(key) is str:
                 prop.value = obj.__dict__.get(key, _JS_UNDEFINED)
             return prop
         if type(key) is str and key in obj.__dict__:
@@ -856,7 +856,7 @@ def _js_ob_get(obj, key, receiver):
             if prop is not None:
                 if prop.accessor:
                     return _JS_UNDEFINED if prop.get is _JS_UNDEFINED else _js_ob_call(prop.get, receiver, ())
-                if kind is _JsObj:
+                if kind is _JsObj or type(key) is _JsSymbol:
                     return prop.value
                 return obj.__dict__.get(key, _JS_UNDEFINED)
         if kind is _JsObj:
@@ -1977,7 +1977,7 @@ def _js_ob_m_member(receiver, key, builtin, args, text=None):
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
     kind = type(receiver)
-    if kind is dict or kind is list or kind is str or _js_is_primitive(receiver):
+    if kind is dict and key not in receiver or kind is list or kind is str or _js_is_primitive(receiver):
         return builtin(*args[:1], _js_this=receiver)
     fn = _js_get(receiver, key)
     if fn is builtin:
@@ -2752,7 +2752,7 @@ def _js_ob_create(proto=_JS_UNDEFINED, props=_JS_UNDEFINED):
         raise TypeError(f"crabpot: an object whose prototype is {_js_ob_kind(proto)} is outside the subset")
     else:
         raise _JsTypeError(f"Object prototype may only be an Object or null: {_js_ob_text(proto)}")
-    if props is not _JS_UNDEFINED:
+    if props is not _JS_UNDEFINED and (props or type(props) is not dict):
         if props is None:
             raise _JsTypeError("Cannot convert undefined or null to object")
         _js_ob_define_properties(obj, props)

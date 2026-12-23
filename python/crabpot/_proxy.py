@@ -44,6 +44,7 @@ from .runtime import (  # noqa: F401
     _js_ob_same_value,
     _js_ob_to_descriptor,
     _js_ob_validate_and_apply,
+    _js_outside,
     _js_str,
     _js_to_length,
     _js_to_primitive,
@@ -64,6 +65,7 @@ __all__ = [
     "_JsPxArray",
     "_js_px_iterate",
     "_js_px_array_steps",
+    "_js_px_base",
     "_js_px_array_method",
     "_JsPxFunction",
     "_js_px_new",
@@ -571,6 +573,13 @@ def _js_px_array_steps(proxy):
         index += 1
 
 
+def _js_px_base(proxy):
+    """The value under `proxy`, or under the proxies it wraps (J105-G6E)."""
+    while isinstance(proxy, _JsProxyBase):
+        proxy = proxy._px_parts("get")[1]
+    return proxy
+
+
 def _js_px_array_method(proxy, name, args):
     """`p.push(...)` / `p.pop()` on a proxy of an array: Array.prototype's generic algorithm
     (23.1.3.23 / 23.1.3.22) on the proxy, each [[Get]], [[Set]] and [[Delete]] through its traps in
@@ -578,6 +587,12 @@ def _js_px_array_method(proxy, name, args):
     can answer only when no `get` trap sees it (the target's own method is not a value it hands
     out); any other array method on a proxy stops loudly where it is called."""
     handler, target = proxy._px_parts("get")
+    if not isinstance(_js_px_base(target), list):
+        # J105-G6E: the program's own `push` or `pop`, or none.
+        fn = _js_get(proxy, name)
+        if callable(fn) and not isinstance(fn, type):
+            return _js_call_this(fn, proxy, args)
+        raise _js_outside(name, proxy)
     if _js_px_trap(handler, "get") is not None or isinstance(target, _JsProxyBase):
         raise TypeError(f"crabpot: .{name}() of a proxy with a 'get' trap is outside the subset")
     length = _js_to_length(proxy._px_get("length", proxy))

@@ -193,7 +193,8 @@ def _js_dt_make(year, month, day, hours, minutes, seconds, ms):
         if f != f or f in (_js_math.inf, -_js_math.inf):
             return _js_math.nan
     if not (-1e6 <= year <= 1e6 and -1e7 <= month <= 1e7):
-        return _js_math.nan  # V8's MakeDay limits, on the numbers as given (probed: 1000000.9 is NaN)
+        # V8's MakeDay limits, on the numbers as given (probed: 1000000.9 is NaN)
+        return _js_math.nan
     y, m, d, h, mi, s, milli = (int(f) for f in fields)
     first = _js_dt_day(y + m // 12, m % 12 + 1, 1) - 1
     hh, mm, ss = h * 3_600_000, mi * 60_000, s * 1000

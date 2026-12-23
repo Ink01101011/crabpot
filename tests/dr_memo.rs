@@ -370,9 +370,9 @@ def run(mode):
     subject = "abac" * 50000
     times = []
     for _ in range(3):
-        started = time.perf_counter()
+        started = time.process_time()
         answer = rt._js_json_stringify(rt._js_array_from(rt._js_m_matchAll(subject, r)))
-        times.append(time.perf_counter() - started)
+        times.append(time.process_time() - started)
     return len(subject), answer, sorted(times)[1]
 off = run(0)
 auto = run(1)

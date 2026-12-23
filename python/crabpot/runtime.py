@@ -352,7 +352,8 @@ class _JsObj(dict):
     (and the key order); `_js_proto` its prototype. Without a side record it is exactly a dict."""
 
     _js_side = None
-    _js_proto = None  # `_JS_OBJECT_PROTOTYPE`, set where that is defined
+    # `_JS_OBJECT_PROTOTYPE`, set where that is defined
+    _js_proto = None
 
 
 class _JsModuleNs(_JsNullProto):
@@ -609,7 +610,8 @@ def _js_add(left, right):
     if type(left) is float and type(right) is float:
         return left + right
     if type(left) is str and type(right) is str:
-        return _js_cat(left, right)  # J105-RFX (RFR M2): each its own ToPrimitive and ToString.
+        # J105-RFX (RFR M2): each its own ToPrimitive and ToString.
+        return _js_cat(left, right)
     # J103-D7: two BigInts are their own ToNumeric; their sum is the last branch's.
     if type(left) is _JsBigInt and type(right) is _JsBigInt:
         return _JsBigInt(left.value + right.value)
@@ -1026,7 +1028,8 @@ def _js_get(obj, key):
         # J105-FMX: a compiled class's `constructor` (it declares no static one) is `Function`.
         return _JS_BUILTIN_VALUES["Function"]
     if key == "prototype" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) or type(obj) is _js_types.FunctionType and (key == "prototype" or obj in _JS_FN_PROPS) or type(obj) is _JsBound and obj in _JS_FN_PROPS:
-        _js_submodule("_object")  # J105-PM: a function's or class's own properties (6.2, 6.7)
+        # J105-PM: a function's or class's own properties (6.2, 6.7)
+        _js_submodule("_object")
         value = _js_ob_fn_get(obj, key)
         if value is not _JS_OB_MISSING:
             return value
@@ -1058,7 +1061,8 @@ def _js_get(obj, key):
             raise _js_method_value(key)
         proto = _JS_PROTOTYPES.get("_JsSymbol")
         if type(proto) is not _JsObj:
-            return _JS_UNDEFINED  # J105-G1CY (G1CR B2): else a made Symbol.prototype answers, `this` the symbol
+            # J105-G1CY (G1CR B2): else a made Symbol.prototype answers, `this` the symbol
+            return _JS_UNDEFINED
         return _js_ob_chain_get(proto, key, obj)
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
@@ -1180,7 +1184,8 @@ def _js_put(obj, key, value):
     ):
         # J105-RF1 (2.4, 4.2): a side record's [[Set]], or a symbol key anywhere.
         if isinstance(obj, _JsProxyBase):
-            obj._px_set(key, value, obj, True)  # a falsish answer throws (RFR B5)
+            # a falsish answer throws (RFR B5)
+            obj._px_set(key, value, obj, True)
             return
         _js_submodule("_object")
         _js_ob_put(obj, key, value)
@@ -1203,7 +1208,8 @@ def _js_put(obj, key, value):
     if not isinstance(obj, dict):
         if isinstance(obj, _JsProxyBase):
             # J105-RF2 (7.1): a proxy's [[Set]], after the objects' paths.
-            obj._px_set(key, value, obj, True)  # a falsish answer throws (RFR B5)
+            # a falsish answer throws (RFR B5)
+            obj._px_set(key, value, obj, True)
             return
         if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
             # J105-SY1 (row 2) / J105-SYX (B4, M1): a property of a compiled class (past the dict
@@ -1220,7 +1226,8 @@ def _js_put(obj, key, value):
         if error is not None:
             raise error
         if callable(obj) and not isinstance(obj, type):
-            _js_submodule("_object")  # J105-PM (6.7)
+            # J105-PM (6.7)
+            _js_submodule("_object")
             return _js_ob_fn_put(obj, key, value)
         raise TypeError("crabpot: property assignment on a non-object is outside the subset")
     if key == "__proto__" and not (
@@ -1742,11 +1749,12 @@ def _js_outside(method, receiver):
 
 
 def _js_chain_method(receiver, name, args):
-    _js_submodule("_object")  # J105-PM: a method found along the chain
+    # J105-PM: a method found along the chain
+    _js_submodule("_object")
     return _js_ob_chain_method(receiver, name, args)
 
 
-def _js_m_has(receiver, key, value=_JS_UNDEFINED):
+def _js_m_has(receiver, key, *more):
     # J90-P: a `str` key is its own `_js_key`, so the lookup is the dict's. J90-PF: so is a plain
     # int a double holds exactly (`_js_key` returns it as it is).
     if type(key) is str or (type(key) is int and _JS_SAFE_MIN <= key <= _JS_SAFE_MAX):
@@ -1759,18 +1767,18 @@ def _js_m_has(receiver, key, value=_JS_UNDEFINED):
         return receiver.has(key)
     if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `has`.
-        return receiver._js_method("has")(key, value)
-    return _js_chain_method(receiver, "has", (key,))
+        return receiver._js_method("has")(key, *more[:1])
+    return _js_chain_method(receiver, "has", (key, *more) if more else (key,))
 
 
-def _js_m_delete(receiver, key, value=_JS_UNDEFINED):
+def _js_m_delete(receiver, key, *more):
     """J90-2: `m.delete(k)` on a Map or a Set (a second argument ignored, as JS does)."""
     if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.delete(key)
     if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `delete`.
-        return receiver._js_method("delete")(key, value)
-    return _js_chain_method(receiver, "delete", (key,))
+        return receiver._js_method("delete")(key, *more[:1])
+    return _js_chain_method(receiver, "delete", (key, *more))
 
 
 def _js_m_get(receiver, key):
@@ -2377,9 +2385,11 @@ def _js_m_push(receiver, *items):
         receiver.extend(items)
         return len(receiver)
     if isinstance(receiver, _JsProxyBase):
-        return _js_px_array_method(receiver, "push", items)  # J105-RFX (RFR B3)
+        # J105-RFX (RFR B3)
+        return _js_px_array_method(receiver, "push", items)
     if isinstance(receiver, dict):
-        return _js_chain_method(receiver, "push", items)  # J105-G1CXc: its own or inherited `push`
+        # J105-G1CXc: its own or inherited `push`
+        return _js_chain_method(receiver, "push", items)
     _js_array("push", receiver).extend(items)
     return len(receiver)
 
@@ -2945,7 +2955,8 @@ def _js_sigma_class(ch):
     if not _JS_SIGMA:
         table = _js_module_getattr("_js_unidata_table")
         cased_ignorable, cased = table(5), table(6)
-        _JS_SIGMA[:] = (cased_ignorable, cased)  # one atomic publish (J105-PY2X)
+        # one atomic publish (J105-PY2X)
+        _JS_SIGMA[:] = (cased_ignorable, cased)
     c = ord(ch)
     if _js_bisect.bisect_right(_JS_SIGMA[0], c) % 2:
         return 1
@@ -3268,7 +3279,8 @@ def _js_m_reverse(receiver):
 
 def _js_m_pop(receiver):
     if isinstance(receiver, _JsProxyBase):
-        return _js_px_array_method(receiver, "pop", ())  # J105-RFX (RFR B3)
+        # J105-RFX (RFR B3)
+        return _js_px_array_method(receiver, "pop", ())
     items = _js_array("pop", receiver)
     if _JS_FROZEN and id(items) in _JS_FROZEN:
         _js_frozen_array("pop", items, ())
@@ -4010,31 +4022,31 @@ def _js_double_to_radix(value, radix):
     return text
 
 
-def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest, _js_text=None):
+def _js_m_toString(receiver, *args, _js_text=None):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
     or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
     `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
     argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]]."""
     if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
-        return _js_call_member(receiver, "toString", _js_text)(*([] if radix is _JS_UNDEFINED else [radix]), *rest)
+        return _js_call_member(receiver, "toString", _js_text)(*args)
+    radix = args[0] if args else _JS_UNDEFINED
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
         if method is None:
             return _js_object_to_string(receiver)
-        args = () if radix is _JS_UNDEFINED and not rest else (radix, *rest)
         return _js_call_this(method, receiver, args)
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
-        if rest:
+        if args[1:]:
             # J105-BYX (BYR B4): a host's Buffer with `start` / `end`: lib/buffer.js's range rules,
             # the helper a `_binary` Buffer uses.
-            return _js_module_getattr("_js_bin_range_to_string")(receiver, radix, rest)
+            return _js_module_getattr("_js_bin_range_to_string")(receiver, radix, args[1:])
         return _js_buffer_to_string(receiver, radix)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a typed array's `toString` is Array's join and takes no radix (`_binary`).
         # J105-BY1: a Buffer's takes an encoding and a range.
-        return receiver._js_to_string(radix, rest)
+        return receiver._js_to_string(radix, args[1:])
     if callable(receiver):
         return _js_function_source(receiver)
     if type(receiver) is _JsSymbol:
@@ -4063,6 +4075,9 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest, _js_text=None):
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
+        if args and type(receiver) is dict and callable(own := receiver.get("toString")):
+            # J105-G6E
+            return _js_call_this(own, receiver, args)
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 
@@ -4425,6 +4440,10 @@ class _JsObject:
         # J105-CM1 (C05): a member the class lists in `_js_own` that no instance attribute or class
         # attribute answers is a member of the attribute bag not assigned yet: JS reads `undefined`.
         if name in _js_class_names(type(self), "_js_own"):
+            if _js_b_hasattr(type(self), name) and name != "mro":
+                # J105-G6E: its getter raised AttributeError, which Python drops on the way here: run it
+                # again for the error itself (`type` has an `mro` of its own).
+                return object.__getattribute__(self, name)
             return _JS_UNDEFINED
         if name[:6] == "_js_p_":
             # J105-SY1 (row 3): `this.#x` of an instance its class's fields are not on yet (a
@@ -4710,16 +4729,6 @@ _JS_FUNCTION_IN_NAMES: _Final = frozenset(
 )
 
 
-def _js_class_keys(cls):
-    """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos, in the
-    order they were defined (an accessor, a method, `name`, `length` are not enumerable)."""
-    return [
-        k[6:]
-        for k, v in cls.__dict__.items()
-        if k[:6] == "_js_s_" and type(v) is not _js_static_accessor
-    ]
-
-
 def _js_object_get(obj, key):
     own = obj.__dict__
     if key in own and (key[:1] != "_" or key in _js_class_names(type(obj), "_js_own")):
@@ -4791,45 +4800,31 @@ def _js_invoke(receiver, name, *args):
 
 
 _JS_DISPATCH_ARITY: dict = {}
-
-
-def _js_builtin_arity(builtin):
-    """J105-FX1 (GEX i5): how many arguments after the receiver the helper `builtin` takes; a
-    helper with a rest parameter, or one whose parameters Python does not show, takes them all."""
-    code = getattr(builtin, "__code__", None)
-    if code is not None:
-        return 1 << 30 if code.co_flags & 4 else max(code.co_argcount - 1, 0)
-    try:
-        import inspect
-
-        params = list(inspect.signature(builtin).parameters.values())
-    except (TypeError, ValueError):
-        return 1 << 30
-    if any(p.kind is p.VAR_POSITIONAL for p in params):
-        return 1 << 30
-    positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-    return max(_js_b_sum(1 for p in params if p.kind in positional) - 1, 0)
-
+# J105-G6E: receivers with no member of the program's own.
+_JS_DISPATCH_KINDS: _Final = frozenset((list, str, int, float, bool, _JsMap, _JsSet, _JsRegExp, _JsBigInt))
 
 def _js_dispatch(receiver, name, builtin, *args):
     """`receiver.name(...args)` where a compiled class and a builtin both declare `name`: an
     instance of such a class runs its own method, anything else the builtin, as JS's lookup
     would. J105-FX1 (GEX i5): the builtin gets only the arguments its method declares; JS ignores
     the rest (`["x", "y"].join(1, 2)` is `x1y`), where the helper would raise."""
-    # J86-5: a list is never a `_JsObject`, so it always takes the builtin.
-    if type(receiver) is not list and (
-        isinstance(receiver, _JS_OBJECT_CLASS)
-        and name in _js_class_names(type(receiver), "_js_own_methods")
-    ):
-        # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
-        # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
-        if name in receiver.__dict__:
-            return _js_call_loose(_js_shadowing(receiver, name), args)
-        return _js_call_loose(getattr(receiver, name), args)
+    # J86-5: a list, a Map, ... is never a `_JsObject`, so it always takes the builtin.
+    if type(receiver) not in _JS_DISPATCH_KINDS:
+        if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(type(receiver), "_js_own_methods"):
+            # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
+            # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
+            if name in receiver.__dict__:
+                return _js_call_loose(_js_shadowing(receiver, name), args)
+            return _js_call_loose(getattr(receiver, name), args)
+        if not isinstance(receiver, _JsViewBase):
+            # J105-G6E: a method of the program's own object takes every argument passed.
+            own = _js_helper("_js_member_user")(receiver, name)
+            if own is not None:
+                return _js_call_this(own, receiver, args)
     if args:
         size = _JS_DISPATCH_ARITY.get(builtin)
         if size is None:
-            size = _JS_DISPATCH_ARITY[builtin] = _js_builtin_arity(builtin)
+            size = _JS_DISPATCH_ARITY[builtin] = _js_helper("_js_member_arity")(builtin)
         if len(args) > size:
             args = args[:size]
     return builtin(receiver, *args)
@@ -5112,12 +5107,12 @@ def _js_opt_ref(receiver, key, read=_js_get):
     return _js_with_this(fn, receiver)
 
 
-def _js_fn_call(fn, text, this=_JS_UNDEFINED, *args):
+def _js_fn_call(fn, text, this=_JS_ABSENT, *args):
     """J105-FM3 (FM1 spec 3.2): `fn.call(this, ...args)`. A value that is no function reads its own
     `call` (`_js_call_member`: V8's read error for a nullish one, `<text> is not a function`)."""
     if _js_typeof(fn) == "function":
-        return _js_call_this(fn, this, args)
-    return _js_call_member(fn, "call", text)(this, *args)
+        return _js_call_this(fn, _JS_UNDEFINED if this is _JS_ABSENT else this, args)
+    return _js_call_member(fn, "call", text)(*(() if this is _JS_ABSENT else (this, *args)))
 
 
 def _js_to_length(value):
@@ -5282,7 +5277,8 @@ class _JsBuiltin:
             # J105-G1C: `Ctor.prototype` read through a value (lodash's `isPrototype`).
             return _JS_OBJECT_PROTOTYPE if self._js_label == "Object" else _js_builtin_prototype(self._js_label)
         if self._js_label == "Object":
-            return _js_helper("_js_member_object_static")(key)  # J105-G1CY (G1CR m1): `_rare`'s
+            # J105-G1CY (G1CR m1): `_rare`'s
+            return _js_helper("_js_member_object_static")(key)
         raise TypeError(
             f"crabpot: reading {_js_str(key)!r} of the builtin {self._js_label} is outside the subset"
         )
@@ -5536,7 +5532,8 @@ def _js_new(ctor, text, *args):
         return ctor(*args)
     if _js_typeof(ctor) != "function":
         raise _JsTypeError(f"{text} is not a constructor")
-    _js_submodule("_object")  # J105-PM: a function constructor (6.1)
+    # J105-PM: a function constructor (6.1)
+    _js_submodule("_object")
     return _js_ob_construct(ctor, text, *args)
 
 
@@ -5714,13 +5711,29 @@ class _JsError(_JsObject, Exception):
     message = ""
 
     def __init__(self, message=_JS_UNDEFINED, *rest):
-        Exception.__init__(self, "" if message is _JS_UNDEFINED else _js_str(message))
-        if message is not _JS_UNDEFINED:
-            self.message = _js_str(message)
+        if message is _JS_UNDEFINED:
+            Exception.__init__(self, "")
+        else:
+            message = _js_str(message)
+            Exception.__init__(self, message)
+            if _js_user_defines(self, "message"):
+                self.message = message
+            else:
+                # J105-G6E: an own data property, which runs no setter of the class.
+                self.__dict__["message"] = message
         if rest and _js_error_options_cause(rest[0]):
             # J105-TF1X (M3): InstallErrorCause made an own `cause` (reading it stays refused);
             # only `Object.hasOwn` / `hasOwnProperty` ask whether it is there.
             self.__dict__["_js_cause_own"] = True
+
+    @classmethod
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "_js_own" in cls.__dict__:
+            for key in ("message", "stack", "cause"):
+                if isinstance(cls.__dict__.get(key), _js_b_property):
+                    # J105-G6E: the constructor's own property of the name is found before it.
+                    _js_helper("_js_cls_error_accessor")(cls, key)
 
     def toString(self):
         name = _js_get(self, "name")
@@ -5794,8 +5807,8 @@ class _JsPyArgsError(_JsError):
             first = args[0]
             message = first if type(first) is str else _js_py_args_message(first)
             if message is not None:
-                # A new instance is never frozen: `_JsObject.__setattr__`'s check is not needed.
-                object.__setattr__(self, "message", message)
+                # J105-G6E: own, as `_JsError.__init__`'s
+                self.__dict__["message"] = message
 
     __str__ = Exception.__str__
 
@@ -6261,7 +6274,8 @@ def _js_python_object(obj, what):
 
 
 def _js_get_prototype_of(value):
-    _js_submodule("_object")  # J105-PMX: moved (the core limit)
+    # J105-PMX: moved (the core limit)
+    _js_submodule("_object")
     return _js_ob_get_prototype_of(value)
 
 
@@ -6305,7 +6319,7 @@ def _js_own_property_names(value):
             for cls in type(value).__mro__:
                 if cls is _JsError or cls is _JsAggregateError:
                     break
-                hidden -= cls.__dict__.get("_js_own", frozenset())
+                hidden -= _js_helper("_js_cls_fields")(cls)
             own = _js_class_names(type(value), "_js_own")
             return [key for key in value.__dict__ if (key[:1] != "_" or key in own) and key not in hidden]
         own = _js_class_names(type(value), "_js_own")
@@ -6322,12 +6336,14 @@ def _js_own_property_names(value):
         # statics) is non-enumerable.
         return []
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
-        return _js_class_keys(value)
+        return _js_helper("_js_cls_keys")(value)
     if type(value) is _js_types.FunctionType:
-        holder = _JS_FN_PROPS.get(value)  # J105-PM (6.7): its expandos
+        # J105-PM (6.7): its expandos
+        holder = _JS_FN_PROPS.get(value)
         return [] if holder is None else _js_own_property_names(holder)
     if type(value) is _JsBound or type(value) is _JsMethodValue:
-        holder = _JS_FN_PROPS.get(value) if type(value) is _JsBound else None  # J105-G1C row 4
+        # J105-G1C row 4
+        holder = _JS_FN_PROPS.get(value) if type(value) is _JsBound else None
         return [] if holder is None else _js_own_property_names(holder)
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
@@ -6365,33 +6381,23 @@ def _js_for_in(value):
     if isinstance(value, _JsViewBase):
         raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
     if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE:
-        return _js_ob_for_in(value)  # J105-PM (5.7)
-    if type(value) is not dict and type(value) is not list and _js_b_hasattr(value, "_js_fn_base"):
+        # J105-PM (5.7)
+        return _js_ob_for_in(value)
+    if type(value) is not dict and type(value) is not list and (
+        _js_b_hasattr(value, "_js_fn_base") or isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS)
+    ):
+        _js_submodule("_class")
         return _js_cls_for_in(value)
     if (type(value) is _js_types.FunctionType or type(value) is _JsBound) and value in _JS_FN_PROPS:
         return _js_for_in(_JS_FN_PROPS[value])
     if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
-        own = getattr(value, "__dict__", {})
-        if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
-            if _js_b_issubclass(value, _JsError):
-                # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
-                raise TypeError("crabpot: for-in over an Error class is outside the subset")
-            # J105-CFX (CFR m1): a compiled class's methods, static methods and accessors are not
-            # enumerable; only a static field would be an own key (the subset has none).
-            own = {key: item for key, item in own.items() if not _js_class_member(item)}
-        if any(key[:1] != "_" for key in own):
+        if any(key[:1] != "_" for key in getattr(value, "__dict__", {})):
             raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
         return ()
     keys = _js_own_property_names(value)
     if not keys or isinstance(value, str):
         return keys
     return _js_for_in_walk(value, keys)
-
-
-def _js_class_member(item):
-    """J105-CFX (CFR m1): a method, static method, accessor or slot in a compiled class's `__dict__`
-    (anything callable or a descriptor; mypyc's are builtin descriptors)."""
-    return callable(item) or _js_b_hasattr(type(item), "__get__")
 
 
 def _js_for_in_walk(value, keys):
@@ -6842,7 +6848,8 @@ def _js_spread_args(value, text, last):
         if stepped is not None:
             value = list(stepped)
     elif isinstance(value, _JsProxyBase):
-        value = list(_js_px_iterate(value))  # J105-RFX (RFR B3): Node's trap sequence.
+        # J105-RFX (RFR B3): Node's trap sequence.
+        value = list(_js_px_iterate(value))
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         items = list(value)
         if len(items) > _JS_SPREAD_ARGS_MAX:
@@ -6906,9 +6913,11 @@ def _js_iterable(value):
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return value
     if type(value) is _JsObj and value._js_side is not None:
-        return _js_ob_iterable(value)  # J105-RFX (RFR B1): an own @@iterator.
+        # J105-RFX (RFR B1): an own @@iterator.
+        return _js_ob_iterable(value)
     if isinstance(value, _JsProxyBase):
-        return _js_px_iterate(value)  # J105-RFX (RFR B3): Node's trap sequence.
+        # J105-RFX (RFR B3): Node's trap sequence.
+        return _js_px_iterate(value)
     _js_not_iterable(value)
     if _js_b_hasattr(value, "__iter__"):
         return value
@@ -6940,7 +6949,8 @@ def _js_spread_list(value, text, call):
         if items is not None:
             return list(items)
     if isinstance(value, _JsProxyBase):
-        return list(_js_px_iterate(value))  # J105-RFX (RFR B3): Node's trap sequence.
+        # J105-RFX (RFR B3): Node's trap sequence.
+        return list(_js_px_iterate(value))
     if text is None or (
         not isinstance(value, (bool, int, float, _JsBigInt, dict))
         and value is not None
@@ -6967,7 +6977,8 @@ def _js_for_of(value, text, call):
         if items is not None:
             return items
     if isinstance(value, _JsProxyBase):
-        return _js_px_iterate(value)  # J105-RFX (RFR B3): Node's trap sequence.
+        # J105-RFX (RFR B3): Node's trap sequence.
+        return _js_px_iterate(value)
     if text is None or (
         not isinstance(value, (bool, int, float, _JsBigInt, dict))
         and value is not None
@@ -7027,7 +7038,8 @@ def _js_object_has_own(obj, key):
     plain object answers for its own keys, `__proto__` included, an array or a string for an index
     in range and `length`, and a number, boolean or BigInt has none (J87-3F)."""
     if type(obj) is dict and type(key) is str:
-        return key in obj  # J105-RFX (RFR M1): a plain object and a string key first.
+        # J105-RFX (RFR M1): a plain object and a string key first.
+        return key in obj
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Cannot convert undefined or null to object")
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
@@ -7108,7 +7120,8 @@ def _js_has_own(obj, key):
                 return _js_object_has_own(obj, key)
             if isinstance(obj, (dict, list)):
                 return False
-            return _js_helper("_js_member_symbol_own")(obj)  # J105-G1CXc: `_rare`'s
+            # J105-G1CXc: `_rare`'s
+            return _js_helper("_js_member_symbol_own")(obj)
         key = _js_str(key)
     return _js_object_has_own(obj, key)
 
@@ -7220,7 +7233,8 @@ def _js_in(key, obj):
     if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
         return _js_class_in(obj, key)
     if type(obj) is _js_types.FunctionType or type(obj) is _JsBound:
-        _js_submodule("_object")  # J105-PM (6.7); J105-G1C row 4: a bound function too
+        # J105-PM (6.7); J105-G1C row 4: a bound function too
+        _js_submodule("_object")
         return _js_ob_fn_in(key, obj)
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
@@ -7293,7 +7307,8 @@ def _js_destructure(value, count, text=None, call=False):
                 break
     else:
         if type(value) is _JsObj and value._js_side is not None:
-            items = _js_ob_destructure(value, count)  # J105-RFX (RFR B1): an own @@iterator.
+            # J105-RFX (RFR B1): an own @@iterator.
+            items = _js_ob_destructure(value, count)
             if items is not None:
                 return items
         if isinstance(value, _JsProxyBase):
@@ -7851,7 +7866,8 @@ def _js_nfc_tables():
                 if _js_unicodedata.combining(chr(cp)) != kind:
                     classes[cp] = kind
         touched = frozenset(set(classes) | set(_JS_NFC_SPLIT) | {pair[0] for pair in _JS_NFC_PAIRS})
-        _JS_NFC[:] = (classes, touched)  # one atomic publish (J105-PY2X)
+        # one atomic publish (J105-PY2X)
+        _JS_NFC[:] = (classes, touched)
     return _JS_NFC
 
 
@@ -8198,7 +8214,8 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
         if stepped is not None:
             items = list(stepped)
     elif isinstance(items, _JsProxyBase):
-        items = _js_px_iterate(items)  # J105-RFX (RFR B3): Node's trap sequence, mapped per step.
+        # J105-RFX (RFR B3): Node's trap sequence, mapped per step.
+        items = _js_px_iterate(items)
         for index, value in enumerate(items):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
         return out
@@ -8382,9 +8399,11 @@ def _js_date_to_iso(value):
     value`), the time truncated toward zero, then `YYYY-MM-DDTHH:mm:ss.sssZ`, a year outside
     0..9999 spelled `+YYYYYY` / `-YYYYYY`."""
     if isinstance(value, bool) or value is None:
-        value = 1 if value is True else 0  # ToNumber(true) is 1; false and null are 0
+        # ToNumber(true) is 1; false and null are 0
+        value = 1 if value is True else 0
     elif value is _JS_UNDEFINED:
-        raise _JsRangeError("Invalid time value")  # ToNumber(undefined) is NaN
+        # ToNumber(undefined) is NaN
+        raise _JsRangeError("Invalid time value")
     elif not isinstance(value, (int, float)):
         # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
         value = _js_module_getattr("_js_dt_new")(value)._js_time()
@@ -8392,7 +8411,8 @@ def _js_date_to_iso(value):
         raise _JsRangeError("Invalid time value")
     if abs(value) > 8.64e15:
         raise _JsRangeError("Invalid time value")
-    ms = int(value)  # toward zero, as ToIntegerOrInfinity
+    # toward zero, as ToIntegerOrInfinity
+    ms = int(value)
     days, rest = divmod(ms, 86_400_000)
     year, month, day = _js_civil(days)
     hours, rest = divmod(rest, 3_600_000)
@@ -8415,9 +8435,11 @@ def _js_date_utc(value, part):
     truncated toward zero and split on UTC days by floor division, so a time before 1970 counts
     back from midnight, and the day is the proleptic Gregorian date `_js_civil` gives."""
     if isinstance(value, bool) or value is None:
-        value = 1 if value is True else 0  # ToNumber(true) is 1; false and null are 0
+        # ToNumber(true) is 1; false and null are 0
+        value = 1 if value is True else 0
     elif value is _JS_UNDEFINED:
-        return _JS_NAN  # ToNumber(undefined) is NaN
+        # ToNumber(undefined) is NaN
+        return _JS_NAN
     elif not isinstance(value, (int, float)):
         # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
         value = _js_module_getattr("_js_dt_new")(value)._js_time()
@@ -8425,7 +8447,8 @@ def _js_date_utc(value, part):
         return _JS_NAN
     if abs(value) > 8.64e15:
         return _JS_NAN
-    ms = int(value)  # toward zero, as ToIntegerOrInfinity; -0 is +0, as TimeClip makes it
+    # toward zero, as ToIntegerOrInfinity; -0 is +0, as TimeClip makes it
+    ms = int(value)
     days, rest = divmod(ms, 86_400_000)
     if part == "FullYear":
         return _js_civil(days)[0]
@@ -8440,7 +8463,8 @@ def _js_date_utc(value, part):
     if part == "Seconds":
         return rest // 1000 % 60
     if part == "Milliseconds":
-        return rest % 1000  # J94-4: the millisecond of the second, 0-999 before 1970 too
+        # J94-4: the millisecond of the second, 0-999 before 1970 too
+        return rest % 1000
     raise TypeError("crabpot: Date.prototype.getUTC" + str(part) + " is outside the subset")
 
 
@@ -8472,7 +8496,8 @@ def _js_object_assign(target, *sources):
 
 
 def _js_constructor_of(value):
-    _js_submodule("_object")  # J105-PMX: moved (the core limit)
+    # J105-PMX: moved (the core limit)
+    _js_submodule("_object")
     return _js_ob_constructor_of(value)
 
 
@@ -9076,7 +9101,7 @@ def _js_m_match(receiver, pattern):
 _JS_EXACT: _Final = _js_decimal.Context(prec=1200, Emax=2000, Emin=-2000)
 
 
-def _js_m_toFixed(receiver, digits=_JS_UNDEFINED):
+def _js_m_toFixed(receiver, *args):
     """`x.toFixed(f)` (Number.prototype.toFixed): the integer `n` nearest to `x * 10**f` on the
     EXACT binary value of `x`, the LARGER of two on a tie (so a tie rounds away from zero, where
     Python's `format(x, '.9f')` rounds it to even), written with `f` fraction digits; `-0` is
@@ -9085,8 +9110,8 @@ def _js_m_toFixed(receiver, digits=_JS_UNDEFINED):
         # J105-BIX (m1): a receiver that is not a number calls its own `toFixed`, as Node does;
         # none (a BigInt, a string) is Node's `<source text> is not a function`, which the
         # runtime cannot word, so it is outside the subset.
-        return _js_own_method_call(receiver, "toFixed", [] if digits is _JS_UNDEFINED else [digits])
-    f = _js_to_integer(digits)
+        return _js_own_method_call(receiver, "toFixed", args)
+    f = _js_to_integer(args[0] if args else _JS_UNDEFINED)
     if f in (_js_math.inf, -_js_math.inf) or not 0 <= f <= 100:
         raise _JsRangeError("toFixed() digits argument must be between 0 and 100")
     x = _js_num(receiver)
@@ -9261,7 +9286,8 @@ def _js_f64_index(array, key):
         number = _js_to_number(key)
         if _js_num_str(number) == key:
             return _js_f64_index(array, number)
-    if _js_is_number(key):  # a subclass of int or float, or an int past 2**53
+    # a subclass of int or float, or an int past 2**53
+    if _js_is_number(key):
         return _js_f64_index(array, float(_js_num(key)))
     raise TypeError("crabpot: a Float64Array key that is not a number is outside the subset")
 
@@ -9328,14 +9354,16 @@ def _js_v8_timsort(items, cmp):
     n = len(items)
     if n < 2:
         return items
-    a = items  # work array, sorted in place
+    # work array, sorted in place
+    a = items
     # Node v26.13.0 (V8) sorts seven or fewer elements by binary insertion alone, without
     # looking for a run first (measured: the comparator calls it makes).
     if n <= 7:
         _js_v8_binary_insertion(a, cmp, 0, 1, n)
         return items
     st = {"min_gallop": _JS_V8_MIN_GALLOP}
-    runs = []  # [base, len]
+    # [base, len]
+    runs = []
     remaining = n
     low = 0
     minrun = _js_v8_min_run(n)

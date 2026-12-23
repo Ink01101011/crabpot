@@ -318,7 +318,8 @@ class _JsBinTyped(_JsTypedBase):
         if key == "BYTES_PER_ELEMENT":
             return self._js_size
         if key == "toBase64":
-            return _JS_UNDEFINED  # J105-BY1: only a Uint8Array (and a Buffer) has it
+            # J105-BY1: only a Uint8Array (and a Buffer) has it
+            return _JS_UNDEFINED
         raise TypeError(f"crabpot: reading {_js_str(key)!r} of a {self._js_kind} is outside the subset")
 
     def _js_write(self, key, value):
@@ -490,7 +491,8 @@ def _js_bin_typed_new(cls, args):
     if isinstance(first, _JsBinTyped):
         items = list(first._js_view)
     elif isinstance(first, _JS_BYTES):
-        items = list(first)  # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
+        # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
+        items = list(first)
     elif isinstance(first, (list, dict, _JsSet)):
         items = _js_bin_typed_items(first)
     elif first is None or first is _JS_UNDEFINED or isinstance(first, (bool, int, float, str, _JsBigInt)):
@@ -1332,7 +1334,8 @@ def _js_bin_range_to_string(source, encoding, rest):
     source, bound as the method itself so a Buffer pays no extra call."""
     try:
         data = source._js_view
-    except AttributeError:  # a host's bytes: the core's host branch, with a range only
+    # a host's bytes: the core's host branch, with a range only
+    except AttributeError:
         data = source
     size = len(data)
     start = rest[0] if len(rest) > 0 else _JS_UNDEFINED
@@ -1649,7 +1652,8 @@ def _js_bin_base64_one_pass(data, pad, alphabet, handling):
         if pad or handling != "stop-before-partial":
             raise _JsSyntaxError(_JS_BIN_B64_ERR_SINGLE)
         return out
-    full = 2 if rest == 2 else 1  # the padding that fills the chunk
+    # the padding that fills the chunk
+    full = 2 if rest == 2 else 1
     if pad != full:
         if pad and (handling == "loose" or pad > full):
             raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
