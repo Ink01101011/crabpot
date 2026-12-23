@@ -76,6 +76,7 @@ from .runtime import (  # noqa: F401
     _js_b_tuple,
     _js_b_bytearray,
     _JsBuiltin,
+    _JS_BUILTIN_PROTO_LABELS,
     _js_call_loose,
     _js_call_member,
     _js_arguments_callee,
@@ -2819,9 +2820,10 @@ def _js_ob_method_value(klass, name, fn):
 
 def _js_ob_fn_holder(fn, create):
     """The `_JsObj` holding `fn`'s own properties (made at the first one when `create`)."""
-    holder = _JS_FN_PROPS.get(fn) if type(fn) is _js_types.FunctionType else None
+    plain = type(fn) is _js_types.FunctionType or type(fn) is _JsBound  # J105-G1C row 4
+    holder = _JS_FN_PROPS.get(fn) if plain else None
     if holder is None and create:
-        if type(fn) is not _js_types.FunctionType:
+        if not plain:
             raise TypeError(f"crabpot: a property of {type(fn).__name__} is outside the subset")
         holder = _JS_FN_PROPS[fn] = _JsObj()
     return holder
@@ -3035,6 +3037,14 @@ def _js_ob_instance_of(value, ctor):
         ctor = ctor._js_target
     if not _js_ob_is_object(value):
         return False
+    if type(ctor) is _JsBuiltin and ctor._js_label in _JS_BUILTIN_PROTO_LABELS:
+        # J105-G1C: a builtin constructor read through a value (lodash's `Ctor instanceof Ctor`): its
+        # `prototype` on `value`'s chain.
+        proto = _js_get(ctor, "prototype")
+        walk = _js_ob_proto_of(value)
+        while walk is not None and walk is not proto and walk is not _JS_OBJECT_PROTOTYPE:
+            walk = _js_ob_proto_of(walk)
+        return walk is proto
     if not (_js_ob_is_ctor(ctor) or (type(ctor) is _js_types.FunctionType and ctor in _JS_FN_PROPS)):
         if _js_ob_ctor_state(ctor) is False:
             # J105-PM2: no `prototype` (an arrow, a method): OrdinaryHasInstance's TypeError.

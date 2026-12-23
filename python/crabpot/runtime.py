@@ -1025,7 +1025,7 @@ def _js_get(obj, key):
     if key == "constructor" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
         # J105-FMX: a compiled class's `constructor` (it declares no static one) is `Function`.
         return _JS_BUILTIN_VALUES["Function"]
-    if key == "prototype" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) or type(obj) is _js_types.FunctionType and (key == "prototype" or obj in _JS_FN_PROPS):
+    if key == "prototype" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) or type(obj) is _js_types.FunctionType and (key == "prototype" or obj in _JS_FN_PROPS) or type(obj) is _JsBound and obj in _JS_FN_PROPS:
         _js_submodule("_object")  # J105-PM: a function's or class's own properties (6.2, 6.7)
         value = _js_ob_fn_get(obj, key)
         if value is not _JS_OB_MISSING:
@@ -1309,7 +1309,7 @@ def _js_delete(obj, key):
     if isinstance(obj, _JsHostObject):
         # J105-NG1: `delete process.env.NAME`.
         return obj._js_remove(key)
-    if type(obj) is _js_types.FunctionType and obj in _JS_FN_PROPS:
+    if (type(obj) is _js_types.FunctionType or type(obj) is _JsBound) and obj in _JS_FN_PROPS:
         return _js_ob_fn_delete(obj, key)
     if type(obj) is _JsRegExp:
         return _js_regexp_delete(obj, key)
@@ -5212,7 +5212,8 @@ class _JsBound:
     """J105-FM3 (FM1 spec 2.2): a bound function: however called, it calls its target with its
     own `this` and partials first. `new` of one is refused (the prototype model)."""
 
-    __slots__ = ("_js_target", "_js_this", "_js_partials")
+    # J105-G1C row 4: weak-referable, so it can hold own properties (`_JS_FN_PROPS`, object model 6.7).
+    __slots__ = ("_js_target", "_js_this", "_js_partials", "__weakref__")
 
     def __init__(self, target, this, partials):
         self._js_target = target
@@ -5278,9 +5279,15 @@ class _JsBuiltin:
         statics = self._js_statics
         if statics is not None and key in statics:
             return _JS_BUILTIN_VALUES[statics[key]]
+        if key == "prototype" and self._js_label in _JS_BUILTIN_PROTO_LABELS:
+            # J105-G1C: `Ctor.prototype` read through a value (lodash's `isPrototype`).
+            return _JS_OBJECT_PROTOTYPE if self._js_label == "Object" else _js_builtin_prototype(self._js_label)
         raise TypeError(
             f"crabpot: reading {_js_str(key)!r} of the builtin {self._js_label} is outside the subset"
         )
+
+
+_JS_BUILTIN_PROTO_LABELS: _Final = frozenset("Object Number String Boolean Array Date RegExp Map Set".split())
 
 
 def _js_helper(name):
@@ -5343,6 +5350,14 @@ _JS_BUILTIN_TABLE: _Final = {
     "RegExp": ("RegExp", 2, "_js_fx_regexp", 0, 2, "_js_regexp_new", None),
     "Map": ("Map", 0, None, 0, 0, "_js_fx_map", None),
     "Set": ("Set", 0, None, 0, 0, "_js_fx_set", None),
+    # J105-G1X (from J105-G1C): `root.Promise` / `root.WeakMap` read off the global object (lodash-es `getNative`).
+    "WeakMap": ("WeakMap", 0, None, 0, 0, "_JsWeakMap", None),
+    "Promise": ("Promise", 1, "", 0, 0, "_js_p_new", {"resolve": "Promise.resolve", "reject": "Promise.reject", "all": "Promise.all", "allSettled": "Promise.allSettled", "race": "Promise.race"}),
+    "Promise.resolve": ("resolve", 1, "_js_p_resolve", 1, 1, None, None),
+    "Promise.reject": ("reject", 1, "_js_p_reject", 1, 1, None, None),
+    "Promise.all": ("all", 1, "_js_p_all", 1, 1, None, None),
+    "Promise.allSettled": ("allSettled", 1, "_js_p_all_settled", 1, 1, None, None),
+    "Promise.race": ("race", 1, "_js_p_race", 1, 1, None, None),
     "ArrayBuffer": ("ArrayBuffer", 1, None, 0, 0, "_js_bin_arraybuffer_new", {"isView": "ArrayBuffer.isView"}),
     "DataView": ("DataView", 1, None, 0, 0, "_js_bin_dataview_new", None),
     "Uint8Array": ("Uint8Array", 3, None, 0, 0, "_js_bin_uint8array_new", None),
@@ -5418,6 +5433,8 @@ _JS_V_DATE: _Final = _JS_BUILTIN_VALUES["Date"]
 _JS_V_REGEXP: _Final = _JS_BUILTIN_VALUES["RegExp"]
 _JS_V_MAP: _Final = _JS_BUILTIN_VALUES["Map"]
 _JS_V_SET: _Final = _JS_BUILTIN_VALUES["Set"]
+_JS_V_WEAKMAP: _Final = _JS_BUILTIN_VALUES["WeakMap"]
+_JS_V_PROMISE: _Final = _JS_BUILTIN_VALUES["Promise"]
 _JS_V_ARRAYBUFFER: _Final = _JS_BUILTIN_VALUES["ArrayBuffer"]
 _JS_V_DATAVIEW: _Final = _JS_BUILTIN_VALUES["DataView"]
 _JS_V_PARSEINT: _Final = _JS_BUILTIN_VALUES["parseInt"]
@@ -6034,6 +6051,8 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
     "Symbol": "_JS_OB_SYMBOL",
     "Map": "_JS_V_MAP",
     "Set": "_JS_V_SET",
+    "WeakMap": "_JS_V_WEAKMAP",
+    "Promise": "_JS_V_PROMISE",
     "Date": "_JS_V_DATE",
     "DataView": "_JS_V_DATAVIEW",
     "Uint8Array": "_JS_BIN_UINT8ARRAY",
@@ -6308,7 +6327,8 @@ def _js_own_property_names(value):
         holder = _JS_FN_PROPS.get(value)  # J105-PM (6.7): its expandos
         return [] if holder is None else _js_own_property_names(holder)
     if type(value) is _JsBound or type(value) is _JsMethodValue:
-        return []
+        holder = _JS_FN_PROPS.get(value) if type(value) is _JsBound else None  # J105-G1C row 4
+        return [] if holder is None else _js_own_property_names(holder)
     raise TypeError(f"crabpot: the keys of {type(value).__name__} are outside the subset")
 
 
@@ -6346,7 +6366,7 @@ def _js_for_in(value):
         raise TypeError("crabpot: for-in over a typed array or a DataView is outside the subset")
     if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE:
         return _js_ob_for_in(value)  # J105-PM (5.7)
-    if type(value) is _js_types.FunctionType and value in _JS_FN_PROPS:
+    if (type(value) is _js_types.FunctionType or type(value) is _JsBound) and value in _JS_FN_PROPS:
         return _js_for_in(_JS_FN_PROPS[value])
     if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
         own = getattr(value, "__dict__", {})
@@ -7200,8 +7220,8 @@ def _js_in(key, obj):
         raise TypeError(f"crabpot: {key!r} in the builtin {obj._js_label} is outside the subset")
     if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
         return _js_class_in(obj, key)
-    if type(obj) is _js_types.FunctionType:
-        _js_submodule("_object")  # J105-PM (6.7)
+    if type(obj) is _js_types.FunctionType or type(obj) is _JsBound:
+        _js_submodule("_object")  # J105-PM (6.7); J105-G1C row 4: a bound function too
         return _js_ob_fn_in(key, obj)
     if isinstance(obj, (_JsMap, _JsSet)):
         # J89-2: a Map or Set has no own string keys; `in` sees what its prototype chain holds.
@@ -8438,7 +8458,7 @@ def _js_object_assign(target, *sources):
             # J105-RF1 (3.2, o07): [[Get]] then [[Set]], key by key, symbols too.
             _js_ob_assign_from(target, source)
             continue
-        if type(source) is _js_types.FunctionType:
+        if type(source) is _js_types.FunctionType or type(source) is _JsBound:
             # J105-PMX: a function's own enumerable properties are its expandos (6.7).
             if source in _JS_FN_PROPS:
                 _js_ob_assign_from(target, _JS_FN_PROPS[source], source)
