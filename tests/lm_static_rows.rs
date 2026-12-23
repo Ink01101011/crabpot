@@ -162,3 +162,16 @@ fn a_shadowed_namespace_selects_no_row() {
     let rows = &modules[0].selected_rows;
     assert!(rows.is_empty(), "{rows:?}");
 }
+
+/// `new Date().toISOString()` stays a fused phrase of the lowering; its clock is the `date.now` row's.
+#[test]
+fn the_fused_clock_is_the_date_now_row() {
+    row_decides(
+        "new Date().toISOString()",
+        "date.now",
+        "_js_date_to_iso(_js_now())",
+        "_js_now",
+        "_js_dt_utc",
+        "_js_date_to_iso(_js_dt_utc())",
+    );
+}

@@ -1209,9 +1209,12 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
                     && !self.is_local("Date")
                     && n.arguments.is_empty()
+                    && let Some(now) = dictionary::active().static_call("Date", "now")
                 {
-                    // J89-4a: `new Date().toISOString()` is the clock now: `new Date(Date.now())`.
-                    return returned(Ret::Str, "_js_date_to_iso(_js_now())".to_string());
+                    // J89-4a: `new Date().toISOString()` is the clock now: `new Date(Date.now())`. J105-LM3
+                    // (M14): the fused phrase's clock is the `date.now` row's.
+                    self.rows.selected.push((c.span, now.id.clone()));
+                    return returned(Ret::Str, format!("_js_date_to_iso({}())", now.helper()));
                 }
                 if method == "toISOString"
                     && c.arguments.is_empty()
