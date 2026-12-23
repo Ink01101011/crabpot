@@ -131,7 +131,8 @@ def undo_import_order(ref_text, out_text):
 
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
-         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once")
+         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once",
+         "receiver-first")
 PLACEHOLDER = "\u00a7"
 # J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
 # allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
@@ -186,7 +187,7 @@ def load_allow(path):
         elif kind == "def-arity-head":
             item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
         elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "sort-rows", "swap-tuple",
-                          "destructure-guard", "push-bound", "push-general", "isinteger-once"):
+                          "destructure-guard", "push-bound", "push-general", "isinteger-once", "receiver-first"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -981,6 +982,102 @@ def _assigned(lines, at, name):
         lo, hi = _function_of(lines, lo)
 
 
+RECEIVER_OPEN = re.compile(r"(?<![\w.])(?:_js_m_(\w+)|_js_invoke|_js_dispatch)\($")
+RECEIVER_BOUND = re.compile(r"(?<![\w.])(_js_o\d+) if \(\1 := ")
+RECEIVER_NAME = re.compile(r"(?<![\w.])([A-Za-z_]\w*) if \1 is not None and \1 is not _JS_UNDEFINED else _js_get\(\1, \"([\w$]+)\"\)")
+RECEIVER_CALL = re.compile(r"(?<![\w.])_js_recv\(")
+RECEIVER_STMT = re.compile(r"^( *)if (\w+) is None or \2 is _JS_UNDEFINED:$")
+RECEIVER_IMPORTS = ("_js_get", "_JS_UNDEFINED", "_js_recv")
+# the compiler's `TOTAL` helpers (src/lower/receiver.rs): a call of one runs nothing of the program and cannot throw
+STILL_CALL = re.compile(r"(?<![\w.])(?:_js_is_nullish|_js_regexp_fresh|_js_strict_eq|_js_truthy|_js_typeof|len|ord|type)\(")
+
+
+def _acts(item):
+    """Evaluating the argument `item` calls, reads a member or indexes, so it can run code of the program or throw."""
+    bare = STILL_CALL.sub("(", re.sub(r'"(?:[^"\\]|\\.)*"', '""', item))
+    return not item.startswith("lambda ") and bool(re.search(r"\w[(\[]|[)\]][(\[]|\w\.[A-Za-z_]", bare))
+
+
+def _receiver_check(line, scope):
+    """(start, end, receiver) of the first check in `line` that its call explains, or None. A check is one of the compiler's three
+    expression forms, whole; its call opens right before it, calls the method the check names, and has an argument that acts."""
+    found = []
+    for m in RECEIVER_NAME.finditer(line):
+        found.append((m.start(), m.end(), m[1], m[2]))
+    for m in RECEIVER_BOUND.finditer(line):
+        open_at = line.index("(", m.start())
+        span = _call_span(line, open_at)
+        rest = span and re.compile(re.escape(f" is not None and {m[1]} is not _JS_UNDEFINED else _js_get({m[1]}, ") + r'"([\w$]+)"\)').match(line, span[0])
+        if rest and _uses(scope, m[1]) == 4:
+            found.append((m.start(), rest.end(), line[m.end() : span[0] - 1], rest[1]))
+    for m in RECEIVER_CALL.finditer(line):
+        span = _call_span(line, m.end() - 1)
+        if span and len(span[1]) == 2:
+            receiver, key = (line[a:b].strip() for a, b in span[1])
+            found.append((m.start(), span[0], receiver, key.strip('"')))
+    for start, end, receiver, name in sorted(found):
+        head = RECEIVER_OPEN.search(line, 0, start)
+        span = head and _call_span(line, start - 1)
+        if not span or span[1][0] != (start, end):
+            continue
+        items = [line[a:b].strip() for a, b in span[1][1:]]
+        if head[1] is None:
+            if not items or items[0] != f'"{name}"':
+                continue
+            items = items[1:]
+        elif head[1] != name:
+            continue
+        if any(_acts(item) for item in items):
+            return start, end, receiver
+    return None
+
+
+def undo_receiver(ref_text, out_text, rules):
+    """J105-LMF5b, `receiver-first` (driver ruling 2026-12-24): JS reads `v.m` before it runs an argument of `v.m(ARGS)`, so a
+    nullish `v` throws first; the reference's compiler ran the arguments first. The check goes back to the receiver alone, only
+    where it is the first argument of the call it belongs to: the same receiver in each of its reads (a `_js_oN` is read by its
+    check alone), the same method name in the check and in the call, and an argument that acts. The statement form is undone
+    only right before the bound item and the guarded store of a loop's `push` to the same name. An imported name that only
+    the checks needed goes with them. -> (text, the output line number of each of its lines, {class: checks undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "receiver-first"), None)
+    lines = out_text.splitlines()
+    if cls is None:
+        return out_text, list(range(1, len(lines) + 1)), {}
+    text, origin, undone, i = [], [], 0, 0
+    while i < len(lines):
+        line = lines[i]
+        m = RECEIVER_STMT.match(line)
+        if m and i + 6 < len(lines) and lines[i + 1] == f'{m[1]}    _js_get({m[2]}, "push")':
+            bound = PUSH_BIND.match(lines[i + 2])
+            if bound and bound[1] == m[1] and _acts(bound[3]) and lines[i + 3 : i + 7] == _guarded_store(m[1], m[2], bound[2]):
+                undone += 1
+                i += 2
+                continue
+        lo, hi = _function_of(lines, i) if "_js_o" in line else (0, 0)
+        while check := _receiver_check(line, lines[lo:hi]):
+            line = line[: check[0]] + check[2] + line[check[1] :]
+            undone += 1
+        text.append(line)
+        origin.append(i + 1)
+        i += 1
+    if not undone:
+        return out_text, list(range(1, len(lines) + 1)), {}
+    block = [f"    {name}," for name in RECEIVER_IMPORTS]
+    held = split_import_block(ref_text)[1]
+    produced = split_import_block("\n".join(text))
+    drop = {entry for entry in produced[1] if entry in block and entry not in held
+            and not _uses([line for _, line in produced[0]], entry.strip(" ,"))}
+    kept = [(line, no) for line, no in zip(text, origin) if line not in drop]
+    return "\n".join(line for line, _ in kept) + ("\n" if out_text.endswith("\n") else ""), [no for _, no in kept], {cls: undone}
+
+
+def undo_rewrites(ref_text, out_text, rules):
+    """`undo_receiver`, then `undo_push` on what it leaves (a receiver's check stands inside or before the push it belongs to)."""
+    text, first, receivers = undo_receiver(ref_text, out_text, rules)
+    text, second, pushes = undo_push(ref_text, text, rules)
+    return text, [first[no - 1] for no in second], {**receivers, **pushes}
+
+
 def undo_push(ref_text, out_text, rules):
     """J105-LMF2b (driver ruling 2026-12-24): JS evaluates the items of a `push` before `push` tests the array, and reads an
     element once under `Number.isInteger`; the reference's compiler did neither. Each class undoes exactly its own rewrite in
@@ -1087,7 +1184,7 @@ def classify_text(ref_text, out_text, rules, order_class=None, name=None):
     """-> (classes, unexplained, import block differs, order-unchecked lines, identical once the import order is undone) of one
     changed file: the `import-order` class (`undo_import_order`) first, then the per-line rule on what is left."""
     produced = out_text
-    out_text, origin, pushes = undo_push(ref_text, out_text, rules)
+    out_text, origin, pushes = undo_rewrites(ref_text, out_text, rules)
     canonical = undo_import_order(ref_text, out_text) if order_class else None
     if canonical is not None:
         if canonical == ref_text and out_text == produced:
@@ -1176,8 +1273,8 @@ def classify(out, reference, allow, rules):
             per_class[whole[name]]["files"] += 1
             per_class[whole[name]]["hunks"] += 1
             continue
-        # J105-LMF2b: a file only the push and integer-test rewrites changed: identical once they are undone
-        undone, _, pushes = undo_push(ref_text, out_text, rules)
+        # J105-LMF2b, J105-LMF5b: a file only the push, integer-test and receiver rewrites changed: identical once they are undone
+        undone, _, pushes = undo_rewrites(ref_text, out_text, rules)
         if pushes and undone == ref_text:
             undone_only.append(name)
             files[name] = {"status": "changed", "classes": pushes}
@@ -1703,6 +1800,117 @@ def selftest_push(allow, rules):
     return problems
 
 
+RECEIVER_REF = """from ._ts2py_runtime import (
+    _js_m_slice,
+)
+
+
+def f(v, o, xs, u):
+    a = _js_m_slice(v, read(u))
+    b = _js_m_slice((o["b"] if "b" in o else None), read(u), 2)
+    c = _js_invoke(host(o), "save", read(u))
+    d = _js_m_concat(_js_m_slice(o["s"], read(1)), _js_m_slice(v, read(2)))
+    e = [_js_m_indexOf(x, 1) for x in _js_m_concat(o["l"], read(u))]
+    for x in u:
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(read(x))
+        else:
+            _js_m_push(xs, read(x))
+    return _js_m_slice(o["s"], 1)
+"""
+RECEIVER_OUT = """from ._ts2py_runtime import (
+    _JS_UNDEFINED,
+    _js_get,
+    _js_m_slice,
+    _js_recv,
+)
+
+
+def f(v, o, xs, u):
+    a = _js_m_slice(v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "slice"), read(u))
+    b = _js_m_slice(_js_o1 if (_js_o1 := (o["b"] if "b" in o else None)) is not None and _js_o1 is not _JS_UNDEFINED else _js_get(_js_o1, "slice"), read(u), 2)
+    c = _js_invoke(_js_o2 if (_js_o2 := host(o)) is not None and _js_o2 is not _JS_UNDEFINED else _js_get(_js_o2, "save"), "save", read(u))
+    d = _js_m_concat(_js_o4 if (_js_o4 := _js_m_slice(_js_o3 if (_js_o3 := o["s"]) is not None and _js_o3 is not _JS_UNDEFINED else _js_get(_js_o3, "slice"), read(1))) is not None and _js_o4 is not _JS_UNDEFINED else _js_get(_js_o4, "concat"), _js_m_slice(v, read(2)))
+    e = [_js_m_indexOf(x, 1) for x in _js_m_concat(_js_recv(o["l"], "concat"), read(u))]
+    for x in u:
+        if xs is None or xs is _JS_UNDEFINED:
+            _js_get(xs, "push")
+        _js_v1 = read(x)
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(_js_v1)
+        else:
+            _js_m_push(xs, _js_v1)
+    return _js_m_slice(o["s"], 1)
+"""
+
+
+def selftest_receiver(allow, rules):
+    """J105-LMF5b: `receiver-first` (`undo_receiver`) gives the reference's bytes back in each of its four forms, the names it
+    imports included; without its rule, and on each wrong neighbour, the file is red."""
+    if not any(r["kind"] == "receiver-first" and r["class"] == "receiver-first" for r in rules):
+        return ["no `receiver-first` rule of class receiver-first in the allow-list"]
+    problems = []
+    ref, good = RECEIVER_REF, RECEIVER_OUT
+    text, _, lines = undo_rewrites(ref, good, rules)
+    if text != ref or lines != {"receiver-first": 7, "push-bound-first": 5}:
+        problems.append(f"the receiver checks are not undone to the reference's bytes: {lines}")
+    counts, unexplained, _, _, _ = classify_text(ref, good, [r for r in rules if r["kind"] != "receiver-first"])
+    if not unexplained:
+        problems.append(f"without the receiver-first rule the change is hidden: {counts}")
+    name = 'v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "slice")'
+    bound = '_js_o2 if (_js_o2 := host(o)) is not None and _js_o2 is not _JS_UNDEFINED else _js_get(_js_o2, "save")'
+    stmt = '        if xs is None or xs is _JS_UNDEFINED:\n            _js_get(xs, "push")\n'
+    item = "        _js_v1 = read(x)\n"
+    swaps = (
+        (f"({name}, read(u))", '(u if u is not None and u is not _JS_UNDEFINED else _js_get(u, "slice"), read(u))', "a check of another receiver"),
+        (name, name.replace("v is not None", "u is not None"), "a check that tests another name for null"),
+        (name, name.replace("v is not _JS", "u is not _JS"), "a check that tests another name for undefined"),
+        (name, name.replace("_js_get(v,", "_js_get(u,"), "a check that throws for another name"),
+        (name, name.replace('"slice"', '"splice"'), "a check that names another method"),
+        (name, name.replace("v is not None and v", "v is not None or v"), "a check with another operator"),
+        (f"({name}, read(u))", f"(v, {name}, read(u))", "a check after the receiver"),
+        (f"({name}, read(u))", f"(read(u), {name})", "a check after an argument"),
+        (f"({name}, read(u))", f"({name}, read(v))", "another argument"),
+        (f"({name}, read(u))", f"({name}, u)", "a check before an argument that does nothing"),
+        ("read(u), 2)", "2, read(u))", "two arguments exchanged"),
+        (bound, bound.replace("_js_o2 is not _JS", "_js_o1 is not _JS"), "a check of another temporary"),
+        (bound, bound.replace("_js_get(_js_o2", "_js_get(_js_o1"), "a check that throws for another temporary"),
+        (bound, bound.replace("host(o)", "host(u)"), "another receiver bound"),
+        (bound, bound.replace('"save"', '"load"'), "a bound check that names another method"),
+        ('"save", read(u))', '"load", read(u))', "a call of another method than its check names"),
+        ('    return _js_m_slice(o["s"], 1)', "    return _js_m_slice(_js_o2, 1)", "a bound receiver read again"),
+        ('_js_recv(o["l"], "concat")', '_js_recv(o["l"], "slice")', "the helper given another method name"),
+        ('_js_recv(o["l"], "concat")', '_js_recv(o["m"], "concat")', "the helper given another receiver"),
+        ('return _js_m_slice(o["s"], 1)', 'return _js_m_slice(_js_recv(o["s"], "slice"), 1)', "an extra check no argument needs"),
+        ("_js_m_slice(v, read(2))", f"_js_m_slice(u, read(2)) if ({name}) else None", "a check outside a call"),
+        (stmt, stmt.replace('"push"', '"splice"'), "a statement that names another method"),
+        (stmt, stmt.replace("xs", "u"), "a statement that tests another name"),
+        (stmt + item, item + stmt, "a statement after the item"),
+        (stmt, stmt + stmt, "a statement written twice"),
+        (stmt, stmt.replace("_js_get(xs", "_js_get(u"), "a statement that throws for another name"),
+        ("    _js_get,\n", "    _js_get,\n    _js_put,\n", None),
+    )
+    for old, new, label in swaps:
+        out = good.replace(old, new, 1)
+        if out == good:
+            problems.append(f"{label}: the near miss is the good text")
+            continue
+        if label is None:
+            # the import block is its own class's: this one drops only the names its checks needed
+            if "    _js_put,\n" not in undo_rewrites(ref, out, rules)[0]:
+                problems.append("an imported name no check needs is dropped")
+            continue
+        if undo_rewrites(ref, out, rules)[0] == ref:
+            problems.append(f"{label} is undone to the reference")
+        counts, unexplained, _, _, _ = classify_text(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(1 <= no <= len((out if side == "added" else ref).splitlines()) for side, no, _ in unexplained):
+            problems.append(f"{label}: an unexplained line carries no line number of its file")
+    # a check left out where the compiler writes one is the reference's own line: nothing changed, so nothing to explain
+    return problems
+
+
 HOLE_REF = """def f(rec):
     _, root = install(rec)
     return root
@@ -1929,7 +2137,7 @@ def selftest(allow, rules):
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
             + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
             + selftest_sort_rows(allow, rules)
-            + selftest_push(allow, rules)
+            + selftest_push(allow, rules) + selftest_receiver(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
             + selftest_proven_receiver_direct(allow, rules))

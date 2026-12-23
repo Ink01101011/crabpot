@@ -1388,6 +1388,11 @@ impl<'s> Lowerer<'s> {
                             let callee = self.later_class_callee(c, method, &receiver);
                             return Py::atom(format!("{callee}({})", args.join(", ")));
                         }
+                        let receiver = self.receiver_first(
+                            (&m.object, method),
+                            receiver,
+                            args.iter().map(String::as_str),
+                        );
                         let mut all = vec![receiver.code, py_str(method)];
                         all.extend(args);
                         // J103-UM5: a kept call some class answers under its private name.
@@ -1869,6 +1874,11 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 let optimistic = receiver.top || args.iter().any(|a| a.top);
+                let receiver = self.receiver_first(
+                    (&m.object, method),
+                    receiver,
+                    args.iter().map(|a| a.code.as_str()),
+                );
                 if row.is_cores_own()
                     && !optimistic
                     && !spread

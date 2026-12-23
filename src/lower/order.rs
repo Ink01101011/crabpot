@@ -142,7 +142,7 @@ impl Lowerer<'_> {
     }
 
     /// Nothing assigns the binding `name` after its declaration.
-    fn fixed_name(&self, name: &str) -> bool {
+    pub(super) fn fixed_name(&self, name: &str) -> bool {
         self.var_key(name)
             .is_some_and(|key| self.narrowable_key(&key))
     }
