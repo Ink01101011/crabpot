@@ -131,7 +131,7 @@ def undo_import_order(ref_text, out_text):
 
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
-         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head")
+         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once")
 PLACEHOLDER = "\u00a7"
 # J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
 # allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
@@ -186,7 +186,7 @@ def load_allow(path):
         elif kind == "def-arity-head":
             item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
         elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "sort-rows", "swap-tuple",
-                          "destructure-guard"):
+                          "destructure-guard", "push-bound", "push-general", "isinteger-once"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -942,12 +942,155 @@ def undo_sort_rows(ref_text, out_text):
     return "\n".join(lines) + ("\n" if ref_text.endswith("\n") else "")
 
 
+PUSH_BIND = re.compile(r"^( *)(_js_v\d+) = (.+)$")
+PUSH_CALL = re.compile(r"^( *)_js_m_push\((\w+), (.+)\)$")
+INT_BOUND = re.compile(r"\(type\((_js_v\d+) := (\w+\[\d+\])\) is int and -2\*\*53 <= \1 <= 2\*\*53 or _js_number_is_integer\(\1\)\)")
+INT_HELPER = re.compile(r"(?<![\w.])(?<! or )_js_number_is_integer\((\w+\[\d+\])\)")
+FUNCTION = re.compile(r"^(\s*)(?:async )?def (\w+)\((.*)\).*:$")
+
+
+def _function_of(lines, at):
+    """(first line, line after the last) of the innermost `def` block that holds line `at`; the module's lines outside one."""
+    indent = len(lines[at]) - len(lines[at].lstrip())
+    for k in range(at - 1, -1, -1):
+        line = lines[k]
+        own = len(line) - len(line.lstrip())
+        if not line.strip() or own >= indent:
+            continue
+        indent = own
+        if FUNCTION.match(line):
+            return k, _block_end(lines, k)
+    return 0, len(lines)
+
+
+def _uses(lines, name):
+    return sum(len(re.findall(rf"(?<!\w){re.escape(name)}(?!\w)", line)) for line in lines)
+
+
+def _assigned(lines, at, name):
+    """The binding `name` read at line `at` is assigned after its declaration: the innermost `def` that binds it (as a
+    parameter or by a statement) binds it at least twice, a nested `nonlocal` or a module's `global` included."""
+    bind = re.compile(rf"^\s*(?:{re.escape(name)}(?:: [^=]+)? = |for (?:\w+, )*{re.escape(name)}(?:, \w+)* in |(?:\w+, )+{re.escape(name)}(?:, \w+)* = |{re.escape(name)}(?:, \w+)+ = )")
+    lo, hi = _function_of(lines, at)
+    while True:
+        head = FUNCTION.match(lines[lo])
+        params = [p.split("=")[0].split(":")[0].strip(" *") for p in _top_items(head.group(3)) or []] if head else []
+        count = params.count(name) + sum(bool(bind.match(line)) for line in lines[lo:hi])
+        if count or not head:
+            return count >= 2
+        lo, hi = _function_of(lines, lo)
+
+
+def undo_push(ref_text, out_text, rules):
+    """J105-LMF2b (driver ruling 2026-12-24): JS evaluates the items of a `push` before `push` tests the array, and reads an
+    element once under `Number.isInteger`; the reference's compiler did neither. Each class undoes exactly its own rewrite in
+    the OUTPUT, only where the class's condition holds there, and the per-line and order checks then judge what is left, so
+    another item, receiver, element or place is still unexplained. -> (text, the output line number of each of its lines,
+    {class: output lines undone}).
+
+    push-bound-first: `_js_vN = ITEM` right before the push that reads it goes back into the push: `R.append(_js_vN)` /
+      `R.extend(_js_vN)` after its frozen test, or a loop's four-line guarded store. `_js_vN` is read nowhere else in its `def`,
+      and nothing assigns `R` after its declaration.
+    push-general: `_js_m_push(R, ITEMS)` goes back to the fast form the reference's compiler writes, only where `R` is assigned
+      after its declaration.
+    isinteger-once: the element bound by `:=` in the inline integer test, `_js_vN` read by that test alone, or the bare helper
+      `_js_number_is_integer(E)`, goes back to the test that reads `E` three times, where the reference holds that test."""
+    kinds = {r["kind"]: r["class"] for r in rules if r["kind"] in ("push-bound", "push-general", "isinteger-once")}
+    lines = out_text.splitlines()
+    held = {line.strip() for line in ref_text.splitlines()}
+    text, origin, counts = [], [], collections.Counter()
+
+    def put(new, at, cls, taken):
+        text.extend(new)
+        origin.extend([at + 1] * len(new))
+        counts[cls] += taken
+
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = PUSH_BIND.match(line) if "push-bound" in kinds else None
+        if m:
+            pad, temp, item = m.groups()
+            lo, hi = _function_of(lines, i)
+            uses = _uses(lines[lo:hi], temp)
+            after = lines[i + 1 : i + 5]
+            plain = len(after) > 1 and re.fullmatch(re.escape(pad) + rf"(\w+)\.(append|extend)\({temp}\)", after[1])
+            if plain and uses == 2 and after[0] == f"{pad}_JS_FROZEN and _js_frozen_write({plain[1]}, len({plain[1]}))" and not _assigned(lines, i, plain[1]):
+                put([after[0], f"{pad}{plain[1]}.{plain[2]}({item})"], i, kinds["push-bound"], 3)
+                i += 3
+                continue
+            store = len(after) == 4 and re.fullmatch(re.escape(pad) + rf"    (\w+)\.append\({temp}\)", after[1])
+            if store and uses == 3 and not _assigned(lines, i, store[1]) and after == _guarded_store(pad, store[1], temp):
+                put(_guarded_store(pad, store[1], item), i, kinds["push-bound"], 5)
+                i += 5
+                continue
+        m = PUSH_CALL.match(line) if "push-general" in kinds else None
+        if m and not _store_else(lines, i) and _assigned(lines, i, m.group(2)):
+            pad, name, items = m.groups()
+            new = _fast_push(held, pad, name, items)
+            if new:
+                put(new, i, kinds["push-general"], 1)
+                i += 1
+                continue
+        if "isinteger-once" in kinds:
+            back = _read_again(lines, i, ref_text)
+            if back is not None:
+                put([back], i, kinds["isinteger-once"], 1)
+                i += 1
+                continue
+        put([line], i, "", 0)
+        i += 1
+    counts.pop("", None)
+    return "\n".join(text) + ("\n" if out_text.endswith("\n") else ""), origin, dict(counts)
+
+
+def _guarded_store(pad, name, item):
+    return [f"{pad}if type({name}) is list and not (_JS_FROZEN and id({name}) in _JS_FROZEN):", f"{pad}    {name}.append({item})",
+            f"{pad}else:", f"{pad}    _js_m_push({name}, {item})"]
+
+
+def _store_else(lines, at):
+    """Line `at` is the last line of a loop's guarded store."""
+    return at >= 3 and lines[at - 1].strip() == "else:" and lines[at - 3].strip().startswith("if type(")
+
+
+def _fast_push(held, pad, name, items):
+    """The fast form of `_js_m_push(name, items)` whose push line the reference holds, or None."""
+    several = len(_top_items(items) or []) > 1
+    push = f"{name}.extend(({items},))" if several else f"{name}.append({items})"
+    if push not in held:
+        return None
+    store = _guarded_store(pad, name, items)
+    if not several and store[3].strip() in held and held & {store[0].strip(), f"if type({name}) is list:"}:
+        return store
+    return [f"{pad}_JS_FROZEN and _js_frozen_write({name}, len({name}))", pad + push]
+
+
+def _read_again(lines, at, ref_text):
+    """Line `at` with each integer test that reads its element once written as the test that reads it three times, or None."""
+    lo, hi = _function_of(lines, at)
+
+    def test(x):
+        return f"(type({x}) is int and -2**53 <= {x} <= 2**53 or _js_number_is_integer({x}))"
+
+    def bound(m):
+        return test(m.group(2)) if _uses(lines[lo:hi], m.group(1)) == 3 else m.group(0)
+
+    def helper(m):
+        return test(m.group(1)) if test(m.group(1)) in ref_text else m.group(0)
+
+    back = INT_BOUND.sub(bound, INT_HELPER.sub(helper, lines[at]))
+    return back if back != lines[at] else None
+
+
 def classify_text(ref_text, out_text, rules, order_class=None, name=None):
     """-> (classes, unexplained, import block differs, order-unchecked lines, identical once the import order is undone) of one
     changed file: the `import-order` class (`undo_import_order`) first, then the per-line rule on what is left."""
+    produced = out_text
+    out_text, origin, pushes = undo_push(ref_text, out_text, rules)
     canonical = undo_import_order(ref_text, out_text) if order_class else None
     if canonical is not None:
-        if canonical == ref_text:
+        if canonical == ref_text and out_text == produced:
             return {order_class: 1}, [], False, 0, True
         out_text = canonical
     sort_class = next((r["class"] for r in rules if r["kind"] == "sort-rows"), None)
@@ -960,6 +1103,8 @@ def classify_text(ref_text, out_text, rules, order_class=None, name=None):
         counts[order_class] = 1
     if undone is not None:
         counts[sort_class] = counts.get(sort_class, 0) + 1
+    counts.update(pushes)
+    unexplained = [(side, origin[no - 1] if side == "added" else no, text) for side, no, text in unexplained]
     return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
 
 
@@ -1030,6 +1175,15 @@ def classify(out, reference, allow, rules):
             files[name] = {"status": "changed", "classes": {whole[name]: 1}}
             per_class[whole[name]]["files"] += 1
             per_class[whole[name]]["hunks"] += 1
+            continue
+        # J105-LMF2b: a file only the push and integer-test rewrites changed: identical once they are undone
+        undone, _, pushes = undo_push(ref_text, out_text, rules)
+        if pushes and undone == ref_text:
+            undone_only.append(name)
+            files[name] = {"status": "changed", "classes": pushes}
+            for cls, lines in pushes.items():
+                per_class[cls]["files"] += 1
+                per_class[cls]["hunks"] += lines
             continue
         alone = next((c for c in undo_classes if undo_class_text(out_text, rules, c) == ref_text), None)
         if alone:
@@ -1450,6 +1604,105 @@ def selftest_sort_rows(allow, rules):
     return problems
 
 
+PUSH_REF = """def f(xs, u, facts):
+    out = []
+    bucket = _js_m_get(facts, u)
+    if bucket is _JS_UNDEFINED:
+        bucket = []
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.append(read(u))
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.extend((read(u), 1,))
+    for x in xs:
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(read(x))
+        else:
+            _js_m_push(xs, read(x))
+        if type(bucket) is list and not (_JS_FROZEN and id(bucket) in _JS_FROZEN):
+            bucket.append(read(x))
+        else:
+            _js_m_push(bucket, read(x))
+    _JS_FROZEN and _js_frozen_write(bucket, len(bucket))
+    bucket.append(read(facts))
+    if (type(u[1]) is int and -2**53 <= u[1] <= 2**53 or _js_number_is_integer(u[1])):
+        return out
+    return all((type(r[3]) is int and -2**53 <= r[3] <= 2**53 or _js_number_is_integer(r[3])) for r in xs)
+"""
+PUSH_OUT = """def f(xs, u, facts):
+    out = []
+    bucket = _js_m_get(facts, u)
+    if bucket is _JS_UNDEFINED:
+        bucket = []
+    _js_v1 = read(u)
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.append(_js_v1)
+    _js_v2 = (read(u), 1,)
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.extend(_js_v2)
+    for x in xs:
+        _js_v3 = read(x)
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(_js_v3)
+        else:
+            _js_m_push(xs, _js_v3)
+        _js_m_push(bucket, read(x))
+    _js_m_push(bucket, read(facts))
+    if (type(_js_v4 := u[1]) is int and -2**53 <= _js_v4 <= 2**53 or _js_number_is_integer(_js_v4)):
+        return out
+    return all(_js_number_is_integer(r[3]) for r in xs)
+"""
+
+
+def selftest_push(allow, rules):
+    """J105-LMF2b: `push-bound-first`, `push-general` and `isinteger-once` (`undo_push`) give the reference's bytes back; without
+    each class's rule, and on each wrong neighbour, the file is red."""
+    kinds = {"push-bound": "push-bound-first", "push-general": "push-general", "isinteger-once": "isinteger-once"}
+    problems = [f"no `{k}` rule of class {c} in the allow-list" for k, c in kinds.items()
+                if not any(r["kind"] == k and r["class"] == c for r in rules)]
+    if problems:
+        return problems
+    text, _, lines = undo_push(PUSH_REF, PUSH_OUT, rules)
+    if text != PUSH_REF or lines != {"push-bound-first": 11, "push-general": 2, "isinteger-once": 2}:
+        problems.append(f"the push and integer-test rewrites are not undone to the reference's bytes: {lines}")
+    for kind, cls in kinds.items():
+        counts, unexplained, _, _, _ = classify_text(PUSH_REF, PUSH_OUT, [r for r in rules if r["kind"] != kind])
+        if not unexplained:
+            problems.append(f"without the {kind} rule the change is hidden: {counts}")
+    fixed = "    bucket = _js_m_get(facts, u)\n    if bucket is _JS_UNDEFINED:\n        bucket = []\n"
+    once = "    bucket = _js_m_get(facts, u)\n"
+    first = "    _js_v1 = read(u)\n"
+    guard = "    _JS_FROZEN and _js_frozen_write(out, len(out))\n    out.append(_js_v1)\n"
+    store = "        _js_v3 = read(x)\n"
+    for ref, out, label in (
+        (PUSH_REF, PUSH_OUT.replace("_js_v1 = read(u)", "_js_v1 = read(xs)"), "another item bound first"),
+        (PUSH_REF, PUSH_OUT.replace("_js_v2 = (read(u), 1,)", "_js_v2 = (1, read(u),)"), "the items of one push exchanged"),
+        (PUSH_REF, PUSH_OUT.replace("        return out\n", "        return _js_v1\n"), "a bound item read again"),
+        (PUSH_REF, PUSH_OUT.replace("out.extend(_js_v2)", "out.extend(_js_v1)"), "a push that reads another push's item"),
+        (PUSH_REF, PUSH_OUT.replace("out.append(_js_v1)", "xs.append(_js_v1)"), "a push to another array than the one tested"),
+        (PUSH_REF, PUSH_OUT.replace(first + guard, guard.split("\n")[0] + "\n" + first + guard.split("\n")[1] + "\n"), "an item bound after the frozen test"),
+        (PUSH_REF, PUSH_OUT.replace(store, store.replace("read(x)", "read(u)")), "another item of the guarded store"),
+        (PUSH_REF.replace("    out = []\n", "    out = []\n    out = xs\n"), PUSH_OUT.replace("    out = []\n", "    out = []\n    out = xs\n"),
+         "an item bound first for an array whose name is assigned"),
+        (PUSH_REF.replace(fixed, once), PUSH_OUT.replace(fixed, once), "a general push to an array nothing assigns"),
+        (PUSH_REF, PUSH_OUT.replace("_js_m_push(bucket, read(facts))", "_js_m_push(bucket, read(u))"), "another item of a general push"),
+        (PUSH_REF, PUSH_OUT.replace("_js_m_push(bucket, read(facts))", "_js_m_push(bucket, read(facts), 1)"), "one more item of a general push"),
+        (PUSH_REF, PUSH_OUT.replace("_js_v4 := u[1]", "_js_v4 := u[2]"), "the integer test of another element"),
+        (PUSH_REF, PUSH_OUT.replace("-2**53 <= _js_v4 <= 2**53", "-2**53 <= _js_v4 <= 2**31"), "another range of the integer test"),
+        (PUSH_REF, PUSH_OUT.replace("        return out\n", "        return _js_v4\n"), "a tested element read again"),
+        (PUSH_REF, PUSH_OUT.replace("_js_number_is_integer(r[3]) for", "_js_number_is_integer(r[2]) for"), "the helper given another element"),
+        (PUSH_REF, PUSH_OUT.replace("    _js_m_push(bucket, read(facts))\n", ""), "a push left out"),
+    ):
+        if (ref, out) == (PUSH_REF, PUSH_OUT):
+            problems.append(f"{label}: the near miss is the good text")
+            continue
+        counts, unexplained, _, _, _ = classify_text(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(1 <= no <= len((out if side == "added" else ref).splitlines()) for side, no, _ in unexplained):
+            problems.append(f"{label}: an unexplained line carries no line number of its file")
+    return problems
+
+
 HOLE_REF = """def f(rec):
     _, root = install(rec)
     return root
@@ -1676,6 +1929,7 @@ def selftest(allow, rules):
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
             + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
             + selftest_sort_rows(allow, rules)
+            + selftest_push(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
             + selftest_proven_receiver_direct(allow, rules))
