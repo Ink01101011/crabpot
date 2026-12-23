@@ -681,3 +681,52 @@ fn fn18_extra_args_side_effects() {
 fn fn19_plain_object_own_extra() {
     answers_as_node("fn19_plain_object_own_extra");
 }
+
+/// J105-G1X (G1A report, core item 1): the runtime's per-class name cache (`_js_class_names`)
+/// keeps at most 512 entries of classes made in a function, so 10,000 calls leave at most 512
+/// entries and 512 live classes (at 9319c5da: 20,000 entries, 10,000 classes kept alive); the
+/// answer is Node's.
+#[test]
+fn cls38_class_per_call_cache_is_bounded() {
+    let case = "cls38_class_per_call_cache";
+    let modules = compile(case).unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let dir = std::env::temp_dir().join(format!("crabpot-g1a-{case}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
+    for module in &modules {
+        let target = package.join(&module.file);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, &module.code).unwrap();
+    }
+    let check = "import gc\nimport pkg.main as M, pkg._crabpot_runtime as R\nprint(M.probe())\ngc.collect()\n\
+                 print(len(R._JS_CLASS_NAMES), sum(1 for o in gc.get_objects() if isinstance(o, type) and o.__name__ in ('K', '_K')))";
+    let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .current_dir(&dir)
+        .args(["-c", check])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    let (answer, counts) = text.split_once('\n').unwrap();
+    assert_eq!(format!("{answer}\n"), node(case));
+    let counts: Vec<usize> = counts
+        .split_whitespace()
+        .map(|n| n.parse().unwrap())
+        .collect();
+    assert!(
+        counts.len() == 2 && counts.iter().all(|n| *n <= 512),
+        "cache entries, live classes: {counts:?}"
+    );
+}

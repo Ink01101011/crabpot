@@ -4385,10 +4385,20 @@ def _js_class_names(cls, attribute):
         for klass in cls.__mro__:
             names |= klass.__dict__.get(attribute, frozenset())
         names = _JS_CLASS_NAMES[(cls, attribute)] = frozenset(names)
+        if "<locals>" in cls.__qualname__:
+            # J105-G1X (G1A report): a class made in a function, one per call or iteration: at
+            # most 512 of their entries are kept (the table's reference would keep every such
+            # class alive); one dropped is made again on its next read, the same union.
+            _JS_CLASS_LOCAL_KEYS.append((cls, attribute))
+            if len(_JS_CLASS_LOCAL_KEYS) > 512:
+                for key in _JS_CLASS_LOCAL_KEYS:
+                    _JS_CLASS_NAMES.pop(key, None)
+                _JS_CLASS_LOCAL_KEYS.clear()
     return names
 
 
 _JS_CLASS_NAMES: dict = {}
+_JS_CLASS_LOCAL_KEYS: list = []
 
 
 @_mypyc_attr(native_class=False)
