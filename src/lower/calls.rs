@@ -301,7 +301,8 @@ impl<'s> Lowerer<'s> {
         // A builtin error is a Python class too, and `Error('m')` needs no `new`: of those only
         // `Error` declares `_js_own_methods` itself, as every compiled class does.
         let builtin = format!("{f} is _JS_ERROR_CLASS or \"_js_own_methods\" not in {f}.__dict__");
-        let throws = format!("lambda *_: _js_ob_reflect_apply({f}, None, [])");
+        // The class is bound before the arguments run: one of them may write the name.
+        let throws = format!("lambda *_, _js_c={f}: _js_ob_reflect_apply(_js_c, None, [])");
         format!("({f} if not isinstance({f}, type) or {builtin} else {throws})")
     }
 
