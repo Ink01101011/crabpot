@@ -2328,15 +2328,18 @@ pub(super) fn hoist_closure_methods(lines: Vec<String>) -> Vec<String> {
         let mut keyword = false;
         let forward: Vec<String> = split_params(params)
             .into_iter()
-            .filter(|p| *p != "*_")
-            .map(|p| {
+            .filter_map(|p| {
                 let name = p.split('=').next().unwrap_or("").trim().to_string();
                 let by_name = keyword && !name.starts_with('*');
                 keyword |= name.starts_with('*');
-                if by_name {
-                    format!("{name}={name}")
+                // J105-G1CXe: a bare `*` (a TypeScript static method without parameters that reads
+                // `this`) only marks the next ones, and `*_` is no argument.
+                if name == "*" || name == "*_" {
+                    None
+                } else if by_name {
+                    Some(format!("{name}={name}"))
                 } else {
-                    name
+                    Some(name)
                 }
             })
             .collect();

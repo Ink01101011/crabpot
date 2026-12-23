@@ -1,4 +1,4 @@
-//! J105-G1CXe: a class called without `new` through a value. Each probe under `tests/fixtures/g1cxe/` answers as
+//! J105-G1CXe: a class called without `new` through a value; a static method whose closure reads `this`. Each probe under `tests/fixtures/g1cxe/` answers as
 //! Node v26.13.0 does: the `.node.txt` beside it was recorded once by running Node on the fixture as written and is
 //! never edited.
 mod b3_support;
@@ -81,4 +81,15 @@ fn only_a_call_a_class_may_reach_is_checked() {
     // One handed only to a function of the module that calls nothing.
     let followed = "class A { } function make(C) { return new C(); } export function get() { return make(A); }\n";
     assert_eq!(checks(&format!("{call}{followed}")), 0);
+}
+
+/// Row 3: a static method that reads `this` in a closure forwards it by name, whatever parameters it has (none left
+/// a bare `*` in the call, which Python does not parse).
+#[test]
+fn a_static_method_hands_its_this_to_a_closure() {
+    agree(vec![
+        fixture!("s01_static_arrow", "ts"),
+        fixture!("s02_static_new", "ts"),
+        fixture!("s03_static_js", "mjs"),
+    ]);
 }
