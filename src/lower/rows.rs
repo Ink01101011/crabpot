@@ -21,8 +21,8 @@ use oxc_ast::ast::*;
 use oxc_span::Span;
 
 use super::{
-    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, py_str, receiver_ret, ret_of, returned, row_ret,
-    strip,
+    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of, returned,
+    row_ret, strip,
 };
 use crate::dictionary::{
     self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
@@ -448,6 +448,11 @@ impl Lowerer<'_> {
                 _ => returned(row_ret(row), code),
             },
         };
+        let result = if row.index && result.is_num {
+            len_idx(result)
+        } else {
+            result
+        };
         let result = if row.emit == Emit::Value && receiver_free(call) {
             Py {
                 pure: true,
@@ -804,6 +809,11 @@ impl Lowerer<'_> {
                 prec,
                 ..returned(ret_of(other), code)
             },
+        };
+        let result = if row.index && result.is_num {
+            len_idx(result)
+        } else {
+            result
         };
         if optimistic {
             result.with_fact(None)

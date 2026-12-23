@@ -74,7 +74,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
 | `emit` | `"call"` \| `"value"` \| `"binop"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
-| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). The last four are J105-LM0a's (section 2.7, R1). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
+| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` \| `"index"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). `"undefined"` to `"same"` are J105-LM0a's (section 2.7, R1), `"index"` is J105-LM0c's (2.7, I). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
 | `callback` | integer | no | Index of the argument that must be a callback (an inline arrow, or a module or adapter function named directly). | `Option<usize>` of `METHODS`; `Array.from`'s `1` is code today (`lower.rs` static_call) |
 | `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. J105-DTX (DTR M1): a method row whose `protos` is exactly `["Date"]` claims its `returns` only for a Date; its helper passes any other receiver's own method answer through, so the site claims no type (`row_ret`, `src/lower.rs`). | none |
 | `node` | string, exactly `"26.13.0"` in core | if `status = "verified"` | The Node version the proof ran on. | none |
@@ -411,6 +411,16 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `null`, `undefined` and a class instance with a member `k` included: its helper must answer for
   each as JS does, or refuse loudly. A receiver whose fact is optimistic proves nothing (section 3),
   and the answer then claims nothing either.
+
+- **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts
+  the lowering's `len_idx` adds (`is_int`, `is_idx`), so `.length` of a proven string written by a row
+  is added, compared and used as an index as the lowering's own read is. The fact's bound is
+  `types::IDX_MAX`, 0 to 2^52 (two indices then add up to at most 2^53, a double's exact integer), so
+  that is what `dict verify` holds each recorded answer of the row's phrase to, as it does R1's
+  kinds: `-0`, a fraction, a negative or a larger number, or an answer of another type fails the row
+  (`returns = "index", but Node's answer <canon> is no integer from 0 to 2^52`). For `emit = "call"` rows
+  only, and not with `protos = ["Date"]`. Only a site a row writes carries it: an unguarded row the
+  lowering's own code writes (`Pick::Base`) is a `"number"` there.
 
 - **O — operator rows** (J105-LM0c). `js = "op:<op>"` also for `instanceof`, `===`, `!==`, `??`, `&&`,
   `||`, `typeof`, `delete`, `unary-`, `~`, `!`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`, `%`, `&`, `|`,

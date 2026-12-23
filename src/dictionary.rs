@@ -198,6 +198,31 @@ pub enum Returns {
     Same,
 }
 
+/// J105-LM0c (I): `returns` as a row writes it: a kind, or `"index"`, which is the kind `number`
+/// with one more fact (an integer 0..=2^52), so the rest of the compiler reads it as a number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RawReturns {
+    kind: Returns,
+    index: bool,
+}
+
+impl<'de> Deserialize<'de> for RawReturns {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, IntoDeserializer, value};
+        let text = String::deserialize(d)?;
+        if text == "index" {
+            return Ok(RawReturns {
+                kind: Returns::Number,
+                index: true,
+            });
+        }
+        let kind: Result<Returns, value::Error> =
+            Returns::deserialize(text.as_str().into_deserializer());
+        kind.map(|kind| RawReturns { kind, index: false })
+            .map_err(|e| D::Error::custom(format!("{e}, `index`")))
+    }
+}
+
 impl Returns {
     /// The `returns` value as written in a row.
     pub fn name(self) -> &'static str {
@@ -270,6 +295,14 @@ pub fn typeof_canon(canon: &str) -> Option<&'static str> {
         t if number(t) => "number",
         _ => "object",
     })
+}
+
+/// J105-LM0c (I): the harness printed `canon` for an integer 0..=2^52 (`-0` is none).
+fn is_index(canon: &str) -> bool {
+    canon.bytes().all(|b| b.is_ascii_digit())
+        && canon
+            .parse::<u64>()
+            .is_ok_and(|n| n <= crate::types::IDX_MAX)
 }
 
 /// J105-LM0a (R1): JS's `typeof` of every value of the value classes `class` (`V_*`), if they share
@@ -471,7 +504,7 @@ struct RawMeaning {
     py: Option<String>,
     emit: Option<Emit>,
     arity: Option<Vec<toml::Value>>,
-    returns: Option<Returns>,
+    returns: Option<RawReturns>,
     callback: Option<i64>,
     protos: Option<Vec<String>>,
     node: Option<String>,
@@ -599,6 +632,9 @@ pub struct Meaning {
     /// `[min, max]`, `max` `usize::MAX` for `"inf"`; `None` on `op:` rows.
     pub arity: Option<(usize, usize)>,
     pub returns: Option<Returns>,
+    /// J105-LM0c (I): `returns = "index"`: the number (`returns` is then `Number`) is an integer
+    /// 0..=2^52 (`types::IDX_MAX`).
+    pub index: bool,
     pub callback: Option<usize>,
     pub protos: Vec<String>,
     pub node: Option<String>,
@@ -631,6 +667,30 @@ impl Meaning {
     /// J105-LM0b (P): a read of the property (`js = ".k"` at `position = "value"`), not a call of it.
     pub fn is_read(&self) -> bool {
         matches!(self.js, Js::Method(_)) && self.guard.position == Some(Position::Value)
+    }
+
+    /// J105-LM0c (I): the `returns` value as the row writes it.
+    pub fn returns_name(&self) -> &'static str {
+        match self.returns {
+            _ if self.index => "index",
+            Some(r) => r.name(),
+            None => "",
+        }
+    }
+
+    /// J105-LM0a (R1), J105-LM0c (I): `dict verify` checks Node's answers against `returns`.
+    pub fn returns_checked(&self) -> bool {
+        self.index || self.returns.is_some_and(Returns::checked)
+    }
+
+    /// J105-LM0c (I): whether Node's answer `canon` is what `returns` declares: an index, or
+    /// `Returns::admits`.
+    pub fn admits(&self, canon: &str, receiver: Option<u16>) -> Option<bool> {
+        if self.index {
+            typeof_canon(canon)?;
+            return Some(is_index(canon));
+        }
+        self.returns?.admits(canon, receiver)
     }
 
     /// The helper a `call` row names.
@@ -1377,6 +1437,14 @@ fn check_meaning(
         }
     };
     let emit = raw.emit.unwrap_or(Emit::Call);
+    let index = raw.returns.is_some_and(|r| r.index);
+    let returns = raw.returns.map(|r| r.kind);
+    // J105-LM0c (I): the fact is of a helper's answer; `protos = ["Date"]` claims no type (DTX).
+    if index && (emit != Emit::Call || matches!(raw.protos.as_deref(), Some([p]) if p == "Date")) {
+        return Err(row(
+            "returns = \"index\" is for emit = \"call\" rows, not of a Date".to_string(),
+        ));
+    }
     let verified = raw.status == Status::Verified;
     if raw.override_.is_some() && layer == Layer::Core {
         return Err(row("override is not allowed in a core row".to_string()));
@@ -1399,7 +1467,7 @@ fn check_meaning(
         }
         // J105-LM0a (X1): a numeric literal, the constant itself (no helper, no runtime bytes).
         Some(py) if is_numeric_literal(py) => {
-            if emit != Emit::Value || raw.returns != Some(Returns::Number) {
+            if emit != Emit::Value || returns != Some(Returns::Number) {
                 return Err(row(format!(
                     "py {py:?}: a numeric literal is for emit = \"value\" rows with returns = \"number\""
                 )));
@@ -1472,7 +1540,7 @@ fn check_meaning(
         }
         Emit::Call => {}
     }
-    if verified && raw.returns.is_none() {
+    if verified && returns.is_none() {
         return Err(row(
             "returns is required when status = \"verified\"".to_string()
         ));
@@ -1485,7 +1553,7 @@ fn check_meaning(
         ));
     }
     // J105-LM0a (R1): "the receiver's type" needs a receiver.
-    if raw.returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
+    if returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
         return Err(row(
             "returns = \"same\" is for method rows (js = \".name\") only".to_string(),
         ));
@@ -1558,7 +1626,8 @@ fn check_meaning(
         py: raw.py,
         emit,
         arity,
-        returns: raw.returns,
+        returns,
+        index,
         callback,
         protos: raw.protos.unwrap_or_default(),
         node: raw.node,
@@ -2036,6 +2105,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         emit: Emit::Call,
         arity: Some((0, usize::MAX)),
         returns: Some(Returns::Any),
+        index: false,
         callback: None,
         protos: Vec::new(),
         node: Some(NODE.to_string()),

@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Returns, Status,
-    V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
+    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Status, V_ALL,
+    V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
     V_OBJECT, V_STR, V_UNDEF,
 };
 
@@ -1851,19 +1851,24 @@ pub fn verify_row_with(
             if !c.guard_off
                 && c.props.is_empty()
                 && matches!(c.body, Body::Expr(_))
-                && let Some(ok) = row
-                    .returns
-                    .and_then(|r| r.admits(node_text, c.receiver_class))
+                && let Some(ok) = row.admits(node_text, c.receiver_class)
             {
                 kinds_checked += 1;
                 if !ok {
+                    let what = if row.index {
+                        "no integer from 0 to 2^52".to_string()
+                    } else {
+                        format!(
+                            "of typeof {}",
+                            crate::dictionary::typeof_canon(node_text).unwrap_or("?")
+                        )
+                    };
                     fail(
                         &mut outcome,
                         &c.id,
                         format!(
-                            "returns = {:?}, but Node's answer {node_text} is of typeof {}",
-                            row.returns.map_or("", |r| r.name()),
-                            crate::dictionary::typeof_canon(node_text).unwrap_or("?")
+                            "returns = {:?}, but Node's answer {node_text} is {what}",
+                            row.returns_name()
                         ),
                     );
                 }
@@ -1958,13 +1963,13 @@ pub fn verify_row_with(
                 }),
             }
         }
-        if row.returns.is_some_and(Returns::checked) && kinds_checked == 0 {
+        if row.returns_checked() && kinds_checked == 0 {
             fail(
                 &mut outcome,
                 "-",
                 format!(
                     "returns = {:?}: no case's answer shows the kind (a case whose body is the row's own phrase, not a program)",
-                    row.returns.map_or("", |r| r.name())
+                    row.returns_name()
                 ),
             );
         }
