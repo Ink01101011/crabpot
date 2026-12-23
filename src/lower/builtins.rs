@@ -611,8 +611,9 @@ impl<'s> Lowerer<'s> {
 
     /// J90-2: `(x) => Number.isInteger(x)` is `"integer"`, `(x) => typeof x === 'string'` (or `==`)
     /// is `"string"`: a one-parameter arrow whose body is exactly that test of its parameter, with
-    /// `Number` the global. Any other callback is the general `every`.
-    pub(super) fn every_test(&self, e: &Expression<'_>) -> Option<&'static str> {
+    /// `Number` the global. Any other callback is the general `every`. J105-LM9b (M16): the first form
+    /// is fused where the `number.isInteger` row answers the test, and records it.
+    pub(super) fn every_test(&mut self, e: &Expression<'_>) -> Option<&'static str> {
         let Expression::ArrowFunctionExpression(arrow) = strip(e) else {
             return None;
         };
@@ -635,8 +636,17 @@ impl<'s> Lowerer<'s> {
                 };
                 let number =
                     matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Number");
-                (number && m.property.name == "isInteger" && !self.is_local("Number"))
-                    .then_some("integer")
+                if !number || m.property.name != "isInteger" || self.is_local("Number") {
+                    return None;
+                }
+                let row = rows::fused_row(
+                    "Number.isInteger",
+                    "number.isInteger",
+                    Position::Call,
+                    &call.arguments,
+                )?;
+                self.rows.selected.push((call.span, row.id.clone()));
+                Some("integer")
             }
             Expression::BinaryExpression(b)
                 if matches!(
@@ -1179,7 +1189,8 @@ impl<'s> Lowerer<'s> {
     /// a synchronous sleep: nothing can notify that fresh buffer. J105-LM9 (M20): the `atomics.wait.sleep`
     /// row's helper, given `ms` alone; the row's guard says the count and the two zeros, the fresh
     /// buffer is tested here, so the row is taken by id and never by `pick`. Any other wait is
-    /// refused in the `atomics.wait` row's words.
+    /// refused in the `atomics.wait` row's words; so is one where `Int32Array` or `SharedArrayBuffer`
+    /// is not the global (J105-LM9b: Node throws a TypeError for a module class of the name).
     fn atomics_wait(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         if self.is_local("Atomics") {
             return Some(self.refuse(c.span, "builtin call Atomics.wait"));
@@ -1187,6 +1198,7 @@ impl<'s> Lowerer<'s> {
         let made_by = |a: &Argument<'_>, name: &str| match a.as_expression().map(strip) {
             Some(Expression::NewExpression(n)) => {
                 matches!(strip(&n.callee), Expression::Identifier(i) if i.name == name)
+                    && self.names_global(name)
             }
             _ => false,
         };

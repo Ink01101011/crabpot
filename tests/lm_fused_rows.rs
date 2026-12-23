@@ -168,6 +168,57 @@ fn a_sleep_is_its_row() {
     }
 }
 
+/// J105-LM9b: the buffer is the globals' own. Node throws a TypeError where a class, a local, a parameter, a function,
+/// a caught value or an import of the name makes the array or its buffer (`Atomics.wait` takes the builtin's alone).
+#[test]
+fn a_sleep_is_on_the_builtin_buffer() {
+    let wait = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1)";
+    let class = |name: &str| format!("class {name} {{\n  constructor(v: any) {{}}\n}}\n");
+    let f = |params: &str, body: &str| {
+        format!("export function f({params}): unknown {{\n  {body}\n}}\n")
+    };
+    let compile = |src: &str| {
+        crabpot::compile_modules(
+            &[
+                (
+                    "src/b.ts",
+                    "export class Int32Array {\n  constructor(v: any) {}\n}\n",
+                ),
+                ("src/a.ts", src),
+            ],
+            &options(crabpot::Host::default(), &[]),
+        )
+    };
+    let returned = f("x: any", &format!("return {wait};"));
+    let global = compile(&returned).unwrap();
+    let code = &global
+        .iter()
+        .find(|m| m.code.contains("def f("))
+        .unwrap()
+        .code;
+    assert!(code.contains("return _js_sleep_ms(1)"), "{code}");
+    let why = "unsupported Atomics.wait other than a sleep on a fresh buffer: ";
+    for src in [
+        class("Int32Array") + &returned,
+        class("SharedArrayBuffer") + &returned,
+        format!("import {{ Int32Array }} from './b.js';\n{returned}"),
+        f("Int32Array: any", &format!("return {wait};")),
+        f("SharedArrayBuffer: any", &format!("return {wait};")),
+        f(
+            "x: any",
+            &format!("const Int32Array: any = x; return {wait};"),
+        ),
+        f(
+            "x: any",
+            &format!("try {{ return x(); }} catch (Int32Array: any) {{ return {wait}; }}"),
+        ),
+        format!("function Int32Array(v: any): void {{}}\n{returned}"),
+    ] {
+        let text = compile(&src).map(|_| src.clone()).unwrap_err().join("\n");
+        assert!(text.contains(why), "{src}{text}");
+    }
+}
+
 /// `Math.max` / `Math.min` of a spread: the helper is the row's (it was before J105-LM9 too).
 #[test]
 fn an_extreme_of_a_spread_is_its_row() {
