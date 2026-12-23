@@ -4,6 +4,8 @@
 //! on the fixture as written and is never edited. The `q*` probes are the unit's spec examples.
 mod b3_support;
 
+use std::process::Command;
+
 macro_rules! fixture {
     ($name:literal, $ext:literal) => {
         fixture!($name, $ext, [])
@@ -185,4 +187,26 @@ fn allocation_sites_that_are_no_literal() {
         fixture!("q06_dp_value_on_from_entries", "mjs"),
         fixture!("q27_p3_param_from_entries", "mjs"),
     ]);
+}
+
+/// Row 4: a number or string literal compared with `undefined` or `null` compiles to its answer: Python prints a
+/// SyntaxWarning on stderr for `1 is _JS_UNDEFINED`.
+#[test]
+fn a_literal_against_undefined_makes_no_python_warning() {
+    let fixture = fixture!("w_undefined_literal", "mjs");
+    let code = emitted(&fixture.1).remove(0);
+    agree(vec![fixture]);
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let done = Command::new(python)
+        .args([
+            "-W",
+            "error",
+            "-c",
+            "import sys; compile(sys.argv[1], 'm', 'exec')",
+        ])
+        .arg(&code)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{stderr}\n{code}");
 }
