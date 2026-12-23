@@ -74,3 +74,24 @@ fn node_crypto_create_hash() {
     ]);
     loud(&[fixture!("r5_unmodelled_loud", "ts")]);
 }
+
+/// Row 4: `AbortSignal.abort(reason)` (`_node.py`), an aborted signal whose default reason is an AbortError
+/// DOMException, as p-limit's `clearQueue` reads it; values recorded from Node v26.13.0.
+#[test]
+fn abort_signal_abort() {
+    agree(&[
+        fixture!("r4_aborted_reason", "ts"),
+        fixture!("r4_given_reason", "ts"),
+        fixture!("r4_identity", "ts"),
+        fixture!("r4_late_listener", "ts"),
+        fixture!("r4_reason_error_text", "ts"),
+        fixture!("r4_reason_text", "ts"),
+        fixture!("r4_reject_with_reason", "ts"),
+        fixture!("r4_signal_text", "ts"),
+        fixture!("r4_throw_if_aborted", "ts"),
+    ]);
+    loud(&[
+        fixture!("r4_throw_string_loud", "ts"),
+        fixture!("r4_unmodelled_loud", "ts"),
+    ]);
+}

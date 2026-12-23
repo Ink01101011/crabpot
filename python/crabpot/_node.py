@@ -32,12 +32,15 @@ from .runtime import (  # noqa: F401
     _JS_PROGRAM_STATUS,
     _js_program_end,
     _js_to_number,
+    _js_typeof,
+    _js_throw,
     _js_os,
     _js_re,
     _js_str,
     _js_symbol_text,
     _js_sys,
     _JS_UNDEFINED,
+    _JsError,
     _JsHostObject,
     _JsRangeError,
     _JsViewBase,
@@ -98,6 +101,11 @@ __all__ = [
     "_js_node_random_uuid",
     "_js_node_random_uuid_detached",
     "_js_node_crypto_member",
+    # J105-G1B (row 4): `AbortSignal.abort(reason)` and its DOMException.
+    "_JsNodeDOMException",
+    "_JsNodeAbortError",
+    "_JsNodeAbortSignal",
+    "_js_node_abort_signal_abort",
 ]
 
 
@@ -880,3 +888,84 @@ def _js_node_crypto_member(key, called):
     if key == "randomUUID":
         return _js_node_random_uuid if called else _js_node_random_uuid_detached
     return None
+
+
+# ---------------------------------------------------------------- J105-G1B (row 4): `AbortSignal.abort(reason)`
+# (lib/internal/abort_controller.js of Node v26.13.0): an already aborted signal. Its `reason` is the reason given,
+# else a new DOMException named AbortError (code 20, "This operation was aborted"). Every value below was MEASURED
+# on v26.13.0: a DOMException is `instanceof Error`, its `name`, `message` and `code` are inherited (no own key, JSON
+# `{}`), `String(e)` is `AbortError: This operation was aborted`, its tag `[object DOMException]`; the signal is
+# `[object AbortSignal]`, `aborted` true, `onabort` null, and a listener added after the abort is never called.
+@_mypyc_attr(native_class=False)
+class _JsNodeDOMException(_JsError):
+    """A `DOMException`: an Error whose `name` and `code` its kind says (here only AbortError's)."""
+
+    _js_name = "DOMException"
+    _js_own = frozenset({"code"})
+    code = 0
+
+    def _js_wrapper_tag(self):
+        return "DOMException"
+
+
+@_mypyc_attr(native_class=False)
+class _JsNodeAbortError(_JsNodeDOMException):
+    """`new DOMException('This operation was aborted', 'AbortError')`, the reason of a signal aborted without one."""
+
+    name = "AbortError"
+    message = "This operation was aborted"
+    code = 20
+
+    def __init__(self):
+        # `name`, `message` and `code` are DOMException.prototype getters: none is an own property.
+        Exception.__init__(self, "This operation was aborted")
+
+
+@_mypyc_attr(native_class=False)
+class _JsNodeAbortSignal(_JsHostObject):
+    """An aborted `AbortSignal`: `aborted`, `reason`, `onabort`, `throwIfAborted()` (throws the reason), and
+    `addEventListener` / `removeEventListener`, which on a signal already aborted never call the listener. Any other
+    member is a loud stop."""
+
+    __slots__ = ("_js_reason",)
+    _js_kind = "an AbortSignal"
+    _js_tag = "AbortSignal"
+
+    def __init__(self, reason):
+        self._js_reason = reason
+
+    def _js_wrapper_tag(self):
+        return "AbortSignal"
+
+    def _js_read(self, key):
+        if key == "aborted":
+            return True
+        if key == "reason":
+            return self._js_reason
+        if key == "onabort":
+            return None
+        if key in _JS_OBJECT_PROTO_NAMES:
+            raise _js_inherited(key)
+        raise self._js_outside(f"reading {_js_str(key)!r}")
+
+    def _js_method(self, key):
+        if key == "throwIfAborted":
+            return self._js_throw_if_aborted
+        if key == "addEventListener" or key == "removeEventListener":
+            return self._js_listener
+        raise self._js_outside(f"calling {_js_str(key)!r}")
+
+    def _js_throw_if_aborted(self, *_args):
+        # `throw this.reason`: a reason that is no Error is thrown as `throw value` is (`_js_throw`: a loud stop).
+        raise _js_throw(self._js_reason)
+
+    def _js_listener(self, kind=_JS_UNDEFINED, listener=_JS_UNDEFINED, *_rest):
+        # The `abort` event was dispatched when the signal was made, before any listener could be added.
+        if listener is not None and listener is not _JS_UNDEFINED and _js_typeof(listener) != "function":
+            raise TypeError("crabpot: an event listener that is not a function is outside the subset")
+        return _JS_UNDEFINED
+
+
+def _js_node_abort_signal_abort(reason=_JS_UNDEFINED, *_rest):
+    """`AbortSignal.abort(reason)`: a signal aborted now, with `reason` or a new AbortError DOMException."""
+    return _JsNodeAbortSignal(_JsNodeAbortError() if reason is _JS_UNDEFINED else reason)

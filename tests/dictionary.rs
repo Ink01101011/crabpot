@@ -112,7 +112,7 @@ fn appendix_a_counts() {
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
-        ("ecma/global.toml", 78),
+        ("ecma/global.toml", 79),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 3),
         ("ecma/date.toml", 49),
@@ -145,7 +145,8 @@ fn appendix_a_counts() {
     // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols) and
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 137);
+    // J105-G1B: + 1 static (`AbortSignal.abort`).
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 138);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
@@ -512,9 +513,9 @@ fn every_verified_row_is_proven() {
     // J105-RF1: + 41 (object 10, reflect 14, symbol 17). J105-RF2: + 2 (`global.Object.call`, `.new`)
     // and + method.hasOwnProperty, method.propertyIsEnumerable. Merged in J105-RFX. J105-PM1: + 2
     // (object.create, object.setPrototypeOf).
-    // J105-G1B: + node.crypto.createHash.
+    // J105-G1B: + node.crypto.createHash, abortsignal.abort.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 1
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 2
     );
 }

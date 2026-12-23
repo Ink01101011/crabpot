@@ -1040,3 +1040,17 @@ node    = "26.13.0"
 proof   = "proofs/global.AggregateError.value.jsonl"
 status  = "verified"
 why     = "the AggregateError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+# J105-G1B (row 4): `AbortSignal.abort(reason)` (`_node.py`): an already aborted signal, as p-limit's
+# `clearQueue` reads it (`AbortSignal.abort().reason`).
+[[meaning]]
+id      = "abortsignal.abort"
+js      = "AbortSignal.abort"
+when    = { spread = false }
+py      = "_js_node_abort_signal_abort"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/abortsignal.abort.jsonl"
+status  = "verified"
+why     = "AbortSignal.abort(reason): a signal aborted at once: aborted true, onabort null, reason the reason given or a new DOMException AbortError (code 20, 'This operation was aborted', instanceof Error, no own keys, tag [object DOMException]); throwIfAborted() throws the reason; a listener added later is never called"

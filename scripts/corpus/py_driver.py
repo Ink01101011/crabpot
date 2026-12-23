@@ -198,6 +198,8 @@ def decode(a):
                 return runtime._js_dt_new(float(a["v"]) if isinstance(a["v"], str) else a["v"])
             if tag == "local":  # J105-DT1: [year, monthIndex, day, ...] in local time (TZ)
                 return runtime._js_dt_new(*a["v"])
+            if tag == "bigint":  # J105-G1B: decimal digits, as node_driver.mjs reads it (`BigInt(a.v)`)
+                return runtime._js_bigint(a["v"])
             raise RuntimeError("corpus harness: unsupported argument tag " + tag)
         return {k: decode(x) for k, x in a.items()}
     if isinstance(a, float) and a.is_integer() and abs(a) <= 2**53:
