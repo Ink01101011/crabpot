@@ -13,18 +13,20 @@
 #      two module flags of J105-S1 row 4), 69 modules plus the `.crabpot-src.json` sidecars;
 #   4. optionally `git apply --check` + `git apply` of --overlay PATCH (the bantamkit-side fixes a trial needs before
 #      Python can import: store.py / refs.py read `.pattern`, the `_JsReadMap` adapter, ...). The overlay is NEVER committed;
-#   5. four gates, one after another, each alone under its timeout, PID and exit code in DIR/pids.txt, a line per gate in
+#   5. six gates, one after another, each alone under its timeout, PID and exit code in DIR/pids.txt, a line per gate in
 #      DIR/gates/summary.txt, DIR/gates/done when the last has ended:
 #        g3  node tools/conformance/run.mjs --suite ts2py                                  (2400 s)
 #        g4  node tools/conformance/run.mjs --all                                          (10800 s)
 #        g5  .venv/bin/python -m pytest runtime-py tools -q -p no:cacheprovider --continue-on-collection-errors (5400 s)
 #        g8  .venv/bin/python -m pytest runtime-py/tests/test_ts2py_fresh.py -q -p no:cacheprovider (1200 s)
+#        g3self, g8self  g3 and g8 again with crabpot as the suites' OWN compiler (DIR/bin/cargo answers their
+#             `cargo run .. tools/ts2py/Cargo.toml`), so `committed/*` compares crabpot with crabpot, not with ts2py.
 #      g8 is EXPECTED to flag the new runtime (the freshness test compares the committed tree with ts2py's output);
 #      record it, do not "fix" it. Every other failure must be an answer that moved TOWARD Node, listed one by one.
 #   6. the worktree is restored and removed WITHOUT --force. If anything of ours is left behind, it stays and the script says so.
 #
 # --dry-run prints the plan (every command and limit) and changes nothing. Offline: no network is used; the wheelhouse and
-# npm cache come from ~/.cache/bantamkit-offline (read-only). Exit 0 when all four gates passed, 1 otherwise, 2 on a setup error.
+# npm cache come from ~/.cache/bantamkit-offline (read-only). Exit 0 when all six gates passed, 1 otherwise, 2 on a setup error.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -35,7 +37,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --crabpot) CRABPOT=$2; shift 2;; --bantamkit) CLONE=$2; shift 2;; --scratch) SCRATCH=$2; shift 2;;
     --sha) SHA=$2; shift 2;; --python) PY=$2; shift 2;; --overlay) OVERLAY=$2; shift 2;; --dry-run) DRY=1; shift;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0;; *) echo "bantamkit_trial.sh: unknown argument $1" >&2; exit 2;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0;; *) echo "bantamkit_trial.sh: unknown argument $1" >&2; exit 2;;
   esac
 done
 die() { echo "bantamkit_trial.sh: $*" >&2; exit 2; }
@@ -44,6 +46,8 @@ die() { echo "bantamkit_trial.sh: $*" >&2; exit 2; }
 CRABPOT=$(cd "$(dirname "$CRABPOT")" 2>/dev/null && pwd)/$(basename "$CRABPOT")
 [ -n "$SHA" ] || SHA=$(python3 -I -c 'import re,sys,tomllib;print(tomllib.load(open(sys.argv[1],"rb"))["repo"][0]["sha"])' "$ROOT/tests/corpus/members/bantamkit.toml")
 WT=$SCRATCH/bk; G=$SCRATCH/gates; PIDS=$SCRATCH/pids.txt
+SHIM=$SCRATCH/bin
+SELF=$(printf 'PATH=%q:$PATH TS2PY_CARGO=%q' "$SHIM" "$SHIM/cargo")
 GEN=runtime-py/src/bantamkit/_generated
 
 # The five regenerate commands, expanded from the member file (one shell line each; {out} = the committed _generated dir).
@@ -61,7 +65,26 @@ GATES=(
   "g4|10800|node tools/conformance/run.mjs --all"
   "g5|5400|.venv/bin/python -m pytest runtime-py tools -q -p no:cacheprovider --continue-on-collection-errors"
   "g8|1200|.venv/bin/python -m pytest runtime-py/tests/test_ts2py_fresh.py -q -p no:cacheprovider"
+  "g3self|2400|$SELF node tools/conformance/run.mjs --suite ts2py"
+  "g8self|1200|$SELF .venv/bin/python -m pytest runtime-py/tests/test_ts2py_fresh.py -q -p no:cacheprovider"
 )
+
+# The `cargo` of the self arm: the suites' compiler invocation goes to crabpot, with the module flag of
+# members/bantamkit.toml that the pin's own command lacks; any other cargo call goes to the real cargo.
+write_shim() {
+  mkdir -p "$SHIM"
+  { echo '#!/usr/bin/env bash'; printf 'REAL=%q\nCRABPOT=%q\n' "$(command -v cargo)" "$CRABPOT"; cat <<'SH'
+case "$*" in run*tools/ts2py/Cargo.toml*) ;; *) exec "$REAL" "$@";; esac
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done; shift
+has() { case " $all " in *" $1 "*) return 0;; esac; return 1; }
+all="$*"
+if has --emit-adapters; then has --runtime-module || set -- "$@" --runtime-module ._ts2py_runtime
+elif has --runtime-module; then has --adapter-module || set -- "$@" --adapter-module ._ts2py_adapters; fi
+exec "$CRABPOT" "$@"
+SH
+  } > "$SHIM/cargo"
+  chmod +x "$SHIM/cargo"
+}
 
 if [ $DRY -eq 1 ]; then
   echo "G6b plan (dry run: nothing is created, run or changed)"
@@ -73,6 +96,7 @@ if [ $DRY -eq 1 ]; then
   echo "  3. regenerate $GEN, from the worktree root:"
   commands | sed 's/^/       /' | cut -c1-200
   [ -n "$OVERLAY" ] && echo "  4. git apply --check $OVERLAY && git apply $OVERLAY   (in the worktree; never committed)"
+  echo "     $SHIM/cargo: the g3self / g8self compiler (crabpot)"
   echo "  5. gates (each under timeout -k 30, PID in $PIDS, line in $G/summary.txt, sentinel $G/done):"
   for g in "${GATES[@]}"; do IFS='|' read -r n lim cmd <<<"$g"; echo "       $n  ${lim}s  $cmd"; done
   echo "  6. restore the tracked files, delete the generated sidecars, git worktree remove $WT (no --force)"
@@ -83,9 +107,11 @@ fi
 [ -d "$CLONE/.git" ] || [ -f "$CLONE/.git" ] || die "$CLONE is not a git checkout"
 [ ! -e "$SCRATCH" ] || die "$SCRATCH exists; the trial needs a fresh scratch directory"
 git -C "$CLONE" cat-file -e "$SHA^{commit}" 2>/dev/null || die "commit $SHA is not in $CLONE (fetch it there first)"
+command -v cargo >/dev/null || die "no cargo on PATH (gates g3 and g3self build and replace it)"
 [ -d "$OFFLINE/wheelhouse" ] && [ -d "$OFFLINE/npmcache" ] || die "offline cache $OFFLINE lacks wheelhouse or npmcache"
 mkdir -p "$SCRATCH/home" "$G"; : > "$PIDS"
 cp -R "$OFFLINE/npmcache" "$SCRATCH/npmcache"
+write_shim
 
 env_setup() {
   export HOME=$SCRATCH/home npm_config_cache=$SCRATCH/npmcache npm_config_logs_dir=$SCRATCH/home/.npm/_logs
