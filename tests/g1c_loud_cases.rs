@@ -195,15 +195,13 @@ fn bound_function_properties() {
 }
 
 /// Row 5: `console.warn = fn` (events' `max-listeners-warning-marks-the-list` captures the warning). Every static
-/// `console.warn(...)` compiles to the core's `_js_console_warn`, so the assignment needs the core: G1X's, proven
-/// by `J105-G1C-scripts/core-patch/r5b_console.py`, which turns `r5_console_warn_override` into an `agree`
-/// fixture. A console member the subset does not model stays loud either way.
+/// `console.warn(...)` compiles to `_console`'s `_js_console_warn`, which calls the assigned function first
+/// (`_JS_CONSOLE_OWN`), with `console` as `this`; the original assigned back is no override. A console member the
+/// subset does not model stays loud.
 #[test]
 fn console_method_assignment() {
-    loud(&[
-        fixture!("r5_console_warn_override", "js"),
-        fixture!("r5_console_write_loud", "js"),
-    ]);
+    agree(&[fixture!("r5_console_warn_override", "js")]);
+    loud(&[fixture!("r5_console_write_loud", "js")]);
 }
 
 /// lodash's `baseRest` (`toSource`) reads the text of an anonymous function expression: the sidecar keeps it
@@ -214,13 +212,12 @@ fn anonymous_function_text() {
     agree(&[fixture!("r6_anonymous_function_text", "js")]);
 }
 
-/// lodash's `createCaseFirst`: `chr[methodName]()`, a string method called by a key held in a variable. The call
-/// helper is the core's (`_js_call_key`): G1X's, proven by `J105-G1C-scripts/core-patch/r7_call_key.py` for the
-/// string methods that read no argument, which turns `r7_string_method_by_key` into an `agree` fixture. A method
-/// that reads its arguments stays loud either way.
+/// lodash's `createCaseFirst`: `chr[methodName]()`, a string method called by a key held in a variable
+/// (`_rare`'s `_js_call_key`): the string methods that read no argument answer through their call rows' helpers. A
+/// method that reads its arguments stays loud.
 #[test]
 fn string_method_by_key() {
-    loud(&[fixture!("r7_string_method_by_key", "js")]);
+    agree(&[fixture!("r7_string_method_by_key", "js")]);
     loud(&[fixture!("r7_string_method_by_key_loud", "js")]);
 }
 
