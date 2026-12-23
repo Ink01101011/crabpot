@@ -1,0 +1,1770 @@
+//! builtin fast paths and fused builtin phrases (job LM moves their meanings to rows) (split out of `src/lower.rs` by J105-LS; no logic changed).
+
+use super::*;
+
+/// J103-U3: `xs.sort(...)` answers `xs` itself, reordered: what every element of a proven list is
+/// still holds of the answer (not `own`: the binding reaches the same list).
+pub(super) fn sorted_in_place(receiver: &Py, result: Py) -> Py {
+    match &receiver.elem {
+        Some(e) if receiver.is_list && !receiver.top && !e.top => Py {
+            elem: Some(e.clone()),
+            ..result
+        },
+        _ => result,
+    }
+}
+
+/// J103-U3: `obj.key` / `obj['key']` of a value proven `type(obj) is dict` (`types::Fact::dict_`),
+/// `key` a literal that names no `Object.prototype` member: the dict's own value or `undefined`,
+/// which is `_js_get`'s first branch for exactly that pair (`dict`, `str`). A receiver that is a
+/// name is read as `(o["k"] if "k" in o else _JS_UNDEFINED)` (no method call: under mypyc the
+/// generic `.get` costs more than the two lookups), anything else as `o.get("k", _JS_UNDEFINED)`.
+pub(super) fn dict_read(object: &Py, key: &str) -> Option<Py> {
+    if !object.is_dict || object.top || is_object_proto_name(key) {
+        return None;
+    }
+    let k = py_str(key);
+    Some(if is_name(&object.code) {
+        let o = &object.code;
+        Py::atom(format!("({o}[{k}] if {k} in {o} else _JS_UNDEFINED)"))
+    } else {
+        Py::atom(format!("{}.get({k}, _JS_UNDEFINED)", object.at(ATOM)))
+    })
+}
+impl<'s> Lowerer<'s> {
+    /// ADLC B3 (#27), R2.22: `structuredClone` or `globalThis.structuredClone`, the one global
+    /// function value the subset knows (`typeof` of it is `"function"`).
+    pub(super) fn is_structured_clone(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::Identifier(id) => {
+                id.name == "structuredClone" && self.is_host_global("structuredClone")
+            }
+            Expression::StaticMemberExpression(m) => {
+                !m.optional
+                    && m.property.name == "structuredClone"
+                    && matches!(strip(&m.object), Expression::Identifier(o)
+                        if o.name == "globalThis" && self.is_host_global("globalThis"))
+            }
+            _ => false,
+        }
+    }
+
+    /// ADLC B3 (#27): `new Array(n).fill(v)` / `Array(n).fill(v)` (the builtin `Array`, one
+    /// argument each): `_js_array_filled(n, v)`, `n` then `v` evaluated as JS evaluates them. A
+    /// number `n` must be an array length (else Node's `RangeError: Invalid array length`) and
+    /// gives `n` copies of `v`, never a hole; any other `n` is the one-element array `[n]`, filled:
+    /// `[v]`. `new Array(n)` alone is `array_holey`.
+    pub(super) fn array_filled(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+            return None;
+        };
+        if m.property.name != "fill" || m.optional || c.arguments.len() != 1 {
+            return None;
+        }
+        let (callee, args) = match strip(&m.object) {
+            Expression::NewExpression(n) => (&n.callee, &n.arguments),
+            Expression::CallExpression(a) if !a.optional => (&a.callee, &a.arguments),
+            _ => return None,
+        };
+        if !self.builtin_array(callee) || args.len() != 1 {
+            return None;
+        }
+        let (Some(length), Some(value)) = (args[0].as_expression(), c.arguments[0].as_expression())
+        else {
+            return None;
+        };
+        let length = self.expr(length);
+        let value = self.expr(value);
+        Some(Py {
+            is_list: true,
+            pure: false,
+            ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
+        })
+    }
+
+    /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
+    /// `Object.hasOwn(o, k)`: `_js_object_has_own`. The two convert `o` and `k` in the other order,
+    /// which no one sees unless converting `k` runs code, so that form needs `k` proven a string or
+    /// a number. J105-TF1: any other `k` is `_js_has_own(o, k)`, which converts `k` first
+    /// (ToPropertyKey: an object's `toString` runs before a nullish `o` throws), as
+    /// `hasOwnProperty` does.
+    pub(super) fn has_own_property_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let Expression::StaticMemberExpression(call) = strip(&c.callee) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(has) = strip(&call.object) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(proto) = strip(&has.object) else {
+            return None;
+        };
+        if c.optional
+            || call.optional
+            || has.optional
+            || proto.optional
+            || call.property.name != "call"
+            || has.property.name != "hasOwnProperty"
+            || proto.property.name != "prototype"
+            || !matches!(strip(&proto.object), Expression::Identifier(o) if o.name == "Object")
+            || self.is_local("Object")
+            || self.scopes.iter().any(|s| s.contains("Object"))
+            || self.globals.contains_key("Object")
+            || c.arguments.len() != 2
+        {
+            return None;
+        }
+        let (Some(object), Some(key)) = (
+            c.arguments[0].as_expression(),
+            c.arguments[1].as_expression(),
+        ) else {
+            return None;
+        };
+        let object = self.expr(object);
+        let key = self.expr(key);
+        let helper = if key.is_str || key.is_num {
+            "_js_object_has_own"
+        } else {
+            "_js_has_own"
+        };
+        Some(Py {
+            is_bool: true,
+            ..Py::atom(format!("{helper}({}, {})", object.code, key.code))
+        })
+    }
+
+    /// `callee` names the builtin `Array` (no binding of this module or scope shadows it).
+    fn builtin_array(&self, callee: &Expression<'_>) -> bool {
+        let Expression::Identifier(id) = strip(callee) else {
+            return false;
+        };
+        // J105-FM4: or a `const` alias of it.
+        if id.name != "Array" {
+            return self.builtin_alias(id.name.as_str()).as_deref() == Some("Array");
+        }
+        !self.is_local("Array")
+            && !self.scopes.iter().any(|s| s.contains("Array"))
+            && !self.globals.contains_key("Array")
+    }
+
+    /// ADLC B3 (#27, owner ruling: a list that tracks its holes): `new Array(n)` / `Array(n)` (the
+    /// builtin `Array`, one argument): `_js_array_holey(n)`, `n` holes (a `_JsHoleyArray`; Node's
+    /// `RangeError` for an invalid length), or `[n]` for any other `n`. A hole reads as
+    /// `undefined`; what tells a hole from `undefined` raises outside the subset at run time while
+    /// any is left. The value carries no list fact of its own, but the list fact is
+    /// `isinstance(v, list)` (`types.rs`), so one reaches it through `Array.isArray` narrowing, a
+    /// return, parameter or element fact. Every inline path for a list either tests
+    /// `type(xs) is list` (which a `_JsHoleyArray` fails, so it takes the runtime's helpers) or is
+    /// hole-correct: the `every` / `some` / `filter` / `map` comprehension's `_js_bounded` /
+    /// `_js_bounded_map` carry the hole test (J105-TF1X B1; `tests/holey_array.rs` holds the table).
+    pub(super) fn array_holey(
+        &mut self,
+        callee: &Expression<'_>,
+        args: &oxc_allocator::Vec<'_, Argument<'_>>,
+    ) -> Option<Py> {
+        if !self.builtin_array(callee) || args.len() != 1 {
+            return None;
+        }
+        let length = self.expr(args[0].as_expression()?);
+        Some(Py {
+            pure: false,
+            ..Py::atom(format!("_js_array_holey({})", length.code))
+        })
+    }
+
+    /// An inline arrow passed as a callback: a lambda that also swallows the index and array JS
+    /// passes after the element. A parameter may be an array pattern of names (J86), read through
+    /// the iterator as a declaration's pattern is.
+    pub(super) fn callback(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
+        if a.r#async {
+            // J103-UM2: a kept function's async arrow handed to a combinator's `.map` or as a
+            // promise handler.
+            if self.in_kept() && self.promise_slots.contains(&a.span) {
+                return self.async_callback(a);
+            }
+            // J105-AS2: in package mode an async arrow is a function value: the nested `def` an
+            // arrow used as a value is (a lambda cannot hold a generator body).
+            if self.ctx.promise_model && !self.in_kept() {
+                if self.in_callback > 0 || self.scopes.is_empty() && !self.module_init {
+                    return self.refuse(a.span, "async arrow function inside a callback");
+                }
+                return self.hoisted_arrow(a);
+            }
+            let construct = if self.in_kept() {
+                KEPT_ASYNC_ARROW_REFUSAL.to_string()
+            } else {
+                self.keep_hint(ASYNC_ARROW_REFUSAL)
+            };
+            return self.refuse(a.span, construct);
+        }
+        let body = match &a.body {
+            // J88-2: a block body is a loose nested `def` before the statement (`hoisted_arrow`).
+            ArrowFunctionBody::FunctionBody(b) => {
+                if self.in_callback > 0 || self.scopes.is_empty() {
+                    return self.refuse(b.span, "block-bodied arrow function in a callback");
+                }
+                return self.hoisted_arrow(a);
+            }
+            other => other
+                .as_expression()
+                .expect("an arrow body is a block or an expression"),
+        };
+        // ADLC B3 (#27), R2.14: a rest parameter that is a plain name; any other form stays
+        // refused.
+        let mut rest: Option<(String, Span)> = None;
+        if let Some(r) = &a.params.rest {
+            let BindingPattern::BindingIdentifier(id) = &r.rest.argument else {
+                return self.refuse(r.span, "rest parameter that is a destructuring pattern");
+            };
+            rest = Some((id.name.to_string(), id.span));
+        }
+        // ADLC B3 (#27), R2.13: an object pattern parameter is unpacked by statements, so the
+        // arrow is the nested `def` an arrow used as a value is (a lambda has no statements).
+        if a.params
+            .items
+            .iter()
+            .any(|p| matches!(p.pattern, BindingPattern::ObjectPattern(_)))
+            && self.in_callback == 0
+            && (!self.scopes.is_empty() || self.module_init)
+        {
+            return self.hoisted_arrow(a);
+        }
+        let rest: Option<(String, String)> = rest.map(|(name, span)| {
+            let py = self.claim_local(&name, span);
+            (name, py)
+        });
+        let mut params: Vec<String> = Vec::new();
+        let mut scope: HashSet<String> = HashSet::new();
+        // (argument name, the names it destructures into)
+        let mut unpack: Vec<(String, Vec<String>)> = Vec::new();
+        for p in &a.params.items {
+            if p.initializer.is_some() {
+                return self.refuse(p.span, "default parameter in a callback");
+            }
+            match &p.pattern {
+                BindingPattern::BindingIdentifier(id) => {
+                    let py = self.claim_local(id.name.as_str(), id.span);
+                    scope.insert(id.name.to_string());
+                    params.push(py);
+                }
+                BindingPattern::ArrayPattern(pattern) if pattern.rest.is_none() => {
+                    let mut names = Vec::new();
+                    for element in &pattern.elements {
+                        match element {
+                            Some(BindingPattern::BindingIdentifier(id)) => {
+                                let py = self.claim_local(id.name.as_str(), id.span);
+                                scope.insert(id.name.to_string());
+                                names.push(py);
+                            }
+                            // J105-SCX (EXR B2): a hole binds the compiler's own name, never a
+                            // source binding spelled `_`.
+                            // (one per hole: a lambda's parameters must differ). A lone hole
+                            // where no source `_` is in reach keeps `_` (the same code).
+                            None => {
+                                let holes = pattern.elements.iter().filter(|e| e.is_none()).count();
+                                if holes == 1 && !self.is_local("_") {
+                                    names.push("_".to_string());
+                                } else {
+                                    names.push(format!("_js_hole{}", names.len()));
+                                }
+                            }
+                            Some(other) => {
+                                return self.refuse(other.span(), "destructuring pattern");
+                            }
+                        }
+                    }
+                    let arg = format!("_js_arg{}", self.tmp);
+                    self.tmp += 1;
+                    params.push(arg.clone());
+                    unpack.push((arg, names));
+                }
+                other => return self.refuse(other.span(), "destructuring parameter"),
+            }
+        }
+        // J105-FMX (m2): a parameter a slot may not pass reads `undefined` (JS's arity rule): every
+        // callback slot of the subset passes at least the element and its index (a comparator its
+        // two elements); any parameter after those takes the default.
+        for param in params.iter_mut().skip(2) {
+            param.push_str("=_JS_UNDEFINED");
+        }
+        let callback_params: Vec<String> = scope.iter().cloned().collect();
+        if let Some((name, _)) = &rest {
+            scope.insert(name.clone());
+        }
+        // J103-U3: a `sort` comparator's parameters are two elements of the receiver.
+        let element = self.sort_elem.take().unwrap_or_default();
+        self.open_lambda(a.span.start);
+        self.push_scope(scope, a.span.start);
+        if let Some((name, _)) = &rest {
+            self.bind_decl(
+                name,
+                Fact {
+                    list: true,
+                    ..Fact::default()
+                },
+            );
+            if let Some(key) = self.var_key(name) {
+                self.consts.insert(key);
+            }
+        }
+        for name in callback_params {
+            self.bind(&name, element.clone());
+            // J90-P: an expression body cannot assign a parameter (an assignment inside an
+            // expression is refused), so each is a `const` there, which a guard may narrow.
+            if let Some(key) = self.var_key(&name) {
+                self.consts.insert(key);
+            }
+        }
+        // J89-5: an annotated parameter declares its data fields (`(o: Omission) => o.count`), as
+        // a function's parameter does (`bind_params`).
+        for p in &a.params.items {
+            if let BindingPattern::BindingIdentifier(id) = &p.pattern {
+                self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
+            }
+        }
+        self.rets.push(None);
+        self.in_callback += 1;
+        // J105-FX4: the callback's answer is handed to the runtime as it stands (a `map` lambda's
+        // element), as an arrow body's is. A `reduce` callback's is its accumulator: the call's
+        // answer is wrapped instead (`call`), once.
+        let value = match self.reduce_cb {
+            Some((span, _)) if span == a.span => {
+                let value = self.expr(body);
+                if self.f64_out(body, value.clone()).code != value.code {
+                    self.reduce_cb = Some((span, true));
+                }
+                value
+            }
+            _ => self.exit_expr(body),
+        };
+        self.in_callback -= 1;
+        self.rets.pop();
+        self.pop_scope();
+        let binds = self.lambda_binds();
+        let mut code = value.at(TERNARY);
+        // ADLC B3 (#27), R2.14: the rest parameter is the tuple `*_js_rest` caught; the body sees
+        // it as a fresh list, bound by a lambda around it.
+        if let Some((_, py)) = &rest {
+            code = format!("(lambda {py}: {code})(list(_js_rest))");
+        }
+        for (arg, names) in unpack.iter().rev() {
+            code = format!(
+                "(lambda {}: {code})(*_js_destructure({arg}, {}))",
+                names.join(", "),
+                names.len()
+            );
+        }
+        // G7-1 (J95-3): a parameter spelled `_` (`rows.map((_, i) => i)`) takes the name the
+        // extra arguments are caught in, so they go to `*_js_extra`; Python refuses a repeated
+        // parameter name, so `lambda _, i, *_:` would not even import.
+        if rest.is_some() {
+            params.push("*_js_rest".to_string());
+        } else if params.iter().any(|p| p == "_") || self.is_local("_") {
+            // J105-SCX (EXR B2): or a source binding spelled `_` the body may read.
+            params.push("*_js_extra".to_string());
+        } else {
+            params.push("*_".to_string());
+        }
+        // J93-PF: after `*_`, keyword-only, so no element, index or array reaches them.
+        params.extend(binds);
+        Py::new(format!("lambda {}: {code}", params.join(", ")), LAMBDA)
+    }
+
+    /// J90-P2: an expression that cannot change any array's length or run code that could: names,
+    /// literals, member reads (a getter is assumed to have no effect, as the key sorts assume),
+    /// `typeof`, `!`, `-`, comparisons, arithmetic, `&&` / `||` / `??`, `?:`, and calls of
+    /// `Number.isInteger`, `Number.isNaN` and `Array.isArray` on such expressions.
+    pub(super) fn pure_test(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::Identifier(_)
+            | Expression::NumericLiteral(_)
+            | Expression::StringLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_) => true,
+            Expression::StaticMemberExpression(m) => self.pure_test(&m.object),
+            Expression::ComputedMemberExpression(m) => {
+                self.pure_test(&m.object) && self.pure_test(&m.expression)
+            }
+            Expression::UnaryExpression(u) => {
+                matches!(
+                    u.operator,
+                    UnaryOperator::Typeof
+                        | UnaryOperator::LogicalNot
+                        | UnaryOperator::UnaryNegation
+                ) && self.pure_test(&u.argument)
+            }
+            Expression::BinaryExpression(b) => {
+                !matches!(b.operator, BinaryOperator::In | BinaryOperator::Instanceof)
+                    && self.pure_test(&b.left)
+                    && self.pure_test(&b.right)
+            }
+            Expression::LogicalExpression(l) => self.pure_test(&l.left) && self.pure_test(&l.right),
+            Expression::ConditionalExpression(c) => {
+                self.pure_test(&c.test)
+                    && self.pure_test(&c.consequent)
+                    && self.pure_test(&c.alternate)
+            }
+            Expression::CallExpression(c) => {
+                let known = matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
+                    if !m.optional
+                        && matches!(strip(&m.object), Expression::Identifier(o)
+                            if (o.name == "Number" && matches!(m.property.name.as_str(), "isInteger" | "isNaN"))
+                                || (o.name == "Array" && m.property.name == "isArray")));
+                known
+                    && !self.is_local("Number")
+                    && !self.is_local("Array")
+                    && !c.optional
+                    && c.arguments
+                        .iter()
+                        .all(|a| a.as_expression().is_some_and(|e| self.pure_test(e)))
+            }
+            _ => false,
+        }
+    }
+
+    /// J90-P2: an arrow `(x) => e` whose body a comprehension may hold in place of the lambda
+    /// `callback` makes: one plain parameter (no default, no pattern, no rest), an expression body,
+    /// and no function in `e` (one could outlive its element, and a comprehension's variable is
+    /// one binding for every element, a lambda's parameter one per call).
+    pub(super) fn inlinable_callback(&self, a: &ArrowFunctionExpression<'_>) -> bool {
+        let Some(body) = a.body.as_expression() else {
+            return false;
+        };
+        let text = self.text(body.span());
+        !a.r#async
+            && a.params.rest.is_none()
+            && a.params.items.len() == 1
+            && a.params.items[0].initializer.is_none()
+            && matches!(
+                a.params.items[0].pattern,
+                BindingPattern::BindingIdentifier(_)
+            )
+            && !text.contains("=>")
+            && !text.contains("function")
+            && !text.contains("class")
+    }
+
+    /// J90-P2: the parameter's Python name and the body of an `inlinable_callback`, lowered as
+    /// `callback` lowers it (the parameter a `const` a guard may narrow). J93-PF: `genexp` when
+    /// the body is a generator expression's element (`every`, `some`), whose variable a lambda in
+    /// it then binds as a default (`open_lambda`).
+    pub(super) fn inline_callback(
+        &mut self,
+        a: &ArrowFunctionExpression<'_>,
+        genexp: bool,
+        element: Fact,
+    ) -> (String, Py) {
+        let BindingPattern::BindingIdentifier(id) = &a.params.items[0].pattern else {
+            unreachable!("inlinable_callback checked a plain parameter")
+        };
+        let body = a
+            .body
+            .as_expression()
+            .expect("inlinable_callback checked an expression body");
+        let py = self.claim_local(id.name.as_str(), id.span);
+        let mut scope = HashSet::new();
+        scope.insert(id.name.to_string());
+        self.push_scope(scope, a.span.start);
+        if genexp {
+            self.genexp_scopes.push(self.scopes.len() - 1);
+        }
+        // J103-U3: an element of the receiver (`element_param`).
+        self.bind(id.name.as_str(), element);
+        if let Some(key) = self.var_key(id.name.as_str()) {
+            self.consts.insert(key);
+        }
+        self.declare_annotation(
+            id.name.as_str(),
+            a.params.items[0].type_annotation.as_deref(),
+        );
+        self.rets.push(None);
+        self.in_callback += 1;
+        let value = self.expr(body);
+        self.in_callback -= 1;
+        self.rets.pop();
+        if genexp {
+            self.genexp_scopes.pop();
+        }
+        self.pop_scope();
+        (py, value)
+    }
+
+    /// J87: a builtin method on a receiver PROVEN to be a list, a string or a regex, lowered to the
+    /// helper (or Python operation) that answers as the general one does for that receiver. None
+    /// when no fast path covers the call; the caller lowers it the general way.
+    pub(super) fn fast_method(
+        &mut self,
+        method: &str,
+        receiver: &Py,
+        args: &[Py],
+        as_statement: bool,
+        call: &CallExpression<'_>,
+        object: &Expression<'_>,
+    ) -> Option<Py> {
+        let spread = args.iter().any(|a| a.code.starts_with('*'));
+        if spread {
+            return None;
+        }
+        let all = |extra: &[Py]| -> String {
+            let mut codes = vec![receiver.code.clone()];
+            codes.extend(extra.iter().map(|a| a.code.clone()));
+            codes.join(", ")
+        };
+        let one_str = args.len() == 1 && args[0].is_str;
+        match method {
+            "push" if receiver.is_list && !args.is_empty() => {
+                if as_statement && args.len() == 1 {
+                    // The new length is discarded, so appending is the whole effect. ADLC B3
+                    // (#27): a frozen receiver raises Node's TypeError first (`_js_frozen_write`
+                    // answers `False` otherwise); a receiver that
+                    // reading twice could change goes through the helper, which checks it.
+                    if !receiver.pure {
+                        return Some(Py::atom(format!(
+                            "_js_m_push({}, {})",
+                            receiver.code, args[0].code
+                        )));
+                    }
+                    return Some(Py::atom(format!(
+                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.append({})",
+                        receiver.code,
+                        receiver.code,
+                        receiver.at(ATOM),
+                        args[0].code
+                    )));
+                }
+                if as_statement {
+                    // J90-PF: several items: `_js_m_push`'s own `extend` of them, in order (the
+                    // receiver is read first, then each item, as JS reads them).
+                    let items: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
+                    if !receiver.pure {
+                        return Some(Py::atom(format!(
+                            "_js_m_push({}, {})",
+                            receiver.code,
+                            items.join(", ")
+                        )));
+                    }
+                    return Some(Py::atom(format!(
+                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.extend(({},))",
+                        receiver.code,
+                        receiver.code,
+                        receiver.at(ATOM),
+                        items.join(", ")
+                    )));
+                }
+                // J91-1: a list's push answers its new length, an index (`len_idx`).
+                Some(len_idx(returned(
+                    Ret::Num,
+                    format!("_js_m_push({})", all(args)),
+                )))
+            }
+            "includes" if receiver.is_list && one_str && (receiver.pure || args[0].pure) => {
+                // SameValueZero against a `str` holds for an equal `str` element and nothing else,
+                // which is what `in` tests (no runtime value but a `str` compares equal to one).
+                Some(Py::boolean(
+                    format!("{} in {}", args[0].at(CMP + 1), receiver.at(CMP + 1)),
+                    CMP,
+                ))
+            }
+            "includes" if receiver.is_str && one_str => Some(returned(
+                Ret::Bool,
+                format!("_js_str_includes({})", all(args)),
+            )),
+            // J87: a hoisted UTF-16 view answers an ASCII literal needle without a lookup.
+            // The helpers take any position (and any slice bound) the general way, so only the
+            // receiver (and the needle) need the proof.
+            "indexOf"
+                if receiver.is_str
+                    && !args.is_empty()
+                    && args.len() <= 2
+                    && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
+                        Some(Expression::StringLiteral(l)) if l.value.as_str().is_some_and(str::is_ascii))
+                    && let Some(units) = self.units_of(object, true) =>
+            {
+                let mut codes = vec![units];
+                codes.extend(args.iter().map(|a| a.code.clone()));
+                Some(returned(
+                    Ret::Num,
+                    format!("_js_units_index_of({})", codes.join(", ")),
+                ))
+            }
+            "slice"
+                if receiver.is_str
+                    && args.len() <= 2
+                    && let Some(units) = self.units_of(object, true) =>
+            {
+                let mut codes = vec![units];
+                codes.extend(args.iter().map(|a| a.code.clone()));
+                Some(returned(
+                    Ret::Str,
+                    format!("_js_units_slice({})", codes.join(", ")),
+                ))
+            }
+            "join" if receiver.is_list && args.len() <= 1 && args.iter().all(|a| a.is_str) => {
+                let separator = args.first().map_or("\",\"".to_string(), |a| a.code.clone());
+                Some(returned(
+                    Ret::Str,
+                    format!("_js_list_join({}, {separator})", receiver.code),
+                ))
+            }
+            // J94-4P: `s.replace(/^[C]+/, '')` / `s.replace(/[C]+$/, '')`, `s` a proven `str`, no
+            // flag, `C` a class of ASCII characters listed one by one (`strip_class`): the run of
+            // them that starts (ends) the string removed, which is `str.lstrip(C)` (`rstrip`). `C`
+            // is ASCII, so each unit it matches is its own code point, and taking units off an end
+            // leaves no new surrogate pair, so the answer is canonical as it stands.
+            //
+            // J94-7P (G6-16): the alternation `^[C]+|[C]+$` with the `g` flag, the same class on both sides, is
+            // `str.strip(C)`: the first branch takes the leading run, the second the trailing run
+            // (the leftmost position whose rest is all `C`), and a string all of `C` is taken
+            // whole by the first.
+            "replace"
+                if receiver.is_str
+                    && args.len() == 2
+                    && let Some((pattern, global)) = self.regex_pattern(call.arguments.first())
+                    && matches!(call.arguments.get(1).and_then(|a| a.as_expression()).map(strip),
+                        Some(Expression::StringLiteral(l)) if l.value.is_empty())
+                    && let Some((side, chars)) = strip_class(pattern.as_str(), global) =>
+            {
+                Some(returned(
+                    Ret::Str,
+                    format!("{}.{side}({})", receiver.at(ATOM), py_str(&chars)),
+                ))
+            }
+            // J90-PF: `s.endsWith(lit)` / `s.startsWith(lit)`, `lit` an ASCII string literal and
+            // the one argument: Python's own `endswith` / `startswith` on a `str` (an ASCII unit
+            // is its own code point, and no surrogate unit equals one, so comparing the last or
+            // first code units is comparing those code points), else the helper. A receiver that
+            // is not a proven `str` must be a name, read twice.
+            "endsWith" | "startsWith"
+                if args.len() == 1
+                    && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
+                        Some(Expression::StringLiteral(l)) if l.value.as_str().is_some_and(str::is_ascii))
+                    && (receiver.is_str || is_name(&receiver.code)) =>
+            {
+                let py = if method == "endsWith" {
+                    "endswith"
+                } else {
+                    "startswith"
+                };
+                let lit = &args[0].code;
+                if receiver.is_str {
+                    Some(Py::boolean(
+                        format!("{}.{py}({lit})", receiver.at(ATOM)),
+                        ATOM,
+                    ))
+                } else {
+                    let r = &receiver.code;
+                    Some(Py::boolean(
+                        format!(
+                            "({r}.{py}({lit}) if type({r}) is str else _js_m_{method}({r}, {lit}))"
+                        ),
+                        ATOM,
+                    ))
+                }
+            }
+            // J94-4P: `n.toString(R)`, `n` a proven index (an int in `[0, 2**52]`) and `R` the
+            // literal 2, 8, 10 or 16: Python's `format` of the int in that base, lower-case and
+            // unprefixed, the digits `Number.prototype.toString(R)` writes for a whole number
+            // (`_js_int_to_radix`'s own answer for one). J105-FX2: through the runtime's alias
+            // `_js_b_format`, so a source `format` (a parameter, an export) shadows nothing.
+            "toString"
+                if receiver.is_idx
+                    && !receiver.top
+                    && args.len() == 1
+                    && let Some(Expression::NumericLiteral(n)) = call
+                        .arguments
+                        .first()
+                        .and_then(|a| a.as_expression())
+                        .map(strip)
+                    && let Some(spec) = match n.value {
+                        2.0 => Some("b"),
+                        8.0 => Some("o"),
+                        10.0 => Some("d"),
+                        16.0 => Some("x"),
+                        _ => None,
+                    } =>
+            {
+                Some(returned(
+                    Ret::Str,
+                    format!("_js_b_format({}, \"{spec}\")", receiver.code),
+                ))
+            }
+            // J94-3P: `ch.codePointAt(0)`, `ch` the `const` of a for-of over a proven `str`
+            // (`code_points`): one code point, which `codePointAt(0)` answers in JS whether it
+            // is one UTF-16 unit or two. `ord(ch)`, an int in [0, 0x10FFFF] (an index).
+            "codePointAt"
+                if args.len() == 1
+                    && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
+                        Some(Expression::NumericLiteral(n)) if n.value == 0.0)
+                    && matches!(strip_parens(object), Expression::Identifier(id)
+                        if self.var_key(id.name.as_str()).is_some_and(|k| self.code_points.contains(&k))) =>
+            {
+                Some(len_idx(returned(
+                    Ret::Num,
+                    format!("ord({})", receiver.code),
+                )))
+            }
+            // J94-3P: `s.codePointAt(0)`, `s` a proven `str` held in a name (read twice): a
+            // one-code-point `s` (each for-of element of a string) is its own code point, which
+            // `codePointAt(0)` answers in JS for every such `s` (an astral one, two units, is its
+            // pair combined; a lone surrogate, one unit, is that unit). Any other `s` (empty, or
+            // longer) goes to the helper, as before.
+            "codePointAt"
+                if receiver.is_str
+                    && is_name(&receiver.code)
+                    && args.len() == 1
+                    && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
+                        Some(Expression::NumericLiteral(n)) if n.value == 0.0) =>
+            {
+                let r = &receiver.code;
+                Some(Py::atom(format!(
+                    "(ord({r}) if len({r}) == 1 else _js_m_codePointAt({r}, 0))"
+                )))
+            }
+            "startsWith" if receiver.is_str && one_str => Some(returned(
+                Ret::Bool,
+                format!("_js_str_starts_with({})", all(args)),
+            )),
+            "indexOf"
+                if receiver.is_str && !args.is_empty() && args.len() <= 2 && args[0].is_str =>
+            {
+                Some(returned(
+                    Ret::Num,
+                    format!("_js_str_index_of({})", all(args)),
+                ))
+            }
+            "slice" if receiver.is_str && args.len() <= 2 => {
+                Some(returned(Ret::Str, format!("_js_str_slice({})", all(args))))
+            }
+            _ => None,
+        }
+    }
+
+    /// J90-2: `(x) => Number.isInteger(x)` is `"integer"`, `(x) => typeof x === 'string'` (or `==`)
+    /// is `"string"`: a one-parameter arrow whose body is exactly that test of its parameter, with
+    /// `Number` the global. Any other callback is the general `every`.
+    pub(super) fn every_test(&self, e: &Expression<'_>) -> Option<&'static str> {
+        let Expression::ArrowFunctionExpression(arrow) = strip(e) else {
+            return None;
+        };
+        if arrow.r#async || arrow.params.items.len() != 1 || arrow.params.rest.is_some() {
+            return None;
+        }
+        let BindingPattern::BindingIdentifier(param) = &arrow.params.items[0].pattern else {
+            return None;
+        };
+        let is_param = |e: &Expression<'_>| matches!(strip(e), Expression::Identifier(id) if id.name == param.name);
+        let body = arrow.body.as_expression()?;
+        match strip(body) {
+            Expression::CallExpression(call)
+                if call.arguments.len() == 1
+                    && !call.optional
+                    && call.arguments[0].as_expression().is_some_and(is_param) =>
+            {
+                let Expression::StaticMemberExpression(m) = strip(&call.callee) else {
+                    return None;
+                };
+                let number =
+                    matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Number");
+                (number && m.property.name == "isInteger" && !self.is_local("Number"))
+                    .then_some("integer")
+            }
+            Expression::BinaryExpression(b)
+                if matches!(
+                    b.operator,
+                    BinaryOperator::StrictEquality | BinaryOperator::Equality
+                ) =>
+            {
+                let typeof_param = |e: &Expression<'_>| {
+                    matches!(strip(e), Expression::UnaryExpression(u)
+                        if u.operator == UnaryOperator::Typeof && is_param(&u.argument))
+                };
+                let string = |e: &Expression<'_>| matches!(strip(e), Expression::StringLiteral(s) if s.value == "string");
+                ((typeof_param(&b.left) && string(&b.right))
+                    || (string(&b.left) && typeof_param(&b.right)))
+                .then_some("string")
+            }
+            _ => None,
+        }
+    }
+
+    /// J89-3: `(a, b) => t[b] - t[a] || a - b` (descending, `true`) or `(a, b) => t[a] - t[b] ||
+    /// a - b` for `t` a Float64Array in scope (non-null assertions and parentheses allowed): the
+    /// array's name and the direction. Any other comparator is not a key sort.
+    pub(super) fn key_comparator(&self, e: &Expression<'_>) -> Option<(String, bool)> {
+        let Expression::ArrowFunctionExpression(arrow) = strip(e) else {
+            return None;
+        };
+        if arrow.r#async || arrow.params.items.len() != 2 || arrow.params.rest.is_some() {
+            return None;
+        }
+        let param = |k: usize| match &arrow.params.items[k].pattern {
+            BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
+            _ => None,
+        };
+        let (a, b) = (param(0)?, param(1)?);
+        if a == b {
+            return None;
+        }
+        let body = arrow.body.as_expression()?;
+        let Expression::LogicalExpression(or) = strip(body) else {
+            return None;
+        };
+        if or.operator != LogicalOperator::Or {
+            return None;
+        }
+        let name = |e: &Expression<'_>| match strip(e) {
+            Expression::Identifier(id) => Some(id.name.to_string()),
+            _ => None,
+        };
+        fn difference<'b, 'a>(
+            e: &'b Expression<'a>,
+        ) -> Option<(&'b Expression<'a>, &'b Expression<'a>)> {
+            match strip(e) {
+                Expression::BinaryExpression(d) if d.operator == BinaryOperator::Subtraction => {
+                    Some((&d.left, &d.right))
+                }
+                _ => None,
+            }
+        }
+        // The tie-break: `a - b`.
+        let (l, r) = difference(&or.right)?;
+        if name(l)? != a || name(r)? != b {
+            return None;
+        }
+        // The key: `t[x] - t[y]` with {x, y} = {a, b}.
+        let (l, r) = difference(&or.left)?;
+        let element = |e: &Expression<'_>| match strip(e) {
+            Expression::ComputedMemberExpression(m) if !m.optional => {
+                Some((self.typed_array(&m.object)?, name(&m.expression)?))
+            }
+            _ => None,
+        };
+        let ((t1, x), (t2, y)) = (element(l)?, element(r)?);
+        if t1 != t2 || a == t1 || b == t1 {
+            return None;
+        }
+        if x == b && y == a {
+            Some((t1, true))
+        } else if x == a && y == b {
+            Some((t1, false))
+        } else {
+            None
+        }
+    }
+
+    /// J90-P: `(a, b) => k(a) - k(b)` (ascending) or `(a, b) => k(b) - k(a)` (descending), where
+    /// `k(x)` reads only `x`, other bindings, member reads and `.get(...)` (no compiled class
+    /// declares `get`, so it is a Map's): an expression with no effect, whose value for an item is
+    /// the same however often it is computed. The arrow, `k(a)` and whether it is descending.
+    pub(super) fn keyed_comparator<'b, 'a>(
+        &self,
+        e: &'b Expression<'a>,
+    ) -> Option<(&'b ArrowFunctionExpression<'a>, &'b Expression<'a>, bool)> {
+        let Expression::ArrowFunctionExpression(arrow) = strip(e) else {
+            return None;
+        };
+        if arrow.r#async || arrow.params.items.len() != 2 || arrow.params.rest.is_some() {
+            return None;
+        }
+        if arrow.params.items.iter().any(|p| p.initializer.is_some()) {
+            return None;
+        }
+        let param = |k: usize| match &arrow.params.items[k].pattern {
+            BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
+            _ => None,
+        };
+        let (a, b) = (param(0)?, param(1)?);
+        if a == b || matches!(&arrow.body, ArrowFunctionBody::FunctionBody(_)) {
+            return None;
+        }
+        let Expression::BinaryExpression(d) = strip(arrow.body.as_expression()?) else {
+            return None;
+        };
+        if d.operator != BinaryOperator::Subtraction {
+            return None;
+        }
+        // `l` is `k(b)` and `r` is `k(a)`: descending; the other way round: ascending.
+        if self.swapped(&d.left, &d.right, &a, &b) {
+            return Some((arrow, &d.right, true));
+        }
+        if self.swapped(&d.right, &d.left, &a, &b) {
+            return Some((arrow, &d.left, false));
+        }
+        None
+    }
+
+    /// J90-P2: the `x` of `createHash(alg).update(x, 'utf8').digest('hex')`, `createHash` the
+    /// node:crypto adapter (not a local) and `alg` the literal `'sha256'` or `'sha1'`: None for
+    /// anything else (the calls are then lowered one by one).
+    pub(super) fn hash_chain<'b, 'a>(
+        &self,
+        c: &'b CallExpression<'a>,
+        m: &'b StaticMemberExpression<'a>,
+    ) -> Option<(&'static str, &'b Expression<'a>)> {
+        let literal = |a: &Argument<'_>, want: &[&'static str]| -> Option<&'static str> {
+            match a.as_expression().map(strip) {
+                Some(Expression::StringLiteral(s)) => want.iter().copied().find(|w| s.value == *w),
+                _ => None,
+            }
+        };
+        if c.optional
+            || m.optional
+            || c.arguments.len() != 1
+            || literal(&c.arguments[0], &["hex"]).is_none()
+        {
+            return None;
+        }
+        let Expression::CallExpression(update) = strip(&m.object) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(um) = strip(&update.callee) else {
+            return None;
+        };
+        if update.optional
+            || um.optional
+            || um.property.name != "update"
+            || update.arguments.len() != 2
+            || literal(&update.arguments[1], &["utf8"]).is_none()
+        {
+            return None;
+        }
+        let Expression::CallExpression(create) = strip(&um.object) else {
+            return None;
+        };
+        let Expression::Identifier(f) = strip(&create.callee) else {
+            return None;
+        };
+        let adapter = self.hash_fns.contains(f.name.as_str()) && !self.is_scoped(f.name.as_str());
+        if !adapter || create.optional || create.arguments.len() != 1 {
+            return None;
+        }
+        let alg = literal(&create.arguments[0], &["sha256", "sha1"])?;
+        Some((alg, update.arguments[0].as_expression()?))
+    }
+
+    /// J91-2 (#341): the arguments of `parseInt(H.slice(0, N), 16)`, `H` a `hash_chain` and `N` a
+    /// whole literal in `[1, 13]`: the algorithm, the hashed value and N. A sha1 hex digest has
+    /// 40 digits and a sha256 one 64, so the slice is N digits, all `[0-9a-f]`, and `parseInt`
+    /// reads every one of them: the int they spell, below 16**13 = 2**52.
+    pub(super) fn hash_int_chain<'b, 'a>(
+        &self,
+        c: &'b CallExpression<'a>,
+    ) -> Option<(&'static str, &'b Expression<'a>, u32)> {
+        let number = |a: &Argument<'_>| match a.as_expression().map(strip) {
+            Some(Expression::NumericLiteral(n)) if n.value.fract() == 0.0 => Some(n.value),
+            _ => None,
+        };
+        if c.optional || c.arguments.len() != 2 || number(&c.arguments[1]) != Some(16.0) {
+            return None;
+        }
+        let Some(Expression::CallExpression(slice)) = c.arguments[0].as_expression().map(strip)
+        else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(sm) = strip(&slice.callee) else {
+            return None;
+        };
+        if slice.optional
+            || sm.optional
+            || sm.property.name != "slice"
+            || slice.arguments.len() != 2
+            || number(&slice.arguments[0]) != Some(0.0)
+        {
+            return None;
+        }
+        let digits = number(&slice.arguments[1]).filter(|n| (1.0..=13.0).contains(n))?;
+        let Expression::CallExpression(digest) = strip(&sm.object) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(dm) = strip(&digest.callee) else {
+            return None;
+        };
+        if dm.property.name != "digest" {
+            return None;
+        }
+        let (alg, data) = self.hash_chain(digest, dm)?;
+        Some((alg, data, digits as u32))
+    }
+
+    /// J90-P2: `(a, b) => c1 || c2 || ... || cn`, each `ci` a key difference `k(a) - k(b)` /
+    /// `k(b) - k(a)` or a code-point comparison `cmp(k(a), k(b))` / `cmp(k(b), k(a))` (`cmp` an
+    /// adapter whose row promises `compare-codepoints`, not a local), every `k` pure as for
+    /// `keyed_comparator`: the arrow and per part its `k(a)`, whether it is descending and whether
+    /// it is a code-point part. Only a chain of two or more parts, or one code-point part (one
+    /// difference alone is `keyed_comparator`'s).
+    #[allow(clippy::type_complexity)]
+    pub(super) fn lex_comparator<'b, 'a>(
+        &self,
+        e: &'b Expression<'a>,
+    ) -> Option<(
+        &'b ArrowFunctionExpression<'a>,
+        Vec<(&'b Expression<'a>, bool, bool)>,
+    )> {
+        let Expression::ArrowFunctionExpression(arrow) = strip(e) else {
+            return None;
+        };
+        if arrow.r#async || arrow.params.items.len() != 2 || arrow.params.rest.is_some() {
+            return None;
+        }
+        if arrow.params.items.iter().any(|p| p.initializer.is_some()) {
+            return None;
+        }
+        let param = |k: usize| match &arrow.params.items[k].pattern {
+            BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
+            _ => None,
+        };
+        let (a, b) = (param(0)?, param(1)?);
+        if a == b || matches!(&arrow.body, ArrowFunctionBody::FunctionBody(_)) {
+            return None;
+        }
+        fn chain<'b, 'a>(e: &'b Expression<'a>, out: &mut Vec<&'b Expression<'a>>) {
+            match strip(e) {
+                Expression::LogicalExpression(or) if or.operator == LogicalOperator::Or => {
+                    chain(&or.left, out);
+                    chain(&or.right, out);
+                }
+                other => out.push(other),
+            }
+        }
+        let mut parts = Vec::new();
+        chain(arrow.body.as_expression()?, &mut parts);
+        let codepoint = |name: &str| self.codepoint_fns.contains(name) && !self.is_scoped(name);
+        let mut keys = Vec::new();
+        for part in parts {
+            let (l, r, cp) = match part {
+                Expression::BinaryExpression(d) if d.operator == BinaryOperator::Subtraction => {
+                    (&d.left, &d.right, false)
+                }
+                Expression::CallExpression(c)
+                    if !c.optional
+                        && c.arguments.len() == 2
+                        && matches!(strip(&c.callee), Expression::Identifier(id) if codepoint(id.name.as_str())) =>
+                {
+                    (
+                        c.arguments[0].as_expression()?,
+                        c.arguments[1].as_expression()?,
+                        true,
+                    )
+                }
+                _ => return None,
+            };
+            if self.swapped(l, r, &a, &b) {
+                keys.push((r, true, cp));
+            } else if self.swapped(r, l, &a, &b) {
+                keys.push((l, false, cp));
+            } else {
+                return None;
+            }
+        }
+        (keys.len() >= 2 || keys.first().is_some_and(|k| k.2)).then_some((arrow, keys))
+    }
+
+    /// J90-P: `l` is `r` with `a` read as `b`: the same pure expression of the other parameter.
+    fn swapped(&self, l: &Expression<'_>, r: &Expression<'_>, a: &str, b: &str) -> bool {
+        match (strip(l), strip(r)) {
+            (Expression::Identifier(x), Expression::Identifier(y)) => {
+                (x.name == b && y.name == a)
+                    || (x.name == y.name && x.name != a && x.name != b && x.name != "undefined")
+            }
+            (Expression::NumericLiteral(x), Expression::NumericLiteral(y)) => {
+                x.value.to_bits() == y.value.to_bits()
+            }
+            (Expression::StringLiteral(x), Expression::StringLiteral(y)) => x.value == y.value,
+            (Expression::StaticMemberExpression(x), Expression::StaticMemberExpression(y)) => {
+                !x.optional
+                    && !y.optional
+                    && x.property.name == y.property.name
+                    && self.swapped(&x.object, &y.object, a, b)
+            }
+            // (A Float64Array's element is J89-3's key sort, `_js_sort_by_f64`, or the general one.)
+            (Expression::ComputedMemberExpression(x), Expression::ComputedMemberExpression(y)) => {
+                !x.optional
+                    && !y.optional
+                    && self.typed_array(&x.object).is_none()
+                    && self.swapped(&x.object, &y.object, a, b)
+                    && self.swapped(&x.expression, &y.expression, a, b)
+            }
+            (Expression::CallExpression(x), Expression::CallExpression(y)) => {
+                fn get<'b, 'a>(
+                    c: &'b CallExpression<'a>,
+                ) -> Option<(&'b Expression<'a>, &'b Expression<'a>)> {
+                    match strip(&c.callee) {
+                        Expression::StaticMemberExpression(m)
+                            if !c.optional && !m.optional && m.property.name == "get" =>
+                        {
+                            match c.arguments.as_slice() {
+                                [arg] => arg.as_expression().map(|e| (&m.object, e)),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    }
+                }
+                let (Some((xo, xa)), Some((yo, ya))) = (get(x), get(y)) else {
+                    return false;
+                };
+                !self.ctx.class_methods.contains("get")
+                    && !self.imported_methods.contains("get")
+                    && self.swapped(xo, yo, a, b)
+                    && self.swapped(xa, ya, a, b)
+            }
+            _ => false,
+        }
+    }
+
+    /// J90-P: `lambda <a>, *_: <k(a)>`, `k(a)` lowered in a scope of the comparator's first
+    /// parameter alone (as the comparator's own lowering binds it).
+    /// J90-PF: the lowered `xs` of an array literal `[...new Set(xs)]` (one spread element, `Set`
+    /// the builtin, one plain argument) whose lowering `code` is exactly `[*_JsSet(<xs>)]`; None
+    /// for any other array or text.
+    pub(super) fn set_spread(&self, object: &Expression<'_>, code: &str) -> Option<String> {
+        let Expression::ArrayExpression(array) = strip(object) else {
+            return None;
+        };
+        let [ArrayExpressionElement::SpreadElement(spread)] = array.elements.as_slice() else {
+            return None;
+        };
+        let Expression::NewExpression(n) = strip(&spread.argument) else {
+            return None;
+        };
+        let builtin = matches!(strip(&n.callee), Expression::Identifier(id)
+            if id.name == "Set" && !self.is_local("Set") && !self.classes.contains_key("Set"));
+        if !builtin
+            || n.arguments.len() != 1
+            || matches!(n.arguments[0], Argument::SpreadElement(_))
+        {
+            return None;
+        }
+        let inner = code.strip_prefix("[*_JsSet(")?.strip_suffix(")]")?;
+        one_expression(inner).then(|| inner.to_string())
+    }
+
+    /// J94-5P (G6-12): the `o` and `k` of `Object.hasOwn(o, k) ? o[k] : undefined`, `Object` and
+    /// `undefined` the builtins (not a local, not a class), `o` the same name in the test and the
+    /// read, and `k` the same name or the same string literal: nothing in the expression runs code
+    /// between the test and the read, so reading `o` and `k` once each is the same.
+    pub(super) fn own_read<'b, 'c>(
+        &self,
+        c: &'b ConditionalExpression<'c>,
+    ) -> Option<(&'b Expression<'c>, &'b Expression<'c>)> {
+        let Expression::CallExpression(call) = strip(&c.test) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(callee) = strip(&call.callee) else {
+            return None;
+        };
+        let builtin = matches!(strip(&callee.object), Expression::Identifier(id)
+            if id.name == "Object" && !self.is_local("Object") && !self.classes.contains_key("Object"));
+        if !builtin
+            || call.optional
+            || callee.optional
+            || callee.property.name != "hasOwn"
+            || call.arguments.len() != 2
+        {
+            return None;
+        }
+        let object = call.arguments[0].as_expression()?;
+        let key = call.arguments[1].as_expression()?;
+        let Expression::ComputedMemberExpression(read) = strip(&c.consequent) else {
+            return None;
+        };
+        let undefined = matches!(strip(&c.alternate), Expression::Identifier(u)
+            if u.name == "undefined" && !self.is_local("undefined"));
+        let same_name = |a: &Expression<'_>, b: &Expression<'_>| matches!((strip(a), strip(b)), (Expression::Identifier(x), Expression::Identifier(y)) if x.name == y.name);
+        let same_key = same_name(key, &read.expression)
+            || matches!((strip(key), strip(&read.expression)),
+                (Expression::StringLiteral(x), Expression::StringLiteral(y)) if x.value == y.value);
+        (undefined && !read.optional && same_name(object, &read.object) && same_key)
+            .then_some((object, key))
+    }
+
+    /// J94-4P: `Object.keys(e)` of the builtin `Object` (not a local, not a class), one argument
+    /// and no spread, lowered to `code`: the text of `e` (`_js_object_keys(<e>)`).
+    pub(super) fn object_keys_of(&self, object: &Expression<'_>, code: &str) -> Option<String> {
+        let Expression::CallExpression(call) = strip(object) else {
+            return None;
+        };
+        let Expression::StaticMemberExpression(callee) = strip(&call.callee) else {
+            return None;
+        };
+        let builtin = matches!(strip(&callee.object), Expression::Identifier(id)
+            if id.name == "Object" && !self.is_local("Object") && !self.classes.contains_key("Object"));
+        if !builtin
+            || callee.property.name != "keys"
+            || call.arguments.len() != 1
+            || matches!(call.arguments[0], Argument::SpreadElement(_))
+        {
+            return None;
+        }
+        let inner = code.strip_prefix("_js_object_keys(")?.strip_suffix(')')?;
+        one_expression(inner).then(|| inner.to_string())
+    }
+
+    pub(super) fn key_lambda(
+        &mut self,
+        arrow: &ArrowFunctionExpression<'_>,
+        key: &Expression<'_>,
+        element: Fact,
+    ) -> String {
+        let BindingPattern::BindingIdentifier(id) = &arrow.params.items[0].pattern else {
+            unreachable!("keyed_comparator matched a plain parameter")
+        };
+        let py = self.claim_local(id.name.as_str(), id.span);
+        let mut scope = HashSet::new();
+        scope.insert(id.name.to_string());
+        self.open_lambda(arrow.span.start);
+        self.push_scope(scope, arrow.span.start);
+        // J103-U3: an element of the receiver (`element_param`).
+        self.bind(id.name.as_str(), element);
+        self.rets.push(None);
+        self.in_callback += 1;
+        let value = self.expr(key);
+        self.in_callback -= 1;
+        self.rets.pop();
+        self.pop_scope();
+        // J93-PF: a generator expression's variable the key reads, keyword-only after `*_`.
+        let binds: String = self
+            .lambda_binds()
+            .iter()
+            .map(|b| format!(", {b}"))
+            .collect();
+        // J105-SCX (EXR B2): the extras never take a source binding's spelling `_`.
+        let extra = if py == "_" || self.is_local("_") {
+            "*_js_extra"
+        } else {
+            "*_"
+        };
+        format!("lambda {py}, {extra}{binds}: {}", value.at(TERNARY))
+    }
+
+    /// J105-RF1 (object model 2.3): `Object.defineProperty(o, k, { value: v, writable: true,
+    /// enumerable: true, configurable: true })`, `k` a string or number literal (or proven one):
+    /// `_js_define_data(o, k, v)`, exactly that descriptor on any receiver, never a promotion.
+    fn define_data(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Option<Py> {
+        if object != "Object" || method != "defineProperty" || c.arguments.len() != 3 {
+            return None;
+        }
+        let args: Vec<&Expression<'_>> = c
+            .arguments
+            .iter()
+            .map(|a| a.as_expression())
+            .collect::<Option<_>>()?;
+        let Expression::ObjectExpression(d) = strip(args[2]) else {
+            return None;
+        };
+        let mut value = None;
+        let mut flags = 0;
+        for p in &d.properties {
+            let ObjectPropertyKind::ObjectProperty(p) = p else {
+                return None;
+            };
+            if p.computed || p.method || p.kind != PropertyKind::Init {
+                return None;
+            }
+            let PropertyKey::StaticIdentifier(k) = &p.key else {
+                return None;
+            };
+            match k.name.as_str() {
+                "value" if value.is_none() => value = Some(&p.value),
+                "writable" | "enumerable" | "configurable" if matches!(strip(&p.value), Expression::BooleanLiteral(b) if b.value) =>
+                {
+                    flags += 1;
+                }
+                _ => return None,
+            }
+        }
+        let value = value?;
+        if flags != 3 {
+            return None;
+        }
+        let literal_key = matches!(
+            strip(args[1]),
+            Expression::StringLiteral(_) | Expression::NumericLiteral(_)
+        );
+        let key_fact = self.peek(args[1]);
+        if !(literal_key || key_fact.is_str || key_fact.is_num) {
+            return None;
+        }
+        let o = self.expr(args[0]);
+        let k = self.expr(args[1]);
+        let v = self.exit_expr(value);
+        Some(Py::atom(format!(
+            "_js_define_data({}, {}, {})",
+            o.code, k.code, v.code
+        )))
+    }
+
+    pub(super) fn static_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
+        // J105-RF1 (object model 2.3): a reflective write's receiver noted for rule P; a
+        // compile-time default descriptor is `_js_define_data`, which never promotes.
+        if matches!(object, "Object" | "Reflect") && self.is_host_global(object) {
+            if let Some(py) = self.define_data(object, method, c) {
+                return py;
+            }
+            self.note_reflective_call(object, method, c);
+            // J105-RF2 (object model 5.4): `Object.create(null)` is a null-prototype object, a
+            // `_JsObj` with no prototype when rule P promotes the site. Any other prototype is
+            // J105-PM1's (5.2) and stays the dictionary's refusal.
+            if object == "Object" && method == "create" && self.is_object_create_null(c) {
+                // J105-PMX: the `object.create` row's meaning for a `null` literal, written as this
+                // allocation site (rule P); the row's proofs see it selected here.
+                self.rows
+                    .selected
+                    .push((c.span, "object.create".to_string()));
+                return Py::atom(if self.ctx.reflect.promotes(&self.ctx.path, c.span.start) {
+                    "_js_ob_null_proto()".to_string()
+                } else {
+                    "_JsNullProto()".to_string()
+                });
+            }
+        }
+        // J105-RF2 (object model 7.1): `Proxy.revocable(target, handler)`.
+        if object == "Proxy" && method == "revocable" && self.is_host_global(object) {
+            if c.arguments.len() > 2 {
+                return self.refuse(c.span, "argument count for Proxy.revocable");
+            }
+            if let Some(target) = c.arguments.first().and_then(|a| a.as_expression()) {
+                let recv = self.reflect_recv(target);
+                self.note_site(recv, c.span);
+            }
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+            return Py::atom(format!("_js_px_revocable({})", args.join(", ")));
+        }
+        // ADLC B3 (#27), R2.22: `globalThis.structuredClone(value)`, the bare call's other form.
+        if object == "globalThis" && method == "structuredClone" && self.is_host_global(object) {
+            if c.arguments.len() != 1 {
+                return self.refuse(c.span, "argument count for structuredClone()");
+            }
+            let Some(args) = self.args_py(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+            return returned(
+                Ret::Any,
+                format!("_js_structured_clone({})", args.join(", ")),
+            );
+        }
+        // J88-2: a function of a namespace-imported Node module, or a Node global's static
+        // (`Buffer.from`): its adapter row, called with the arguments as given.
+        let adapter = match self.namespaces.get(object) {
+            Some(module) => {
+                let module = module.clone();
+                match self.ctx.adapters.import(&module, method) {
+                    Some(a) if a.kind == AdapterKind::Function => Some(a),
+                    _ => {
+                        let construct = format!("{module} function {method}: no declared adapter");
+                        return self.refuse(c.span, construct);
+                    }
+                }
+            }
+            None => self
+                .ctx
+                .adapters
+                .global(&format!("{object}.{method}"))
+                .filter(|a| a.kind == AdapterKind::Function),
+        };
+        if let Some(adapter) = adapter {
+            self.imports
+                .entry(self.ctx.adapter_module.clone())
+                .or_default()
+                .insert(adapter.py_name.to_string());
+            let Some(args) = self.args(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            return Py::atom(format!("{}({})", adapter.py_name, args.join(", ")));
+        }
+        // J88-2: `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)`, the one
+        // spelling of a synchronous sleep: nothing can notify that fresh buffer.
+        if object == "Atomics" && method == "wait" && !self.is_local("Atomics") {
+            let fresh = c.arguments.len() == 4
+                && matches!(c.arguments[0].as_expression().map(strip), Some(Expression::NewExpression(n))
+                    if matches!(strip(&n.callee), Expression::Identifier(i) if i.name == "Int32Array")
+                        && n.arguments.len() == 1
+                        && matches!(n.arguments[0].as_expression().map(strip), Some(Expression::NewExpression(inner))
+                            if matches!(strip(&inner.callee), Expression::Identifier(i) if i.name == "SharedArrayBuffer")))
+                && matches!(c.arguments[1].as_expression().map(strip), Some(Expression::NumericLiteral(n)) if n.value == 0.0)
+                && matches!(c.arguments[2].as_expression().map(strip), Some(Expression::NumericLiteral(n)) if n.value == 0.0);
+            if !fresh {
+                return self.refuse(c.span, "Atomics.wait other than a sleep on a fresh buffer");
+            }
+            let ms = self.expr(c.arguments[3].as_expression().expect("checked above"));
+            return returned(Ret::Str, format!("_js_sleep_ms({})", ms.code));
+        }
+        // J88-2: `JSON.stringify(value, replacer, space)`.
+        if object == "JSON" && method == "stringify" && (2..=3).contains(&c.arguments.len()) {
+            let Some(args) = self.args(&c.arguments, None, false) else {
+                return Py::atom("None");
+            };
+            return Py::atom(format!("_js_json_stringify_with({})", args.join(", ")));
+        }
+        // J105-GE1: the phrase's rows (`rows.rs`); its unguarded row is written below.
+        let call = rows::RowCall {
+            phrase: rows::Phrase::Static(object, method),
+            position: self.call_position(c.span),
+            receiver: None,
+            args: &c.arguments,
+            span: c.span,
+            callee: None,
+        };
+        let picked = match self.pick(&call) {
+            rows::Pick::Done(py) => return py,
+            rows::Pick::Base(row) => Some(row),
+            rows::Pick::None => None,
+        };
+        let Some(row) = picked else {
+            let construct = format!("builtin call {object}.{method}");
+            return self.refuse(c.span, construct);
+        };
+        let (helper, (min, max), ret) = (row.helper(), row.min_max(), ret_of(row.returns));
+        if c.arguments.len() < min || c.arguments.len() > max {
+            let construct = format!("argument count for {object}.{method}");
+            return self.refuse(c.span, construct);
+        }
+        // J87-3: `Math.max(...xs)` / `Math.min(...xs)` spread an array PROVEN to be a list (a
+        // Python `*` over anything else, a dict's keys say, is not JS's iterator).
+        if object == "Math" && (method == "max" || method == "min") {
+            let mut codes = Vec::new();
+            // J105-TF2: every argument never a float `_js_double_out` would change, the answer is
+            // one of them or `_js_extreme`'s (through `_js_num` and `_js_double_out`): no wrap
+            // where it leaves (`maybe_float_out`). A spread may hold anything.
+            let mut exact = true;
+            for arg in &c.arguments {
+                match arg {
+                    Argument::SpreadElement(spread) => {
+                        // ADLC B3 (#27), R2.14: any iterable, as `_js_spread_args` reads it.
+                        self.generator_call_ok =
+                            matches!(strip(&spread.argument), Expression::CallExpression(_));
+                        let value = self.spread_value(&spread.argument);
+                        self.generator_call_ok = false;
+                        let text = callee_text(&spread.argument)
+                            .map_or("None".to_string(), |t| py_str(&t));
+                        let last = if std::ptr::eq(arg, c.arguments.last().expect("one")) {
+                            "True"
+                        } else {
+                            "False"
+                        };
+                        codes.push(format!("*_js_spread_args({}, {text}, {last})", value.code));
+                        exact = false;
+                    }
+                    other => {
+                        let e = other.as_expression().expect("not a spread");
+                        let value = self.expr(e);
+                        exact &= value.exact();
+                        codes.push(value.code);
+                    }
+                }
+            }
+            return Py {
+                canon: exact,
+                ..returned(ret, format!("{helper}({})", codes.join(", ")))
+            };
+        }
+        // J103-UX3 (review 2, M3): `Array.from(items, mapFn)`'s mapFn is a callback as `.map`'s
+        // is: an inline arrow or a module function by name, called with as many of (value,
+        // index) as it declares (JS ignores the rest); any other value is refused, as there.
+        // J105-DX2: the row's `callback` (`array.from`: 1).
+        let callback = row.callback;
+        // J105-NG1: a console row (any number of arguments: `console.error('X', ...args)`) takes a
+        // spread one too, iterated as JS iterates it (`_js_spread_args`); its proofs hold spread
+        // cases. Other rows of any arity keep refusing one until theirs do.
+        let spread_ok = object == "console" && max == usize::MAX;
+        let Some(args) = self.args_py(&c.arguments, callback, spread_ok) else {
+            return Py::atom("None");
+        };
+        // J103-U2: under a fact the argument's type proves (a `typeof x === 'number'` split,
+        // RULES.md *J103-U2*), the helper's own first answer: a safe int (`int_`) is finite,
+        // integral and its own `Math.trunc`; a float (`f64`) is finite exactly when
+        // `math.isfinite` says so. Not for an optimistic argument, nor a spread.
+        if let [x] = args.as_slice()
+            && !x.top
+            && x.is_num
+            && x.is_double
+            && !x.code.starts_with('*')
+        {
+            match helper {
+                "_js_number_is_finite" | "_js_number_is_integer" if x.is_int && x.pure => {
+                    return Py::boolean("True", ATOM);
+                }
+                "_js_number_is_finite" if x.is_f64 => {
+                    return Py::boolean(format!("_js_math.isfinite({})", x.code), ATOM);
+                }
+                "_js_trunc" if x.is_int => {
+                    return Py {
+                        is_num: true,
+                        is_double: true,
+                        is_int: true,
+                        pure: x.pure,
+                        ..Py::new(x.code.clone(), x.prec)
+                    };
+                }
+                _ => {}
+            }
+        }
+        let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+        // J90-P3: `Array.isArray(x)` is `_js_is_array`'s own test, inline (no call).
+        // J105-RFX (RFR B4): not in a module that names `Proxy`: a proxy is not a `list`, and a
+        // revoked one throws (`_js_is_array`).
+        if helper == "_js_is_array" && args.len() == 1 && !self.proxy_text {
+            return Py::boolean(format!("isinstance({}, list)", args[0]), ATOM);
+        }
+        // J90-P3: `Number.isInteger(x)`, `x` a name or an element read (evaluated twice, no
+        // effect): a plain int a double holds exactly is `_js_number_is_integer`'s first answer
+        // (True), inline; anything else asks it.
+        if helper == "_js_number_is_integer"
+            && args.len() == 1
+            && c.arguments[0]
+                .as_expression()
+                .is_some_and(|e| self.twice_safe(e))
+        {
+            let x = &args[0];
+            return Py::boolean(
+                format!(
+                    "(type({x}) is int and -2**53 <= {x} <= 2**53 or _js_number_is_integer({x}))"
+                ),
+                ATOM,
+            );
+        }
+        // J103-UX2 (row c): `Object.hasOwn(x, 'k')`, `x` a name (read twice, no effect), `'k'` a
+        // string literal: a plain object (`dict`) owns exactly its keys, `_js_object_has_own`'s
+        // own answer for a `dict` and a `str` key, inline; anything else asks it.
+        if helper == "_js_object_has_own"
+            && args.len() == 2
+            && is_name(&args[0])
+            && c.arguments[1]
+                .as_expression()
+                .is_some_and(|e| matches!(strip(e), Expression::StringLiteral(_)))
+        {
+            let (x, k) = (&args[0], &args[1]);
+            return Py::boolean(
+                format!("({k} in {x} if type({x}) is dict else _js_object_has_own({x}, {k}))"),
+                ATOM,
+            );
+        }
+        returned(ret, format!("{helper}({})", args.join(", ")))
+    }
+
+    /// J90-P: the `x` of `Object.entries(x)` (`Object` the global), or of `f(x)` where `f` is a
+    /// module `const` arrow `(v) => Object.entries(v)` no scope shadows.
+    pub(super) fn entries_source<'b, 'a>(
+        &self,
+        e: &'b Expression<'a>,
+    ) -> Option<&'b Expression<'a>> {
+        let Expression::CallExpression(c) = strip(e) else {
+            return None;
+        };
+        let [arg] = c.arguments.as_slice() else {
+            return None;
+        };
+        let arg = arg.as_expression()?;
+        if c.optional {
+            return None;
+        }
+        let ok = match strip(&c.callee) {
+            Expression::StaticMemberExpression(m) => {
+                !m.optional
+                    && m.property.name == "entries"
+                    && matches!(strip(&m.object), Expression::Identifier(o)
+                        if o.name == "Object" && !self.is_local("Object"))
+            }
+            Expression::Identifier(f) => {
+                self.entries_aliases.contains(f.name.as_str()) && !self.is_scoped(f.name.as_str())
+            }
+            _ => false,
+        };
+        ok.then_some(arg)
+    }
+}
+
+/// J90-P: `(v) => Object.entries(v)` (casts allowed): one plain parameter, an expression body
+/// that is exactly that call of it.
+pub(super) fn is_entries_alias(a: &ArrowFunctionExpression<'_>) -> bool {
+    if a.params.items.len() != 1 || a.params.rest.is_some() {
+        return false;
+    }
+    let BindingPattern::BindingIdentifier(param) = &a.params.items[0].pattern else {
+        return false;
+    };
+    if matches!(&a.body, ArrowFunctionBody::FunctionBody(_)) {
+        return false;
+    }
+    let Some(body) = a.body.as_expression() else {
+        return false;
+    };
+    let Expression::CallExpression(c) = strip(body) else {
+        return false;
+    };
+    !c.optional
+        && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
+            if !m.optional && m.property.name == "entries"
+                && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Object"))
+        && matches!(c.arguments.as_slice(), [arg]
+            if matches!(arg.as_expression().map(strip), Some(Expression::Identifier(x)) if x.name == param.name))
+}
+
+pub(super) fn is_entries_call(e: &Expression<'_>) -> bool {
+    matches!(strip(e), Expression::CallExpression(c)
+        if c.arguments.is_empty()
+            && matches!(strip(&c.callee), Expression::StaticMemberExpression(m) if m.property.name == "entries"))
+}
+
+pub(super) fn is_array_index(key: &str) -> bool {
+    !key.is_empty()
+        && key.bytes().all(|b| b.is_ascii_digit())
+        && (key == "0" || !key.starts_with('0'))
+}
+
+/// J94-4P: `^[C]+` as `("lstrip", C)` and `[C]+$` as `("rstrip", C)`, for a class `C` that lists
+/// characters one by one: a space, a printable ASCII character other than `\\ ] [ ^ -`, or one of
+/// the escapes `\\t \\n \\r \\f \\v`. Anything else (a range, a negation, a class escape, an empty
+/// class, another quantifier) is None.
+/// J94-7P (G6-16): with the `g` flag, only `^[C]+|[C]+$` (the same `C` twice) is taken, as
+/// `("strip", C)`; a one-sided form keeps G6-5's no-flag condition.
+fn strip_class(pattern: &str, global: bool) -> Option<(&'static str, String)> {
+    let (side, class) = if global {
+        let (left, right) = pattern.split_once("]+|[")?;
+        let class = left.strip_prefix("^[")?;
+        (class == right.strip_suffix("]+$")?).then_some(())?;
+        ("strip", class)
+    } else if let Some(rest) = pattern.strip_prefix("^[") {
+        ("lstrip", rest.strip_suffix("]+")?)
+    } else {
+        ("rstrip", pattern.strip_prefix('[')?.strip_suffix("]+$")?)
+    };
+    let mut chars = String::new();
+    let mut it = class.chars();
+    while let Some(c) = it.next() {
+        let ch = match c {
+            '\\' => match it.next()? {
+                't' => '\t',
+                'n' => '\n',
+                'r' => '\r',
+                'f' => '\u{0c}',
+                'v' => '\u{0b}',
+                _ => return None,
+            },
+            ' ' => ' ',
+            c if c.is_ascii_graphic() && !"\\][^-".contains(c) => c,
+            _ => return None,
+        };
+        chars.push(ch);
+    }
+    (!chars.is_empty()).then_some((side, chars))
+}
+
+/// The text between a call's parentheses is one balanced expression (no `), (` splitting it
+/// into two), and not empty.
+pub(super) fn one_expression(inner: &str) -> bool {
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for ch in inner.chars() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => quote = Some(ch),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    depth == 0 && quote.is_none() && !inner.is_empty()
+}
+
+/// J94-4P: an object literal whose every property is `key: value` (or the shorthand) for an
+/// identifier or string key other than `__proto__`: no spread, method, accessor or computed key,
+/// so it builds a plain object whose prototype is `Object.prototype`, a `dict` in Python.
+pub(super) fn plain_object(o: &ObjectExpression<'_>) -> bool {
+    o.properties.iter().all(|p| {
+        let ObjectPropertyKind::ObjectProperty(p) = p else {
+            return false;
+        };
+        if p.computed || p.method || p.kind != PropertyKind::Init {
+            return false;
+        }
+        match &p.key {
+            PropertyKey::StaticIdentifier(key) => key.name != "__proto__",
+            PropertyKey::StringLiteral(key) => key.value != "__proto__",
+            _ => false,
+        }
+    })
+}
+
+/// J94-4 (#316 G6): an object literal whose every property is `key: name` (or the shorthand
+/// `name`) for an identifier key other than `__proto__` and an identifier value: each key and the
+/// name it holds. `None` for anything else (a spread, a computed or quoted key, a method, any
+/// other value), so only a plain table of functions is a `fn_objects` entry.
+pub(super) fn fn_table(o: &ObjectExpression<'_>) -> Option<HashMap<String, String>> {
+    let mut table = HashMap::new();
+    for p in &o.properties {
+        let ObjectPropertyKind::ObjectProperty(p) = p else {
+            return None;
+        };
+        if p.computed || p.method || p.kind != PropertyKind::Init {
+            return None;
+        }
+        let PropertyKey::StaticIdentifier(key) = &p.key else {
+            return None;
+        };
+        if key.name == "__proto__" {
+            return None;
+        }
+        let Expression::Identifier(value) = &p.value else {
+            return None;
+        };
+        table.insert(key.name.to_string(), value.name.to_string());
+    }
+    if table.is_empty() { None } else { Some(table) }
+}
+
+/// J105-FM3 (FM1 spec 3.2): the callback methods whose last argument is the callback's `this`.
+pub(super) fn takes_this_arg(method: &str) -> bool {
+    matches!(
+        method,
+        "every"
+            | "filter"
+            | "find"
+            | "findIndex"
+            | "findLast"
+            | "findLastIndex"
+            | "flatMap"
+            | "forEach"
+            | "map"
+            | "some"
+    )
+}
+
+/// J105-FM3: `String.prototype`'s legacy HTML methods (Annex B), which no other builtin
+/// prototype of the subset has.
+pub(super) fn is_legacy_html_method(name: &str) -> bool {
+    matches!(
+        name,
+        "anchor"
+            | "big"
+            | "blink"
+            | "bold"
+            | "fixed"
+            | "fontcolor"
+            | "fontsize"
+            | "italics"
+            | "link"
+            | "small"
+            | "strike"
+            | "sub"
+            | "sup"
+    )
+}
