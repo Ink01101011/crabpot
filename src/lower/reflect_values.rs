@@ -72,6 +72,9 @@ impl Lowerer<'_> {
     /// a string or comment): it may then make a symbol that a write elsewhere uses as a key.
     pub(super) fn note_makes_symbols(&mut self) {
         self.reflect_binds.makes_symbols = !ident_refs(self.src, "Symbol").is_empty();
+        // J105-G1C row 2: an object of this module may have its own `[Symbol.toPrimitive]` (or be
+        // `Symbol.prototype`), which must not answer `o.toString()`: the call reads `toString`.
+        self.null_proto_text |= self.reflect_binds.makes_symbols;
     }
 
     /// `note_assign_binds`' hook: `o[k] = v` with a key not proven a string or a number.
