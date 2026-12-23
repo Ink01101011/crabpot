@@ -502,8 +502,8 @@ fn the_names_lists_are_what_the_lowering_expects() {
         .filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\","))
         .collect();
     assert_eq!(runtime, proto.iter().copied().collect::<BTreeSet<_>>());
-    // `is_mapped_global`'s literal names.
-    assert_eq!(list(NamesKind::ReservedGlobals).len(), 28);
+    // `is_mapped_global`'s literal names. J105-LM2c: + the 32 that were mapped by having a row.
+    assert_eq!(list(NamesKind::ReservedGlobals).len(), 28 + 32);
     for name in ["globalThis", "parseFloat", "queueMicrotask"] {
         assert!(d.is_reserved_global(name), "{name}");
     }

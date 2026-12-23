@@ -503,7 +503,8 @@ proof   = "proofs/global.btoa.jsonl"
 status  = "verified"
 why     = "ToString, then the base64 of the characters as bytes; a character above U+00FF (an astral one or a lone surrogate too) throws InvalidCharacterError"
 
-# src/lower.rs is_mapped_global's literal names at 615f25d, in its order.
+# The globals a binding in a nested block may not shadow (`is_mapped_global`), all of them: a new row of a global
+# changes nothing here. The first 28 are src/lower.rs's literal names at 615f25d, in its order.
 [[names]]
 kind  = "reserved-globals"
 node  = "26.13.0"
@@ -536,6 +537,39 @@ names = [
     "setTimeout",
     "clearTimeout",
     "queueMicrotask",
+    # J105-LM2c: the names that were mapped only by having a row.
+    "AbortSignal",
+    "AggregateError",
+    "Array",
+    "ArrayBuffer",
+    "BigInt",
+    "DataView",
+    "EvalError",
+    "Function",
+    "JSON",
+    "Math",
+    "Number",
+    "Object",
+    "ReferenceError",
+    "Reflect",
+    "String",
+    "TextDecoder",
+    "TextEncoder",
+    "URIError",
+    "URL",
+    "URLSearchParams",
+    "Uint32Array",
+    "Uint8Array",
+    "atob",
+    "btoa",
+    "crypto",
+    "decodeURI",
+    "decodeURIComponent",
+    "encodeURI",
+    "encodeURIComponent",
+    "eval",
+    "parseInt",
+    "structuredClone",
 ]
 
 # J105-CM1 (row B, C12b minimal): `Symbol(description)` and `Symbol.for(key)` give a unique value compared by

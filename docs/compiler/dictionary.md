@@ -309,7 +309,7 @@ key"). They are lists:
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
+| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the globals a binding in a nested block may not shadow (`is_mapped_global`, with the `scoped-globals` below and the globals a host file's rows mean). J105-LM2c: a core row does not reserve its name; the list does |
 | `proto` | string | for `builtin-methods` | The prototype the names belong to (`String`, `Array`, `Map/Set`, `RegExp`, `Number`, `Function`, `Object`, `Buffer`) |
 | `names` | array of strings | always | The names, in today's order |
 | `node` | string | always | The Node version the list was checked against (5.6) |

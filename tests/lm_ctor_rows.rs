@@ -184,7 +184,65 @@ fn the_fusions_beside_the_rows_stay() {
     assert!(code.contains("return _js_m_sort([*_JsSet(x)])"), "{code}");
 }
 
-/// The block bindings a new global row would refuse (`is_mapped_global`): `Proxy` and `WeakRef` have none.
+/// `src` compiled with `rows` added to the core file `ecma/global.toml`.
+fn with_core_rows(rows: &str, src: &str) -> Result<String, String> {
+    let files: Vec<(&str, String)> = CORE_FILES
+        .iter()
+        .map(|(f, t)| match *f {
+            "ecma/global.toml" => (*f, format!("{t}\n{rows}")),
+            _ => (*f, t.to_string()),
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
+    let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
+    let mut options = options(&[]);
+    options.host = Arc::new(crabpot::Host {
+        dictionary: Some(HostLayer {
+            dictionary: Box::leak(Box::new(loaded)),
+            rows: Vec::new(),
+        }),
+        ..crabpot::Host::default()
+    });
+    crabpot::compile_modules(&[("src/a.ts", src)], &options)
+        .map(|modules| modules[0].code.clone())
+        .map_err(|lines| lines.join("\n"))
+}
+
+/// J105-LM2c: a core row of a global, or of a member of one, does not take the name from a block: the binding is
+/// the program's own inside its block, and the row still answers for the global elsewhere.
+#[test]
+fn a_new_core_row_leaves_its_name_to_a_block() {
+    let row = |js: &str, id: &str, when: &str| {
+        format!(
+            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\nwhen = {{ {when} }}\narity = [0, \"inf\"]\nstatus = \"refuse\"\nwhy = \"the row's own words\"\n\n"
+        )
+    };
+    let rows = row(
+        "FinalizationRegistry",
+        "global.FinalizationRegistry.new",
+        "position = \"new\"",
+    ) + &row("Intl.lm", "intl.lm", "spread = false");
+    let src = "export function f(x: any): unknown {\n  {\n    const FinalizationRegistry = 1;\n    x = FinalizationRegistry;\n  }\n  for (const Intl of [2]) x = [x, Intl];\n  return x;\n}\n";
+    let code = with_core_rows(&rows, src).unwrap();
+    assert_eq!(code, with_core_rows("", src).unwrap());
+    let text = with_core_rows(
+        &rows,
+        "export const a: any = new (FinalizationRegistry as any)();\n",
+    );
+    assert!(
+        text.unwrap_err()
+            .contains("unsupported the row's own words")
+    );
+    // A listed name is still refused.
+    let text = with_core_rows(&rows, &src.replace("FinalizationRegistry", "Uint8Array"));
+    let text = text.unwrap_err();
+    assert!(
+        text.contains("block-scoped binding `Uint8Array` shadows a global"),
+        "{text}"
+    );
+}
+
+/// `Proxy` and `WeakRef` are names a block may bind.
 #[test]
 fn a_block_binding_of_proxy_or_weakref_still_compiles() {
     for name in ["Proxy", "WeakRef"] {
