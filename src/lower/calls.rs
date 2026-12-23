@@ -1,7 +1,7 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::*;
-use crate::dictionary::{ArgSite, Meaning, Position, Site, V_ALL};
+use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL};
 
 impl<'s> Lowerer<'s> {
     /// `o.k` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
@@ -2174,6 +2174,16 @@ impl<'s> Lowerer<'s> {
             .filter(|row| !row.override_ && !d.typed(name))
     }
 
+    /// J105-LM2 (M15): `n` refused with the text of the `refuse` row that holds at `new <name>(...)`,
+    /// before its arguments are lowered.
+    fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
+        let row = self
+            .new_row(name, n.arguments.len())
+            .filter(|row| row.status == Status::Refuse)?;
+        self.rows.selected.push((n.span, row.id.clone()));
+        Some(self.refuse(n.span, row.why.clone()))
+    }
+
     pub(super) fn new_expr(&mut self, n: &NewExpression<'_>) -> Py {
         if let Some(holey) = self.array_holey(&n.callee, &n.arguments) {
             return holey;
@@ -2224,11 +2234,11 @@ impl<'s> Lowerer<'s> {
                 .and_then(|k| self.ctx.holder_params.get(&k).cloned());
             self.allow_promise_args(name, &n.arguments, false, held.as_ref());
         }
-        if name == "Float64Array" && !self.is_local(name) {
-            return self.refuse(
-                n.span,
-                "new Float64Array anywhere but a const's initializer",
-            );
+        if name == "Float64Array"
+            && !self.is_local(name)
+            && let Some(refused) = self.refused_new(name, n)
+        {
+            return refused;
         }
         let shadowed = self.scopes.iter().any(|s| s.contains(name));
         let class: Option<String> = if let Some(py) = self.classes.get(name).filter(|_| !shadowed) {
@@ -2236,13 +2246,14 @@ impl<'s> Lowerer<'s> {
         } else if self.is_local(name) {
             None
         } else {
+            // J105-LM2 (M15): more arguments than the constructor's row takes: its `refuse` row.
+            if let Some(refused) = self.refused_new(name, n) {
+                return refused;
+            }
             match name {
                 // `new Map(...)` has no row yet: `dict verify` reads the rows chosen in a case, and
                 // its generated `new Map(...)` receivers of `.set` would no longer pass (J105-LM2).
                 "Map" => {
-                    if n.arguments.len() > 1 {
-                        return self.refuse(n.span, "argument count for new Map/Set");
-                    }
                     // J90-P: `new Map(Object.entries(x))` (or through a module `const` arrow
                     // `(v) => Object.entries(v)`): the Map built from the object's own keys at
                     // once (`_js_map_entries`), not through the entries array it would discard.
@@ -2259,16 +2270,8 @@ impl<'s> Lowerer<'s> {
                     Some("_JsMap".to_string())
                 }
                 // J105-LM2 (M15): the row says what is written (`_JsSet`, `_JsError`, ...); a host's
-                // row is `pick_new`'s below. More than one argument is refused.
+                // row is `pick_new`'s below.
                 "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet" => {
-                    if n.arguments.len() > 1 {
-                        let what = match name {
-                            "Set" => "Map/Set",
-                            "TypeError" | "RangeError" => "Error",
-                            other => other,
-                        };
-                        return self.refuse(n.span, format!("argument count for new {what}"));
-                    }
                     self.new_row(name, n.arguments.len()).map(|row| {
                         self.rows.selected.push((n.span, row.id.clone()));
                         row.helper().to_string()

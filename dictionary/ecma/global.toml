@@ -1091,3 +1091,37 @@ node    = "26.13.0"
 proof   = "proofs/global.RangeError.new.jsonl"
 status  = "verified"
 why     = "new RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+# J105-LM2 (M15): a second argument of `new Error(...)` (a cause) is refused.
+[[meaning]]
+id      = "global.Error.new.many"
+js      = "Error"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Error"
+
+[[meaning]]
+id      = "global.TypeError.new.many"
+js      = "TypeError"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Error"
+
+[[meaning]]
+id      = "global.RangeError.new.many"
+js      = "RangeError"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Error"
+
+# J105-LM2 (M15): `const t = new Float64Array(n)` is the lowering's own statement (`_js_f64_new`); anywhere else.
+[[meaning]]
+id      = "global.Float64Array.new"
+js      = "Float64Array"
+when    = { position = "new" }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "new Float64Array anywhere but a const's initializer"

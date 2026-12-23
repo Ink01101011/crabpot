@@ -192,3 +192,61 @@ fn a_block_binding_of_proxy_or_weakref_still_compiles() {
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
     }
 }
+
+/// The refusals of `new X(...)`: the text is the `refuse` row's `why`, before any argument is lowered.
+#[test]
+fn a_refused_new_expression_is_its_refuse_row() {
+    for (body, id, why) in [
+        (
+            "new (Map as any)(x, y)",
+            "global.Map.new.many",
+            "argument count for new Map/Set",
+        ),
+        (
+            "new (Set as any)(x, y)",
+            "global.Set.new.many",
+            "argument count for new Map/Set",
+        ),
+        (
+            "new (Error as any)(x, y)",
+            "global.Error.new.many",
+            "argument count for new Error",
+        ),
+        (
+            "new (TypeError as any)(x, y)",
+            "global.TypeError.new.many",
+            "argument count for new Error",
+        ),
+        (
+            "new (RangeError as any)(x, y)",
+            "global.RangeError.new.many",
+            "argument count for new Error",
+        ),
+        (
+            "new (WeakMap as any)(x, y)",
+            "global.WeakMap.new.many",
+            "argument count for new WeakMap",
+        ),
+        (
+            "new (WeakSet as any)(...x, y)",
+            "global.WeakSet.new.many",
+            "argument count for new WeakSet",
+        ),
+        (
+            "new Float64Array(x)",
+            "global.Float64Array.new",
+            "new Float64Array anywhere but a const's initializer",
+        ),
+    ] {
+        let text = refused(body, &[]);
+        assert_eq!(text, format!("src/a.ts:2:10: unsupported {why}: {body}"));
+        let text = refused(body, &[(id, why, "the row's own words")]);
+        assert_eq!(
+            text,
+            format!("src/a.ts:2:10: unsupported the row's own words: {body}")
+        );
+    }
+    // Only the count is refused: the arguments are not lowered first.
+    let text = refused("new (Map as any)(x, import.meta)", &[]);
+    assert!(!text.contains('\n'), "{text}");
+}

@@ -99,7 +99,7 @@ fn appendix_a_counts() {
     let expected: BTreeMap<&str, usize> = [
         // J105-TF1: + 3 string and 3 array method rows. J105-LM2 (M12): + `Array(...)`, `Array()`, `Map(...)`,
         // `Set(...)` and `RegExp(...)` called without `new`; (M15): + `new` of Set, WeakMap, WeakSet (empty),
-        // Error, TypeError and RangeError.
+        // Error, TypeError and RangeError, and 8 `refuse` rows of `new X(...)`.
         ("ecma/string.toml", 35),
         ("ecma/array.toml", 30),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
@@ -110,11 +110,11 @@ fn appendix_a_counts() {
         ("ecma/math.toml", 20),
         ("ecma/number.toml", 13),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
-        ("ecma/collection.toml", 15),
+        ("ecma/collection.toml", 19),
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
-        ("ecma/global.toml", 82),
+        ("ecma/global.toml", 86),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 4),
         ("ecma/date.toml", 49),
@@ -149,8 +149,8 @@ fn appendix_a_counts() {
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 140);
-    // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`).
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 108);
+    // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -278,7 +278,13 @@ fn every_row_has_the_keys_the_spec_requires() {
             "{id}: the migrated rows are unguarded"
         );
         if row.status == Status::Refuse {
-            assert_eq!(id, "global.eval.value");
+            // J105-LM2 (M15): and the refusals of `new X(...)`: too many arguments, `new Float64Array` outside a const.
+            assert!(
+                id == "global.eval.value"
+                    || id == "global.Float64Array.new"
+                    || (id.starts_with("global.") && id.ends_with(".new.many")),
+                "{id}"
+            );
             continue;
         }
         assert_eq!(row.status, Status::Verified, "{id}");
