@@ -746,3 +746,116 @@ node    = "26.13.0"
 proof   = "proofs/op.ge.same-number.jsonl"
 status  = "verified"
 why     = "two proven numbers: JS >= is IEEE comparison (false with a NaN, -0 equal to 0), as Python >= of two doubles"
+
+# ---- + - * / % ----------------------------------------------------------------------------------
+# J105-LM10 (M24). The row says the operator or the helper; the number model around it is the lowering's: an answer
+# int-when-exact (`_js_num(a + b)`), native where an operand is a proven float or both are indices, `/` native beside a
+# divisor that is not zero, `+` native where no surrogate pair can meet.
+
+[[meaning]]
+id      = "op.add"
+js      = "op:+"
+py      = "_js_add"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.add.jsonl"
+status  = "verified"
+why     = "ToPrimitive (hint default) of each, left first; with a string on either side the two texts joined, else ToNumeric and the sum: 1 + '2' is '12', null + 1 is 1, [] + {} is '[object Object]'; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.add.same-number"
+js      = "op:+"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "+"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.add.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE sum, Python + of two doubles; the number model spells it (an integral sum as an int)"
+
+[[meaning]]
+id      = "op.add.same-string"
+js      = "op:+"
+when    = { args = ["string", "string"] }
+py      = "_js_cat"
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/op.add.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings joined; a lead surrogate ending the left one and a trail surrogate starting the right one become one character"
+
+[[meaning]]
+id      = "op.sub"
+js      = "op:-"
+py      = "_js_sub"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.sub.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE difference: '12' - 1 is 11, undefined - 1 NaN; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.sub.same-number"
+js      = "op:-"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "-"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.sub.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE difference, Python - of two doubles; the number model spells it (an integral difference as an int)"
+
+[[meaning]]
+id      = "op.mul"
+js      = "op:*"
+py      = "_js_mul"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.mul.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE product; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.mul.same-number"
+js      = "op:*"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "*"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.mul.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE product, Python * of two doubles; the number model spells it (an integral answer as an int unless an operand is a proven float)"
+
+[[meaning]]
+id      = "op.div"
+js      = "op:/"
+py      = "_js_div"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.div.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE quotient (a zero divisor a signed Infinity, 0 / 0 NaN); two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.div.same-number"
+js      = "op:/"
+when    = { args = ["number", "number"] }
+py      = "_js_fdiv"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.div.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE quotient, Python / of two doubles but for a zero divisor, a signed Infinity or NaN; the number model spells it (an integral answer as an int unless an operand is a proven float)"
+
+[[meaning]]
+id      = "op.mod"
+js      = "op:%"
+py      = "_js_mod"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.mod.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE remainder with the dividend's sign (-7 % 2 is -1, -4 % 2 is -0, x % 0 NaN); two BigInts exactly, a BigInt and a number a TypeError"

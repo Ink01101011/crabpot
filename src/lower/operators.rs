@@ -1,6 +1,7 @@
 //! operators and the number model's arithmetic (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::*;
+use crate::dictionary::{self, ArgSite, Dictionary, Meaning, Status};
 
 impl<'s> Lowerer<'s> {
     /// J87-3: `a ** b` of two non-negative integer literals whose power is an integer a double
@@ -41,8 +42,12 @@ impl<'s> Lowerer<'s> {
         // `std::pow`), proven on 1.8M pairs by bits (docs/compiler/bigint.md); two BigInts exactly,
         // JS's mixing TypeError. Two integer literals with an exact answer still fold (J87-3).
         let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
-        if let rows::OpPick::Row(row) = self.pick_op("**", &operands, b.span) {
-            return self.write_op(row, vec![left, right], b.span);
+        match self.pick_op("**", &operands, b.span) {
+            rows::OpPick::None => return self.refuse_operator(b),
+            rows::OpPick::Base(row) if row.helper() == "_js_pow" => {}
+            rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                return self.write_op(row, vec![left, right], b.span);
+            }
         }
         if let Some(value) = folded {
             return value;
@@ -153,7 +158,21 @@ impl<'s> Lowerer<'s> {
             Op::Subtraction | Op::Addition | Op::Multiplication | Op::Division | Op::Remainder => {
                 let left = self.expr(&b.left);
                 let right = self.expr(&b.right);
-                arith(b.operator, left, right)
+                let sites = rows::operand_sites(&left, &right, b);
+                let sites = arith_sites(b.operator, &left, &right, sites);
+                match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
+                    rows::OpPick::None => self.refuse_operator(b),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                        // The number model writes the words it knows; any other row is written as it says.
+                        match arith_by(dictionary::active(), row, &left, &right) {
+                            Some(value) => {
+                                self.warn_of(row, b.span);
+                                value
+                            }
+                            None => self.write_op(row, vec![left, right], b.span),
+                        }
+                    }
+                }
             }
 
             Op::Exponential => self.exponent(b),
@@ -956,137 +975,170 @@ pub(super) fn js_num(value: Py) -> Py {
     }
 }
 
-/// `left <op> right` for `+ - * / %`, from lowered operands (shared by `a op b` and `a op= b`).
-/// J87: the result of an optimistic operand is optimistic (`types::Fact::top`).
+/// `left <op> right` for `+ - * / %` of a compound assignment (`a op= b`), from lowered operands: the core's own
+/// row, as the site of `a op b` chooses it. (No row of a host's is asked: J105-LM10, dictionary.md 5.4e.)
 pub(super) fn arith(op: BinaryOperator, left: Py, right: Py) -> Py {
+    let sites = [
+        rows::operand_site(&left, None),
+        rows::operand_site(&right, None),
+    ];
+    let sites = arith_sites(op, &left, &right, sites);
+    let core = dictionary::core();
+    rows::row_of(core, op.as_str(), sites.into())
+        .and_then(|row| arith_by(core, row, &left, &right))
+        .expect("the core has a row of each arithmetic operator, in the number model's words")
+}
+
+/// Both operands are proven numbers a double holds, neither optimistic, and one is a proven float: Python's
+/// float arithmetic is JS's (`f64_arith`).
+fn f64_pair(left: &Py, right: &Py) -> bool {
+    let num = |p: &Py| p.is_num && p.is_double && !p.top;
+    num(left) && num(right) && (left.is_f64 || right.is_f64)
+}
+
+/// J105-LM10 (M24): the operands of `+ - * / %` as the number model takes them, for the choice of the row: a
+/// number not proven a double is wrapped (`_js_num`) and is one, and `+` takes two operands still optimistic
+/// (`types::Fact::top`) as numbers, or as strings where one is proven a string.
+fn arith_sites(op: BinaryOperator, left: &Py, right: &Py, sites: [ArgSite; 2]) -> [ArgSite; 2] {
+    use BinaryOperator as Op;
     let optimistic = left.top || right.top;
-    let result = arith_of(op, left, right);
-    if optimistic {
+    let [l, r] = sites;
+    if f64_pair(left, right) {
+        return [l, r].map(|site| rows::read_as(site, rows::NUMBER));
+    }
+    let bigints = left.is_bigint && right.is_bigint && !optimistic;
+    let values = match op {
+        Op::Addition if bigints => return [l, r],
+        Op::Addition if left.is_num && right.is_num => rows::NUMBER,
+        Op::Addition if left.is_str && right.is_str => rows::STRING,
+        Op::Subtraction if left.is_num && right.is_num && !optimistic => rows::NUMBER,
+        _ => return [l, r],
+    };
+    [rows::read_as(l, values), rows::read_as(r, values)]
+}
+
+/// `left <op> right` as the arithmetic row `row` says it, in the number model's spelling and with its facts;
+/// `None` where the row's word is none of the model's (a host's helper) or it refuses the site.
+/// J87: the result of an optimistic operand is optimistic (`types::Fact::top`).
+fn arith_by(d: &Dictionary, row: &Meaning, left: &Py, right: &Py) -> Option<Py> {
+    if row.status != Status::Verified {
+        return None;
+    }
+    // Two numbers neither of which is a proven float: the product and the quotient are int-when-exact, which is
+    // how the operator's general row answers.
+    let word = match (row.js_text.as_str(), row.helper()) {
+        ("op:*", "*") | ("op:/", "_js_fdiv") if !f64_pair(left, right) => {
+            rows::general_word(d, &row.js_text)?
+        }
+        (_, word) => word,
+    };
+    let result = arith_word(word, left, right)?;
+    Some(if left.top || right.top {
         result.with_fact(None)
     } else {
         result
-    }
+    })
 }
 
-fn arith_of(op: BinaryOperator, left: Py, right: Py) -> Py {
-    use BinaryOperator as Op;
-    if let Some(fast) = f64_arith(op, &left, &right) {
-        return fast;
-    }
-    // J91-1 (#341): two indices (each an int in `[0, 2**52]`) add to an int within 2**53 and
-    // subtract to one within 2**52 of zero: the exact result is a double's exact int, so it is
-    // JS's, and Python's int arithmetic is the whole lowering (no `_js_num`). Not for an
-    // optimistic operand (`arith` re-marks the result optimistic, as for any other).
-    if left.is_idx && right.is_idx && !left.top && !right.top {
-        let (sym, prec) = match op {
-            Op::Addition => ("+", ADD),
-            Op::Subtraction => ("-", ADD),
-            _ => ("", 0),
-        };
-        if !sym.is_empty() {
-            return Py {
-                is_num: true,
-                is_double: true,
-                is_int: true,
-                pure: left.pure && right.pure,
-                ..Py::new(
-                    format!("{} {sym} {}", left.at(prec), right.at(prec + 1)),
-                    prec,
-                )
-            };
+fn arith_word(word: &str, left: &Py, right: &Py) -> Option<Py> {
+    let call = || Py::atom(format!("{word}({}, {})", left.code, right.code));
+    Some(match word {
+        // A `binop` row: Python's own operator on two numbers.
+        "+" | "-" | "*" if f64_pair(left, right) => f64_arith(word, left, right),
+        "+" | "-" if left.is_num && right.is_num => {
+            // J91-1 (#341): two indices (each an int in `[0, 2**52]`) add to an int within 2**53 and
+            // subtract to one within 2**52 of zero: the exact result is a double's exact int, so it is
+            // JS's, and Python's int arithmetic is the whole lowering (no `_js_num`). Not for an
+            // optimistic operand (`arith_by` re-marks the result optimistic, as for any other).
+            if left.is_idx && right.is_idx && !left.top && !right.top {
+                return Some(Py {
+                    is_num: true,
+                    is_double: true,
+                    is_int: true,
+                    pure: left.pure && right.pure,
+                    ..Py::new(
+                        format!("{} {word} {}", left.at(ADD), right.at(ADD + 1)),
+                        ADD,
+                    )
+                });
+            }
+            let (left, right) = (js_num(left.clone()), js_num(right.clone()));
+            rounded(format!("{} {word} {}", left.at(ADD), right.at(ADD + 1)))
         }
-    }
-    match op {
+        "_js_fdiv" if f64_pair(left, right) => f64_div(word, left, right),
+        // J105-FX3 row 4: two operands each proven a number or a BigInt, or answered by an
+        // arithmetic helper (`_js_mul(...)`: a number or a BigInt), keep Python's `-`, which
+        // `_JsBigInt`'s `__sub__` makes exact or JS's TypeError for a BigInt.
+        "_js_sub" if numeric(left) && numeric(right) => {
+            let (left, right) = (js_num(left.clone()), js_num(right.clone()));
+            rounded(format!("{} - {}", left.at(ADD), right.at(ADD + 1)))
+        }
         // J105-FX3 row 4 (OPR M1, the general part): an operand not proven a number (a string,
         // `null`, `undefined`, a Set member, an `any` local) goes through `_js_sub`: ToNumeric of
         // each side, left first, two BigInts exactly, a BigInt and a number JS's catchable
         // TypeError, else the difference of the two doubles int-when-exact. Python's own `-`
         // raised a TypeError no JS `catch` meant (`"12" - 1`), or answered what JS does not
-        // (`True - 1`, a Set difference). An operand proven a number or a BigInt, or answered by an
-        // arithmetic helper (`_js_mul(...)`: a number or a BigInt), keeps Python's `-`, which
-        // `_JsBigInt`'s `__sub__` makes exact or JS's TypeError for a BigInt. The
-        // answer keeps the facts `_js_num(a - b)` had (a number), so nothing that reads it is
-        // lowered differently; two unproven BigInts subtract to a BigInt as they did before.
-        Op::Subtraction if !(numeric(&left) && numeric(&right)) => Py {
+        // (`True - 1`, a Set difference). The answer keeps the facts `_js_num(a - b)` had (a
+        // number), so nothing that reads it is lowered differently; two unproven BigInts subtract
+        // to a BigInt as they did before.
+        "_js_sub" => Py {
             is_num: true,
             is_double: true,
             canon: true,
-            ..Py::atom(format!("_js_sub({}, {})", left.code, right.code))
+            ..call()
         },
-        Op::Subtraction => {
-            let (left, right) = (js_num(left), js_num(right));
-            rounded(format!("{} - {}", left.at(ADD), right.at(ADD + 1)))
-        }
         // J103-U2: two BigInts (each `isinstance` of `_JsBigInt`): `_js_add` answers a fresh
         // `_JsBigInt` itself (its J103-D7 branch for two exact ones, `_js_bigint_operands` for a
         // subclass), so the sum is `big`. Two exact ones (`big`): that branch inline,
         // `_JsBigInt(a.value + b.value)`, the operand of `_JsBigInt(<name or integer>)` read as
         // itself (what `.value` of it is).
-        Op::Addition if left.is_bigint && right.is_bigint && !left.top && !right.top => {
-            let code = if left.is_big && right.is_big {
-                format!("_JsBigInt({} + {})", big_value(&left), big_value(&right))
+        "_js_add" if left.is_bigint && right.is_bigint && !left.top && !right.top => Py {
+            is_big: true,
+            is_bigint: true,
+            ..if left.is_big && right.is_big {
+                Py::atom(format!(
+                    "_JsBigInt({} + {})",
+                    big_value(left),
+                    big_value(right)
+                ))
             } else {
-                format!("_js_add({}, {})", left.code, right.code)
-            };
-            Py {
-                is_big: true,
-                is_bigint: true,
-                pure: false,
-                ..Py::atom(code)
+                call()
             }
-        }
-        Op::Addition => {
-            if left.is_num && right.is_num {
-                let (left, right) = (js_num(left), js_num(right));
-                rounded(format!("{} + {}", left.at(ADD), right.at(ADD + 1)))
-            } else if left.is_str && right.is_str {
-                // J86: a lead surrogate ending `left` and a trail surrogate starting `right` form
-                // one character in JS; `_js_cat` joins them unless either end is known safe.
-                let code = if left.safe_end || right.safe_start {
-                    format!("{} + {}", left.at(ADD), right.at(ADD + 1))
-                } else {
-                    format!("_js_cat({}, {})", left.code, right.code)
-                };
-                let prec = if code.starts_with("_js_cat(") {
-                    ATOM
-                } else {
-                    ADD
-                };
-                Py {
-                    is_str: true,
-                    safe_start: left.safe_start,
-                    safe_end: right.safe_end,
-                    ..Py::new(code, prec)
-                }
+        },
+        // J86: a lead surrogate ending `left` and a trail surrogate starting `right` form
+        // one character in JS; `_js_cat` joins them unless either end is known safe.
+        "_js_cat" if left.is_str && right.is_str => Py {
+            is_str: true,
+            safe_start: left.safe_start,
+            safe_end: right.safe_end,
+            ..if left.safe_end || right.safe_start {
+                Py::new(format!("{} + {}", left.at(ADD), right.at(ADD + 1)), ADD)
             } else {
-                // J105-TF2: one operand never a float, `_js_add` never takes its float+float fast
-                // path: every other branch answers through `_js_num`, a string or a BigInt.
-                let raw = may_float(&left) && may_float(&right);
-                Py {
-                    raw_add: raw,
-                    canon: !raw,
-                    ..Py::atom(format!("_js_add({}, {})", left.code, right.code))
-                }
+                call()
             }
-        }
-        other => {
-            // J86: `*`, `/`, `%` through the runtime: doubles (with -0, Infinity and NaN where JS
-            // has them) or two BigInts exactly; a mix is the TypeError JS raises.
-            let helper = match other {
-                Op::Multiplication => "_js_mul",
-                Op::Division => "_js_div",
-                _ => "_js_mod",
-            };
-            // J105-TF2: each answers int-when-exact (a fuzz over ints, floats, +-0, NaN, the
-            // infinities and 2^53 found no integral float, `J105-TF2-scripts/canon`).
+        },
+        // J105-TF2: one operand never a float, `_js_add` never takes its float+float fast
+        // path: every other branch answers through `_js_num`, a string or a BigInt.
+        "_js_add" => {
+            let raw = may_float(left) && may_float(right);
             Py {
-                is_num: left.is_num && right.is_num,
-                is_double: true,
-                canon: true,
-                ..Py::atom(format!("{helper}({}, {})", left.code, right.code))
+                raw_add: raw,
+                canon: !raw,
+                ..call()
             }
         }
-    }
+        // J86: `*`, `/`, `%` through the runtime: doubles (with -0, Infinity and NaN where JS
+        // has them) or two BigInts exactly; a mix is the TypeError JS raises.
+        // J105-TF2: each answers int-when-exact (a fuzz over ints, floats, +-0, NaN, the
+        // infinities and 2^53 found no integral float, `J105-TF2-scripts/canon`).
+        "_js_mul" | "_js_div" | "_js_mod" => Py {
+            is_num: left.is_num && right.is_num,
+            is_double: true,
+            canon: true,
+            ..call()
+        },
+        _ => return None,
+    })
 }
 
 /// J103-U2: the int a `big` value holds, as an operand of `+`: the `x` of `_JsBigInt(x)` when `x`
@@ -1117,21 +1169,23 @@ fn big_value(p: &Py) -> String {
 }
 
 /// J89-3: `left <op> right` for `+ - * /` when both are proven numbers and at least one is a
-/// proven float. Python's float arithmetic is IEEE-754's, and an int within 2**53 (all a proven
-/// number can be) converts to the double it is exactly, so `+`, `-` and `*` are the native
-/// operators and the result is a float. Division is native too, except that a zero divisor
-/// (`0.0`, `-0.0`, or an int 0), where Python raises ZeroDivisionError, takes `_js_div`'s answer (a
-/// signed Infinity or NaN, a float either way): inline when the divisor is a name or a literal (read
-/// twice; both operands are side-effect free there), else through `_js_fdiv`. `%` keeps its helper.
+/// proven float (`f64_pair`). Python's float arithmetic is IEEE-754's, and an int within 2**53 (all a
+/// proven number can be) converts to the double it is exactly, so `+`, `-` and `*` are the native
+/// operators and the result is a float; division is `f64_div`'s, and `%` keeps its helper.
 /// Where the general helpers spell an integral product or quotient as an int, this spells it as a
 /// float: the same JS value, which every runtime helper reads either way (`+` of two floats was
 /// already one, J89-2).
-fn f64_arith(op: BinaryOperator, left: &Py, right: &Py) -> Option<Py> {
-    use BinaryOperator as Op;
-    let num = |p: &Py| p.is_num && p.is_double && !p.top;
-    if !(num(left) && num(right) && (left.is_f64 || right.is_f64)) {
-        return None;
-    }
+fn f64_arith(word: &str, left: &Py, right: &Py) -> Py {
+    let prec = if word == "*" { MUL } else { ADD };
+    let code = format!("{} {word} {}", left.at(prec), right.at(prec + 1));
+    f64_answer(code, prec, left, right)
+}
+
+/// Division is native too, except that a zero divisor (`0.0`, `-0.0`, or an int 0), where Python raises
+/// ZeroDivisionError, takes `_js_div`'s answer (a signed Infinity or NaN, a float either way): inline when
+/// the divisor is a name or a literal (read twice; both operands are side-effect free there), else
+/// through the row's helper `word` (`_js_fdiv`).
+fn f64_div(word: &str, left: &Py, right: &Py) -> Py {
     let simple = |p: &Py| {
         let c = p.code.as_str();
         p.pure
@@ -1140,34 +1194,30 @@ fn f64_arith(op: BinaryOperator, left: &Py, right: &Py) -> Option<Py> {
                 && !c.starts_with(|ch: char| ch.is_ascii_digit())
                 || c.parse::<f64>().is_ok())
     };
-    let (code, prec) = match op {
-        Op::Addition => (format!("{} + {}", left.at(ADD), right.at(ADD + 1)), ADD),
-        Op::Subtraction => (format!("{} - {}", left.at(ADD), right.at(ADD + 1)), ADD),
-        Op::Multiplication => (format!("{} * {}", left.at(MUL), right.at(MUL + 1)), MUL),
-        Op::Division => match right.code.parse::<f64>() {
-            Ok(divisor) if divisor != 0.0 => {
-                (format!("{} / {}", left.at(MUL), right.at(MUL + 1)), MUL)
-            }
-            _ if simple(right) && left.pure => (
-                format!(
-                    "{l} / {r} if {r} else _js_div({lc}, {r})",
-                    l = left.at(MUL),
-                    r = right.code,
-                    lc = left.code
-                ),
-                TERNARY,
+    let (code, prec) = match right.code.parse::<f64>() {
+        Ok(divisor) if divisor != 0.0 => (format!("{} / {}", left.at(MUL), right.at(MUL + 1)), MUL),
+        _ if simple(right) && left.pure => (
+            format!(
+                "{l} / {r} if {r} else _js_div({lc}, {r})",
+                l = left.at(MUL),
+                r = right.code,
+                lc = left.code
             ),
-            _ => (format!("_js_fdiv({}, {})", left.code, right.code), ATOM),
-        },
-        _ => return None,
+            TERNARY,
+        ),
+        _ => (format!("{word}({}, {})", left.code, right.code), ATOM),
     };
-    Some(Py {
+    f64_answer(code, prec, left, right)
+}
+
+fn f64_answer(code: String, prec: u8, left: &Py, right: &Py) -> Py {
+    Py {
         is_num: true,
         is_double: true,
         is_f64: true,
         pure: left.pure && right.pure,
         ..Py::new(code, prec)
-    })
+    }
 }
 
 /// J105-FX1 row 5: a value `f64_arith` proves a float, back in the number model's int-when-exact

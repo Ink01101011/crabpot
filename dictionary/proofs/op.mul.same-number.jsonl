@@ -1,0 +1,15 @@
+{"id": "ints", "args": [7, 2]}
+{"id": "negative", "args": [-7, 2]}
+{"id": "fractions", "args": [0.1, 0.2]}
+{"id": "zero-right", "args": [1, 0]}
+{"id": "past-2-53", "args": [9007199254740992, 1]}
+{"id": "huge", "args": [1e+308, 10]}
+{"id": "sign", "args": [-4, 2]}
+{"id": "exact", "args": [2.5, 0.5]}
+{"id": "rounded", "args": [0.1, 0.7]}
+{"id": "float-left", "args": [0.5, 3]}
+{"id": "float-right", "args": [3, 0.5]}
+{"id": "zero", "program": "const z = 0.5 * -0; const o = 0.5 * 0; result = [z * o, o * z, 1.5 * z, 1.5 * o, 0 * z, z * 0, 1.5 * 0, 3 * o, 1.5 * \"\".length, 3 * \"\".length];"}
+{"id": "special", "program": "const n = 0.5 * Infinity; const q = 0.5 * NaN; result = [n * n, n * 0, 2 * n, n * -2, q * 1, -n * 0.5];"}
+{"id": "loop", "program": "const out: number[] = []; for (const a of [\"\", \"ab\", \"abc\"]) { out.push(a.length * 2, (a.length + 0.5) * a.length, a.length * 0.5); } result = out;"}
+{"id": "number-text", "args": [1.5, "1"], "guard": false}

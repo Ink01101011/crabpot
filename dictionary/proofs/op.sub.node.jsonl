@@ -1,0 +1,44 @@
+{"node": "26.13.0", "flags": []}
+{"id": "texts", "canon": "[7,-3]"}
+{"id": "bad-text", "canon": "NaN"}
+{"id": "null-undefined", "canon": "NaN"}
+{"id": "booleans", "canon": "0"}
+{"id": "bigints", "canon": "9n"}
+{"id": "mix-bigint-number", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "mix-number-bigint", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "special", "canon": "[NaN,NaN,Infinity,-0,0,0,-5,-Infinity]"}
+{"id": "objects", "canon": "[2,-2,-3,5,NaN]"}
+{"id": "order", "canon": "[3,[\"l\",\"r\"]]"}
+{"id": "text-number", "canon": "11"}
+{"id": "numbers", "canon": "[-1,0.19999999999999998,-9007199254740992,0]"}
+{"id": "gen.arg0.0", "canon": "0"}
+{"id": "gen.arg0.1", "canon": "-1"}
+{"id": "gen.arg0.2", "canon": "NaN"}
+{"id": "gen.arg0.3", "canon": "-1"}
+{"id": "gen.arg0.4", "canon": "0"}
+{"id": "gen.arg0.5", "canon": "-1"}
+{"id": "gen.arg0.6", "canon": "NaN"}
+{"id": "gen.arg0.7", "canon": "-1"}
+{"id": "gen.arg0.8", "canon": "NaN"}
+{"id": "gen.arg0.9", "canon": "NaN"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.12", "canon": "NaN"}
+{"id": "gen.arg0.13", "canon": "NaN"}
+{"id": "gen.arg0.14", "canon": "NaN"}
+{"id": "gen.arg0.15", "canon": "-1"}
+{"id": "gen.arg1.1", "canon": "1"}
+{"id": "gen.arg1.2", "canon": "NaN"}
+{"id": "gen.arg1.3", "canon": "1"}
+{"id": "gen.arg1.4", "canon": "0"}
+{"id": "gen.arg1.5", "canon": "1"}
+{"id": "gen.arg1.6", "canon": "NaN"}
+{"id": "gen.arg1.7", "canon": "1"}
+{"id": "gen.arg1.8", "canon": "NaN"}
+{"id": "gen.arg1.9", "canon": "NaN"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg1.12", "canon": "NaN"}
+{"id": "gen.arg1.13", "canon": "NaN"}
+{"id": "gen.arg1.14", "canon": "NaN"}
+{"id": "gen.arg1.15", "canon": "1"}

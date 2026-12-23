@@ -1,0 +1,15 @@
+{"id": "texts", "program": "const f = (x: any, y: any) => x + y; result = [f(\"12\", \"5\"), f(\"\", \"3\")];"}
+{"id": "bad-text", "args": ["x", 1]}
+{"id": "null-undefined", "args": [null, {"$": "undefined"}]}
+{"id": "booleans", "args": [true, true]}
+{"id": "bigints", "args": [{"$": "bigint", "v": "7"}, {"$": "bigint", "v": "-2"}]}
+{"id": "mix-bigint-number", "args": [{"$": "bigint", "v": "1"}, 1]}
+{"id": "mix-number-bigint", "args": [1, {"$": "bigint", "v": "1"}]}
+{"id": "special", "program": "const f = (x: any, y: any) => x + y; const n: any = [NaN, Infinity, -0]; result = [f(n[0], 1), f(n[1], n[1]), f(n[1], 0), f(n[2], 0), f(0, n[2]), f(n[2], n[2]), f(n[2], 5), f(5, n[1])];"}
+{"id": "objects", "program": "const f = (x: any, y: any) => x + y; const o = { valueOf() { return 6; } }; result = [f(o, 4), f(4, o), f([], 3), f([8], 3), f({}, 1)];"}
+{"id": "order", "program": "const log: string[] = []; const v = (n: string, k: any): any => ({ valueOf() { log.push(n); return k; } }); const r = v(\"l\", 6) + v(\"r\", 3); result = [r, log];"}
+{"id": "number-text", "args": [1, "2"]}
+{"id": "text-null", "args": ["a", null]}
+{"id": "text-bigint", "args": ["a", {"$": "bigint", "v": "1"}]}
+{"id": "numbers", "program": "const f = (x: any, y: any) => x + y; result = [f(1, 2), f(0.1, 0.2), f(9007199254740992, 1), f(1e308, 1e308), f(1, 0.5)];"}
+{"id": "date", "program": "const f = (x: any, y: any) => x + y; result = [f([], {}), f([1], [2]), typeof f(new Date(0), 1)];"}

@@ -651,3 +651,124 @@ fn a_comparison_is_its_row() {
         }
     }
 }
+
+/// J105-LM10: `+ - * / %`: the general row, whose helper the lowering writes with its facts.
+#[test]
+fn arithmetic_is_its_row() {
+    for (op, name, py) in [
+        ("+", "add", "_js_add"),
+        ("-", "sub", "_js_sub"),
+        ("*", "mul", "_js_mul"),
+        ("/", "div", "_js_div"),
+        ("%", "mod", "_js_mod"),
+    ] {
+        let id = format!("op.{name}");
+        for (left, right) in [("x", "y"), ("x", "1"), ("\"a\"", "1")] {
+            row_decides(
+                &format!("{left} {op} {right}"),
+                &id,
+                &format!("{py}({left}, {right})"),
+                &format!("\"{py}\""),
+                "\"_js_loose_eq\"",
+                &format!("return _js_loose_eq({left}, {right})\n"),
+            );
+        }
+        let text = refused(&format!("x {op} y"), &[refusing(&id)]);
+        assert!(text.contains("unsupported the row's own words, "), "{text}");
+    }
+}
+
+/// J105-LM10: two proven numbers and two proven strings: the row says the operator (or the helper), the number model
+/// how the answer is spelled: int-when-exact, native beside a proven float or between two indices.
+#[test]
+fn the_number_model_spells_the_row_of_two_numbers() {
+    for (body, id, line, from, to, changed) in [
+        (
+            "[x].length + 1",
+            "op.add.same-number",
+            "len([x]) + 1",
+            "\"+\"",
+            "\"-\"",
+            "len([x]) - 1",
+        ),
+        (
+            "[x].length - 0.5",
+            "op.sub.same-number",
+            "_js_double_out(len([x]) - 0.5)",
+            "\"-\"",
+            "\"*\"",
+            "_js_double_out(len([x]) * 0.5)",
+        ),
+        (
+            "Math.abs(x) + 1",
+            "op.add.same-number",
+            "_js_num(_js_abs(x) + 1)",
+            "\"+\"",
+            "\"-\"",
+            "_js_num(_js_abs(x) - 1)",
+        ),
+        (
+            "[x].length * 0.5",
+            "op.mul.same-number",
+            "_js_double_out(len([x]) * 0.5)",
+            "\"*\"",
+            "\"+\"",
+            "_js_double_out(len([x]) + 0.5)",
+        ),
+        (
+            "0.5 / [x].length",
+            "op.div.same-number",
+            "_js_double_out(_js_fdiv(0.5, len([x])))",
+            "\"_js_fdiv\"",
+            "\"_js_loose_eq\"",
+            "_js_loose_eq(0.5, len([x]))",
+        ),
+        (
+            "typeof x + typeof y",
+            "op.add.same-string",
+            "_js_cat(_js_typeof(x), _js_typeof(y))",
+            "\"_js_cat\"",
+            "\"_js_loose_eq\"",
+            "_js_loose_eq(_js_typeof(x), _js_typeof(y))",
+        ),
+    ] {
+        let (line, changed) = (format!("return {line}\n"), format!("return {changed}\n"));
+        row_decides(body, id, &line, from, to, &changed);
+        let text = refused(body, &[refusing(id)]);
+        assert!(text.contains("unsupported the row's own words, "), "{text}");
+    }
+    // Neither a proven float: int-when-exact, in the word of the general row.
+    for (op, id, general, py) in [
+        ("*", "op.mul.same-number", "op.mul", "_js_mul"),
+        ("/", "op.div.same-number", "op.div", "_js_div"),
+    ] {
+        let body = format!("[x].length {op} 2");
+        let (code, ids) = compile(&body, &[]).unwrap();
+        assert!(
+            code.contains(&format!("return {py}(len([x]), 2)\n")),
+            "{code}"
+        );
+        assert_eq!(ids, [id]);
+        let edit = (general, py, "_js_mod");
+        let (code, _) = compile(&body, &[edit]).unwrap();
+        assert!(code.contains("return _js_mod(len([x]), 2)\n"), "{code}");
+    }
+}
+
+/// J105-LM10: `**` with another helper in its row (the core's own word was written whatever the row said).
+#[test]
+fn a_power_is_its_row() {
+    for body in ["x ** y", "2 ** 3"] {
+        let (l, r) = body.split_once(" ** ").unwrap();
+        let (code, ids) = compile(body, &[]).unwrap();
+        let core = if l == "2" { "8" } else { "_js_pow(x, y)" };
+        assert!(code.contains(&format!("return {core}\n")), "{code}");
+        assert_eq!(ids, ["op.pow"]);
+        let edit = ("op.pow", "\"_js_pow\"", "\"_js_loose_eq\"");
+        let (code, _) = compile(body, &[edit]).unwrap();
+        assert!(
+            code.contains(&format!("return _js_loose_eq({l}, {r})\n")),
+            "{code}"
+        );
+    }
+}

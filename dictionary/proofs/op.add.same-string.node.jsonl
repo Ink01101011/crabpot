@@ -1,0 +1,21 @@
+{"node": "26.13.0", "flags": []}
+{"id": "join", "canon": "\"abcd\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "pair", "canon": "[\"x\\ud83d\\ude04y\",4,true,3]"}
+{"id": "wrong-order", "canon": "[2,56836,55357]"}
+{"id": "built", "canon": "[\"ababc\",\"ab\",\"abc\"]"}
+{"id": "loop", "canon": "[\"\\ud83d\\ude04z\",3]"}
+{"id": "text-number", "canon": "\"11\""}
+{"id": "gen.arg0.0", "canon": "\"abcabc\""}
+{"id": "gen.arg0.1", "canon": "\"abc\""}
+{"id": "gen.arg0.2", "canon": "\"\\ud83d\\ude04abc\""}
+{"id": "gen.arg0.3", "canon": "\"\\ud800abc\""}
+{"id": "gen.arg0.4", "canon": "\"\\udc00abc\""}
+{"id": "gen.arg0.5", "canon": "\" \\t\\n\\u00a0\\ufeffabc\""}
+{"id": "gen.arg0.6", "canon": "\"\\u00dfabc\""}
+{"id": "gen.arg1.1", "canon": "\"abc\""}
+{"id": "gen.arg1.2", "canon": "\"abc\\ud83d\\ude04\""}
+{"id": "gen.arg1.3", "canon": "\"abc\\ud800\""}
+{"id": "gen.arg1.4", "canon": "\"abc\\udc00\""}
+{"id": "gen.arg1.5", "canon": "\"abc \\t\\n\\u00a0\\ufeff\""}
+{"id": "gen.arg1.6", "canon": "\"abc\\u00df\""}

@@ -26,9 +26,9 @@ use super::{
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
-    self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
-    V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE, V_NULL,
-    V_OBJECT, V_STR, V_UNDEF,
+    self, ArgSite, Dictionary, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status,
+    V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_MATCH, V_NONFINITE,
+    V_NULL, V_OBJECT, V_STR, V_UNDEF,
 };
 use crate::types::Fact;
 
@@ -142,7 +142,7 @@ fn literal(e: &Expression<'_>) -> Option<(LitKind, Option<LitValue>)> {
 }
 
 /// What an operator site knows of one operand (spec 3): its proven values, and its literal when `e` is one.
-fn operand_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
+pub(super) fn operand_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
     let literal = e.and_then(literal);
     let mut values = values_of(&py.fact());
     if let Some((kind, _)) = &literal {
@@ -153,6 +153,31 @@ fn operand_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
 
 /// The values of a JS number (spec 3, type `number`).
 pub(super) const NUMBER: u16 = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
+
+/// The values of a string (type `string`).
+pub(super) const STRING: u16 = V_STR;
+
+/// J105-LM10: the row of `op:<op>` in `d` for the operands `args`, where no site is recorded: a compound assignment
+/// (the core's), or a word the number model borrows.
+pub(super) fn row_of<'d>(d: &'d Dictionary, op: &str, args: Vec<ArgSite>) -> Option<&'d Meaning> {
+    d.select(&format!("op:{op}"), &op_site(args, None))
+}
+
+/// J105-LM10: the helper of the unguarded row of the phrase `js` in `d`.
+pub(super) fn general_word<'d>(d: &'d Dictionary, js: &str) -> Option<&'d str> {
+    d.rows_of(js).find(|row| !row.guarded).map(Meaning::helper)
+}
+
+/// The site of an operator (spec 3): its operands, and the global the right one of `instanceof` names.
+fn op_site(args: Vec<ArgSite>, right: Option<&str>) -> Site {
+    Site {
+        position: Position::Call,
+        receiver: V_ALL,
+        args,
+        spread: false,
+        right: right.map(str::to_string),
+    }
+}
 
 /// J105-LM10 (M24): what a binary operator's site knows of its two operands.
 pub(super) fn operand_sites(left: &Py, right: &Py, b: &BinaryExpression<'_>) -> [ArgSite; 2] {
@@ -918,14 +943,7 @@ impl Lowerer<'_> {
         );
         let d = dictionary::active();
         let js = format!("op:{op}");
-        let site = Site {
-            position: Position::Call,
-            receiver: V_ALL,
-            args,
-            spread: false,
-            right: right.map(str::to_string),
-        };
-        let Some(row) = d.select(&js, &site) else {
+        let Some(row) = d.select(&js, &op_site(args, right)) else {
             return OpPick::None;
         };
         self.rows.selected.push((span, row.id.clone()));
@@ -938,6 +956,13 @@ impl Lowerer<'_> {
         OpPick::Row(row)
     }
 
+    /// The warning of a row whose site the lowering writes in its own spelling.
+    pub(super) fn warn_of(&mut self, row: &Meaning, span: Span) {
+        if let Some(warn) = &row.warn {
+            self.rows.warnings.push((span, warn.clone()));
+        }
+    }
+
     /// J105-OP1: write an operator site with `row` (spec 2.3): `emit = "binop"` is `left <py>
     /// right`, `"call"` is `py(operands...)`, `"value"` is the loanword after the operand is
     /// evaluated (`(operand, py)[1]`, or the loanword alone when the operand has no effect). A
@@ -946,9 +971,7 @@ impl Lowerer<'_> {
         if row.status == Status::Refuse {
             return self.refuse(span, row.why.clone());
         }
-        if let Some(warn) = &row.warn {
-            self.rows.warnings.push((span, warn.clone()));
-        }
+        self.warn_of(row, span);
         let optimistic = operands.iter().any(|o| o.top);
         let py = row.helper();
         let (code, prec) = match row.emit {
