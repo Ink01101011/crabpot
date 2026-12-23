@@ -43,36 +43,36 @@ fn has_keyword_attr(code: &str) -> bool {
 /// The code outside string literals and comments, as `(byte offset, char)` pairs per line state.
 /// `mask[i]` is true where byte `i` is code.
 fn code_mask(line: &str, state: &mut Option<&'static str>) -> Vec<bool> {
+    // Byte-wise: every byte this looks at (quotes, `#`, `\\`) is ASCII, and no `&str` is sliced,
+    // so a multi-byte character in a string is stepped over one byte at a time.
     let bytes = line.as_bytes();
     let mut mask = vec![false; bytes.len()];
     let mut i = 0;
     while i < bytes.len() {
+        let rest = &bytes[i..];
         if let Some(close) = *state {
-            if line[i..].starts_with(close) {
+            if rest.starts_with(close.as_bytes()) {
                 i += close.len();
                 *state = None;
-                continue;
-            }
-            if bytes[i] == b'\\' {
+            } else if bytes[i] == b'\\' {
                 i += 2;
-                continue;
+            } else {
+                i += 1;
             }
-            i += 1;
             continue;
         }
-        let rest = &line[i..];
         // A string prefix (r, b, f, u and pairs) is code; the quote opens the literal.
-        if rest.starts_with("\"\"\"") {
+        if rest.starts_with(b"\"\"\"") {
             *state = Some("\"\"\"");
             i += 3;
-        } else if rest.starts_with("'''") {
-            *state = Some("'''");
+        } else if rest.starts_with(b"\'\'\'") {
+            *state = Some("\'\'\'");
             i += 3;
         } else if bytes[i] == b'"' {
             *state = Some("\"");
             i += 1;
         } else if bytes[i] == b'\'' {
-            *state = Some("'");
+            *state = Some("\'");
             i += 1;
         } else if bytes[i] == b'#' {
             break;
@@ -82,7 +82,7 @@ fn code_mask(line: &str, state: &mut Option<&'static str>) -> Vec<bool> {
         }
     }
     // A one-line quote never spans lines in generated code.
-    if matches!(*state, Some("\"") | Some("'")) {
+    if matches!(*state, Some("\"") | Some("\'")) {
         *state = None;
     }
     mask
@@ -348,6 +348,13 @@ mod tests {
     #[test]
     fn an_augmented_write_is_refused() {
         assert_eq!(rewrite("self.from += 1\n"), Err("from".to_string()));
+    }
+
+    #[test]
+    fn text_outside_ascii_is_stepped_over() {
+        let code = "x = \"a…b.in\"  # é.from\nclass _K:\n    def in(self):\n        return \"ü\" + self.is\n";
+        let want = "x = \"a…b.in\"  # é.from\nclass _K:\n    def _jsk_in(self):\n        return \"ü\" + getattr(self, \"is\")\nsetattr(_K, \"in\", _K.__dict__[\"_jsk_in\"]); delattr(_K, \"_jsk_in\")\n";
+        assert_eq!(rewrite(code).unwrap().unwrap(), want);
     }
 
     #[test]
