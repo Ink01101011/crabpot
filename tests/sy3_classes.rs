@@ -131,6 +131,7 @@ fn object_literal_accessors_answer_as_node() {
         "ac21_descriptor_methods_get_set",
         "ac22_merge_defs_getter_shape",
         "ac23_this_assignment_value_outside_class",
+        "ac24_function_ctor_chained_this_assign",
     ] {
         answers_as_node(probe);
     }
