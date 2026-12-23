@@ -436,10 +436,10 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   J105-LM4: the core's read rows are `.constructor`, `.size` and `.length` (any receiver, a proven
   string, a proven array: `len({x})`, T), named `method.<name>.value` and `method.<name>.<receiver>`; a
   host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's `.length` row in the place of
-  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Three phrases over them stay
+  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Four phrases over them stay
   code, keyed by the row's id and written only where the core's own row answers (7.2):
-  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`) and `.length` of
-  a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
+  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`), `[...s].length` of a
+  proven string (`len(s)`) and `.length` of a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
   part is written by its own row.
 
 - **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts

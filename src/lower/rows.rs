@@ -973,6 +973,15 @@ impl Lowerer<'_> {
             // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a non-empty
             // `str` separator of a `str`, else the general call's `len`.
             "method.length.array" => {
+                // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str` by code
+                // point, so `[*s]` holds `len(s)` items whatever `s` holds; the list is not built. (JS
+                // counts code points too, the J94-3P for-of argument.)
+                if let Some(arg) = self.str_spread.take()
+                    && matches!(strip(&m.object), Expression::ArrayExpression(_))
+                    && object.code == format!("[*{arg}]")
+                {
+                    return Some(format!("len({arg})"));
+                }
                 let split = dictionary::active()
                     .method("split")
                     .filter(|split| split.id == "method.split" && split.is_cores_own())?;

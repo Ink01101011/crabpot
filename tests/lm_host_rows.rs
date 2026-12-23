@@ -175,6 +175,11 @@ const PHRASES: &[(&str, &str, &[&str])] = &[
         &["method.split", "method.length.array"],
     ),
     (
+        "return [...s].length;",
+        "return len(s)",
+        &["method.length.array"],
+    ),
+    (
         "return Object.create(null);",
         "_JsNullProto()",
         &["object.create"],
