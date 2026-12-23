@@ -64,3 +64,9 @@ fn object_rest_runs_each_getter_once() {
 fn reflect_apply_of_an_error_class() {
     agree(&[fixture!("r1_apply_error")]);
 }
+
+/// `p instanceof Object` is false where the prototype chain of `p` ends in null.
+#[test]
+fn instanceof_object_follows_the_chain() {
+    agree(&[fixture!("r2_instanceof_object")]);
+}

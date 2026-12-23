@@ -381,15 +381,18 @@ def _js_fn_bind(fn, text, *args):
 
 def _js_instanceof_builtin(value, name) -> bool:
     """J105-FM4 (FM1 spec 7.3): `value instanceof <name>`, `name` an unshadowed builtin
-    constructor. A primitive is no instance; `Object` is every object but a null-prototype one;
-    `Function` every function."""
+    constructor. A primitive is no instance; `Object` is every object whose prototype chain ends at
+    `Object.prototype`, not at null; `Function` every function."""
     if name == "Object":
-        return not (
-            _js_is_primitive(value)
-            or type(value) is _JsSymbol
-            or type(value) is _JsNullProto
-            or value is _JS_OBJECT_PROTOTYPE
-        )
+        end = value
+        while type(end) is _JsObj:
+            end = end._js_proto
+        kind = type(end)
+        if kind is dict or kind is list or end is _JS_OBJECT_PROTOTYPE:
+            return value is not _JS_OBJECT_PROTOTYPE
+        if isinstance(end, _JsProxyBase):
+            return _js_helper("_js_ob_chain_ends_at_object")(end)
+        return not (_js_is_primitive(end) or kind is _JsSymbol or kind is _JsNullProto)
     if name == "Function":
         return _js_typeof(value) == "function"
     if _js_is_primitive(value) or type(value) is _JsSymbol:
