@@ -826,7 +826,8 @@ class _JsAsyncElement:
             state.values[self.index] = (
                 {"status": "rejected", "reason": x} if self.rejects else {"status": "fulfilled", "value": x}
             )
-        else:  # all: the values; any: the reasons
+        # all: the values; any: the reasons
+        else:
             state.values[self.index] = x
         state.remaining -= 1
         if state.remaining == 0:
