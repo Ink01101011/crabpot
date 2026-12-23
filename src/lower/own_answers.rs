@@ -20,7 +20,7 @@ impl Lowerer<'_> {
         if self.no_walrus > 0 || self.in_callback > 0 {
             return None;
         }
-        let name = self.fresh_hot();
+        let name = self.fresh_usual();
         Some((format!("{name} := {code}"), name))
     }
 
@@ -118,7 +118,7 @@ impl Lowerer<'_> {
         {
             return sum;
         }
-        let (a, b) = (self.fresh_hot(), self.fresh_hot());
+        let (a, b) = (self.fresh_usual(), self.fresh_usual());
         let (l, r) = (&left.code, &right.code);
         Py {
             code: format!(
@@ -150,9 +150,9 @@ impl Lowerer<'_> {
         }
     }
 
-    fn fresh_hot(&mut self) -> String {
-        self.hot_tmp += 1;
-        format!("_js_h{}", self.hot_tmp)
+    fn fresh_usual(&mut self) -> String {
+        self.usual_tmp += 1;
+        format!("_js_usual{}", self.usual_tmp)
     }
 }
 

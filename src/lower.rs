@@ -1317,6 +1317,8 @@ pub struct Lowerer<'s> {
     def_frames: Vec<DefFrame>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
+    /// J105-LM8b: the temporaries of `own_answers.rs` (`_js_usual1`, ...), counted apart so that no other text moves.
+    usual_tmp: usize,
     /// J105-CFX2: each declaration-head for-of line written with `_js_for_of`, mapped to the same
     /// line without it. A guarded entry whose body differs from its typed body only there (the
     /// typed body proves the operand iterates) is still one body (J90-P2): the wrapped one, right
