@@ -678,7 +678,7 @@ impl Tree {
         // an arrow's own type parameters lie before its text
         walk.ranges.retain(|r| r.1 > start);
         let text = blank(source, start, end, walk.ranges)?;
-        parses_as_js(&text, record.kind).then_some(text)
+        parses_as_js(&text).then_some(text)
     }
 
     /// J105-FM2b (FM1 spec 2.2, 5.1): the function's JS `name`, by ECMAScript's rules from the
@@ -1173,17 +1173,13 @@ fn blank(
 }
 
 /// The blanked text must be plain JavaScript: a TypeScript construct the walk did not know would
-/// not parse.
-fn parses_as_js(text: &str, kind: FnKind) -> bool {
+/// not parse. It is parsed as an expression (in parentheses), so that the text of an anonymous
+/// function or class expression (`function (x) {}`, which is no statement) is kept too
+/// (J105-G1C: lodash's `baseRest` reads one's text); a declaration's text is an expression as well.
+fn parses_as_js(text: &str) -> bool {
     let allocator = Allocator::default();
-    let wrapped;
-    let program = if kind == FnKind::Arrow {
-        wrapped = format!("({text})");
-        wrapped.as_str()
-    } else {
-        text
-    };
-    let parsed = Parser::new(&allocator, program, SourceType::mjs())
+    let program = format!("({text})");
+    let parsed = Parser::new(&allocator, &program, SourceType::mjs())
         .with_options(ParseOptions {
             parse_regular_expression: false,
             ..ParseOptions::default()

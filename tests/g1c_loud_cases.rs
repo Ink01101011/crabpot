@@ -205,3 +205,21 @@ fn console_method_assignment() {
         fixture!("r5_console_write_loud", "js"),
     ]);
 }
+
+/// lodash's `baseRest` (`toSource`) reads the text of an anonymous function expression: the sidecar keeps it
+/// (`src/fnsrc.rs` parses each text as an expression), where at 39b82ad8 it was `null` and `String(f)` stopped
+/// loudly.
+#[test]
+fn anonymous_function_text() {
+    agree(&[fixture!("r6_anonymous_function_text", "js")]);
+}
+
+/// lodash's `createCaseFirst`: `chr[methodName]()`, a string method called by a key held in a variable. The call
+/// helper is the core's (`_js_call_key`): G1X's, proven by `J105-G1C-scripts/core-patch/r7_call_key.py` for the
+/// string methods that read no argument, which turns `r7_string_method_by_key` into an `agree` fixture. A method
+/// that reads its arguments stays loud either way.
+#[test]
+fn string_method_by_key() {
+    loud(&[fixture!("r7_string_method_by_key", "js")]);
+    loud(&[fixture!("r7_string_method_by_key_loud", "js")]);
+}
