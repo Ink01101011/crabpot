@@ -21,8 +21,8 @@ use oxc_ast::ast::*;
 use oxc_span::Span;
 
 use super::{
-    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of,
-    returned, row_ret, strip,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, answered, js_num, len_idx, py_str, ret_of, returned,
+    row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
@@ -602,11 +602,9 @@ impl Lowerer<'_> {
             self.rows.warnings.push((call.span, warn.clone()));
         }
         let optimistic = receiver.as_ref().is_some_and(|r| r.top) || args.iter().any(|a| a.top);
-        let receiver_fact = receiver.as_ref().map(|r| Py {
-            is_list: r.is_list,
-            is_map: r.is_map,
-            own: r.own,
-            ..Py::atom(String::new())
+        let claim = receiver.as_ref().map(|r| Py {
+            code: String::new(),
+            ..r.clone()
         });
         // J105-LM0a (R1): `returns = "same"` claims the receiver's JS type (`typeof`), the part of
         // its facts dict verify checks: a string, a number, a boolean or a BigInt.
@@ -619,6 +617,7 @@ impl Lowerer<'_> {
             ..Py::atom(String::new())
         });
         let py = row.helper();
+        let mut dispatch = false;
         let code = match row.emit {
             Emit::Template => {
                 let r = receiver.as_ref().expect("a template's row has a receiver");
@@ -639,7 +638,7 @@ impl Lowerer<'_> {
                 // guard, `dispatches()` alone, so it does not run for a receiver TF2 proves is an
                 // array; TF2's `receiver_not_instance` narrows only the dispatch itself.
                 let rf_dispatch = dispatches(call, row);
-                let dispatch = rf_dispatch
+                dispatch = rf_dispatch
                     && !receiver_not_instance(receiver.as_ref(), args.len(), row, spread);
                 let text = match (call.phrase, &receiver, call.callee) {
                     (Phrase::Method(m, _), Some(r), Some(callee)) if !rf_dispatch => {
@@ -671,6 +670,8 @@ impl Lowerer<'_> {
             }
         };
         let result = match row.returns {
+            // J105-LM8: a class's own method may answer, whatever the row says of the builtin's.
+            _ if dispatch => Py::atom(code),
             // J105-GE1 (spec 2.4): a Python callable taking JS's arguments positionally: defined
             // (never `null` or `undefined`), nothing more. Held in a binding, a later call of it is
             // a call of that binding (`g(...)`, positionally); called where it stands
@@ -689,10 +690,8 @@ impl Lowerer<'_> {
                 },
                 None => Py::atom(code),
             },
-            _ => match (call.phrase, &receiver_fact) {
-                // J105-NG2X (NG2R B1): `.sort` / `.delete` claim their type only for a receiver
-                // that answers it (`receiver_ret`).
-                (Phrase::Method(m, _), Some(r)) => returned(receiver_ret(m, r, row_ret(row)), code),
+            _ => match (call.phrase, &claim) {
+                (Phrase::Method(m, _), Some(r)) => answered(row, m, r, code),
                 _ => returned(row_ret(row), code),
             },
         };

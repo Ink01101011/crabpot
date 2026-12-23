@@ -19,6 +19,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+pub mod facts;
 pub mod template;
 
 /// The Node version every core proof runs on (spec 2.1 `node`, 5.3).
@@ -45,6 +46,7 @@ const FAST_METHODS: &[&str] = &[
     "push",
     "replace",
     "slice",
+    "split",
     "startsWith",
     "toString",
 ];
@@ -217,6 +219,17 @@ pub enum Returns {
     Proto,
     /// J105-LM0a (R1): of the receiver's JS type (`typeof`), on method rows only.
     Same,
+    /// J105-LM8 (R): of an array receiver, an array whose every element is an element of it (`.sort`);
+    /// of any other receiver, nothing is claimed.
+    #[serde(rename = "same-as-receiver")]
+    SameAsReceiver,
+    /// J105-LM8 (R): of a Map receiver, one of its values or `undefined` (`.get`); of any other
+    /// receiver, nothing is claimed.
+    #[serde(rename = "element-of-receiver")]
+    ElementOfReceiver,
+    /// J105-LM8 (R): an array without holes whose every element is a string (`.split` of a string).
+    #[serde(rename = "array-of-string")]
+    ArrayOfString,
 }
 
 /// J105-LM0c (I): `returns` as a row writes it: a kind, or `"index"`, which is the kind `number`
@@ -259,6 +272,9 @@ impl Returns {
             Returns::Bigint => "bigint",
             Returns::Proto => "proto",
             Returns::Same => "same",
+            Returns::SameAsReceiver => "same-as-receiver",
+            Returns::ElementOfReceiver => "element-of-receiver",
+            Returns::ArrayOfString => "array-of-string",
         }
     }
 
@@ -285,6 +301,11 @@ impl Returns {
             // The runtime answers a builtin iterator (`.keys()`) as a list.
             Returns::Array => canon.starts_with('[') || canon == "Iterator{}",
             Returns::Match => canon.starts_with('[') || canon == "null",
+            Returns::ArrayOfString => canon.starts_with('['),
+            // J105-LM8: of an array it is an array; the rest of the claim, and all of it of a
+            // Map's, is what the row's fact cases ask (`dictverify/facts.rs`).
+            Returns::SameAsReceiver if receiver? == V_ARRAY => canon.starts_with('['),
+            Returns::SameAsReceiver | Returns::ElementOfReceiver => return None,
             Returns::Any => return None,
         })
     }
@@ -546,6 +567,10 @@ struct RawMeaning {
     bind: Option<Vec<String>>,
     /// J105-LM1b (K): the helper of the builtin named as a callback (`xs.map(String)`).
     as_callback: Option<String>,
+    /// J105-LM8 (R): the answer is an array nothing else holds.
+    fresh: Option<bool>,
+    /// J105-LM8 (R3): what the predicate proves of an argument where it holds.
+    narrows: Option<facts::Narrows>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
@@ -682,6 +707,10 @@ pub struct Meaning {
     pub bind: Vec<String>,
     /// J105-LM1b (K, spec 2.7): the helper a callback slot calls when the builtin is named there.
     pub as_callback: Option<String>,
+    /// J105-LM8 (R, spec 2.7): the answer is a new array, which only the site holds.
+    pub fresh: bool,
+    /// J105-LM8 (R3, spec 2.7): what the answer `true` (of `op:typeof`, a word) proves of an argument.
+    pub narrows: Option<facts::Narrows>,
     /// J105-LM7: a fast form of the core (`FAST_METHODS`).
     pub fast: bool,
     /// The file the row was read from (below `dictionary/` for core rows).
@@ -1681,6 +1710,13 @@ fn check_meaning(
             "returns = \"same\" is for method rows (js = \".name\") only".to_string(),
         ));
     }
+    let said = facts::Declared {
+        returns,
+        fresh: raw.fresh,
+        narrows: raw.narrows,
+        protos: raw.protos.as_deref().unwrap_or_default(),
+    };
+    facts::check(&said, &js, &guard, emit, arity).map_err(row)?;
     match raw.node.as_deref() {
         Some(NODE) => {}
         Some(other) => {
@@ -1814,6 +1850,8 @@ fn check_meaning(
         core: layer == Layer::Core,
         bind,
         as_callback: raw.as_callback,
+        fresh: raw.fresh.unwrap_or(false),
+        narrows: raw.narrows,
         fast,
         file: file.to_string(),
     })
@@ -2308,6 +2346,8 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         core: false,
         bind: Vec::new(),
         as_callback: None,
+        fresh: false,
+        narrows: None,
         fast: false,
         file: file.to_string(),
     })
@@ -2632,7 +2672,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `fresh`, `narrows`"
     );
     bad!(
         unknown_guard_key,

@@ -98,6 +98,9 @@ const FAST_FORMS: &[(&str, &str)] = &[
     ("method.includes.string", "_js_str_includes"),
     ("method.indexOf.string", "_js_str_index_of"),
     ("method.slice.string", "_js_str_slice"),
+    // J105-LM8: the general row's helper; the row says what the answer is made of.
+    ("method.slice.array", "_js_m_slice"),
+    ("method.split.string", "_js_m_split"),
     ("method.join.array", "_js_list_join"),
     ("method.join.array.default", "_js_list_join"),
     ("method.startsWith.string", "_js_str_starts_with"),

@@ -12,7 +12,7 @@ use oxc_parser::Parser;
 use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
-use crate::dictionary::{self, Returns};
+use crate::dictionary;
 use crate::pyfmt::{
     is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
 };
@@ -28,6 +28,7 @@ mod array_holes;
 // J105-G1B (row 1): `Array.prototype`'s methods read as values.
 mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
+mod answers;
 mod assign;
 mod asyncs;
 mod builtins;
@@ -54,6 +55,7 @@ mod rows;
 mod scope;
 mod temps;
 mod text;
+use answers::*;
 use assign::*;
 use asyncs::*;
 pub use asyncs::{

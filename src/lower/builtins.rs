@@ -3,18 +3,6 @@
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL};
 
-/// J103-U3: `xs.sort(...)` answers `xs` itself, reordered: what every element of a proven list is
-/// still holds of the answer (not `own`: the binding reaches the same list).
-pub(super) fn sorted_in_place(receiver: &Py, result: Py) -> Py {
-    match &receiver.elem {
-        Some(e) if receiver.is_list && !receiver.top && !e.top => Py {
-            elem: Some(e.clone()),
-            ..result
-        },
-        _ => result,
-    }
-}
-
 /// J103-U3: `obj.key` / `obj['key']` of a value proven `type(obj) is dict` (`types::Fact::dict_`),
 /// `key` a literal that names no `Object.prototype` member: the dict's own value or `undefined`,
 /// which is `_js_get`'s first branch for exactly that pair (`dict`, `str`). A receiver that is a
