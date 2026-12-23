@@ -71,7 +71,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `id` | string, `[A-Za-z0-9][A-Za-z0-9_.:-]*` | always | Stable name of the row. Unique in the effective dictionary (all layers). Convention: `<group>.<name>` (`math.round`, `method.split`, `global.parseInt`, `op.loose-eq.same-string`). | (none: the JS name was the key) |
 | `js` | string, grammar below | always | The JS phrase this row means. | the name columns |
 | `when` | inline table (section 3) | no | The guard: when this meaning applies. Omitted = always (for its `js`). | none (code) |
-| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
+| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1). | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
 | `emit` | `"call"` \| `"value"` \| `"binop"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
 | `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). The last four are J105-LM0a's (section 2.7, R1). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
@@ -333,6 +333,15 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   (never `null`) for `proto`, the receiver's `typeof` for `same`. A mismatch fails the row
   (`returns = "<kind>", but Node's answer <canon> is of typeof <t>`), and so does a row of one of
   these kinds no case checks. The kinds of 2.1 are not checked this way.
+- **X1 — numeric literal as `py`.** `py` may be a decimal or float literal (`"9007199254740991"`,
+  `"3.141592653589793"`, `"-1"`) for a constant with `emit = "value"`: the site is the literal itself,
+  no helper, no runtime bytes. Allowed only with `returns = "number"` (the site is a proven double:
+  `is_num`, `is_double`, pure), and only a literal Python reads as the double JS holds: an integer
+  within +-2^53 with no leading zero and not `-0`; a finite float that, when integral within
+  +-2^53, is written as the integer instead (Python prints `2.0` where JS prints `2`). Any other
+  literal is a load error naming the rule. A negative literal is written in parentheses
+  (`(-9007199254740991)`), as the lowering writes `Number.MIN_SAFE_INTEGER`, so `(-1) ** 2` stays
+  `1`. That the value equals Node's is the row's proof: each case compares the answer.
 
 ---
 

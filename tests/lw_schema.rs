@@ -247,5 +247,101 @@ fn r1_typeof_of_canonical_answers() {
     ] {
         assert_eq!(typeof_canon(canon), want, "{canon}");
     }
-    let _ = one_row;
+}
+
+// ---- X1: a numeric literal as `py` ---------------------------------------------------------------
+
+#[test]
+fn x1_numeric_literal_rows_pass_their_proofs() {
+    rows_pass("x1", 4);
+}
+
+/// The site is the constant itself (no helper); a negative one in parentheses (`(-1) ** 2` is 1,
+/// `-1 ** 2` is -1 in Python); the core layer alone refuses `Math.PI` (`global Math`).
+#[test]
+fn x1_the_site_is_the_literal() {
+    let dir = copy("x1", "x1-bytes");
+    let host = stamped_host(&dir);
+    let source = "export const a = Math.PI * 2;\nexport const b = Math.sign(-5) ** 2;\nexport const c = Uint8Array.BYTES_PER_ELEMENT + 1;\nexport const d = [Math.SQRT1_2];\n";
+    let py = compile(source, host).unwrap();
+    for line in [
+        "a: _JsAny = _js_mul(3.141592653589793, 2)",
+        "b: _JsAny = _js_pow((-1), 2)",
+        "c: _JsAny = _js_num(1 + 1)",
+        "d: _JsAny = [0.7071067811865476]",
+    ] {
+        assert!(py.contains(line), "{line}\n{py}");
+    }
+    let core = compile("export const a = Math.PI;\n", Arc::default()).unwrap_err();
+    assert_eq!(core, ["src/lw.ts:1:18: unsupported global Math: Math"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The load rules of a numeric-literal `py` (spec 2.7 X1).
+#[test]
+fn x1_load_rules() {
+    let row = |py: &str, emit: &str, returns: &str| {
+        one_row(&format!(
+            "js = \"Math.LW\"\nwhen = {{ position = \"value\" }}\nemit = \"{emit}\"\npy = \"{py}\"\narity = [0, 0]\nreturns = \"{returns}\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    for py in [
+        "1",
+        "0",
+        "-7",
+        "9007199254740992",
+        "2.5",
+        "-0.5",
+        "1e+21",
+        "5e-324",
+        "1.7976931348623157e+308",
+    ] {
+        row(py, "value", "number").unwrap_or_else(|e| panic!("{py}: {e}"));
+    }
+    let want = |py: &str, emit: &str, returns: &str, why: &str| {
+        let err = row(py, emit, returns).unwrap_err();
+        assert!(
+            err.ends_with(&format!("row lw.t: py {py:?}: {why}")),
+            "{py}: {err}"
+        );
+    };
+    let kind = "a numeric literal is for emit = \"value\" rows with returns = \"number\"";
+    want("1", "call", "number", kind);
+    want("1", "value", "any", kind);
+    want(
+        "9007199254740993",
+        "value",
+        "number",
+        "an integer past 2^53 is not the double JS holds",
+    );
+    want(
+        "-0",
+        "value",
+        "number",
+        "-0 is the integer 0 in Python, not JS's -0",
+    );
+    want(
+        "007",
+        "value",
+        "number",
+        "a leading zero is not a Python literal",
+    );
+    want(
+        "2.0",
+        "value",
+        "number",
+        "an integral float within 2^53 is written as the integer (Python prints 2.0 where JS prints 2)",
+    );
+    want(
+        "1e400",
+        "value",
+        "number",
+        "a float literal must be finite (a non-finite constant is a loanword)",
+    );
+    // Not a numeric literal: the helper-name rule answers as before.
+    let err = row("1x", "value", "number").unwrap_err();
+    assert!(
+        err.ends_with("is not a runtime helper (_js_..., _js_m_...) or loanword (_JS_...)"),
+        "{err}"
+    );
 }

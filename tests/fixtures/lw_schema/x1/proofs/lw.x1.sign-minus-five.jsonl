@@ -1,0 +1,8 @@
+{"id": "value", "args": [-5]}
+{"id": "squared", "program": "result = Math.sign(-5) ** 2;", "note": "(-1) ** 2 is 1; -1 ** 2 would be -1 in Python"}
+{"id": "times", "program": "result = Math.sign(-5) * 3;"}
+{"id": "exact", "program": "result = Math.sign(-5) === -1;"}
+{"id": "typeof", "program": "result = typeof Math.sign(-5);"}
+{"id": "text", "program": "result = String(Math.sign(-5));"}
+{"id": "negated", "program": "result = -Math.sign(-5);"}
+{"id": "off-other-literal", "args": [5], "guard": false, "note": "another literal: the core row answers 1"}

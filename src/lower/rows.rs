@@ -360,6 +360,11 @@ impl Lowerer<'_> {
             // effect; a method's receiver is still evaluated, first.
             Emit::Value => match &receiver {
                 Some(r) => format!("({}, {py})[1]", r.code),
+                // J105-LM0a (X1): a negative numeric literal is an operator in Python, so it is
+                // written in parentheses, as the lowering writes `Number.MIN_SAFE_INTEGER`.
+                None if py.starts_with('-') && dictionary::is_numeric_literal(py) => {
+                    format!("({py})")
+                }
                 None => py.to_string(),
             },
             Emit::Call | Emit::Binop => {

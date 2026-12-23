@@ -723,6 +723,57 @@ fn helper_name(s: &str) -> bool {
     false
 }
 
+/// J105-LM0a (X1): `py` is written as a decimal or float literal: `-`? digits, then `.` digits
+/// and/or an exponent (`e`, a sign, digits) optional.
+pub fn is_numeric_literal(s: &str) -> bool {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    let (mantissa, exponent) = match body.split_once(['e', 'E']) {
+        Some((m, e)) => (m, Some(e.strip_prefix(['+', '-']).unwrap_or(e))),
+        None => (body, None),
+    };
+    let (int, frac) = match mantissa.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (mantissa, None),
+    };
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    digits(int) && frac.is_none_or(digits) && exponent.is_none_or(digits)
+}
+
+/// J105-LM0a (X1): a numeric literal Python reads as the double JS holds: an integer within
+/// +-2^53 (exact in both), no leading zero, not `-0` (Python's `-0` is the int 0, JS's `-0` is not
+/// `0`); a float finite and, when integral within +-2^53, written as the integer (Python prints
+/// `2.0` where JS prints `2`).
+fn check_numeric_literal(s: &str) -> Result<(), String> {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    if body.len() > 1 && body.starts_with('0') && !body.starts_with("0.") {
+        return Err("a leading zero is not a Python literal".to_string());
+    }
+    let integer = !body.contains(['.', 'e', 'E']);
+    if integer {
+        let n: i128 = s.parse().map_err(|_| "not an integer".to_string())?;
+        if n.unsigned_abs() > 1u128 << 53 {
+            return Err("an integer past 2^53 is not the double JS holds".to_string());
+        }
+        if n == 0 && s.starts_with('-') {
+            return Err("-0 is the integer 0 in Python, not JS's -0".to_string());
+        }
+        return Ok(());
+    }
+    let v: f64 = s.parse().map_err(|_| "not a float".to_string())?;
+    if !v.is_finite() {
+        return Err(
+            "a float literal must be finite (a non-finite constant is a loanword)".to_string(),
+        );
+    }
+    if v.fract() == 0.0 && v.abs() <= (1u64 << 53) as f64 {
+        return Err(
+            "an integral float within 2^53 is written as the integer (Python prints 2.0 where JS prints 2)"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
 /// J105-MO1 (C02): the module of a `node:` row group's file (`node/<module>.toml`), if `file` is one.
 pub fn node_group(file: &str) -> Option<&str> {
     let module = file.strip_prefix("node/")?.strip_suffix(".toml")?;
@@ -1128,6 +1179,15 @@ fn check_meaning(
                     BINOPS.join(" ")
                 )));
             }
+        }
+        // J105-LM0a (X1): a numeric literal, the constant itself (no helper, no runtime bytes).
+        Some(py) if is_numeric_literal(py) => {
+            if emit != Emit::Value || raw.returns != Some(Returns::Number) {
+                return Err(row(format!(
+                    "py {py:?}: a numeric literal is for emit = \"value\" rows with returns = \"number\""
+                )));
+            }
+            check_numeric_literal(py).map_err(|e| row(format!("py {py:?}: {e}")))?;
         }
         Some(py) => {
             if !helper_name(py) {
