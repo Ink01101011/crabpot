@@ -52,3 +52,9 @@ fn reflect_construct_checks_the_new_target() {
 fn a_regexp_getter_reads_its_receiver() {
     agree(&[fixture!("regexp_getters")]);
 }
+
+/// A comparator (or a `toString`) that changes the array it sorts.
+#[test]
+fn sort_keeps_what_its_comparator_pushed() {
+    agree(&[fixture!("sort_pushes")]);
+}

@@ -2517,7 +2517,8 @@ def _js_m_sort(receiver, compare=_JS_UNDEFINED):
             return result
 
         _js_v8_timsort(present, order)
-    items[:] = present + [_JS_UNDEFINED] * missing
+    # J105-G1RT3: what the comparator pushed stays after them.
+    items[: len(present) + missing] = present + [_JS_UNDEFINED] * missing
     return items
 
 
@@ -9735,25 +9736,6 @@ def _js_v8_merge_high(a, cmp, base_a, len_a, base_b, len_b, st):
         return
 
 
-def _js_v8_sort(items, compare):
-    """`items.sort(compare)` as V8 orders it: `undefined` last (never compared), the comparator's
-    sign orders (NaN is 0, a boolean its number), in place."""
-    present = [item for item in items if item is not _JS_UNDEFINED]
-    missing = len(items) - len(present)
-
-    def order(left, right):
-        result = compare(left, right)
-        if isinstance(result, bool):
-            result = int(result)
-        if not _js_is_number(result) or result != result:
-            return 0
-        return result
-
-    _js_v8_timsort(present, order)
-    items[:] = present + [_JS_UNDEFINED] * missing
-    return items
-
-
 def _js_rows(items, n, wanted):
     """J90-P: `for (const [a, b, , d] of items)`, `n` names (holes included) and `wanted` the
     indices named. A list of at least `n` items is its first `n` at once (each `_js_get(item, k)`
@@ -9897,7 +9879,7 @@ def _js_sort_by_f64(items, keys, descending, compare):
     keys[b]`, for `keys` a Float64Array. When every item is an int index into `keys` and no key it
     names is NaN, the comparator is a total order (key, then index), so any stable sort gives V8's
     order: ascending by index, then stably by key. Otherwise (a NaN key makes the comparator
-    inconsistent) V8's own sort runs with `compare` (`_js_v8_sort`), so the order is still V8's.
+    inconsistent) V8's own sort runs with `compare` (`_js_m_sort`), so the order is still V8's.
     Anything but a list is the general `.sort`'s refusal."""
     if _JS_FROZEN and id(items) in _JS_FROZEN:
         return _js_m_sort(items, compare)
@@ -9910,7 +9892,6 @@ def _js_sort_by_f64(items, keys, descending, compare):
                 items.sort()
                 items.sort(key=keys.__getitem__, reverse=descending)
                 return items
-        return _js_v8_sort(items, compare)
     return _js_m_sort(items, compare)
 
 
