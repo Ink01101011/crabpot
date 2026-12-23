@@ -1316,7 +1316,17 @@ impl<'s> Lowerer<'s> {
                     "_JsNullProto()".to_string()
                 });
             }
+            // J105-G1CXa (M3): so is `Object.fromEntries(...)`: its row's answer.
+            if object == "Object" && method == "fromEntries" {
+                let py = self.static_row_call(object, method, c);
+                return self.allocated(c.span.start, py);
+            }
         }
+        self.static_row_call(object, method, c)
+    }
+
+    /// `static_call` once rule P has seen the call.
+    fn static_row_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
         // J105-RF2 (object model 7.1): `Proxy.revocable(target, handler)`.
         if object == "Proxy" && method == "revocable" && self.is_host_global(object) {
             if c.arguments.len() > 2 {

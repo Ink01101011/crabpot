@@ -173,3 +173,16 @@ fn literals_that_stay_dicts() {
     assert!(code.contains("return _JsObj({\"a\": i})"), "{code}");
     assert!(code.contains("p = _JsObj({\"a\": 1})"), "{code}");
 }
+
+/// Row 3 (M3): `new Object()` and `Object.fromEntries(...)` are allocation sites, followed (P.2) and not (P.3).
+#[test]
+fn allocation_sites_that_are_no_literal() {
+    agree(vec![
+        fixture!("m_allocations", "mjs"),
+        fixture!("q07_dp_value_on_new_object", "mjs"),
+        fixture!("q26_p3_param_new_object", "mjs"),
+        fixture!("q04_dp_on_from_entries", "mjs"),
+        fixture!("q06_dp_value_on_from_entries", "mjs"),
+        fixture!("q27_p3_param_from_entries", "mjs"),
+    ]);
+}

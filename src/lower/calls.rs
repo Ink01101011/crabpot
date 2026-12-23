@@ -2334,7 +2334,11 @@ impl<'s> Lowerer<'s> {
                 && self.is_host_global(name)
                 && let Some(py) = self.pick_new(name, n)
             {
-                return py;
+                // J105-G1CXa (M3): `new Object()` is an allocation site (rule P).
+                return match name == "Object" && n.arguments.is_empty() {
+                    true => self.allocated(n.span.start, py),
+                    false => py,
+                };
             }
             // J105-FM4 (FM1 spec 7.1): `new Object(v)` and `new Array(a, b, ...)` (or a `const`
             // alias): the builtin value's own `new` (`_js_new`).
