@@ -1268,6 +1268,16 @@ fn check_meaning(
                 ));
             }
         }
+        // J105-LM0a (V): a getter at a value read (`process.pid` is `_js_node_pid()`): the read
+        // passes no argument, so the row takes none.
+        Emit::Call if verified && guard.position == Some(Position::Value) => {
+            if arity != Some((0, 0)) {
+                return Err(row(
+                    "emit = \"call\" at position = \"value\" writes py() (a value read passes no argument): arity must be [0, 0]"
+                        .to_string(),
+                ));
+            }
+        }
         Emit::Call => {}
     }
     if verified && raw.returns.is_none() {

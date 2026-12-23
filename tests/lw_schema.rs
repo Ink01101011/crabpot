@@ -500,3 +500,61 @@ fn b_load_rules() {
 fn toml_str(s: &str) -> String {
     format!("{s:?}")
 }
+
+// ---- V: a getter at a value read -----------------------------------------------------------------
+
+#[test]
+fn v_getter_rows_pass_their_proofs() {
+    rows_pass("v", 2);
+}
+
+/// The value read is the helper's call: `navigator.languages` is `_js_node_languages()` (the core
+/// layer reads the member of the navigator object); `Array.prototype` with its bound name is the
+/// lowering's own `_js_builtin_prototype("Array")`.
+#[test]
+fn v_the_read_is_the_call() {
+    let dir = copy("v", "v-bytes");
+    let host = stamped_host(&dir);
+    let source = "export const a = navigator.languages;\nexport const b = Array.prototype;\n";
+    let py = compile(source, host).unwrap();
+    assert!(py.contains("a: _JsAny = _js_node_languages()"), "{py}");
+    assert!(
+        py.contains("b: _JsAny = _js_builtin_prototype(\"Array\")"),
+        "{py}"
+    );
+    let core = compile(source, Arc::default()).unwrap();
+    assert!(
+        core.contains("a: _JsAny = _js_get(_JS_NODE_NAVIGATOR, \"languages\")"),
+        "{core}"
+    );
+    assert!(
+        core.contains("b: _JsAny = _js_builtin_prototype(\"Array\")"),
+        "{core}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A getter row takes no argument: `arity` other than `[0, 0]` is a load error (spec 2.7 V); a
+/// `refuse` row at a value read keeps its own arity (`global.eval.value`).
+#[test]
+fn v_load_rules() {
+    let row = |arity: &str, status: &str| {
+        let verified = if status == "verified" {
+            "py = \"_js_node_languages\"\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\n"
+        } else {
+            ""
+        };
+        one_row(&format!(
+            "js = \"navigator.lwList\"\nwhen = {{ position = \"value\" }}\n{verified}arity = {arity}\nstatus = \"{status}\"\nwhy = \"w\"\n"
+        ))
+    };
+    row("[0, 0]", "verified").unwrap();
+    row("[0, \"inf\"]", "refuse").unwrap();
+    for arity in ["[0, 1]", "[1, 1]", "[0, \"inf\"]"] {
+        let err = row(arity, "verified").unwrap_err();
+        assert!(
+            err.ends_with("row lw.t: emit = \"call\" at position = \"value\" writes py() (a value read passes no argument): arity must be [0, 0]"),
+            "{arity}: {err}"
+        );
+    }
+}

@@ -1,0 +1,30 @@
+# J105-LM0a (V, docs/compiler/dictionary.md 2.7): host rows with `emit = "call"` at
+# `position = "value"`: the row writes `py()` where the JS reads a value (a getter). The second also
+# binds its helper's argument (B) and answers an object of the prototype model (R1 `proto`):
+# `Array.prototype` is `_js_builtin_prototype("Array")`, the lowering's own bytes for it. `tests/lw_schema.rs` loads it; its proofs' Node answers are recorded by
+# `crabpot dict verify --config <this file> --record-node`.
+
+[[meaning]]
+id      = "lw.v.languages"
+js      = "navigator.languages"
+when    = { position = "value" }
+py      = "_js_node_languages"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/lw.v.languages.jsonl"
+status  = "verified"
+why     = "navigator.languages: one frozen array of the default locale, the same every read"
+
+[[meaning]]
+id      = "lw.v.array-prototype"
+js      = "Array.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Array"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/lw.v.array-prototype.jsonl"
+status  = "verified"
+why     = "Array.prototype as the stand-in Object.getPrototypeOf answers for an array: === to it, the same every read"

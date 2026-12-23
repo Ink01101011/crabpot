@@ -101,6 +101,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 
 - `"call"` (default): method rows write `py(receiver, arg0, arg1, ...)`; other rows `py(arg0, ...)`. The
   receiver and the arguments are evaluated left to right, as in JS, before the helper runs.
+  J105-LM0a (2.7): at `position = "value"` the row writes `py()` where the JS reads a value (V), and
+  takes no argument (`arity = [0, 0]`); a row's `bind` literals stand before the arguments (B).
 - `"value"`: the site becomes the loanword `py` itself. Allowed only when every argument of the site is
   guarded as a literal (`when.literal`), so dropping them drops no effect.
 - `"binop"`: the site becomes `left <py> right`, `py` one of `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
@@ -359,6 +361,20 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   its site to the lowering's own code for the phrase (`Pick::Base`, GE1), which writes the arguments
   only, so a bound row is always written by the dictionary (`lower/rows.rs` `write`). Any other use is
   a load error.
+- **V — getter at value position.** `emit = "call"` with `position = "value"`: the row writes `py()`
+  where the JS reads a value (`process.pid` is `_js_node_pid()`, `navigator.languages` is
+  `_js_node_languages()`), for a global (`name`) or a namespace member (`Ns.name`) read and not
+  called. The read passes no argument, so a verified row of this form has `arity = [0, 0]` (any other
+  arity is a load error; a `refuse` row at a value read keeps its own, as `global.eval.value` does).
+  Its answer carries what `returns` says and is not pure (a getter may answer differently each
+  time), as the lowering's own `process.pid` read is. GE1 already wrote such a row
+  (`global.self.value`); LM0a adds the arity rule and the proof rows.
+
+Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
+rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,
+`d.getTime()` as `_js_date_method(d, "getTime")`, `Array.prototype` as
+`_js_builtin_prototype("Array")`) write the lowering's own bytes. No core row uses a form yet; the
+units LM1 to LM3 move the lowering's meanings into rows of these forms.
 
 ---
 
