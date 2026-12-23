@@ -19,6 +19,7 @@ from .runtime import (  # noqa: F401
     _js_console_log,
     _js_console_tty,
     _js_console_warn,
+    _JS_CONSOLE_OWN,
     _js_freeze,
     _js_from_units,
     _js_inherited,
@@ -807,7 +808,19 @@ class _JsNodeConsole(_JsHostObject):
         method = _JS_NODE_CONSOLE_METHODS.get(key) if type(key) is str else None
         if method is None:
             raise self._js_outside(f"reading {_js_str(key)!r}")
-        return method
+        return _JS_CONSOLE_OWN.get(key, method)
+
+    def _js_write(self, key, value):
+        """J105-G1C row 5: `console.<method> = fn` for `log`, `info`, `debug`, `error` and `warn` (`_console`'s
+        `_JS_CONSOLE_OWN`, which those methods call first); the original method assigned back is no override.
+        Any other key (`dir` too: its call pads its arguments) or a value that is no function stays loud."""
+        method = _JS_NODE_CONSOLE_METHODS.get(key) if type(key) is str and key != "dir" else None
+        if method is None or _js_typeof(value) != "function":
+            raise self._js_outside(f"assigning {_js_str(key)!r}")
+        if value is method:
+            _JS_CONSOLE_OWN.pop(key, None)
+        else:
+            _JS_CONSOLE_OWN[key] = value
 
 
 _JS_NODE_CONSOLE: _Final = _JsNodeConsole()

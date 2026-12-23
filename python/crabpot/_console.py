@@ -10,6 +10,7 @@ from .runtime import (  # noqa: F401
     _js_int_to_radix,
     _js_math,
     _js_module_getattr,
+    _js_call_this,
     _js_num_str,
     _js_os,
     _js_symbol_text,
@@ -26,6 +27,8 @@ __all__ = [
     "_js_console_prim",
     "_js_console_format",
     "_js_console_write",
+    "_JS_CONSOLE_OWN",
+    "_js_console_own",
     "_js_console_log",
     "_js_console_info",
     "_js_console_debug",
@@ -178,8 +181,20 @@ def _js_console_write(stream, text):
     buffer.flush()
 
 
+# J105-G1C row 5: what `console.<method> = fn` assigned (`_node`'s `_JsNodeConsole`), by method name: each
+# method below calls it first, so a static `console.warn(...)` meets the assignment.
+_JS_CONSOLE_OWN: _Final = {}
+
+
+def _js_console_own(key, args):
+    """`console.<key>(...args)` after `console.<key> = fn`: `fn` called with `console` as `this`."""
+    return _js_call_this(_JS_CONSOLE_OWN[key], _js_module_getattr("_JS_NODE_CONSOLE"), list(args))
+
+
 def _js_console_log(*args):
     """`console.log(...)`: one line on stdout (`_js_console_format`)."""
+    if _JS_CONSOLE_OWN and "log" in _JS_CONSOLE_OWN:
+        return _js_console_own("log", args)
     stream = _js_sys.stdout
     _js_console_write(stream, _js_console_format(args, stream))
     return _JS_UNDEFINED
@@ -187,6 +202,8 @@ def _js_console_log(*args):
 
 def _js_console_info(*args):
     """`console.info(...)`: `console.log`'s line on stdout."""
+    if _JS_CONSOLE_OWN and "info" in _JS_CONSOLE_OWN:
+        return _js_console_own("info", args)
     stream = _js_sys.stdout
     _js_console_write(stream, _js_console_format(args, stream))
     return _JS_UNDEFINED
@@ -194,6 +211,8 @@ def _js_console_info(*args):
 
 def _js_console_debug(*args):
     """`console.debug(...)`: `console.log`'s line on stdout."""
+    if _JS_CONSOLE_OWN and "debug" in _JS_CONSOLE_OWN:
+        return _js_console_own("debug", args)
     stream = _js_sys.stdout
     _js_console_write(stream, _js_console_format(args, stream))
     return _JS_UNDEFINED
@@ -201,6 +220,8 @@ def _js_console_debug(*args):
 
 def _js_console_error(*args):
     """`console.error(...)`: one line on stderr (`_js_console_format`)."""
+    if _JS_CONSOLE_OWN and "error" in _JS_CONSOLE_OWN:
+        return _js_console_own("error", args)
     stream = _js_sys.stderr
     _js_console_write(stream, _js_console_format(args, stream))
     return _JS_UNDEFINED
@@ -208,6 +229,8 @@ def _js_console_error(*args):
 
 def _js_console_warn(*args):
     """`console.warn(...)`: `console.error`'s line on stderr."""
+    if _JS_CONSOLE_OWN and "warn" in _JS_CONSOLE_OWN:
+        return _js_console_own("warn", args)
     stream = _js_sys.stderr
     _js_console_write(stream, _js_console_format(args, stream))
     return _JS_UNDEFINED
