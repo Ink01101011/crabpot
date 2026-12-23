@@ -623,7 +623,7 @@ closure, no nested loop, no template. In the copy, `i` is a proven number, `t[i]
 **The key sort.** `xs.sort((a, b) => t[b] - t[a] || a - b)` (or `t[a] - t[b] || a - b`) with `t` a
 Float64Array is `_js_sort_by_f64`: when every item is an int index into `t` and no key it names is
 NaN, the comparator is a total order (key, then index), so two stable sorts (by index, then by key)
-are V8's order at C speed; otherwise V8's own sort runs with the comparator (`_js_v8_sort`, V8's
+are V8's order at C speed; otherwise V8's own sort runs with the comparator (`_js_m_sort`, V8's
 `Array.prototype.sort` step for step, so even a NaN key's inconsistent comparator leaves V8's
 order). Any other comparator is the general `.sort`.
 
@@ -2856,7 +2856,7 @@ The following differences are accepted limitations for 0.1.0, not completed pari
 
 - J89-3: the general `.sort(compare)` (`_js_m_sort`) is CPython's `list.sort`, which orders an
   INCONSISTENT comparator (one a NaN makes so) differently from V8 (561 of 30,000 seeded sorts); the
-  key sort above uses V8's own algorithm (`_js_v8_sort`) for that case.
+  key sort above uses V8's own algorithm (`_js_m_sort`) for that case.
 - J89-3: a Float64Array longer than 2^26 elements is refused at run time (Node allocates one of
   10^10 lazily; Python would build the list).
 - `JSON.stringify` on a cyclic structure raises `RecursionError` (JS raises `TypeError`).

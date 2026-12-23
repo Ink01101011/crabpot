@@ -900,6 +900,9 @@ def _js_get(obj, key):
             if type(key) is _JsSymbol:
                 # A namespace's @@toStringTag (J105-RFX, mo1 r2_tag).
                 return "Module" if key is _JS_SYM_TO_STRING_TAG and type(obj) is _JsModuleNs else _JS_UNDEFINED
+            if type(key) is not int and type(key) is not float:
+                # J105-G1RT3: an object's ToPropertyKey may be a symbol.
+                return _js_get(obj, _js_helper("_js_ob_key")(key))
             key = _js_str(key)
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
@@ -919,6 +922,8 @@ def _js_get(obj, key):
             return _js_get_symbol(obj, key)
         index = _js_index_key(key)
         if index is None:
+            if type(key) is not str:
+                return _js_get(obj, _js_helper("_js_ob_key")(key))
             if key in _JS_STRING_METHODS:
                 raise _js_method_value(key)
             return _JS_UNDEFINED
@@ -934,6 +939,8 @@ def _js_get(obj, key):
         index = _js_index_key(key)
         if index is not None and 0 <= index < len(obj):
             return obj[index]
+        if index is None and type(key) is not str:
+            return _js_get(obj, _js_helper("_js_ob_key")(key))
         if key in ("index", "input") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
             return getattr(obj, key)
         if key in ("groups", "indices") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
@@ -994,7 +1001,7 @@ def _js_get(obj, key):
     if isinstance(obj, _JS_OBJECT_CLASS):
         if obj._js_side is not None:
             return _js_ob_get(obj, key, obj)
-        return _js_object_get(obj, key if isinstance(key, str) else _js_str(key))
+        return _js_object_get(obj, key) if isinstance(key, str) else _js_get(obj, _js_helper("_js_ob_key")(key))
     if type(obj) is _JsBuiltin:
         # J105-FM4 (FM1 spec 7.1): a builtin read as a value answers its face and its statics.
         return obj._js_read(key)
@@ -1187,7 +1194,10 @@ def _js_put(obj, key, value):
         _js_submodule("_object")
         _js_ob_put(obj, key, value)
         return
-    key = key if isinstance(key, str) else _js_str(key)
+    if not isinstance(key, str):
+        if type(key) is not int and type(key) is not float:
+            return _js_put(obj, _js_helper("_js_ob_key")(key), value)
+        key = _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
@@ -2517,7 +2527,8 @@ def _js_m_sort(receiver, compare=_JS_UNDEFINED):
             return result
 
         _js_v8_timsort(present, order)
-    items[:] = present + [_JS_UNDEFINED] * missing
+    # J105-G1RT3: what the comparator pushed stays after them.
+    items[: len(present) + missing] = present + [_JS_UNDEFINED] * missing
     return items
 
 
@@ -4023,14 +4034,10 @@ def _js_m_toString(receiver, *args, _js_text=None):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
     or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
     `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
-    argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]].
-    J105-G1RT2: a plain object's answer is passed through, an object too."""
+    argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]]."""
     kind = type(receiver)
-    if kind is _JsObj or kind is _JsNullProto or kind is dict and "toString" in receiver:
-        if _js_text is not None:
-            return _js_call_member(receiver, "toString", _js_text)(*args)
-        call = _js_own_method_call if kind is dict else _js_helper("_js_ob_to_string_call")
-        return call(receiver, "toString", args)
+    if _js_text is not None and (kind is _JsObj or kind is _JsNullProto):
+        return _js_call_member(receiver, "toString", _js_text)(*args)
     radix = args[0] if args else _JS_UNDEFINED
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
@@ -4074,6 +4081,13 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
+        if isinstance(receiver, dict) and "toString" in receiver:
+            own = receiver["toString"]
+            if not callable(own):
+                raise _JsTypeError("{" + "(intermediate value)" * len(receiver) + "}.toString is not a function")
+            if args and kind is dict:
+                # J105-G6E
+                return _js_call_this(own, receiver, args)
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 
@@ -9736,25 +9750,6 @@ def _js_v8_merge_high(a, cmp, base_a, len_a, base_b, len_b, st):
         return
 
 
-def _js_v8_sort(items, compare):
-    """`items.sort(compare)` as V8 orders it: `undefined` last (never compared), the comparator's
-    sign orders (NaN is 0, a boolean its number), in place."""
-    present = [item for item in items if item is not _JS_UNDEFINED]
-    missing = len(items) - len(present)
-
-    def order(left, right):
-        result = compare(left, right)
-        if isinstance(result, bool):
-            result = int(result)
-        if not _js_is_number(result) or result != result:
-            return 0
-        return result
-
-    _js_v8_timsort(present, order)
-    items[:] = present + [_JS_UNDEFINED] * missing
-    return items
-
-
 def _js_rows(items, n, wanted):
     """J90-P: `for (const [a, b, , d] of items)`, `n` names (holes included) and `wanted` the
     indices named. A list of at least `n` items is its first `n` at once (each `_js_get(item, k)`
@@ -9786,10 +9781,10 @@ def _js_row(item, n, wanted):
     if isinstance(item, list):
         # A short or holey array: `undefined` past its end and at a hole, as its iterator reads.
         return [_js_get(item, k) if k in wanted else None for k in range(n)]
-    if isinstance(item, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
+    if isinstance(item, (str, _JsMap, _JsSet, _JS_ITER_TYPES, _JsProxyBase)) or type(item) is _JsObj:
         # ADLC B3 (#27), X6F2: a Map or Set iterator as an item iterates, each name a step.
-        # J105-CF1: so do a string (by code point), a Map (its entries) and a Set.
-        return _js_destructure(item, n)
+        # J105-CF1: so do a string (by code point), a Map (its entries) and a Set. J105-G1RT3: an @@iterator, a proxy.
+        return _js_destructure(item, n, ".for")
     # J105-CF1 (J105-VR3's finding): what does not iterate is V8's TypeError, which V8 words
     # `.for is not iterable` in a for-of head whatever the item.
     if (
@@ -9898,7 +9893,7 @@ def _js_sort_by_f64(items, keys, descending, compare):
     keys[b]`, for `keys` a Float64Array. When every item is an int index into `keys` and no key it
     names is NaN, the comparator is a total order (key, then index), so any stable sort gives V8's
     order: ascending by index, then stably by key. Otherwise (a NaN key makes the comparator
-    inconsistent) V8's own sort runs with `compare` (`_js_v8_sort`), so the order is still V8's.
+    inconsistent) V8's own sort runs with `compare` (`_js_m_sort`), so the order is still V8's.
     Anything but a list is the general `.sort`'s refusal."""
     if _JS_FROZEN and id(items) in _JS_FROZEN:
         return _js_m_sort(items, compare)
@@ -9911,7 +9906,6 @@ def _js_sort_by_f64(items, keys, descending, compare):
                 items.sort()
                 items.sort(key=keys.__getitem__, reverse=descending)
                 return items
-        return _js_v8_sort(items, compare)
     return _js_m_sort(items, compare)
 
 
@@ -9933,7 +9927,7 @@ def _js_instanceof(value, cls) -> bool:
         return bool(_js_ob_chain_instance(value, cls))
     if _JS_PROXY_KINDS and type(value) in _JS_PROXY_KINDS:
         test = _js_functools.partial(_js_instanceof, cls=cls)
-        return bool(value._px_instance(test, "Map" if cls is _JsMap else cls))
+        return bool(value._px_instance(test, cls))
     return False
 
 
