@@ -579,7 +579,9 @@ compiled as the TypeError (C09's const-assignment path).
 ### 9.1 Computed callees and IIFEs
 
 `o[k](x)` with a string key is `_js_call_key(o, k, text, n)(x)` (section 3.2; p55: a field holding an arrow, a
-compiled-class method and an array's `at`: `2,4,8`). An IIFE `(function () { ... })()` and
+compiled-class method and an array's `at`: `2,4,8`). J105-G1C: on a string, a method that reads no argument
+(`toLowerCase`, `toUpperCase`, `trim`, `trimEnd`, `trimStart`; lodash's `createCaseFirst`: `chr[methodName]()`) is
+its call row's helper, any argument ignored; any other string method by a key stays refused at run time. An IIFE `(function () { ... })()` and
 `((x) => x * 2)(4)` are a `def` (or `lambda`) followed by its call (p56: `2,8,3`); its closure
 keeps its locals. `(0, o.m)()` and any other callee expression: its value, then
 `_js_call_value(value, text, *args)`.
