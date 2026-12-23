@@ -247,110 +247,130 @@ impl<'s> Lowerer<'s> {
                 let object = self.expr(&b.right);
                 Py::boolean(format!("_js_in({}, {})", key.code, object.code), ATOM)
             }
-            // J86: `x instanceof C` for a compiled class or a built-in Error class.
-            Op::Instanceof => {
-                let value = self.expr(&b.left);
-                match self.class_ref(&b.right) {
-                    Some(class) => {
-                        // J90-P7: through `_js_instanceof`, which mypyc compiles as the builtin.
-                        Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM)
-                    }
-                    // G7-2 (J95-1C): `x instanceof Map`, the builtin (not a compiled class or a
-                    // local of that name): every Map the subset makes is a `_JsMap` (`new Map`,
-                    // J91-1) and nothing else is one, so the test is `isinstance(x, _JsMap)`. A
-                    // plain object (a `dict`), a Set and an adapter's Python value answer false.
-                    None if matches!(strip(&b.right), Expression::Identifier(id)
-                        if id.name == "Map"
-                            && !self.is_local("Map")
-                            && !self.scopes.iter().any(|s| s.contains("Map"))
-                            && !self.classes.contains_key("Map")) =>
-                    {
-                        Py::boolean(format!("_js_instanceof({}, _JsMap)", value.code), ATOM)
-                    }
-                    // ADLC B3 (#27): `x instanceof Date`, the builtin. The subset holds a Date only
-                    // inside the fused forms (`new Date(ms).toISOString()`, `.getUTC<Field>()`),
-                    // never as a value, and no host value is lifted to one: false for every value
-                    // (`_js_is_date`, which still evaluates `x`).
-                    None if matches!(strip(&b.right), Expression::Identifier(id)
-                        if id.name == "Date"
-                            && !self.is_local("Date")
-                            && !self.scopes.iter().any(|s| s.contains("Date"))
-                            && !self.classes.contains_key("Date")) =>
-                    {
-                        Py::boolean(format!("_js_is_date({})", value.code), ATOM)
-                    }
-                    // J105-AS1: `x instanceof AggregateError` in package mode (`Promise.any`'s).
-                    None if self.ctx.promise_model
-                        && matches!(strip(&b.right), Expression::Identifier(id)
-                            if id.name == "AggregateError"
-                                && !self.is_local("AggregateError")
-                                && !self.scopes.iter().any(|s| s.contains("AggregateError"))
-                                && !self.classes.contains_key("AggregateError")) =>
-                    {
-                        Py::boolean(
-                            format!("_js_instanceof({}, _JsAggregateError)", value.code),
-                            ATOM,
-                        )
-                    }
-                    // J105-AS1: `x instanceof Promise` in package mode: exactly a `_JsPromise`.
-                    None if self.ctx.promise_model
-                        && matches!(strip(&b.right), Expression::Identifier(id)
-                            if id.name == "Promise"
-                                && !self.is_local("Promise")
-                                && !self.scopes.iter().any(|s| s.contains("Promise"))
-                                && !self.classes.contains_key("Promise")) =>
-                    {
-                        self.pm_used = true;
-                        Py::boolean(format!("_js_p_is({})", value.code), ATOM)
-                    }
-                    // J105-NG2: `x instanceof URL` / `URLSearchParams`, the builtins (not a compiled class
-                    // or a local of that name): every one the subset makes is `_url`'s `_JsURL` /
-                    // `_JsURLSearchParams` and nothing else is one.
-                    None if matches!(strip(&b.right), Expression::Identifier(id)
-                        if matches!(id.name.as_str(), "URL" | "URLSearchParams")
-                            && !self.is_local(id.name.as_str())
-                            && !self.scopes.iter().any(|s| s.contains(id.name.as_str()))
-                            && !self.classes.contains_key(id.name.as_str())) =>
-                    {
-                        let class = match strip(&b.right) {
-                            Expression::Identifier(id) if id.name == "URL" => "_JsURL",
-                            _ => "_JsURLSearchParams",
-                        };
-                        Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM)
-                    }
-                    // J105-FM4 (FM1 spec 7.3): a builtin constructor (or a `const` alias of one):
-                    // the runtime class test, a primitive never an instance.
-                    None if matches!(strip(&b.right), Expression::Identifier(id)
-                        if self.instanceof_builtin(id.name.as_str()).is_some()) =>
-                    {
-                        let Expression::Identifier(id) = strip(&b.right) else {
-                            unreachable!("matched above")
-                        };
-                        let name = self
-                            .instanceof_builtin(id.name.as_str())
-                            .expect("matched above");
-                        Py::boolean(
-                            format!("_js_instanceof_builtin({}, {})", value.code, py_str(&name)),
-                            ATOM,
-                        )
-                    }
-                    // J105-PM1 (object model 6.3): a value of the program (a function constructor,
-                    // a parameter, a member): InstanceofOperator at run time. A host global
-                    // (`Uint8Array`, `Buffer`, ...) keeps its owner's refusal.
-                    None if !matches!(strip(&b.right), Expression::Identifier(id)
-                        if self.is_host_global(id.name.as_str())
-                            && !self.scopes.iter().any(|s| s.contains(id.name.as_str()))) =>
-                    {
-                        let ctor = self.expr(&b.right);
-                        Py::boolean(
-                            format!("_js_ob_instance_of({}, {})", value.code, ctor.code),
-                            ATOM,
-                        )
-                    }
-                    None => {
-                        self.refuse(b.span, "instanceof anything but a compiled or Error class")
-                    }
+            Op::Instanceof => self.instance_of(b),
+        }
+    }
+
+    /// `x instanceof C`. J105-LM5 (M21): a builtin constructor's meaning is its `op:instanceof` row
+    /// (`when.right`), a value of the program's the unguarded one; a compiled class and package
+    /// mode's Promise are the class and async models' own tests.
+    fn instance_of(&mut self, b: &BinaryExpression<'_>) -> Py {
+        let value = self.expr(&b.left);
+        // J86: a compiled class. J90-P7: through `_js_instanceof`, which mypyc compiles as the builtin.
+        if let Some(class) = self.compiled_class(&b.right) {
+            return Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM);
+        }
+        let Expression::Identifier(id) = strip(&b.right) else {
+            return self.instance_of_value(b, value);
+        };
+        let name = id.name.as_str();
+        let Some(builtin) = self.instanceof_builtin(name) else {
+            return self.instance_of_value(b, value);
+        };
+        // J105-AS1: `x instanceof Promise` in package mode: exactly a `_JsPromise`.
+        if self.ctx.promise_model && name == "Promise" {
+            self.pm_used = true;
+            return Py::boolean(format!("_js_p_is({})", value.code), ATOM);
+        }
+        // J105-FM4: through a `const` alias these two are tested by name, not as their rows say (job LM
+        // keeps the bytes).
+        if name != builtin && matches!(builtin.as_str(), "Map" | "Date") {
+            let name = py_str(&builtin);
+            return Py::boolean(
+                format!("_js_instanceof_builtin({}, {name})", value.code),
+                ATOM,
+            );
+        }
+        // The right operand is not lowered: nothing is proven of it but its name.
+        let unread = Py::atom(String::new());
+        let operands = [(&value, Some(&b.left)), (&unread, None)];
+        match self.pick_op_named("instanceof", &operands, Some(&builtin), b.span) {
+            rows::OpPick::Row(row) => self.write_instance_of(row, value, &builtin, b.span),
+            // A host global no row names (`Uint16Array`, ...) keeps its owner's refusal.
+            rows::OpPick::None | rows::OpPick::Base(_) => {
+                self.refuse(b.span, "instanceof anything but a compiled or Error class")
+            }
+        }
+    }
+
+    /// J105-PM1 (object model 6.3): the right operand is a value of the program (a function
+    /// constructor, a parameter, a member): InstanceofOperator at run time, the unguarded row.
+    fn instance_of_value(&mut self, b: &BinaryExpression<'_>, value: Py) -> Py {
+        let ctor = self.expr(&b.right);
+        let operands = [(&value, Some(&b.left)), (&ctor, Some(&b.right))];
+        match self.pick_op("instanceof", &operands, b.span) {
+            rows::OpPick::None => {
+                self.refuse(b.span, "instanceof anything but a compiled or Error class")
+            }
+            rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                self.write_op(row, vec![settled(value), settled(ctor)], b.span)
+            }
+        }
+    }
+
+    /// J105-LM5 (M21): write `value instanceof <builtin>` with `row`. The row's helper says how it takes the
+    /// right operand: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its name; any
+    /// other helper is the test of that one builtin.
+    fn write_instance_of(
+        &mut self,
+        row: &'static dictionary::Meaning,
+        value: Py,
+        builtin: &str,
+        span: Span,
+    ) -> Py {
+        let mut operands = vec![settled(value)];
+        match row.py.as_deref() {
+            Some("_js_instanceof") => match builtin_class(builtin) {
+                Some(class) => operands.push(Py::atom(class)),
+                None => {
+                    return self.refuse(span, "instanceof anything but a compiled or Error class");
                 }
+            },
+            Some("_js_instanceof_builtin") => operands.push(Py::atom(py_str(builtin))),
+            _ => {}
+        }
+        self.write_op(row, operands, span)
+    }
+
+    /// `-x`. J105-LM5 (M23): the row of `op:unary-` names the helper; a proven BigInt's row answers one
+    /// (J103-UX2 e6: so a bitwise operator with it takes the BigInt helper, `big_bitwise`).
+    fn negation(&mut self, u: &UnaryExpression<'_>) -> Py {
+        let value = self.expr(&u.argument);
+        match self.pick_op("unary-", &[(&value, Some(&u.argument))], u.span) {
+            rows::OpPick::None => self.refuse(u.span, "operator -"),
+            // Negating a proven BigInt has no effect of its own.
+            rows::OpPick::Row(row) => Py {
+                pure: value.pure && value.is_bigint && !value.top,
+                ..self.write_op(row, vec![value], u.span)
+            },
+            // Any other operand: a double's negation, a number where the operand is proven one.
+            rows::OpPick::Base(row) => {
+                let negated = Py {
+                    is_num: value.is_num,
+                    is_double: true,
+                    pure: value.pure,
+                    canon: true,
+                    ..Py::atom(format!("{}({})", row.helper(), value.code))
+                };
+                if value.top {
+                    negated.with_fact(None)
+                } else {
+                    negated
+                }
+            }
+        }
+    }
+
+    /// `delete object[key]`, `key` as Python text. J105-LM5 (M23): the helper is the row `op:delete`'s,
+    /// in sloppy code its sloppy twin (`write_helper`). The operand is a reference: nothing is proven of it.
+    fn delete_member(&mut self, object: Py, key: String, span: Span) -> Py {
+        let reference = Py::atom(String::new());
+        match self.pick_op("delete", &[(&reference, None)], span) {
+            rows::OpPick::None => self.refuse(span, "operator delete"),
+            rows::OpPick::Row(row) => self.write_op(row, vec![object, Py::atom(key)], span),
+            rows::OpPick::Base(row) => {
+                let helper = self.write_helper(row.helper(), span.start);
+                Py::boolean(format!("{helper}({}, {key})", object.code), ATOM)
             }
         }
     }
@@ -376,6 +396,15 @@ impl<'s> Lowerer<'s> {
                 };
                 if let Some(test) = test {
                     let value = self.expr(&u.argument);
+                    // J105-LM5: the test stands for the core row `op.typeof`; another row (a host's) is
+                    // written as itself and compared.
+                    if let rows::OpPick::Row(row) =
+                        self.pick_op("typeof", &[(&value, Some(&u.argument))], u.span)
+                    {
+                        let l = self.write_op(row, vec![settled(value)], u.span);
+                        let r = self.expr(other);
+                        return self.strict_eq_parts(l, Some(side), r, other, negate);
+                    }
                     let operand = if test.starts_with('{') {
                         value.at(CMP + 1)
                     } else {
@@ -629,32 +658,21 @@ impl<'s> Lowerer<'s> {
             }
             UnaryOperator::UnaryNegation => {
                 // J86: only a non-zero literal is negated in place; anything else may be 0 (whose
-                // negation is -0, which only a float holds) or a BigInt, so `_js_neg`.
-                if !matches!(strip(&u.argument), Expression::NumericLiteral(n) if n.value != 0.0) {
+                // negation is -0, which only a float holds) or a BigInt: the row's helper.
+                // J105-LM5 (M23): `-5` is how a number is written (`rows::literal`), so no row is asked.
+                let literal =
+                    matches!(strip(&u.argument), Expression::NumericLiteral(n) if n.value != 0.0);
+                if !literal {
+                    return self.negation(u);
+                }
+                // `-(5)` is the operator on a value: a row other than the core's own writes it.
+                if !matches!(&u.argument, Expression::NumericLiteral(_)) {
                     let value = self.expr(&u.argument);
-                    let optimistic = value.top;
-                    // J103-UX2 (e6): the negation of a proven BigInt is a fresh BigInt (`-1n`), so
-                    // a bitwise operator with it takes the BigInt helper (`big_bitwise`).
-                    if value.is_bigint && !optimistic {
-                        return Py {
-                            is_big: true,
-                            is_bigint: true,
-                            pure: value.pure,
-                            ..Py::atom(format!("_js_neg({})", value.code))
-                        };
+                    if let rows::OpPick::Row(row) =
+                        self.pick_op("unary-", &[(&value, Some(&u.argument))], u.span)
+                    {
+                        return self.write_op(row, vec![value], u.span);
                     }
-                    let negated = Py {
-                        is_num: value.is_num,
-                        is_double: true,
-                        pure: value.pure,
-                        canon: true,
-                        ..Py::atom(format!("_js_neg({})", value.code))
-                    };
-                    return if optimistic {
-                        negated.with_fact(None)
-                    } else {
-                        negated
-                    };
                 }
                 // Negating a double is exact, so normalising the operand is enough.
                 let value = js_num(self.expr(&u.argument));
@@ -712,6 +730,14 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 let value = self.expr(&u.argument);
+                // J105-LM5 (M23): the row of `op:typeof`; the member forms below fuse the read into it.
+                let row = match self.pick_op("typeof", &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => return self.refuse(u.span, "operator typeof"),
+                    rows::OpPick::Row(row) => {
+                        return self.write_op(row, vec![settled(value)], u.span);
+                    }
+                    rows::OpPick::Base(row) => row,
+                };
                 // J105-FM2b row 1: `typeof o.m` / `typeof o?.m`, `m` named like a method, read
                 // through `_js_get`: a method answers `function` without being read as a value
                 // (yaml's `typeof value?.toJSON === 'function'`).
@@ -737,28 +763,25 @@ impl<'s> Lowerer<'s> {
                         ..Py::atom(format!("{}{}", rest.0, rest.1))
                     };
                 }
-                Py {
-                    is_str: true,
-                    ..Py::atom(format!("_js_typeof({})", value.code))
-                }
+                self.write_op(row, vec![settled(value)], u.span)
             }
-            // J103-U6 (B4): `~x`, ToInt32 and its complement (`_js_bnot`); a proven BigInt's
-            // complement exactly (`_js_big_not`).
+            // J103-U6 (B4): `~x`. J105-LM5 (M23): the row of `op:~`; a proven BigInt's row answers one,
+            // any other operand's an int in Int32 range.
             UnaryOperator::BitwiseNot => {
                 let value = self.expr(&u.argument);
-                if value.top {
-                    return Py::atom(format!("_js_bnot({})", value.code)).with_fact(None);
-                }
-                if value.is_bigint {
-                    return Py {
-                        is_big: true,
-                        is_bigint: true,
-                        ..Py::atom(format!("_js_big_not({})", value.code))
-                    };
-                }
-                Py {
-                    is_int: true,
-                    ..returned(Ret::Num, format!("_js_bnot({})", value.code))
+                match self.pick_op("~", &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => self.refuse(u.span, "operator ~"),
+                    rows::OpPick::Row(row) => self.write_op(row, vec![value], u.span),
+                    rows::OpPick::Base(row) => {
+                        let code = format!("{}({})", row.helper(), value.code);
+                        if value.top {
+                            return Py::atom(code).with_fact(None);
+                        }
+                        Py {
+                            is_int: true,
+                            ..returned(Ret::Num, code)
+                        }
+                    }
                 }
             }
             // J94-8: `delete o[k]` / `delete o.k` (no optional chain): `_js_delete`, the own key of
@@ -767,14 +790,12 @@ impl<'s> Lowerer<'s> {
                 Expression::ComputedMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = self.expr(&m.expression);
-                    let helper = self.write_helper("_js_delete", u.span.start);
-                    Py::boolean(format!("{helper}({}, {})", object.code, key.code), ATOM)
+                    self.delete_member(object, key.code, u.span)
                 }
                 Expression::StaticMemberExpression(m) if !m.optional => {
                     let object = self.expr(&m.object);
                     let key = py_str(m.property.name.as_str());
-                    let helper = self.write_helper("_js_delete", u.span.start);
-                    Py::boolean(format!("{helper}({}, {key})", object.code), ATOM)
+                    self.delete_member(object, key, u.span)
                 }
                 _ => self.refuse(u.span, "delete of anything but a member"),
             },
@@ -799,6 +820,15 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+    }
+}
+
+/// J105-LM5: an operand of an operator whose answer has one type whatever the operand is (`instanceof` a
+/// boolean, `typeof` a string): an operand still optimistic does not make the answer so (`write_op`).
+fn settled(operand: Py) -> Py {
+    Py {
+        top: false,
+        ..operand
     }
 }
 

@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = new Set(); result = v instanceof Set;"}
+{"id": "v1", "program": "const v: any = new Set([1]); result = v instanceof Set;"}
+{"id": "v2", "program": "const v: any = new Map(); result = v instanceof Set;"}
+{"id": "v3", "program": "const v: any = [1]; result = v instanceof Set;"}
+{"id": "v4", "program": "const v: any = \"Set\"; result = v instanceof Set;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Set;"}
+{"id": "null", "program": "result = (null as any) instanceof Set;"}
+{"id": "shadowed", "program": "class K {} const f = (Set: any, v: any) => v instanceof Set; result = [f(K, new K()), f(K, {})];", "guard": false}

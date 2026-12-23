@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = new DataView(new ArrayBuffer(4)); result = v instanceof DataView;"}
+{"id": "v1", "program": "const v: any = new ArrayBuffer(4); result = v instanceof DataView;"}
+{"id": "v2", "program": "const v: any = new Uint8Array(4); result = v instanceof DataView;"}
+{"id": "v3", "program": "const v: any = [1]; result = v instanceof DataView;"}
+{"id": "v4", "program": "const v: any = \"ab\"; result = v instanceof DataView;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof DataView;"}
+{"id": "null", "program": "result = (null as any) instanceof DataView;"}
+{"id": "shadowed", "program": "class K {} const f = (DataView: any, v: any) => v instanceof DataView; result = [f(K, new K()), f(K, {})];", "guard": false}

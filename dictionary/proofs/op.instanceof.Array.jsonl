@@ -1,0 +1,9 @@
+{"id": "v0", "program": "const v: any = [1]; result = v instanceof Array;"}
+{"id": "v1", "program": "const v: any = []; result = v instanceof Array;"}
+{"id": "v2", "program": "const v: any = \"ab\".match(/a/); result = v instanceof Array;"}
+{"id": "v3", "program": "const v: any = new Set([1]); result = v instanceof Array;"}
+{"id": "v4", "program": "const v: any = ({ length: 0 }); result = v instanceof Array;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Array;"}
+{"id": "null", "program": "result = (null as any) instanceof Array;"}
+{"id": "alias", "program": "const A = Array; const v: any = [1]; result = [v instanceof A, (5 as any) instanceof A];"}
+{"id": "shadowed", "program": "class K {} const f = (Array: any, v: any) => v instanceof Array; result = [f(K, new K()), f(K, {})];", "guard": false}

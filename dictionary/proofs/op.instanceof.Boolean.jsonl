@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = true; result = v instanceof Boolean;"}
+{"id": "v1", "program": "const v: any = false; result = v instanceof Boolean;"}
+{"id": "v2", "program": "const v: any = 0; result = v instanceof Boolean;"}
+{"id": "v3", "program": "const v: any = [1]; result = v instanceof Boolean;"}
+{"id": "v4", "program": "const v: any = new Map(); result = v instanceof Boolean;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Boolean;"}
+{"id": "null", "program": "result = (null as any) instanceof Boolean;"}
+{"id": "shadowed", "program": "class K {} const f = (Boolean: any, v: any) => v instanceof Boolean; result = [f(K, new K()), f(K, {})];", "guard": false}

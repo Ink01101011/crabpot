@@ -1,0 +1,10 @@
+{"id": "v0", "program": "const v: any = new Map(); result = v instanceof Map;"}
+{"id": "v1", "program": "const v: any = new Map([[1, 2]]); result = v instanceof Map;"}
+{"id": "v2", "program": "const v: any = new Set([1]); result = v instanceof Map;"}
+{"id": "v3", "program": "const v: any = [[1, 2]]; result = v instanceof Map;"}
+{"id": "v4", "program": "const v: any = \"Map\"; result = v instanceof Map;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Map;"}
+{"id": "null", "program": "result = (null as any) instanceof Map;"}
+{"id": "effect", "program": "const xs: any[] = []; const r = (xs.push(1), new Map()) instanceof Map; result = [r, xs];"}
+{"id": "loop", "program": "const out: any[] = []; for (const v of [new Map(), {}, new Map()] as any[]) { const m = v; out.push(m instanceof Map); } result = out;"}
+{"id": "shadowed", "program": "class K {} const f = (Map: any, v: any) => v instanceof Map; result = [f(K, new K()), f(K, {})];", "guard": false}

@@ -709,26 +709,30 @@ impl Lowerer<'_> {
         operands: &[(&Py, Option<&Expression<'_>>)],
         span: Span,
     ) -> OpPick {
+        self.pick_op_named(op, operands, None, span)
+    }
+
+    /// `pick_op` where the right operand of `instanceof` is the global `right` (`when.right`; J105-LM5: the
+    /// site recognises it, `Lowerer::instanceof_builtin`).
+    pub(super) fn pick_op_named(
+        &mut self,
+        op: &str,
+        operands: &[(&Py, Option<&Expression<'_>>)],
+        right: Option<&str>,
+        span: Span,
+    ) -> OpPick {
         debug_assert!(
             dictionary::consulted(op),
             "op:{op}: set its flag in OPERATORS"
         );
         let d = dictionary::active();
         let js = format!("op:{op}");
-        // J105-LM0c (O): `x instanceof Map`: the global a `when.right` reads. A host adapter of the
-        // name is the host's class, not the builtin.
-        let right = match operands {
-            [_, (_, Some(e))] if op == "instanceof" => self
-                .global_of(e)
-                .filter(|name| self.ctx.adapters.global(name).is_none()),
-            _ => None,
-        };
         let mut site = Site {
             position: Position::Call,
             receiver: V_ALL,
             args: Vec::new(),
             spread: false,
-            right,
+            right: right.map(str::to_string),
         };
         for (py, e) in operands {
             let lit = e.and_then(literal);

@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = /a/g; result = v instanceof RegExp;"}
+{"id": "v1", "program": "const v: any = new RegExp(\"a\"); result = v instanceof RegExp;"}
+{"id": "v2", "program": "const v: any = \"/a/\"; result = v instanceof RegExp;"}
+{"id": "v3", "program": "const v: any = [/a/]; result = v instanceof RegExp;"}
+{"id": "v4", "program": "const v: any = new Map(); result = v instanceof RegExp;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof RegExp;"}
+{"id": "null", "program": "result = (null as any) instanceof RegExp;"}
+{"id": "shadowed", "program": "class K {} const f = (RegExp: any, v: any) => v instanceof RegExp; result = [f(K, new K()), f(K, {})];", "guard": false}

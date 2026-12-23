@@ -511,15 +511,22 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
         .unwrap_err(),
         e("row h.eq has no passing proof for this crabpot (run crabpot dict verify --config --config)")
     );
+    // J105-LM5: job LM's units add operators to the list (`OPERATORS`).
+    let consulted: Vec<&str> = crabpot::dictionary::OPERATORS
+        .iter()
+        .filter_map(|(op, _, asked)| asked.then_some(*op))
+        .collect();
+    assert!(consulted.starts_with(&["==", "!=", "unary+", "void", "truthy", "**", "instanceof"]));
     assert_eq!(
         crabpot::Host::parse(
             "[[meaning]]\nid = \"h.mod\"\njs = \"op:%\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
             &base
         )
         .unwrap_err(),
-        e(
-            "row h.mod: js \"op:%\": the lowering consults only the operators == != unary+ void truthy **"
-        )
+        e(&format!(
+            "row h.mod: js \"op:%\": the lowering consults only the operators {}",
+            consulted.join(" ")
+        ))
     );
     let host = crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap();
     assert_eq!(host.dictionary.unwrap().rows.len(), 1);

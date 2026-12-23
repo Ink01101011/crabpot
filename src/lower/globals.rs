@@ -133,31 +133,11 @@ impl<'s> Lowerer<'s> {
         (self.is_host_global(builtin) && self.builtin_value(builtin)).then(|| builtin.clone())
     }
 
-    /// J105-FM4 (FM1 spec 7.3): the builtin constructor `x instanceof name` tests, unshadowed (or
-    /// through a `const` alias): one whose instances the subset makes, or `Object` / `Function`.
+    /// The global `x instanceof name` tests: `name` itself, unshadowed, or the builtin a `const` alias of
+    /// it stands for. J105-LM5 (M21): the `op:instanceof` rows say which globals have a meaning there.
     pub(super) fn instanceof_builtin(&self, name: &str) -> Option<String> {
-        let builtin = match self.builtin_alias(name) {
-            Some(builtin) => builtin,
-            None if self.is_host_global(name) => name.to_string(),
-            None => return None,
-        };
-        matches!(
-            builtin.as_str(),
-            "Object"
-                | "Function"
-                | "String"
-                | "Number"
-                | "Boolean"
-                | "Array"
-                | "Date"
-                | "Map"
-                | "Set"
-                | "ArrayBuffer"
-                | "DataView"
-                | "Uint8Array"
-                | "Uint32Array"
-        )
-        .then_some(builtin)
+        self.builtin_alias(name)
+            .or_else(|| self.is_host_global(name).then(|| name.to_string()))
     }
 
     /// J105-FM4: `<Builtin>.prototype` as a value, only ever compared by identity: a stand-in no

@@ -1,0 +1,10 @@
+{"id": "v0", "program": "const v: any = new Error(\"m\"); result = v instanceof Error;"}
+{"id": "v1", "program": "const v: any = new TypeError(\"m\"); result = v instanceof Error;"}
+{"id": "v2", "program": "const v: any = new RangeError(\"m\"); result = v instanceof Error;"}
+{"id": "v3", "program": "const v: any = ({ message: \"m\" }); result = v instanceof Error;"}
+{"id": "v4", "program": "const v: any = \"Error\"; result = v instanceof Error;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Error;"}
+{"id": "null", "program": "result = (null as any) instanceof Error;"}
+{"id": "subclass", "program": "class E extends Error {} const e = new E(\"m\"); result = [e instanceof Error, e instanceof TypeError];"}
+{"id": "thrown", "program": "const out: any[] = []; for (const f of [() => (null as any).x, () => { throw new RangeError(\"r\"); }]) { try { f(); } catch (e) { out.push(e instanceof Error, e instanceof RangeError); } } result = out;"}
+{"id": "shadowed", "program": "class K {} const f = (Error: any, v: any) => v instanceof Error; result = [f(K, new K()), f(K, {})];", "guard": false}

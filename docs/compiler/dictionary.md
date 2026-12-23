@@ -428,11 +428,14 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
 - **O — operator rows** (J105-LM0c). `js = "op:<op>"` also for `instanceof`, `===`, `!==`, `??`, `&&`,
   `||`, `typeof`, `delete`, `unary-`, `~`, `!`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`, `%`, `&`, `|`,
   `^`, `<<`, `>>` and `>>>` (`**`, `==`, `!=`, `unary+`, `void` and `truthy` were rows before). Guard keys of
-  section 3: `left`, `operand` and, for `instanceof`, `right`. **No site of the lowering asks for these
-  rows yet**: LM5 and LM10 add the sites, and with each its flag in `OPERATORS`
-  (`src/dictionary.rs`; `pick_op` asserts it). Until then such a row in a host file is a load error (`the
-  lowering consults only the operators ...`), as it was before, so that no host row is ignored in
-  silence; a core row loads and fails `dict verify`, since no case selects it. A case of an `op:` row
+  section 3: `left`, `operand` and, for `instanceof`, `right`. The unit that adds an
+  operator's site sets its flag in `OPERATORS` (`src/dictionary.rs`; `pick_op` asserts it): J105-LM5 did for
+  `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`). Until then such a row in a host file is a load error (`the lowering consults only
+  the operators ...`), as it was before, so that no host row is ignored in silence; a core row loads and
+  fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` is given the right
+  operand as its helper takes it: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its
+  name, any other helper only the left operand; a compiled class, and `Promise` in package mode, are
+  the class and async models' (no row). A case of an `op:` row
   is `(a) <op> (b)`, `-(a)`, or `<op> (a)`; a row with `when.right` has the left operand only in `args`,
   and the right one is the global's name. An `op:delete` row's cases are all `program`s, none generated
   (its operand is a reference, not a value); that `&&`, `||` or `??` leaves its right operand unevaluated

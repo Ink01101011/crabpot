@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = new EvalError(\"m\"); result = v instanceof EvalError;"}
+{"id": "v1", "program": "const v: any = new Error(\"m\"); result = v instanceof EvalError;"}
+{"id": "v2", "program": "const v: any = new TypeError(\"m\"); result = v instanceof EvalError;"}
+{"id": "v3", "program": "const v: any = ({ name: \"EvalError\" }); result = v instanceof EvalError;"}
+{"id": "v4", "program": "const v: any = 5; result = v instanceof EvalError;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof EvalError;"}
+{"id": "null", "program": "result = (null as any) instanceof EvalError;"}
+{"id": "shadowed", "program": "class K {} const f = (EvalError: any, v: any) => v instanceof EvalError; result = [f(K, new K()), f(K, {})];", "guard": false}

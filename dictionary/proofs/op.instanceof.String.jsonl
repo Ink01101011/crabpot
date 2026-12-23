@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = \"a\"; result = v instanceof String;"}
+{"id": "v1", "program": "const v: any = 5; result = v instanceof String;"}
+{"id": "v2", "program": "const v: any = [1]; result = v instanceof String;"}
+{"id": "v3", "program": "const v: any = new Map(); result = v instanceof String;"}
+{"id": "v4", "program": "const v: any = \"\"; result = v instanceof String;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof String;"}
+{"id": "null", "program": "result = (null as any) instanceof String;"}
+{"id": "shadowed", "program": "class K {} const f = (String: any, v: any) => v instanceof String; result = [f(K, new K()), f(K, {})];", "guard": false}

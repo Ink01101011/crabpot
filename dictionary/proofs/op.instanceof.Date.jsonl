@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = new Date(0); result = v instanceof Date;"}
+{"id": "v1", "program": "const v: any = new Date(NaN); result = v instanceof Date;"}
+{"id": "v2", "program": "const v: any = Date.now(); result = v instanceof Date;"}
+{"id": "v3", "program": "const v: any = \"1970-01-01\"; result = v instanceof Date;"}
+{"id": "v4", "program": "const v: any = [0]; result = v instanceof Date;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Date;"}
+{"id": "null", "program": "result = (null as any) instanceof Date;"}
+{"id": "shadowed", "program": "class K {} const f = (Date: any, v: any) => v instanceof Date; result = [f(K, new K()), f(K, {})];", "guard": false}

@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = 5; result = v instanceof Number;"}
+{"id": "v1", "program": "const v: any = NaN; result = v instanceof Number;"}
+{"id": "v2", "program": "const v: any = \"5\"; result = v instanceof Number;"}
+{"id": "v3", "program": "const v: any = [1]; result = v instanceof Number;"}
+{"id": "v4", "program": "const v: any = -0; result = v instanceof Number;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Number;"}
+{"id": "null", "program": "result = (null as any) instanceof Number;"}
+{"id": "shadowed", "program": "class K {} const f = (Number: any, v: any) => v instanceof Number; result = [f(K, new K()), f(K, {})];", "guard": false}

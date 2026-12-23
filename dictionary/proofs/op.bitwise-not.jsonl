@@ -1,0 +1,10 @@
+{"id": "zero", "args": [0]}
+{"id": "text", "args": ["5"]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "wrap", "args": [4294967296]}
+{"id": "half", "args": [-1.5]}
+{"id": "null", "args": [null]}
+{"id": "object", "args": [{"a": 1}]}
+{"id": "index", "program": "const f = (s: string, t: string) => (~s.indexOf(t) ? \"in\" : \"out\"); result = [f(\"abc\", \"b\"), f(\"abc\", \"z\"), f(\"abc\", \"a\")];"}
+{"id": "unproven-bigint", "program": "const f = (x: any) => ~x; result = [f(5n), f(-1n), f(5)];"}
+{"id": "twice", "program": "const f = (x: any) => ~~x; result = [f(3.7), f(-3.7), f(\"9\"), f(2147483648)];"}
