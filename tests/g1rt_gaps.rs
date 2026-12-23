@@ -70,3 +70,9 @@ fn reflect_apply_of_an_error_class() {
 fn instanceof_object_follows_the_chain() {
     agree(&[fixture!("r2_instanceof_object")]);
 }
+
+/// `hi.concat(lo)` is one character; every other string builder beside it (guards).
+#[test]
+fn string_builders_join_a_surrogate_pair() {
+    agree(&[fixture!("r3_concat"), fixture!("r3_builders")]);
+}

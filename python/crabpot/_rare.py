@@ -61,6 +61,7 @@ from .runtime import (  # noqa: F401
     _js_dispatch,
     _js_div,
     _js_double_out,
+    _js_cat,
     _js_from_units,
     _js_frozen_array,
     _js_get,
@@ -788,11 +789,9 @@ def _js_m_concat(receiver, *items):
             return _js_concat_holey(receiver, items)
         out = list(receiver)
     elif isinstance(receiver, str):
-        if not items:
-            return receiver
-        return receiver + "".join(
-            item if type(item) is str else _js_to_string(item) for item in items
-        )
+        for item in items:
+            receiver = _js_cat(receiver, item if type(item) is str else _js_to_string(item))
+        return receiver
     elif receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'concat')")
     else:
