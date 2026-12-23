@@ -90,7 +90,7 @@ pub(crate) use regex::{ascii_pattern, group_depth, has_bad_control_escape};
 use scope::*;
 use text::*;
 
-use temps::{Place, combine, compound_op, is_logical, place, simple_place};
+use temps::{Place, compound_op, is_logical, place, simple_place};
 
 /// One refusal: where, and what construct.
 pub struct Refusal {

@@ -2080,7 +2080,7 @@ impl<'s> Lowerer<'s> {
         }
         let value = match compound_op(a.operator) {
             None => self.expr(&a.right),
-            op => self.assigned_value(op, Py::atom(read), &a.right),
+            op => self.assigned_value(op, Py::atom(read), a),
         };
         let write = self.private_write(&private, object.as_deref(), &value.code, true);
         out.push(format!("{pd}{write}"));
@@ -2137,7 +2137,7 @@ impl<'s> Lowerer<'s> {
                 None => self.expr(&a.right),
                 Some(op) => {
                     let right = self.expr(&a.right);
-                    combine(op, Py::atom(read), right)
+                    self.compound(op, Py::atom(read), right, a)
                 }
             };
             self.private_write(&private, object.as_deref(), &value.code, false)

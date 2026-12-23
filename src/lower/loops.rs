@@ -324,6 +324,10 @@ impl<'s> Lowerer<'s> {
                 if x.name != name {
                     return None;
                 }
+                // J105-LM5e: another row of `+` is written by the update as it stands.
+                if !rows::native_step() {
+                    return None;
+                }
                 let step = match a.operator {
                     AssignmentOperator::Addition => stride(&a.right)?,
                     AssignmentOperator::Assign => match strip(&a.right) {
@@ -443,7 +447,10 @@ impl<'s> Lowerer<'s> {
             {
                 Some(1)
             }
-            Some(Expression::AssignmentExpression(a)) if matches!(&a.left, AssignmentTarget::AssignmentTargetIdentifier(x) if x.name == var.as_str()) => {
+            Some(Expression::AssignmentExpression(a))
+                if rows::native_step()
+                    && matches!(&a.left, AssignmentTarget::AssignmentTargetIdentifier(x) if x.name == var.as_str()) =>
+            {
                 match a.operator {
                     AssignmentOperator::Addition => stride(&a.right),
                     AssignmentOperator::Assign => match strip(&a.right) {

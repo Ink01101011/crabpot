@@ -157,8 +157,8 @@ pub(super) const NUMBER: u16 = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
 /// The values of a string (type `string`).
 pub(super) const STRING: u16 = V_STR;
 
-/// J105-LM10: the row of `op:<op>` in `d` for the operands `args`, where no site is recorded: a compound assignment
-/// (the core's), or a word the number model borrows.
+/// J105-LM10: the row of `op:<op>` in `d` for the operands `args`, where no site is recorded: a word the number model
+/// borrows, or a counted loop's stride.
 pub(super) fn row_of<'d>(d: &'d Dictionary, op: &str, args: Vec<ArgSite>) -> Option<&'d Meaning> {
     d.select(&format!("op:{op}"), &op_site(args, None))
 }
@@ -192,17 +192,31 @@ fn op_site(args: Vec<ArgSite>, right: Option<&str>) -> Site {
 /// `const` of `string | undefined` proven defined, `typeof x === 'number' ? x : 5`) is not told to the row: the number
 /// model reads the operand's own flags, and the text is as it was before the rows.
 pub(super) fn operand_sites(left: &Py, right: &Py, b: &BinaryExpression<'_>) -> [ArgSite; 2] {
-    [(left, &b.left), (right, &b.right)].map(|(py, e)| {
-        let literal = literal(e);
-        let mut values = values_of(&Fact {
-            nn: None,
-            ..py.fact()
-        });
-        if let Some((kind, _)) = &literal {
-            values &= kind.values();
-        }
-        ArgSite { values, literal }
-    })
+    [(left, Some(&b.left)), (right, Some(&b.right))].map(|(py, e)| value_site(py, e))
+}
+
+/// One operand of `operand_sites`. J105-LM5e: a compound assignment's target has no expression: no literal is a target.
+pub(super) fn value_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
+    let literal = e.and_then(literal);
+    let mut values = values_of(&Fact {
+        nn: None,
+        ..py.fact()
+    });
+    if let Some((kind, _)) = &literal {
+        values &= kind.values();
+    }
+    ArgSite { values, literal }
+}
+
+/// J105-LM5e: `i + step` of an index and a whole number is the core's word, Python's `+`: a counted loop may write
+/// its update itself (`Lowerer::counter`, `fast_loop_plan`).
+pub(super) fn native_step() -> bool {
+    let index = || ArgSite {
+        values: V_INDEX,
+        literal: None,
+    };
+    row_of(dictionary::active(), "+", vec![index(), index()])
+        .is_some_and(|row| row.status == Status::Verified && row.helper() == "+")
 }
 
 /// J105-LM10: `site` where the lowering takes the operand as one of `values` though its fact says less: the
@@ -1016,7 +1030,9 @@ impl Lowerer<'_> {
     /// `refuse` row refuses the site with its text.
     pub(super) fn write_op(&mut self, row: &'static Meaning, operands: Vec<Py>, span: Span) -> Py {
         if row.status == Status::Refuse {
-            return self.refuse(span, row.why.clone());
+            // J105-LM5e: optimistic, so a binding's proof does not end at the refused site: `let i = 0; i += 1`
+            // refused by the row of two numbers is that row's site in the last round too.
+            return self.refuse(span, row.why.clone()).with_fact(None);
         }
         self.warn_of(row, span);
         let optimistic = operands.iter().any(|o| o.top);

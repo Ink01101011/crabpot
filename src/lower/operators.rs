@@ -37,18 +37,18 @@ impl<'s> Lowerer<'s> {
         let left = self.expr(&b.left);
         let right = self.expr(&b.right);
         // J105-BIX (owner ruling 2026-12-22, lifts J87-3): every `**` is the row `op:**`; the core
-        // row (`op.pow`) is `_js_pow`, what `**=` writes (`combine`): V8's `math::pow` bit for bit
+        // row (`op.pow`) is `_js_pow`, what `**=` writes (`compound`): V8's `math::pow` bit for bit
         // (`x ** 2` is `x * x`, `x ** 0.5` is `sqrt(x + 0)`, else the host's `pow`, as Node's
         // `std::pow`), proven on 1.8M pairs by bits (docs/compiler/bigint.md); two BigInts exactly,
         // JS's mixing TypeError. Two integer literals with an exact answer still fold (J87-3).
         let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
-        match self.pick_op("**", &operands, b.span) {
+        let row = match self.pick_op("**", &operands, b.span) {
             rows::OpPick::None => return self.refuse_operator(b),
-            rows::OpPick::Base(row) if row.helper() == "_js_pow" => {}
+            rows::OpPick::Base(row) if row.helper() == "_js_pow" => row,
             rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
                 return self.write_op(row, vec![left, right], b.span);
             }
-        }
+        };
         if let Some(value) = folded {
             return value;
         }
@@ -56,7 +56,52 @@ impl<'s> Lowerer<'s> {
         if let Some(big) = big_bitwise("_js_pow", &left, &right) {
             return big;
         }
-        combine(BinaryOperator::Exponential, left, right)
+        power_by(row, &left, &right).expect("the core's helper")
+    }
+
+    /// J105-LM5e: the value `target op= right` writes, `current` the target's value, read before `right` is evaluated:
+    /// the row the site of `target op right` chooses, in that site's spelling. (What `n **= m`
+    /// writes is not told to be a BigInt, as before the rows: `power_by`.)
+    pub(super) fn compound(
+        &mut self,
+        op: BinaryOperator,
+        current: Py,
+        right: Py,
+        a: &AssignmentExpression<'_>,
+    ) -> Py {
+        use BinaryOperator as Op;
+        let mut sites = [
+            rows::value_site(&current, None),
+            rows::value_site(&right, Some(&a.right)),
+        ];
+        let arithmetic = matches!(
+            op,
+            Op::Addition | Op::Subtraction | Op::Multiplication | Op::Division | Op::Remainder
+        );
+        if arithmetic {
+            sites = arith_sites(op, &current, &right, sites);
+        }
+        let row = match self.pick_op_site(op.as_str(), sites.into(), None, a.span) {
+            rows::OpPick::None => {
+                return self.refuse(a.span, format!("operator {}", op.as_str()));
+            }
+            pick if !arithmetic && op != Op::Exponential => {
+                return self.write_bits(op, pick, None, current, right, a.span);
+            }
+            rows::OpPick::Base(row) | rows::OpPick::Row(row) => row,
+        };
+        let value = if arithmetic {
+            arith_by(dictionary::active(), row, &current, &right)
+        } else {
+            power_by(row, &current, &right)
+        };
+        match value {
+            Some(value) => {
+                self.warn_of(row, a.span);
+                value
+            }
+            None => self.write_op(row, vec![current, right], a.span),
+        }
     }
 
     pub(super) fn binary(&mut self, b: &BinaryExpression<'_>) -> Py {
@@ -210,31 +255,49 @@ impl<'s> Lowerer<'s> {
     /// general row's answer its facts: a number (J88-2, J89-4a), an int in Int32 range of `&`, `|` and `^`, an
     /// index of `>>>` (J103-U6, B4).
     fn bitwise(&mut self, b: &BinaryExpression<'_>) -> Py {
-        use BinaryOperator as Op;
         let left = self.expr(&b.left);
         let right = self.expr(&b.right);
         let sites = rows::operand_sites(&left, &right, b);
-        let row = match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
-            rows::OpPick::None => return self.refuse_operator(b),
-            rows::OpPick::Row(row) => return self.write_big(row, left, right, b.span),
+        match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
+            rows::OpPick::None => self.refuse_operator(b),
+            pick => self.write_bits(b.operator, pick, fold_bits(b), left, right, b.span),
+        }
+    }
+
+    /// The site of the bitwise operator `op` as the row picked says it (`folded`: the answer for two literals).
+    fn write_bits(
+        &mut self,
+        op: BinaryOperator,
+        pick: rows::OpPick,
+        folded: Option<Py>,
+        left: Py,
+        right: Py,
+        span: Span,
+    ) -> Py {
+        use BinaryOperator as Op;
+        let row = match pick {
+            rows::OpPick::None => {
+                return self.refuse(span, format!("operator {}", op.as_str()));
+            }
+            rows::OpPick::Row(row) => return self.write_big(row, left, right, span),
             rows::OpPick::Base(row) => row,
         };
         let whole = matches!(row.helper(), "_js_band" | "_js_bor" | "_js_bxor");
         if !whole && !matches!(row.helper(), "_js_shl" | "_js_sar" | "_js_ushr") {
-            return self.write_op(row, vec![left, right], b.span);
+            return self.write_op(row, vec![left, right], span);
         }
         // J103-U6 (B4): one operand proven a BigInt: the BigInt operator, or its TypeError, so the row of two BigInts
         // writes it. An optimistic operand is taken for one, but not by a shift (it keeps its J88-2 lowering and fact).
         let optimistic = left.top || right.top;
         let big = if optimistic {
-            !matches!(b.operator, Op::ShiftLeft | Op::ShiftRight)
+            !matches!(op, Op::ShiftLeft | Op::ShiftRight)
         } else {
             left.is_bigint || right.is_bigint
         };
-        if big && let Some(row) = rows::bigint_row(b.operator.as_str()) {
-            return self.write_big(row, left, right, b.span);
+        if big && let Some(row) = rows::bigint_row(op.as_str()) {
+            return self.write_big(row, left, right, span);
         }
-        if let Some(folded) = fold_bits(b) {
+        if let Some(folded) = folded {
             return folded;
         }
         let value = Py {
@@ -921,18 +984,22 @@ pub(super) fn js_num(value: Py) -> Py {
     }
 }
 
-/// `left <op> right` for `+ - * / %` of a compound assignment (`a op= b`), from lowered operands: the core's own
-/// row, as the site of `a op b` chooses it. (No row of a host's is asked: J105-LM10, dictionary.md 5.4e.)
-pub(super) fn arith(op: BinaryOperator, left: Py, right: Py) -> Py {
-    let sites = [
-        rows::operand_site(&left, None),
-        rows::operand_site(&right, None),
-    ];
-    let sites = arith_sites(op, &left, &right, sites);
-    let core = dictionary::core();
-    rows::row_of(core, op.as_str(), sites.into())
-        .and_then(|row| arith_by(core, row, &left, &right))
-        .expect("the core has a row of each arithmetic operator, in the number model's words")
+/// `left ** right` as the row `row` says it, with the facts of Number::exponentiate (NaN, the infinities, -0 and a
+/// negative base as JS has them; two BigInts exactly); `None` where its helper is not the core's.
+fn power_by(row: &Meaning, left: &Py, right: &Py) -> Option<Py> {
+    if row.status != Status::Verified || row.helper() != "_js_pow" {
+        return None;
+    }
+    let value = Py {
+        is_num: left.is_num && right.is_num,
+        is_double: true,
+        ..Py::atom(format!("_js_pow({}, {})", left.code, right.code))
+    };
+    Some(if left.top || right.top {
+        value.with_fact(None)
+    } else {
+        value
+    })
 }
 
 /// Both operands are proven numbers a double holds, neither optimistic, and one is a proven float: Python's

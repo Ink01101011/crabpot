@@ -6,10 +6,9 @@
 //!   literal is held in a temporary (a line `_js_tN = ...` before a statement, a walrus
 //!   `(_js_uN := ...)` inside an expression), so it runs once; a name or a literal is read where it
 //!   stands, since nothing can run between its two reads (both are arguments evaluated before `v`).
-//! - **A compound operator is the binary operator's own lowering** (`combine`): `+ - * / %` through
-//!   `arith`, `**` through `_js_pow`, the shifts and bitwise operators through their int32/uint32
-//!   helpers (or the BigInt helpers for a proven BigInt operand). No bare Python operator meets an
-//!   operand that is not proven.
+//! - **A compound operator is the binary operator's own row** (`Lowerer::compound`, J105-LM5e): the row
+//!   the site of `target op v` would choose, written as that site writes it. No bare Python operator
+//!   meets an operand that is not proven.
 //! - **A logical assignment short-circuits**: `??=`, `||=` and `&&=` read the target once, and
 //!   neither evaluate the right side nor write (no setter, no frozen-object TypeError) when the
 //!   target is kept.
@@ -22,7 +21,7 @@
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
-use super::{ATOM, Lowerer, Py, Ret, arith, big_bitwise, len_idx, pad, py_str, returned, strip};
+use super::{ATOM, Lowerer, Py, pad, py_str, strip};
 
 /// An assignment target with TS's non-null `!` (and parentheses) erased from a member target.
 pub(super) enum Place<'b, 'a> {
@@ -102,80 +101,6 @@ fn writes_when(op: AssignmentOperator, v: &str) -> String {
     }
 }
 
-/// `left <op> right` from lowered operands, for every binary operator a compound assignment has:
-/// what `Lowerer::binary` writes for two operands that are not literals it folds.
-pub(super) fn combine(op: BinaryOperator, left: Py, right: Py) -> Py {
-    use BinaryOperator as Op;
-    match op {
-        Op::Exponential => {
-            // `**`: Number::exponentiate (NaN, the infinities, -0 and a negative base as JS has
-            // them) or two BigInts exactly (`_js_pow`).
-            let optimistic = left.top || right.top;
-            let value = Py {
-                is_num: left.is_num && right.is_num,
-                is_double: true,
-                ..Py::atom(format!("_js_pow({}, {})", left.code, right.code))
-            };
-            if optimistic {
-                value.with_fact(None)
-            } else {
-                value
-            }
-        }
-        Op::ShiftLeft | Op::ShiftRight => {
-            let (helper, big) = if op == Op::ShiftLeft {
-                ("_js_shl", "_js_big_shl")
-            } else {
-                ("_js_sar", "_js_big_sar")
-            };
-            if !left.top
-                && !right.top
-                && let Some(big) = big_bitwise(big, &left, &right)
-            {
-                return big;
-            }
-            returned(Ret::Num, format!("{helper}({}, {})", left.code, right.code))
-        }
-        Op::BitwiseAnd | Op::BitwiseOR | Op::BitwiseXOR | Op::ShiftRightZeroFill => {
-            let (helper, big) = match op {
-                Op::BitwiseAnd => ("_js_band", "_js_big_and"),
-                Op::BitwiseOR => ("_js_bor", "_js_big_or"),
-                Op::BitwiseXOR => ("_js_bxor", "_js_big_xor"),
-                _ => ("_js_ushr", "_js_big_ushr"),
-            };
-            if let Some(big) = big_bitwise(big, &left, &right) {
-                return big;
-            }
-            let value = Py {
-                is_int: true,
-                ..returned(Ret::Num, format!("{helper}({}, {})", left.code, right.code))
-            };
-            if op == Op::ShiftRightZeroFill {
-                len_idx(value)
-            } else {
-                value
-            }
-        }
-        _ => arith(op, left, right),
-    }
-}
-
-/// `target <op>= right` on a member (`o.k -= v`, `o[k] -= v`), whose current value `_js_get(..)` is
-/// never a proven number. J105-OPX: a `-` takes `_js_sub` (ToNumeric of both sides, two BigInts
-/// exactly, a mix JS's TypeError) where `combine` would write Python's own `-`, which raises
-/// for a string, `null`, `undefined` or an array. Every other operator is `combine`'s.
-fn combine_member(op: BinaryOperator, current: Py, right: Py) -> Py {
-    if op != BinaryOperator::Subtraction || (current.is_num && right.is_num) {
-        return combine(op, current, right);
-    }
-    let value = Py::atom(format!("_js_sub({}, {})", current.code, right.code));
-    if current.top || right.top {
-        value.with_fact(None)
-    } else {
-        value
-    }
-}
-
 /// The receiver and the key of a member target, lowered, each with the code that reads it again
 /// (itself for a name or a literal, else its temporary).
 struct Held {
@@ -186,6 +111,28 @@ struct Held {
 }
 
 impl Lowerer<'_> {
+    /// `compound` on a member (`o.k -= v`, `o[k] -= v`). J105-OPX: the difference with a current value that is
+    /// not a proven number carries no facts.
+    fn compound_member(
+        &mut self,
+        op: BinaryOperator,
+        current: Py,
+        right: Py,
+        a: &AssignmentExpression<'_>,
+    ) -> Py {
+        let plain = op == BinaryOperator::Subtraction && !(current.is_num && right.is_num);
+        let value = self.compound(op, current, right, a);
+        if !plain {
+            return value;
+        }
+        let bare = Py::new(value.code, value.prec);
+        if value.top {
+            bare.with_fact(None)
+        } else {
+            bare
+        }
+    }
+
     /// `o.k` / `o[k]` as an assignment target that is read before it is written: the receiver and
     /// the key evaluated once, in order. In a statement a temporary is a line before it (`lines`);
     /// in an expression (`lines` is `None`) a walrus, so `None` where a walrus cannot stand.
@@ -289,7 +236,7 @@ impl Lowerer<'_> {
         ));
         let right = self.expr(&a.right);
         // J105-FX4: a property a Python caller reads as it stands (`o.v += x`).
-        let value = combine_member(op, current, right);
+        let value = self.compound_member(op, current, right, a);
         let value = self.f64_out(&a.right, value);
         let helper = self.write_helper("_js_put", a.span.start);
         out.push(format!(
@@ -419,7 +366,7 @@ impl Lowerer<'_> {
                 held.object_again, held.key_again
             ));
             let right = self.expr(&a.right);
-            let value = combine_member(op, current, right);
+            let value = self.compound_member(op, current, right, a);
             let value = self.f64_out(&a.right, value);
             let helper = self.write_helper("_js_set", a.span.start);
             let code = format!("{helper}({}, {}, {})", held.object, held.key, value.code);
@@ -515,7 +462,7 @@ impl Lowerer<'_> {
         }
         if let Some(op) = compound_op(a.operator) {
             let right = self.expr(&a.right);
-            let value = combine_member(op, Py::atom(current.code), right);
+            let value = self.compound_member(op, Py::atom(current.code), right, a);
             let value = self.f64_out(&a.right, value);
             let code = write(self, &value.code);
             return Some(value_of(code, value));
@@ -607,7 +554,7 @@ impl Lowerer<'_> {
             .expect("a statement holds in lines");
         let current = Py::atom(format!("_js_ta_get({py}, {again})"));
         let right = self.expr(&a.right);
-        let value = combine_member(op, current, right);
+        let value = self.compound_member(op, current, right, a);
         out.push(format!("{p}_js_ta_put({py}, {k}, {})", value.code));
     }
 
@@ -633,7 +580,7 @@ impl Lowerer<'_> {
         if let Some(op) = compound_op(a.operator) {
             let current = Py::atom(format!("_js_ta_get({py}, {again})"));
             let right = self.expr(&a.right);
-            let value = combine_member(op, current, right);
+            let value = self.compound_member(op, current, right, a);
             // J105-FX4: the element read is a float, so the sum may be an integral float.
             let value = if value.code.starts_with("_js_double_out(") {
                 value
@@ -679,7 +626,7 @@ impl Lowerer<'_> {
             self.tmp += 1;
             let c = format!("_js_c{}", self.tmp);
             let right = self.expr(&a.right);
-            let value = combine_member(op, Py::atom(c.clone()), right);
+            let value = self.compound_member(op, Py::atom(c.clone()), right, a);
             // J105-FX4: a property a Python caller reads as it stands.
             let value = self.f64_out(&a.right, value);
             let binds = self.lambda_binds();

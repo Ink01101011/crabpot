@@ -74,7 +74,7 @@ impl<'s> Lowerer<'s> {
     /// wherever that is not the scope JS assigns: inside a lambda, callback, comprehension or
     /// generator expression, and for a name that is neither a local of the function being lowered
     /// nor a module-level `let` it writes (declared `global` there; J105-OP2). Every compound
-    /// operator is `combine`'s (J105-OP2). A member target is `member_assign_expr`'s (J105-OP2,
+    /// operator is `compound`'s (J105-OP2). A member target is `member_assign_expr`'s (J105-OP2,
     /// `lower/temps.rs`); destructuring is the statement form. The value is impure, so no expansion
     /// reads it twice, and `local_target` records the write (nonlocal, loop closures, hoisted
     /// views, facts).
@@ -197,7 +197,7 @@ impl<'s> Lowerer<'s> {
         if a.operator == AssignmentOperator::Assign && self.is_async_local(id) {
             self.allow_async_read(&a.right);
         }
-        // J105-OP2: every compound operator (`combine`).
+        // J105-OP2: every compound operator (`compound`).
         let op = compound_op(a.operator);
         let target = self.local_target(name, id.span);
         let x = target.code.clone();
@@ -235,7 +235,7 @@ impl<'s> Lowerer<'s> {
             }
             _ => {
                 let right = self.expr(&a.right);
-                combine(op.expect("compound operator"), target, right)
+                self.compound(op.expect("compound operator"), target, right, a)
             }
         };
         self.check_carried(name, &combined);
@@ -736,7 +736,7 @@ impl<'s> Lowerer<'s> {
             let key = m.property.name.as_str();
             let value = match compound_op(a.operator) {
                 None => self.expr(&a.right),
-                op => self.assigned_value(op, Py::atom(static_slot_read(&class, key)), &a.right),
+                op => self.assigned_value(op, Py::atom(static_slot_read(&class, key)), a),
             };
             out.push(format!(
                 "{}{}",
@@ -805,7 +805,7 @@ impl<'s> Lowerer<'s> {
                 self.mark_names(&a.right, false);
             }
         }
-        // J105-OP2: every compound operator (`combine`); the logical forms short-circuit.
+        // J105-OP2: every compound operator (`compound`); the logical forms short-circuit.
         if is_logical(a.operator) {
             self.logical_assign_stmt(a, indent, out);
             return;
@@ -817,14 +817,15 @@ impl<'s> Lowerer<'s> {
                 if op == Some(BinaryOperator::Addition) {
                     let one = self.is_code_point(&a.right);
                     let right = self.expr(&a.right);
-                    let value = arith(BinaryOperator::Addition, target.clone(), right.clone());
+                    let value =
+                        self.compound(BinaryOperator::Addition, target.clone(), right.clone(), a);
                     self.check_carried(id.name.as_str(), &value);
                     self.note_float(id.name.as_str(), &a.right, &value);
                     self.bind(id.name.as_str(), value.fact());
                     out.extend(str_append(&p, &target, &right, &value, one));
                     return;
                 }
-                let value = self.assigned_value(op, target.clone(), &a.right);
+                let value = self.assigned_value(op, target.clone(), a);
                 self.check_carried(id.name.as_str(), &value);
                 self.note_float(id.name.as_str(), &a.right, &value);
                 self.bind(id.name.as_str(), value.fact());
@@ -840,7 +841,7 @@ impl<'s> Lowerer<'s> {
             Place::Static(m) if self.class_this(&m.object) && self.static_this.is_none() => {
                 let target = self.this_member(m.property.name.as_str(), m.span);
                 // J105-FX4: a field a Python caller reads as it stands.
-                let value = self.put_value(op, target.clone(), &a.right);
+                let value = self.put_value(op, target.clone(), a);
                 // J105-CM1: a write to the class's getter-only accessor is Node's strict
                 // TypeError (`_js_put`), not Python's AttributeError.
                 if self
@@ -1133,31 +1134,36 @@ impl<'s> Lowerer<'s> {
         self.with_binding_facts(name, target)
     }
 
-    /// The value of `target = right` or `target op= right`.
     /// J105-FX4: the value a field or property write stores (`assigned_value`), int-when-exact as
     /// an exit value (`exit_expr`): the right side as it stands, or what a compound operator
     /// combines (`this.v += x`, an unproven `_js_add` that may answer `2.0`).
-    fn put_value(&mut self, op: Option<BinaryOperator>, target: Py, right: &Expression<'_>) -> Py {
+    fn put_value(
+        &mut self,
+        op: Option<BinaryOperator>,
+        target: Py,
+        a: &AssignmentExpression<'_>,
+    ) -> Py {
         match op {
-            None => self.exit_expr(right),
+            None => self.exit_expr(&a.right),
             Some(op) => {
-                let value = self.expr(right);
-                let value = combine(op, target, value);
-                self.f64_out(right, value)
+                let value = self.expr(&a.right);
+                let value = self.compound(op, target, value, a);
+                self.f64_out(&a.right, value)
             }
         }
     }
 
+    /// The value of `target = right` or `target op= right`.
     pub(super) fn assigned_value(
         &mut self,
         op: Option<BinaryOperator>,
         target: Py,
-        right: &Expression<'_>,
+        a: &AssignmentExpression<'_>,
     ) -> Py {
-        let value = self.expr(right);
+        let value = self.expr(&a.right);
         match op {
             None => value,
-            Some(op) => combine(op, target, value),
+            Some(op) => self.compound(op, target, value, a),
         }
     }
 }

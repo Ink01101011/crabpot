@@ -1234,8 +1234,13 @@ the base `_js_in` and `_js_delete` test for:
     its TypeError): rows `[bigint, any]` and `[any, bigint]` would be ambiguous (section 4.3).
   - Two small integer literals are folded (`1 << 3`, `2 ** 3`) only while the row is the core's.
   - A row with a helper these forms do not know is written as `py(a, b)`.
-  - The compound assignments (`+=`, `&=`, `**=`) and `++` / `--` ask no row at the site: `+= -= *= /= %=` take the core's
-    words, the rest still name the helpers in code (`combine`, `temps.rs`).
+- **Compound assignment** (J105-LM5e; `Lowerer::compound`). `target op= v` is the site of `target op v`: the same row, in the
+  same spelling, on every kind of target (a name, a member, a computed member, a Float64Array element, `this.x`, a private or a static
+  field; `super.x` is refused as an expression). The target is read once, before `v` is evaluated, and written after. A
+  literal guard can hold of `v` only.
+  - A counted loop writes its stride itself (`i = i + 1`) only while `+` of two numbers is the core's row (`rows::native_step`).
+  - `n **= m`, `n <<= m` and `n >>= m` of BigInts do not prove `n` a BigInt, so where `n` is a binding the site is the
+    general row's, whose helper is exact for BigInts.
 - **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
   722b5ed), so it has no row.
 
