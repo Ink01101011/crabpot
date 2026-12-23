@@ -675,9 +675,8 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
             ]
         return keys
     if not strings:
-        if isinstance(obj, (list, str, _JS_OBJECT_CLASS, _JsMap, _JsSet, _JsRegExp, bool, int, float, _JsBigInt)):
+        if isinstance(obj, _JsRegExp) or not _js_helper("_js_member_symbol_own")(obj):
             return []
-        raise TypeError(f"crabpot: the own symbols of {_js_ob_kind(obj)} are outside the subset")
     if enumerable_only:
         return _js_own_property_names(obj)
     if isinstance(obj, _JS_OBJECT_CLASS):

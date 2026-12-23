@@ -139,3 +139,9 @@ fn inherited_symbol_key() {
         fixture!("n1_string_keys_in", "mjs"),
     ]);
 }
+
+/// `Object.getOwnPropertySymbols` of a Date, a binary value or a promise is empty.
+#[test]
+fn own_symbols_of_builtins() {
+    agree(&[fixture!("n2_own_symbols", "mjs")]);
+}
