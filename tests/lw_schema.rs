@@ -1022,3 +1022,53 @@ fn i_load_rules() {
         "{err}"
     );
 }
+
+// ---- a general read row beside typed ones ----------------------------------------------------------
+
+/// The generated receivers of a read row are those `select` answers with the row: the general row
+/// (no `protos`) leaves strings and arrays to the typed rows, and is still tried on the rest.
+#[test]
+fn g_a_general_read_row_is_proven_beside_typed_ones() {
+    rows_pass("g", 3);
+    let recorded = |id: &str| -> Vec<String> {
+        std::fs::read_to_string(fixture("g").join(format!("proofs/{id}.node.jsonl")))
+            .unwrap()
+            .lines()
+            .filter_map(|l| l.strip_prefix("{\"id\": \"gen.recv.")?.split('"').next())
+            .map(str::to_string)
+            .collect()
+    };
+    // Two numbers, two booleans, two objects, two BigInts, two Maps, `undefined`, `null`: the full
+    // list without strings (2, 3) and arrays (6, 7), each case under its number there.
+    assert_eq!(
+        recorded("lw.g.length"),
+        [
+            "0", "1", "4", "5", "8", "9", "10", "11", "12", "13", "14", "15"
+        ]
+    );
+    assert_eq!(recorded("lw.g.length.string").len(), 7);
+    assert_eq!(recorded("lw.g.length.array").len(), 4);
+}
+
+/// Without the typed rows the general one is tried on every receiver.
+#[test]
+fn g_the_typed_rows_decide_what_the_general_one_is_tried_on() {
+    let dir = copy("g", "g-alone");
+    let config = dir.join("crabpot.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let general = &text[..text.find("# typed").unwrap()];
+    std::fs::write(&config, general).unwrap();
+    let outcomes = verify_all(&dir);
+    let missing: Vec<&str> = outcomes[0]
+        .1
+        .failures
+        .iter()
+        .filter(|f| f.reason.contains("the recording has no answer"))
+        .map(|f| f.case.as_str())
+        .collect();
+    assert_eq!(
+        missing,
+        ["gen.recv.2", "gen.recv.3", "gen.recv.6", "gen.recv.7"]
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

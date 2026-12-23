@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Status, V_ALL,
-    V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
+    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Site, Status,
+    V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
     V_OBJECT, V_STR, V_UNDEF,
 };
 
@@ -762,6 +762,14 @@ const MAPS: [&str; 2] = ["new Map([[1, 2]])", "new Map()"];
 /// The hard values of a set of value classes, in the fixed order. A class set that names
 /// "anything" (`any`, `defined`) gets the first two of each family (spec 5.2, the `any` row).
 fn hard_values(classes: u16) -> Vec<String> {
+    classed_values(classes)
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect()
+}
+
+/// `hard_values`, each with the value class it belongs to.
+fn classed_values(classes: u16) -> Vec<(String, u16)> {
     let mut out: Vec<(String, u16)> = Vec::new();
     let any = classes & (1 << 13) != 0;
     let take = |n: usize| if any { n } else { usize::MAX };
@@ -791,8 +799,7 @@ fn hard_values(classes: u16) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
     out.into_iter()
         .filter(|(_, c)| classes & c != 0)
-        .map(|(t, _)| t)
-        .filter(|t| {
+        .filter(|(t, _)| {
             let new = !seen.contains(t);
             seen.push(t.clone());
             new
@@ -845,7 +852,7 @@ fn proven_form(text: &str) -> String {
 
 /// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
 /// values, the others stay at the first value of their type. No randomness; at most 64.
-fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
+fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Case>, String> {
     if row.status != Status::Verified || row.js == Js::Op("delete".to_string()) {
         return Ok(Vec::new());
     }
@@ -891,23 +898,45 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
         }
     };
     // A method's receiver: each type in `protos` the generator knows, else `any`.
-    let receiver_values: Vec<String> = if let Js::Method(_) = row.js {
-        if row.protos.is_empty() {
-            typed_values(row.guard.receiver_values())
+    // J105-LM0c: of a read row (`x.k`), only the receivers `select` answers with this row: where a
+    // more specific row of the name holds (`.length` of a string beside the general `.length`), that
+    // row's own proof has the receiver. A case keeps the number it has in the full list.
+    let selected = |class: u16| {
+        let site = Site {
+            position: Position::Value,
+            receiver: class,
+            args: Vec::new(),
+            spread: false,
+            right: None,
+        };
+        !row.is_read()
+            || dictionary
+                .select(&row.js_text, &site)
+                .is_some_and(|chosen| chosen.id == row.id)
+    };
+    let receiver_values: Vec<(usize, String)> = if let Js::Method(_) = row.js {
+        let (classes, proven) = if row.protos.is_empty() {
+            let classes = row.guard.receiver_values();
+            (classes, classes != V_ALL)
         } else {
-            hard_values(
-                row.protos
-                    .iter()
-                    .filter_map(|p| proto_class(p))
-                    .fold(0, |a, b| a | b),
-            )
-        }
+            let protos = row.protos.iter().filter_map(|p| proto_class(p));
+            (protos.fold(0, |a, b| a | b), false)
+        };
+        classed_values(classes)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (_, class))| selected(*class))
+            .map(|(k, (t, _))| (k, if proven { proven_form(&t) } else { t }))
+            .collect()
     } else {
         Vec::new()
     };
+    if row.is_read() && receiver_values.is_empty() {
+        return Ok(Vec::new());
+    }
     let ordinary_receiver = receiver_values
         .first()
-        .cloned()
+        .map(|(_, t)| t.clone())
         .unwrap_or_else(|| "undefined".to_string());
     // J105-GE1 (5.4a): a literal-guarded argument with a value is held at its literal; J105-GEX
     // (GER B1): a kind-only one varies over the kind's hard values, each written as a literal.
@@ -917,7 +946,7 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
             None => first(row.guard.arg_values(i)),
         })
         .collect();
-    for (k, value) in receiver_values.iter().enumerate() {
+    for (k, value) in &receiver_values {
         let args: Vec<String> = ordinary.iter().take(min).cloned().collect();
         push(
             format!("gen.recv.{k}"),
@@ -1648,7 +1677,11 @@ pub fn verify_row_with(
     let generated = if nondeterministic || !setup.generated {
         Vec::new()
     } else {
-        generate(row)?
+        let layer = setup.host.dictionary.as_ref();
+        generate(
+            row,
+            layer.map_or_else(dictionary::core, |layer| layer.dictionary),
+        )?
     };
     cases.extend(generated);
     outcome.cases = cases.len();
@@ -2680,8 +2713,8 @@ mod tests {
     #[test]
     fn the_generator_is_deterministic_and_bounded() {
         let row = dictionary::core().static_call("Math", "round").unwrap();
-        let a = generate(row).unwrap();
-        let b = generate(row).unwrap();
+        let a = generate(row, dictionary::core()).unwrap();
+        let b = generate(row, dictionary::core()).unwrap();
         let ids = |v: &[Case]| v.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(&a), ids(&b));
         assert!(!a.is_empty() && a.len() <= MAX_CASES);

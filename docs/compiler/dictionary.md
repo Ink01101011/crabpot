@@ -410,7 +410,10 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   static, a typed array's, a path's row (D)). A row with no `when.receiver` meets every receiver,
   `null`, `undefined` and a class instance with a member `k` included: its helper must answer for
   each as JS does, or refuse loudly. A receiver whose fact is optimistic proves nothing (section 3),
-  and the answer then claims nothing either.
+  and the answer then claims nothing either. A general row beside a typed one of its name needs no
+  `protos` for its proof: `dict verify` generates for a read row only the receivers the row itself is
+  selected for (J105-LM0c), and the typed row's proof has the others. The general row's `returns` is
+  `"any"`, as an object may hold anything under the name.
 
 - **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts
   the lowering's `len_idx` adds (`is_int`, `is_idx`), so `.length` of a proven string written by a row
