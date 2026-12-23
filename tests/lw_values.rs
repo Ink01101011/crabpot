@@ -218,3 +218,55 @@ fn m05_an_alias_reads_as_before() {
         ["global.Map.value", "map.prototype.value"]
     );
 }
+
+// ---- M03: process --------------------------------------------------------------------------------
+
+#[test]
+fn m03_process_env_and_pid_are_rows() {
+    for (source, row) in [
+        ("export const x = [process.env];", "process.env.value"),
+        ("export const x = [process.env.HOME];", "process.env.value"),
+        (
+            "export const f = (k: string): any => process.env[k];",
+            "process.env.value",
+        ),
+        ("export const x = [process.pid];", "process.pid.value"),
+    ] {
+        assert_eq!(selected(source), [row], "{source}");
+    }
+    let code = with_row(
+        "py      = \"_js_node_pid\"",
+        "py      = \"_js_node_languages\"",
+        "export const x = [process.pid];",
+    );
+    assert!(code.contains("[_js_node_languages()]"), "{code}");
+}
+
+/// The host layer wins: a host's `process.env` / `process.pid` adapter writes the site, no row does.
+#[test]
+fn m03_a_host_adapter_wins() {
+    let dir = std::env::temp_dir().join(format!("crabpot-lw-values-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("adapters.py"),
+        "def host_env(name):\n    return name\n\n\ndef host_pid():\n    return 7\n",
+    )
+    .unwrap();
+    let text = "adapter_source = \"adapters.py\"\n[[adapter]]\nname = \"process.env\"\npy_name = \"host_env\"\nkind = \"function\"\nwhy = \"test\"\n[[adapter]]\nname = \"process.pid\"\npy_name = \"host_pid\"\nkind = \"function\"\nwhy = \"test\"\n";
+    let host = crabpot::Host::parse(text, &dir).unwrap();
+    let modules = crabpot::compile_modules(
+        &[(
+            "src/v.ts",
+            "export const x = [process.env.HOME, process.pid];",
+        )],
+        &options(host),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(
+        modules[0].code.contains("[host_env(\"HOME\"), host_pid()]"),
+        "{}",
+        modules[0].code
+    );
+    assert!(modules[0].selected_rows.is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

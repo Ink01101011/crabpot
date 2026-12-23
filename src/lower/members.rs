@@ -207,7 +207,7 @@ impl<'s> Lowerer<'s> {
         }
         if self.is_process_env(&m.object) {
             let key = py_str(m.property.name.as_str());
-            return self.process_env_read(key, m.span);
+            return self.process_env_read(key, m.object.span());
         }
         // J90-3: a constant of a namespace-imported Node module (`path.sep`): its adapter
         // row, read by name. Anything else of the namespace stays refused below.
@@ -247,12 +247,7 @@ impl<'s> Lowerer<'s> {
         {
             let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
                 // J105-NG1: without a host row, the live view of the environment (`_JsNodeEnv`).
-                return Py {
-                    pure: true,
-                    no_null: true,
-                    no_undef: true,
-                    ..Py::atom("_JS_NODE_ENV")
-                };
+                return self.process_env(m.span);
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
@@ -267,8 +262,10 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.pid") else {
-                // J105-NG1: without a host row, the running process's id.
-                return returned(Ret::Num, "_js_node_pid()".to_string());
+                // J105-NG1: without a host row, the running process's id. J105-LM1 (M03): its row.
+                return self
+                    .member_row("process", "pid", m.span)
+                    .unwrap_or_else(|| self.refuse(id.span, "global process"));
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
@@ -521,7 +518,7 @@ impl<'s> Lowerer<'s> {
         // J87-3: `process.env[name]`, through the adapter.
         if self.is_process_env(&m.object) {
             let key = self.expr(&m.expression);
-            return self.process_env_read(key.code, m.span);
+            return self.process_env_read(key.code, m.object.span());
         }
         // J89-3: an element of a Float64Array: a float, or `undefined` for a key that is
         // not a valid index (`_js_ta_get`); in the proven copy of a counted loop, at the
@@ -949,14 +946,27 @@ impl<'s> Lowerer<'s> {
                     if p.name == "process" && !self.is_local("process")))
     }
 
+    /// J105-LM1 (M03): `process.env` without a host adapter: its row, an object.
+    fn process_env(&mut self, span: Span) -> Py {
+        match self.member_row("process", "env", span) {
+            Some(env) => Py {
+                no_null: true,
+                no_undef: true,
+                ..env
+            },
+            None => self.refuse(span, "global process"),
+        }
+    }
+
     /// J87-3: a read of the process environment (`adapters.rs`, `process.env`): a string, or
     /// `undefined` when the variable is unset. J105-NG1: without a host row, the core's live view
-    /// of `os.environ` (`_JsNodeEnv`).
-    fn process_env_read(&mut self, key: String, _span: Span) -> Py {
+    /// of `os.environ` (`_JsNodeEnv`). `span` is the `process.env` read.
+    fn process_env_read(&mut self, key: String, span: Span) -> Py {
         let Some(adapter) = self.ctx.adapters.global("process.env") else {
+            let env = self.process_env(span);
             return Py {
                 no_null: true,
-                ..Py::atom(format!("_js_get(_JS_NODE_ENV, {key})"))
+                ..Py::atom(format!("_js_get({}, {key})", env.code))
             };
         };
         self.imports
