@@ -548,14 +548,10 @@ impl<'s> Lowerer<'s> {
                 is_null: true,
                 ..Py::atom("None")
             }),
-            Expression::Identifier(id)
-                if id.name == "undefined" && self.names_global("undefined") =>
-            {
-                Some(Py {
-                    is_undef: true,
-                    ..Py::atom("_JS_UNDEFINED")
-                })
-            }
+            Expression::Identifier(id) if self.is_undefined(id) => Some(Py {
+                is_undef: true,
+                ..Py::atom("_JS_UNDEFINED")
+            }),
             _ => None,
         };
         if let Some(sentinel) = literal(right) {

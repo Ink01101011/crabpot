@@ -1052,8 +1052,8 @@ impl<'s> Lowerer<'s> {
         let Expression::ComputedMemberExpression(read) = strip(&c.consequent) else {
             return None;
         };
-        let undefined = matches!(strip(&c.alternate), Expression::Identifier(u)
-            if u.name == "undefined" && self.names_global("undefined"));
+        let undefined =
+            matches!(strip(&c.alternate), Expression::Identifier(u) if self.is_undefined(u));
         let same_name = |a: &Expression<'_>, b: &Expression<'_>| matches!((strip(a), strip(b)), (Expression::Identifier(x), Expression::Identifier(y)) if x.name == y.name);
         let same_key = same_name(key, &read.expression)
             || matches!((strip(key), strip(&read.expression)),

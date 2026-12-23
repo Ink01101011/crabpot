@@ -95,7 +95,27 @@ const PHRASES: &[(&str, &str, &[&str])] = &[
     (
         "return Object.hasOwn(x, y) ? x[y] : undefined;",
         "_js_own_get(x, y)",
-        &["object.hasOwn"],
+        &["object.hasOwn", "global.undefined.value"],
+    ),
+    (
+        "return x === undefined;",
+        "x is _JS_UNDEFINED",
+        &["global.undefined.value", "op.strict-eq.undefined"],
+    ),
+    (
+        "return undefined !== x;",
+        "x is not _JS_UNDEFINED",
+        &["global.undefined.value"],
+    ),
+    (
+        "return x == undefined;",
+        "_js_is_nullish(x)",
+        &["global.undefined.value"],
+    ),
+    (
+        "switch (x) { case undefined: return 1; default: return 2; }",
+        "_JS_UNDEFINED",
+        &["global.undefined.value"],
     ),
     (
         "return new Map(Object.entries(x));",
