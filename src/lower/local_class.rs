@@ -104,7 +104,10 @@ impl Lowerer<'_> {
         self.in_generator = saved_generator;
         self.breaks = saved_breaks;
         self.loops = saved_loops;
-        let frame = self.def_frames.pop().expect("pushed above");
+        let mut frame = self.def_frames.pop().expect("pushed above");
+        // J105-G1X (G1R B1): the class's own name, read in its body, is its inner binding (the
+        // class the maker below returns), not the loop's per-iteration one it is declaring.
+        let reads_itself = frame.reads.remove(&name);
         let writes = self.defs.pop().map(|(_, w)| w).unwrap_or_default();
         let globals = self.def_globals.pop().unwrap_or_default();
         let in_loop = self.breaks.contains(&BreakTarget::Loop)
@@ -145,15 +148,18 @@ impl Lowerer<'_> {
             );
             return;
         }
-        let (p, made) = if binds.is_empty() {
+        // J105-G1X (G1R B1): in a loop, a class that names itself is made by its maker even with
+        // no binding to take, so its methods read the class of their own iteration.
+        let (p, made) = if binds.is_empty() && !(in_loop && reads_itself) {
             (pad(indent), None)
         } else {
             let maker = format!("_js_class_{py}");
-            out.push(format!(
-                "{}def {maker}(*, {}):",
-                pad(indent),
-                binds.join(", ")
-            ));
+            let params = if binds.is_empty() {
+                String::new()
+            } else {
+                format!("*, {}", binds.join(", "))
+            };
+            out.push(format!("{}def {maker}({params}):", pad(indent)));
             (pad(indent + 1), Some(maker))
         };
         out.extend(

@@ -17196,9 +17196,12 @@ impl<'s> Lowerer<'s> {
                 // J105-G1A (row 1): `C.m(...)`, a static method of a function-local class `C`.
                 if let Expression::Identifier(object) = strip(&m.object)
                     && !is_cast(&c.callee)
-                    && let Some(py) =
-                        self.local_static(object.name.as_str(), object.span.start, method)
+                    && self
+                        .local_static(object.name.as_str(), object.span.start, method)
+                        .is_some()
                 {
+                    // J105-G1X (G1R B1): read as an identifier is (`local_ctor`'s note).
+                    let py = self.resolve(object.name.as_str(), object.span).code;
                     self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
@@ -19130,7 +19133,10 @@ impl<'s> Lowerer<'s> {
         let Some(class) = class else {
             // J105-G1A (row 1): `new C(...)` of a function-local class nothing reassigns: the
             // class itself, as a module class's `new` is.
-            if let Some(py) = self.local_ctor(id.name.as_str(), id.span.start) {
+            // J105-G1X (G1R B1): the name is read as an identifier is (`resolve`), so a closure's
+            // reads, its loop's per-iteration binding and a block twin's check see it.
+            if self.local_ctor(id.name.as_str(), id.span.start).is_some() {
+                let py = self.resolve(id.name.as_str(), id.span).code;
                 self.spread_call = true;
                 let Some(args) = self.args(&n.arguments, None, false) else {
                     return Py::atom("None");
@@ -29269,6 +29275,21 @@ fn loop_decls_in(
     let span_of = |span: Span| (span.start, span.end);
     match s {
         Statement::VariableDeclaration(v) => declaration(v, false, scope, depth, out),
+        // J105-G1X (G1R B1): a class declaration binds its name as a block's `const` does, one
+        // binding per iteration (a closure of the loop that names the class binds it).
+        Statement::ClassDeclaration(c) => {
+            if let Some(id) = &c.id {
+                let decl = LoopDecl {
+                    is_const: true,
+                    end: c.span.end,
+                    head: false,
+                    start: scope.0,
+                    scope_end: scope.1,
+                    depth,
+                };
+                out.entry(id.name.to_string()).or_default().push(decl);
+            }
+        }
         Statement::BlockStatement(b) => {
             for s in &b.body {
                 loop_decls_in(s, span_of(b.span), depth + 1, out);

@@ -585,3 +585,53 @@ fn cls28_typed_twin() {
 fn cls29_arrow_class_this() {
     answers_as_node("cls29_arrow_class_this");
 }
+
+// ---- J105-G1X (G1R B1): a closure that names a function-local class reaches the class of its
+// own loop iteration and of its own block (Node's answer), never the last one made.
+
+#[test]
+fn cls30_loop_closure_names_class() {
+    answers_as_node("cls30_loop_closure_names_class");
+}
+
+#[test]
+fn cls31_loop_closure_reads_class() {
+    answers_as_node("cls31_loop_closure_reads_class");
+}
+
+#[test]
+fn cls32_loop_closure_static_call() {
+    answers_as_node("cls32_loop_closure_static_call");
+}
+
+#[test]
+fn cls33_sibling_blocks_new() {
+    answers_as_node("cls33_sibling_blocks_new");
+}
+
+#[test]
+fn cls34_sibling_blocks_static() {
+    answers_as_node("cls34_sibling_blocks_static");
+}
+
+#[test]
+fn cls35_nested_loops() {
+    answers_as_node("cls35_nested_loops");
+}
+
+/// A loop class that names itself (no other binding of its loop): made by its maker, so each
+/// instance's method answers its own iteration's class.
+#[test]
+fn cls36_loop_class_names_itself() {
+    answers_as_node("cls36_loop_class_names_itself");
+}
+
+/// A closure made before the class declaration it names, in the same iteration: Python cannot
+/// bind that iteration's class there, so it is refused at compile time (never the previous one).
+#[test]
+fn cls37_loop_closure_before_class() {
+    refused(
+        "cls37_loop_closure_before_class",
+        "it reads `K` before its declaration is complete",
+    );
+}
