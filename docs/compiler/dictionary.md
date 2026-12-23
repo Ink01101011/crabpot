@@ -1245,6 +1245,11 @@ the base `_js_in` and `_js_delete` test for:
   - A counted loop writes its stride itself (`i = i + 1`) only while `+` of two numbers is the core's row (`rows::native_step`).
   - `n **= m`, `n <<= m` and `n >>= m` of BigInts do not prove `n` a BigInt, so where `n` is a binding the site is the
     general row's, whose helper is exact for BigInts.
+- **`++` and `--` ask no row** (J105-LM5e), prefix or postfix, on any target, for a BigInt too. JS defines `x++` as ToNumeric(x), then
+  Number::add with 1 or BigInt::add with 1n. ToNumeric has no operator of its own (`+x` is ToNumber, which throws for a BigInt), and `x + 1` is
+  another operation (it concatenates a string), so neither the row of `+x` nor one of `x + 1` says what `x++` means: a host that refuses or
+  replaces `+` does not change it. The lowering writes `_js_inc` / `_js_dec`, `_js_num(x + 1)` for a proven number, or the one call that reads,
+  converts and writes a member (`_js_prop_update`, `_js_update_at`, `_js_ta_update`, `_js_private_update`).
 - **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
   722b5ed), so it has no row.
 

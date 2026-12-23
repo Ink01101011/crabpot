@@ -377,3 +377,43 @@ fn another_helper_decides_when_a_logical_assignment_writes() {
         assert_eq!(run(op, &other, id), wanted, "{op}");
     }
 }
+
+/// `++` and `--` are ToNumeric, then one more or less: no row of `+`, `-` or `+x` answers them, for a BigInt neither.
+#[test]
+fn an_update_asks_no_row() {
+    let pair = |types: &str| format!("when = {{ args = [\"{types}\", \"{types}\"] }}\n");
+    let hosts = [
+        host(&row("+", "op.add.same-number", &pair("number"), None)),
+        host(&row("+", "op.add.bigint", &pair("bigint"), None)),
+        host(&row("-", "op.sub.same-number", &pair("number"), None)),
+        host(&row("unary+", "op.unary-plus", "", None)),
+        changed("op.add", "_js_add", "_js_sub")[1].clone(),
+        changed("op.sub", "_js_sub", "_js_add")[1].clone(),
+    ];
+    for update in ["@@", "--"].map(|op| op.replace('@', "+")) {
+        let mut sources = vec![];
+        for one in ["3", "3n", "'3'", "x"] {
+            sources.push(function(&format!(
+                "let n = {one};\n  n{update};\n  {update}n;\n  o.push(n{update}, {update}n);\n  return n;"
+            )));
+        }
+        for target in ["o.k", "o[x]"] {
+            sources.push(function(&format!(
+                "{target}{update};\n  return [{target}{update}, {update}{target}];"
+            )));
+        }
+        for target in ["this.v", "this.#p", "c.#p", "C.s", "C.#t"] {
+            sources.push(method(&format!(
+                "{target}{update};\n    return [{target}{update}, {update}{target}];"
+            )));
+        }
+        for src in sources {
+            let (code, ids) = compile(&src, &core()).unwrap_or_else(|e| panic!("{src}{e}"));
+            assert!(!ids.iter().any(|id| id.starts_with("op.")), "{src}{ids:?}");
+            for host in &hosts {
+                let (same, _) = compile(&src, host).unwrap_or_else(|e| panic!("{src}{e}"));
+                assert_eq!(same, code, "{src}");
+            }
+        }
+    }
+}
