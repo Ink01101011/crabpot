@@ -52,3 +52,9 @@ fn a_descriptor_inherits_fields() {
         fixture!("r6_in_regexp"),
     ]);
 }
+
+/// `const { a, ...r } = o` runs each getter once, in order, and re-reads what an earlier getter deleted.
+#[test]
+fn object_rest_runs_each_getter_once() {
+    agree(&[fixture!("r5_rest"), fixture!("r5_proxy")]);
+}

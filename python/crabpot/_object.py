@@ -689,13 +689,14 @@ def _js_ob_keys(obj):
     return _js_ob_own_keys(obj, True, False, True)
 
 
-def _js_ob_enumerable_entries(obj):
+def _js_ob_enumerable_entries(obj, taken=()):
     """The own enumerable properties, strings then symbols, each read with [[Get]] at its turn (so
     a getter runs): what spread and `Object.assign` copy (3.3, o24, o68). A key deleted by an
-    earlier getter is skipped, as CopyDataProperties re-reads each descriptor."""
+    earlier getter is skipped, as CopyDataProperties re-reads each descriptor; so is one in `taken`
+    (a pattern's `...rest`), unread."""
     out = []
     for key in _js_ob_own_keys(obj, True, True, True):
-        prop = _js_ob_own(obj, key)
+        prop = None if key in taken else _js_ob_own(obj, key)
         if prop is not None and prop.enumerable:
             out.append((key, _js_ob_get(obj, key, obj)))
     return out
@@ -2473,12 +2474,15 @@ def _js_ob_json_own(value):
     return "{" + ",".join(parts) + "}"
 
 
-def _js_ob_spread(value):
+def _js_ob_spread(value, taken=()):
     """J105-RF1 (object model 3.3, o24, o68) / RF2 (7.1): `{...value}` of an object with a side
     record (getters run, values copied) or a proxy (CopyDataProperties, each enumerable own key
     read in turn); an enumerable symbol key would be copied too, which a plain `dict` cannot hold
     (rule R). (J105-RFX: moved from the core's `_js_spread`.)"""
-    pairs = value._px_enumerable_entries() if isinstance(value, _JsProxyBase) else _js_ob_enumerable_entries(value)
+    if isinstance(value, _JsProxyBase):
+        pairs = value._px_enumerable_entries(taken)
+    else:
+        pairs = _js_ob_enumerable_entries(value, taken)
     if any(type(key) is _JsSymbol for key, _ in pairs):
         raise _js_ob_rule_r()
     return dict(pairs)

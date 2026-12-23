@@ -6976,11 +6976,12 @@ def _js_for_of(value, text, call):
 def _js_object_rest(value, taken):
     """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
     enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`
-    order. The subset has no symbol keys and no own accessors, so there is nothing else to copy."""
-    if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
-        # J105-RF1: the rest would copy an enumerable symbol key too, which a `dict` cannot hold.
-        if any(type(key) is _JsSymbol for key, _ in _js_ob_enumerable_entries(value)):
-            raise _js_ob_rule_r()
+    order."""
+    if type(value) is not dict and (
+        ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
+        or isinstance(value, _JsProxyBase)
+    ):
+        return _js_ob_spread(value, taken)
     return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
 
 
