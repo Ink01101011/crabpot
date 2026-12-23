@@ -29,12 +29,14 @@ mod array_holes;
 mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
 mod fn_arguments;
+mod globals;
 mod patterns;
 mod reflect_values;
 mod regex;
 mod rows;
 mod temps;
 mod text;
+use globals::*;
 pub use regex::translate_regex;
 pub(crate) use regex::{ascii_pattern, group_depth, has_bad_control_escape};
 use text::*;
@@ -658,14 +660,6 @@ const INLINE_ASYNC_REFUSAL: &str =
 /// J105-NGX (NGR M1): a block binding named like an NG1 global: name, its scope's range, its function's range, span.
 type BlockShadow = (String, (u32, u32), (u32, u32), Span);
 
-/// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
-/// function scope, so a binding of one of these names in a nested block would leak into every
-/// use of the global after the block; such a binding is refused where it is declared.
-/// J105-NGX (NGR M1): the globals J105-NG1 made mapped (rows `global.escape`, `global.unescape`,
-/// `global.self.value`, `global.global.value`, `global.navigator.value`); a block binding of one compiled
-/// before NG1 and compiles again, unless the module names the global outside the binding's scope.
-const NG1_SCOPED_GLOBALS: [&str; 5] = ["escape", "unescape", "self", "global", "navigator"];
-
 /// J105-NGX (NGR M1): the byte offsets in `code` (comments already blanked) where `name` stands as an
 /// identifier token, except a member name after a single `.` (`...name` is a spread of it). Strings, templates
 /// and regexes are read as code too (telling a regex from a division needs the parser): their text can only add
@@ -691,13 +685,6 @@ fn identifier_offsets(code: &str, name: &str) -> Vec<usize> {
         i += 1;
     }
     out
-}
-
-fn is_mapped_global(name: &str) -> bool {
-    // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
-    // of the core dictionary (`dictionary/ecma/global.toml`).
-    let d = dictionary::active();
-    d.is_global_row(name) || d.is_namespace(name) || d.is_reserved_global(name)
 }
 
 /// J105-DX2: what a dictionary row's `returns` lets the lowering assume (`Ret`); `function` (VR)
@@ -735,30 +722,6 @@ fn ret_of(returns: Option<Returns>) -> Ret {
         Some(Returns::Match) => Ret::Match,
         Some(Returns::Any | Returns::Function) | None => Ret::Any,
     }
-}
-
-/// J86-R finding 3 (J105-DX2: the core dictionary's `builtin-methods` lists, formerly
-/// `JS_METHOD_NAMES`): every method a builtin prototype the subset can reach carries (String,
-/// Array, Map, Set, RegExp, Number, Function, Object.prototype), whether or not `METHODS` can call
-/// it. A member with one of these names, or a name a compiled or adapter class declares as a
-/// method, is CALLABLE, and may only be named as the callee of a direct call: read as a value it is
-/// a function in JS (`this` unbound on a later call, identical on every read) and something else in
-/// Python (a fresh bound method, or `undefined`). crabpot has no type checker, so the name decides,
-/// on every receiver: a refusal is the side that cannot be wrong. `length` and `size` are data, not
-/// here.
-fn is_js_method_name(name: &str) -> bool {
-    dictionary::active().is_builtin_method_name(name)
-}
-
-/// J105-DX2: `name` has an unguarded method row (the former `METHODS`).
-fn is_method_row(name: &str) -> bool {
-    dictionary::active().method(name).is_some()
-}
-
-/// J103-U3: the runtime's `_JS_OBJECT_PROTO_NAMES` (J105-DX2: the core dictionary's
-/// `object-prototype` list): the names a plain object inherits from `Object.prototype`.
-fn is_object_proto_name(name: &str) -> bool {
-    dictionary::active().is_object_proto_name(name)
 }
 
 /// J105-CM1 (C05): whether a member the class assigns but never declares may be an attribute of
@@ -7133,40 +7096,6 @@ impl<'s> Lowerer<'s> {
             && !self.catch_params.iter().any(|(n, _)| n == name)
     }
 
-    /// J105-SCX (MOR f13): `name` at `pos` is bound only by block declarations of the functions
-    /// around it, none in reach (`scope_of`), by nothing at module level, and is no property of
-    /// Node's `globalThis` (`NODE_GLOBALS`): an unresolvable reference.
-    fn undeclared_global(&self, name: &str, pos: u32) -> bool {
-        self.is_scoped(name)
-            && self.scope_of(name, pos).is_none()
-            && !self.globals.contains_key(name)
-            && !self.node_imports.contains_key(name)
-            && !self.catch_params.iter().any(|(n, _)| n == name)
-            && !self.renames.iter().any(|(n, _)| n == name)
-            && NODE_GLOBALS.binary_search(&name).is_err()
-    }
-
-    /// A module-level name read as a value. J87: a module function read anywhere but as a direct
-    /// callee needs its guarded entry; a frozen array read anywhere but a destructuring `for-of`
-    /// escapes; a module value `const` carries what its initializer proved.
-    fn global_read(&mut self, name: &str, _span: Span, escapes: bool) -> Py {
-        let py = self.globals[name].clone();
-        if self.sigs.get(name).is_some_and(Sig::typed) {
-            self.observed.wrapped.insert(name.to_string());
-        }
-        if self.sigs.contains_key(name) {
-            self.observed.fn_values.insert(name.to_string());
-        }
-        if escapes && self.frozen.contains(name) {
-            self.observed.escaped.insert(name.to_string());
-        }
-        let read = Py {
-            pure: true,
-            ..Py::atom(py)
-        };
-        self.with_binding_facts(name, read)
-    }
-
     /// J87: lower `e`, a read whose value cannot escape when `e` is a local: the object of a
     /// literal index, the operand of a nullish or truthiness test.
     fn peek(&mut self, e: &Expression<'_>) -> Py {
@@ -7390,90 +7319,6 @@ impl<'s> Lowerer<'s> {
 
     fn is_local(&self, name: &str) -> bool {
         self.scopes.iter().any(|scope| scope.contains(name)) || self.globals.contains_key(name)
-    }
-
-    /// ADLC B3 (#27), R2.22: `name` is the host's own global, not a local, a module name, an
-    /// import or a class of this program.
-    fn is_host_global(&self, name: &str) -> bool {
-        !self.is_local(name)
-            && !self.sigs.contains_key(name)
-            && !self.classes.contains_key(name)
-            && !self.namespaces.contains_key(name)
-    }
-
-    /// J105-FM4 (FM1 spec 7.1): the builtin `name` names here: the unshadowed global itself when it
-    /// has a value row, or the builtin a `const` alias of it was bound to (still unshadowed here).
-    fn builtin_named(&self, name: &str) -> Option<String> {
-        if self.is_host_global(name) {
-            return self.builtin_value(name).then(|| name.to_string());
-        }
-        let key = self.var_key(name)?;
-        let builtin = match self.builtin_aliases.get(&key) {
-            Some(builtin) => builtin,
-            None if !self.is_scoped(name) => self.module_builtin_inits.get(name)?,
-            None => return None,
-        };
-        (self.is_host_global(builtin) && self.builtin_value(builtin)).then(|| builtin.clone())
-    }
-
-    /// J105-FM4 (FM1 spec 7.3): the builtin constructor `x instanceof name` tests, unshadowed (or
-    /// through a `const` alias): one whose instances the subset makes, or `Object` / `Function`.
-    fn instanceof_builtin(&self, name: &str) -> Option<String> {
-        let builtin = match self.builtin_alias(name) {
-            Some(builtin) => builtin,
-            None if self.is_host_global(name) => name.to_string(),
-            None => return None,
-        };
-        matches!(
-            builtin.as_str(),
-            "Object"
-                | "Function"
-                | "String"
-                | "Number"
-                | "Boolean"
-                | "Array"
-                | "Date"
-                | "Map"
-                | "Set"
-                | "ArrayBuffer"
-                | "DataView"
-                | "Uint8Array"
-                | "Uint32Array"
-        )
-        .then_some(builtin)
-    }
-
-    /// J105-FM4: `<Builtin>.prototype` as a value, only ever compared by identity: a stand-in no
-    /// value of the subset is (`Object.prototype` has its own arm). Reading through it is refused
-    /// (`_js_get` of a stand-in), so it is written only where it is an operand of `===` / `!==`.
-    fn builtin_prototype(&mut self, builtin: &str) -> Option<Py> {
-        if !self.proto_operand {
-            return None;
-        }
-        matches!(
-            builtin,
-            "Number"
-                | "String"
-                | "Boolean"
-                | "Array"
-                | "Function"
-                | "Date"
-                | "RegExp"
-                | "Map"
-                | "Set"
-        )
-        .then(|| Py {
-            pure: true,
-            ..Py::atom(format!("_js_builtin_prototype({})", py_str(builtin)))
-        })
-    }
-
-    /// J105-FM4: the builtin a `const` alias `name` (not the global itself) stands for.
-    fn builtin_alias(&self, name: &str) -> Option<String> {
-        if self.is_host_global(name) {
-            return None;
-        }
-        self.builtin_named(name)
     }
 
     /// ADLC B3 (#27), R2.22: `structuredClone` or `globalThis.structuredClone`, the one global
@@ -30195,162 +30040,3 @@ fn bracket_closes_at_end(code: &str) -> bool {
     }
     false
 }
-
-/// J105-SCX (MOR f13): every identifier-named property of `globalThis` and its prototype chain in
-/// an ES module of Node v26.13.0, sorted (recorded with `J105-SCX-scripts/harness/node_globals.mjs`).
-/// A name here is never an unresolvable reference, so `typeof` of it is not answered statically.
-const NODE_GLOBALS: &[&str] = &[
-    "AbortController",
-    "AbortSignal",
-    "AggregateError",
-    "Array",
-    "ArrayBuffer",
-    "AsyncDisposableStack",
-    "Atomics",
-    "BigInt",
-    "BigInt64Array",
-    "BigUint64Array",
-    "Blob",
-    "Boolean",
-    "BroadcastChannel",
-    "Buffer",
-    "ByteLengthQueuingStrategy",
-    "CloseEvent",
-    "CompressionStream",
-    "CountQueuingStrategy",
-    "Crypto",
-    "CryptoKey",
-    "CustomEvent",
-    "DOMException",
-    "DataView",
-    "Date",
-    "DecompressionStream",
-    "DisposableStack",
-    "Error",
-    "ErrorEvent",
-    "EvalError",
-    "Event",
-    "EventTarget",
-    "File",
-    "FinalizationRegistry",
-    "Float16Array",
-    "Float32Array",
-    "Float64Array",
-    "FormData",
-    "Function",
-    "Headers",
-    "Infinity",
-    "Int16Array",
-    "Int32Array",
-    "Int8Array",
-    "Intl",
-    "Iterator",
-    "JSON",
-    "Map",
-    "Math",
-    "MessageChannel",
-    "MessageEvent",
-    "MessagePort",
-    "NaN",
-    "Navigator",
-    "Number",
-    "Object",
-    "Performance",
-    "PerformanceEntry",
-    "PerformanceMark",
-    "PerformanceMeasure",
-    "PerformanceObserver",
-    "PerformanceObserverEntryList",
-    "PerformanceResourceTiming",
-    "Promise",
-    "Proxy",
-    "QuotaExceededError",
-    "RangeError",
-    "ReadableByteStreamController",
-    "ReadableStream",
-    "ReadableStreamBYOBReader",
-    "ReadableStreamBYOBRequest",
-    "ReadableStreamDefaultController",
-    "ReadableStreamDefaultReader",
-    "ReferenceError",
-    "Reflect",
-    "RegExp",
-    "Request",
-    "Response",
-    "Set",
-    "SharedArrayBuffer",
-    "Storage",
-    "String",
-    "SubtleCrypto",
-    "SuppressedError",
-    "Symbol",
-    "SyntaxError",
-    "Temporal",
-    "TextDecoder",
-    "TextDecoderStream",
-    "TextEncoder",
-    "TextEncoderStream",
-    "TransformStream",
-    "TransformStreamDefaultController",
-    "TypeError",
-    "URIError",
-    "URL",
-    "URLPattern",
-    "URLSearchParams",
-    "Uint16Array",
-    "Uint32Array",
-    "Uint8Array",
-    "Uint8ClampedArray",
-    "WeakMap",
-    "WeakRef",
-    "WeakSet",
-    "WebAssembly",
-    "WebSocket",
-    "WritableStream",
-    "WritableStreamDefaultController",
-    "WritableStreamDefaultWriter",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-    "__lookupSetter__",
-    "__proto__",
-    "atob",
-    "btoa",
-    "clearImmediate",
-    "clearInterval",
-    "clearTimeout",
-    "console",
-    "constructor",
-    "crypto",
-    "decodeURI",
-    "decodeURIComponent",
-    "encodeURI",
-    "encodeURIComponent",
-    "escape",
-    "eval",
-    "fetch",
-    "global",
-    "globalThis",
-    "hasOwnProperty",
-    "isFinite",
-    "isNaN",
-    "isPrototypeOf",
-    "localStorage",
-    "navigator",
-    "parseFloat",
-    "parseInt",
-    "performance",
-    "process",
-    "propertyIsEnumerable",
-    "queueMicrotask",
-    "sessionStorage",
-    "setImmediate",
-    "setInterval",
-    "setTimeout",
-    "structuredClone",
-    "toLocaleString",
-    "toString",
-    "undefined",
-    "unescape",
-    "valueOf",
-];
