@@ -405,11 +405,6 @@ def _js_own_callable(obj, name):
     return value if callable(value) and not isinstance(value, type) else None
 
 
-def _js_dict_to_string(obj):
-    """DR-TX1F1 (M2): `String(obj)` of a plain object, OrdinaryToPrimitive with the hint `string`."""
-    return _js_to_string(obj)
-
-
 def _js_to_string(value):
     """J105-TF1X (B3): ToString: ToPrimitive with the hint `string`, then the primitive's text; a
     Symbol (one a `toString` / `valueOf` answered, or the value itself) is JS's TypeError, as a
@@ -442,12 +437,12 @@ def _js_str(value):
         )
     if type(value) is dict:
         # J105-RF2: a plain object first, ahead of the checks below for the kinds RF2 added.
-        return _js_dict_to_string(value)
+        return _js_to_string(value)
     if isinstance(value, _JsBigInt):
         # J105-BI1: any length (`str()` refuses past 4,300 digits; `_js_int_to_radix` does not).
         return _js_int_to_radix(value.value, 10)
     if isinstance(value, _JS_OBJECT_CLASS):
-        return _js_object_to_string(value)
+        return _js_to_string(value)
     if isinstance(value, _JsMap):
         return "[object Map]"
     if isinstance(value, _JsSet):
@@ -456,7 +451,7 @@ def _js_str(value):
         # J105-RF2: `Object.prototype.toString`'s tag (7.3).
         return f"[object {type(value).__name__[3:]}]"
     if isinstance(value, dict):
-        return _js_dict_to_string(value)
+        return _js_to_string(value)
     if isinstance(value, _JsProxyBase):
         return _js_str(value._px_to_primitive("string"))
     unwrap = getattr(type(value), "_js_unwrap", None)
@@ -700,8 +695,8 @@ def _js_to_primitive(value, hint="number"):
             if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
-    if kind is dict or kind is _JsObj or kind is _JsNullProto or isinstance(value, _JS_OBJECT_CLASS):
-        if kind is not dict and kind is not _JsNullProto and (value._js_side is not None or kind is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None):
+    if kind is _JsObj or kind is _JsNullProto or isinstance(value, _JS_OBJECT_CLASS):
+        if kind is not _JsNullProto and (value._js_side is not None or kind is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None):
             # J105-RF1 (4.3, o26): own @@toPrimitive / @@toStringTag; J105-PM: inherited ones.
             return _js_ob_to_primitive(value, hint)
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
@@ -717,9 +712,6 @@ def _js_to_primitive(value, hint="number"):
             if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
-    if kind is _JsSymbol:
-        # J105-RF1: a symbol is a primitive (`_js_is_primitive` leaves it out for its other callers).
-        return value
     if isinstance(value, _JsProxyBase):
         # J105-RF2 (7.1): ToPrimitive through the proxy's [[Get]].
         return value._px_to_primitive(hint)
@@ -4031,14 +4023,19 @@ def _js_m_toString(receiver, *args, _js_text=None):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
     or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
     `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
-    argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]]."""
-    if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
-        return _js_call_member(receiver, "toString", _js_text)(*args)
+    argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]].
+    J105-G1RT2: a plain object's answer is passed through, an object too."""
+    kind = type(receiver)
+    if kind is _JsObj or kind is _JsNullProto or kind is dict and "toString" in receiver:
+        if _js_text is not None:
+            return _js_call_member(receiver, "toString", _js_text)(*args)
+        call = _js_own_method_call if kind is dict else _js_helper("_js_ob_to_string_call")
+        return call(receiver, "toString", args)
     radix = args[0] if args else _JS_UNDEFINED
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
         if method is None:
-            return _js_object_to_string(receiver)
+            return _js_to_string(receiver)
         return _js_call_this(method, receiver, args)
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
@@ -4057,15 +4054,12 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if type(receiver) is _JsSymbol:
         # J105-RF1 (4.1): `Symbol.prototype.toString`, `Symbol(desc)`.
         return _js_symbol_text(receiver)
-    if isinstance(receiver, _JsBigInt):
+    if kind is _JsBigInt or _js_is_number(receiver):
         base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
         if not 2 <= base <= 36:
             raise _JsRangeError("toString() radix argument must be between 2 and 36")
-        return _js_int_to_radix(receiver.value, int(base))
-    if _js_is_number(receiver):
-        base = 10 if radix is _JS_UNDEFINED else _js_to_integer(radix)
-        if not 2 <= base <= 36:
-            raise _JsRangeError("toString() radix argument must be between 2 and 36")
+        if kind is _JsBigInt:
+            return _js_int_to_radix(receiver.value, int(base))
         if base == 10:
             return _js_num_str(receiver)
         value = _js_num(receiver)
@@ -4080,9 +4074,6 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
-        if args and type(receiver) is dict and callable(own := receiver.get("toString")):
-            # J105-G6E
-            return _js_call_this(own, receiver, args)
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 
@@ -4751,11 +4742,6 @@ def _js_held_read(obj, key):
         f"crabpot: reading {key!r} of {type(obj)._js_name}, a member holding a Promise-callable"
         " binding for its kept methods, anywhere but in those kept methods is outside the subset"
     )
-
-
-def _js_object_to_string(obj):
-    """`String(obj)` of a compiled class instance: OrdinaryToPrimitive with the hint `string`."""
-    return _js_to_string(obj)
 
 
 def _js_shadowing(receiver, name):
@@ -8374,6 +8360,8 @@ def _js_civil(days):
 def _js_is_date(value) -> bool:
     """ADLC B3 (#27): `value instanceof Date`. J105-DT1: a Date is `_date`'s `_JsDate` (a
     `_JsTimeBase`); `fromJs` lifts no host value to one. `value` is evaluated by the call."""
+    if _JS_PROXY_KINDS and type(value) in _JS_PROXY_KINDS:
+        return _js_helper("_js_instanceof_builtin")(value, "Date")
     return isinstance(value, _JsTimeBase)
 
 
@@ -9927,6 +9915,10 @@ def _js_sort_by_f64(items, keys, descending, compare):
     return _js_m_sort(items, compare)
 
 
+# `_proxy` puts its classes here, so a program without a proxy pays one test of an empty set.
+_JS_PROXY_KINDS: set = set()
+
+
 def _js_instanceof(value, cls) -> bool:
     """J90-P7: `value instanceof C` for a compiled or adapter class: the builtin `isinstance`, called
     here so that mypyc compiles it as the builtin, which sees an interpreted subclass of a class
@@ -9939,6 +9931,9 @@ def _js_instanceof(value, cls) -> bool:
     if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None:
         _js_submodule("_object")
         return bool(_js_ob_chain_instance(value, cls))
+    if _JS_PROXY_KINDS and type(value) in _JS_PROXY_KINDS:
+        test = _js_functools.partial(_js_instanceof, cls=cls)
+        return bool(value._px_instance(test, "Map" if cls is _JsMap else cls))
     return False
 
 

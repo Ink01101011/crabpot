@@ -1,0 +1,8 @@
+[[true,false,false,false,false]]
+[[true,true,false]]
+[["TypeError","Function has non-object prototype '5' in instanceof check"]]
+[[true,true,true,true,false,false]]
+["T:TypeError:Function has non-object prototype '5' in instanceof check"]
+[["TypeError","Function has non-object prototype 'undefined' in instanceof check"]]
+[[true,false]]
+[[true,false,true,true]]

@@ -499,11 +499,7 @@ def _js_bin_typed_new(cls, args):
         return cls(_js_bin_buffer(count * cls._js_size), 0, count)
     else:
         raise TypeError(f"crabpot: a typed array made from a {type(first).__name__} is outside the subset")
-    out = cls(_js_bin_buffer(len(items) * cls._js_size), 0, len(items))
-    view = out._js_view
-    for index, value in enumerate(items):
-        view[index] = out._js_convert(value)
-    return out
+    return _js_bin_typed_of(cls, items)
 
 
 def _js_bin_typed_view(cls, buffer, offset, length):

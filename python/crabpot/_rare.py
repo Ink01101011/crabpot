@@ -26,6 +26,7 @@ from .runtime import (  # noqa: F401
     _JS_SYM_ITERATOR,
     _JS_SYM_TO_STRING_TAG,
     _JS_UNDEFINED,
+    _JS_PROXY_KINDS,
     _JS_VIEW_KINDS,
     _JS_WHITESPACE,
     _JsBigInt,
@@ -63,6 +64,7 @@ from .runtime import (  # noqa: F401
     _js_double_out,
     _js_cat,
     _js_from_units,
+    _js_functools,
     _js_frozen_array,
     _js_get,
     _js_helper,
@@ -395,7 +397,7 @@ def _js_instanceof_builtin(value, name) -> bool:
         if isinstance(end, _JsProxyBase):
             return _js_helper("_js_ob_chain_ends_at_object")(end)
         return not (_js_is_primitive(end) or kind is _JsSymbol or kind is _JsNullProto)
-    if name == "Function":
+    if name == "Function" and type(value) not in _JS_PROXY_KINDS:
         return _js_typeof(value) == "function"
     if _js_is_primitive(value) or type(value) is _JsSymbol:
         return False
@@ -404,6 +406,8 @@ def _js_instanceof_builtin(value, name) -> bool:
         # Uint8Array, as Node's `Buffer extends Uint8Array`).
         return any(_JS_VIEW_KINDS.get(c.__name__) == name for c in type(value).__mro__)
     kind = _js_builtin_kind(value)
+    if kind is None and isinstance(value, _JsProxyBase):
+        return value._px_instance(_js_functools.partial(_js_instanceof_builtin, name=name), name)
     if kind is None and getattr(type(value), "_js_unwrap", None) is not None:
         # J105-RFX: a wrapper (J105-RF2 5.6) is an instance of its primitive's builtin.
         inner = value._js_unwrap()
