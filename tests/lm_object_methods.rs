@@ -72,6 +72,28 @@ fn an_own_property_named_by_an_unknown_key_is_called() {
     agree("unknown_keys");
 }
 
+/// The question reads its receiver once, before the arguments and with JS's test of `null` first, wherever it stands.
+#[test]
+fn the_question_reads_its_receiver_once_and_first() {
+    agree("question");
+}
+
+/// The question's words: a plain object is asked for its keys, and nothing is made to call a receiver that is no name.
+#[test]
+fn the_question_costs_no_read_and_no_function() {
+    let src = "export function put(o: any, k: any, v: any): void { o[k] = v; }\nexport function f(o: any, g: any): any { return [o.hasOwnProperty('a'), o.b.hasOwnProperty('a'), o.b.toString(g(16)), o.f.call(null, 1)]; }\n";
+    let code = crabpot::compile(src, "src/main.ts", &b3_support::options()).unwrap();
+    for words in [
+        "(\"hasOwnProperty\" in o if type(o) is dict else isinstance(o, dict)) else _js_m_hasOwnProperty(o, \"a\")",
+        "(\"hasOwnProperty\" in _js_o1 if type(_js_o1 := ",
+        "else _js_m_toString(_js_o2 if _js_o2 is not None and _js_o2 is not _JS_UNDEFINED else _js_get(_js_o2, \"toString\"), ",
+        "if isinstance(_js_o3 := ",
+    ] {
+        assert!(code.contains(words), "{words}: {code}");
+    }
+    assert!(!code.contains("lambda _js_o"), "{code}");
+}
+
 /// A class's `get` of a method's name, or `static get`, is read and its value called.
 #[test]
 fn a_class_accessor_of_a_methods_name_is_run() {

@@ -188,6 +188,51 @@ impl Lowerer<'_> {
     }
 }
 
+/// A receiver that a site reads more than once before any argument runs: `first` is written where it is read
+/// first (a `:=`, or the name itself), `name` after it, and `given` where a helper is handed it, with JS's own
+/// test of it where the site needs one.
+pub(super) struct Reread {
+    pub first: String,
+    pub name: String,
+    pub given: String,
+}
+
+impl Lowerer<'_> {
+    /// `code`, the receiver of a call of `key` as `receiver_first` left it, read more than once; `None` where no
+    /// `:=` may stand and `code` is no name.
+    pub(super) fn reread(&mut self, code: &str, key: &str) -> Option<Reread> {
+        let name = |v: &str, first: String, given: String| Reread {
+            first,
+            name: v.to_string(),
+            given,
+        };
+        if is_name(code) {
+            return Some(name(code, code.to_string(), code.to_string()));
+        }
+        let head = code.split(' ').next().unwrap_or_default();
+        if is_name(head) {
+            let test = tested(head, key);
+            if code == test {
+                return Some(name(head, head.to_string(), test));
+            }
+            // `_js_o1 if (_js_o1 := <v>) is not None ...`
+            let (before, after) = test.split_once(&format!("if {head} "))?;
+            let bound = code
+                .strip_prefix(&format!("{before}if ({head} := "))
+                .and_then(|rest| rest.strip_suffix(&format!(") {after}")));
+            if let Some(v) = bound {
+                return Some(name(head, format!("{head} := {v}"), test));
+            }
+        }
+        if self.no_walrus > 0 {
+            return None;
+        }
+        self.receiver_tmp += 1;
+        let t = format!("_js_o{}", self.receiver_tmp);
+        Some(name(&t, format!("{t} := {code}"), t.clone()))
+    }
+}
+
 /// The name `v`, tested as JS tests the receiver of `v.<key>(...)`.
 fn tested(v: &str, key: &str) -> String {
     format!("{v} if {v} is not None and {v} is not _JS_UNDEFINED else _js_get({v}, {key})")
