@@ -7,6 +7,7 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 | `src/main.rs`, `src/cli.rs` | executable, arguments, input/output, exit status |
 | `src/lib.rs` | parse, compile and coordinate modules |
 | `src/lower.rs`, `src/types.rs` | AST lowering and conservative type facts |
+| `src/lower/*.rs` | the lowering groups (J105-LS); for history before the split, use `git log 364aca03^ -- src/lower.rs` |
 | `src/dictionary.rs`, `dictionary/` | the meaning dictionary: what a builtin JS phrase means and which runtime helper says it, as embedded TOML rows (`docs/compiler/dictionary.md`) |
 | `src/lower/rows.rs` | the selection step (J105-GE1): at each dictionary site of the lowering (a method, `Ns.name` or global call or statement, `new` of a global, a global or `Ns.name` read as a value) it gathers what the site proves and asks `Dictionary::select` for the most specific row whose guard holds, then writes the row, refuses the site (`status = "refuse"`) or hands it back to the lowering's own code for the unguarded row (`dictionary.md` 5.4d) |
 | `src/pyfmt.rs` | emitted Python formatting |
