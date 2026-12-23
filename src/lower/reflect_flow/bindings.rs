@@ -238,7 +238,9 @@ impl<'a> Walk<'a> {
         span: Option<(u32, u32)>,
     ) -> Use {
         if let Some(m) = t.as_member_expression() {
-            self.member_write(m, hook, span);
+            // A target of a pattern is filed under itself.
+            let own = m.span();
+            self.member_write(m, hook, span.or(Some((own.start, own.end))));
             return Use::flag(ESC);
         }
         match t {

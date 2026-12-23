@@ -222,7 +222,7 @@ impl<'a> Walk<'a> {
                         self.value(Made::Primitive, target);
                     }
                     argument => match argument.as_member_expression() {
-                        Some(m) => self.member_write(m, false, None),
+                        Some(m) => self.member_write(m, false, Some((u.span.start, u.span.end))),
                         None => self.opaque = true,
                     },
                 }

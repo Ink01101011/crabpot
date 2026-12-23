@@ -36,7 +36,7 @@ fn a_local_class_is_not_called_without_new() {
 /// a function, an arrow, a method and a constructor.
 #[test]
 fn a_parameter_default_does_not_see_the_body() {
-    agree!("d01_defaults", "d02_constructors");
+    agree!("d01_defaults", "d02_constructors", "d03_more");
 }
 
 /// One that reads its own parameter or a later one is JS's ReferenceError: refused, not `undefined`. A function that
@@ -52,4 +52,19 @@ fn a_parameter_default_that_reads_a_later_parameter_is_refused() {
             "parameter default that reads a later binding",
         );
     }
+}
+
+/// `o[sym]++` and a destructuring target `[o[sym]] = [v]` write a symbol key as `o[sym] = v` does: the literal
+/// that receives it is promoted. Each fixture names nothing else that would promote it.
+#[test]
+fn an_update_and_a_pattern_target_write_a_symbol_key() {
+    agree!(
+        "s01_update",
+        "s02_array_target",
+        "s03_object_target",
+        "s04_rest_target",
+        "s05_parameter",
+        "s06_loop",
+        "s07_null_prototype"
+    );
 }

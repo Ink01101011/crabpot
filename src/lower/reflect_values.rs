@@ -80,7 +80,7 @@ impl Lowerer<'_> {
         self.null_proto_text |= self.reflect_binds.makes_symbols;
     }
 
-    /// `note_assign_binds`' hook: `o[k] = v` with a key not proven a string or a number.
+    /// `note_keyed_write`'s hook: `o[k] = v` with a key not proven a string or a number.
     pub(super) fn note_maybe_symbol_key(&mut self, m: &ComputedMemberExpression<'_>, span: Span) {
         let proven = match strip(&m.expression) {
             Expression::StringLiteral(_) | Expression::NumericLiteral(_) => true,
