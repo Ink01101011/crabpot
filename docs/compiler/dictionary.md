@@ -1341,8 +1341,9 @@ the base `_js_in` and `_js_delete` test for:
   another operation (it concatenates a string), so neither the row of `+x` nor one of `x + 1` says what `x++` means: a host that refuses or
   replaces `+` does not change it. The lowering writes `_js_inc` / `_js_dec`, `_js_num(x + 1)` for a proven number, or the one call that reads,
   converts and writes a member (`_js_prop_update`, `_js_update_at`, `_js_ta_update`, `_js_private_update`).
-- **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
-  722b5ed), so it has no row.
+- **Unary `-`** has the rows `op.unary-minus` and `op.unary-minus.bigint` (`op:unary-`; J105-LM5, M23): the row's helper
+  (`_js_neg`) writes any operand but a non-zero number literal, and a proven BigInt's negation is a BigInt. `-5` is how a number is
+  written and asks no row; `-(5)` is the operator on a value, so a host row writes it and the core's own is folded.
 
 ### 5.5 Where it runs
 
