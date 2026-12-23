@@ -318,6 +318,9 @@ pub struct Compiled {
     /// (1-based), in source order, each once. `dict verify` proves with it that a case selected the
     /// row under test (docs/compiler/dictionary.md 5.4d).
     pub selected_rows: Vec<(usize, usize, String)>,
+    /// J105-LMF3: the site of each of `selected_rows`, in the same order: its byte offsets in the
+    /// source, `[start, end)`.
+    pub selected_spans: Vec<(usize, usize)>,
 }
 
 /// ADLC B3 (#27): where a module lands in the package layout.
@@ -1811,14 +1814,14 @@ pub fn compile_modules(
                 format!("{display_path}:{line}:{col}: warning: {text}")
             })
             .collect();
-        let selected_rows = lowerer
+        let (selected_rows, selected_spans) = lowerer
             .selected_rows()
             .into_iter()
             .map(|(span, id)| {
                 let (line, col) = line_col(source, span.start);
-                (line, col, id)
+                ((line, col, id), (span.start as usize, span.end as usize))
             })
-            .collect();
+            .unzip();
         out.push(Compiled {
             path: display_path.to_string(),
             sidecar_file: fnsrc::sidecar_file(&file),
@@ -1828,6 +1831,7 @@ pub fn compile_modules(
             sidecar,
             warnings,
             selected_rows,
+            selected_spans,
         });
     }
     profile.report();

@@ -2,6 +2,6 @@
 {"id": "four", "program": "const xs: unknown[] = []; xs.push(1, 'a', null, undefined); result = xs;"}
 {"id": "nested", "program": "const xs: unknown[] = [0]; xs.push([1, 2], [3]); result = xs;", "note": "an array item stays one element"}
 {"id": "length-read-first", "program": "const xs = [1]; xs.push(xs.length, xs.length); result = xs;", "note": "the items are read before any is appended"}
-{"id": "order", "program": "const log: string[] = []; const f = (s: string) => { log.push(s); return s; }; const xs = ['z']; xs.push(f('a'), f('b'), f('c')); result = [xs, log];"}
+{"id": "order", "program": "const log: string[] = []; const f = (s: string) => { log.push(s); return s; }; const xs = ['z']; xs.push(f('a'), f('b'), f('c')); result = [xs, log];", "at": "xs.push("}
 {"id": "frozen", "program": "const xs = [1]; Object.freeze(xs); let e = ''; try { xs.push(2, 3); } catch (x) { e = (x as Error).name + (x as Error).message; } result = [e, xs];"}
 {"id": "off-one", "program": "const xs = [1]; xs.push(2); result = xs;", "guard": false}

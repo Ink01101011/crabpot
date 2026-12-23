@@ -91,7 +91,7 @@ fn a_host_row_of_a_core_id_is_honoured_at_every_site_of_the_row() {
                         .take(GENERATED),
                 );
             }
-            let (modules, refused, spans) = compile_cases(&cases, &Setup::core()).unwrap();
+            let (modules, refused, spans, _) = compile_cases(&cases, &Setup::core()).unwrap();
             let selects = |n: usize| {
                 let (from, to) = spans[n];
                 modules[0]
@@ -114,7 +114,7 @@ fn a_host_row_of_a_core_id_is_honoured_at_every_site_of_the_row() {
                         continue;
                     }
                 };
-                let (modules, refused, spans) =
+                let (modules, refused, spans, _) =
                     match compile_cases(&kept, &Setup::host_rows(&layer)) {
                         Ok(c) => c,
                         Err(e) => {

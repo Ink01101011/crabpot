@@ -6,3 +6,4 @@
 {"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Number;"}
 {"id": "null", "program": "result = (null as any) instanceof Number;"}
 {"id": "shadowed", "program": "class K {} const f = (Number: any, v: any) => v instanceof Number; result = [f(K, new K()), f(K, {})];", "guard": false}
+{"id": "a-date", "program": "const v: any = new Date(0); result = v instanceof Number;"}

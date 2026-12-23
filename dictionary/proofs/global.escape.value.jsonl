@@ -4,3 +4,4 @@
 {"id": "bound", "program": "const f = escape; result = f('a b');"}
 {"id": "truthy", "program": "result = !!escape;"}
 {"id": "off-call", "program": "result = escape('x y');", "guard": false, "note": "a call: global.escape"}
+{"id": "passed", "program": "const f = (g: any, s: string) => g(s); result = [f(escape, 'a b'), f(escape, '%20')];"}

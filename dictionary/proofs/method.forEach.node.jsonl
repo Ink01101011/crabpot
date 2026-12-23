@@ -5,6 +5,7 @@
 {"id": "index-arg", "canon": "[\"a0\",\"b1\"]"}
 {"id": "sum", "canon": "6"}
 {"id": "array-arg", "canon": "4"}
+{"id": "own-method", "canon": "\"mine\""}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.forEach is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.forEach is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".forEach is not a function\")"}

@@ -2,6 +2,6 @@
 {"id": "identity", "program": "const a = RangeError; result = [a === RangeError, RangeError === RangeError];"}
 {"id": "name", "program": "result = RangeError.name;"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(RangeError) === RangeError;"}
-{"id": "new", "program": "const f = RangeError; const x = new f('m'); result = [x.message, x instanceof RangeError, x instanceof Error, x.constructor === RangeError];"}
+{"id": "new", "program": "const f = RangeError; const x = new f('m'); result = [x.message, x instanceof RangeError, x instanceof Error, x.constructor === RangeError];", "at": "RangeError; const x"}
 {"id": "call", "program": "const f = RangeError; result = String(f('q'));"}
 {"id": "off-shadowed-name", "program": "const RangeError = 5; result = RangeError;", "guard": false, "note": "a binding of the name never reaches the value row"}

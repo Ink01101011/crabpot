@@ -230,69 +230,53 @@ fn a_block_binding_of_proxy_or_weakref_still_compiles() {
     }
 }
 
-/// The refusals of `new X(...)`: the text is the `refuse` row's `why`, before any argument is lowered.
+/// J105-LMF3: more arguments than the `new` row's `arity`: refused, naming the class, before any argument is
+/// lowered; the row's `arity` decides.
 #[test]
-fn a_refused_new_expression_is_its_refuse_row() {
-    for (body, id, why) in [
-        (
-            "new (Map as any)(x, y)",
-            "global.Map.new.many",
-            "argument count for new Map/Set",
-        ),
-        (
-            "new (Set as any)(x, y)",
-            "global.Set.new.many",
-            "argument count for new Map/Set",
-        ),
-        (
-            "new (Error as any)(x, y)",
-            "global.Error.new.many",
-            "argument count for new Error",
-        ),
-        (
-            "new (TypeError as any)(x, y)",
-            "global.TypeError.new.many",
-            "argument count for new Error",
-        ),
-        (
-            "new (RangeError as any)(x, y)",
-            "global.RangeError.new.many",
-            "argument count for new Error",
-        ),
-        (
-            "new (WeakMap as any)(x, y)",
-            "global.WeakMap.new.many",
-            "argument count for new WeakMap",
-        ),
-        (
-            "new (WeakSet as any)(...x, y)",
-            "global.WeakSet.new.many",
-            "argument count for new WeakSet",
-        ),
-        (
-            "new (WeakRef as any)(x, y)",
-            "global.WeakRef.new.many",
-            "argument count for new WeakRef",
-        ),
-        (
-            "new (Proxy as any)(...x, y, 1)",
-            "global.Proxy.new.many",
-            "argument count for new Proxy",
-        ),
-        (
-            "new Float64Array(x)",
-            "global.Float64Array.new",
-            "new Float64Array anywhere but a const's initializer",
-        ),
+fn a_new_expression_of_too_many_arguments_is_refused_by_its_row() {
+    for name in [
+        "Map",
+        "Set",
+        "WeakMap",
+        "WeakSet",
+        "WeakRef",
+        "Error",
+        "TypeError",
+        "RangeError",
     ] {
-        let text = refused(body, &[]);
-        assert_eq!(text, format!("src/a.ts:2:10: unsupported {why}: {body}"));
-        let text = refused(body, &[(id, why, "the row's own words")]);
+        let id = format!("global.{name}.new");
+        let body = format!("new ({name} as any)(x, y)");
+        let text = refused(&body, &[]);
         assert_eq!(
             text,
-            format!("src/a.ts:2:10: unsupported the row's own words: {body}")
+            format!("src/a.ts:2:10: unsupported argument count for new {name}: {body}")
         );
+        let (from, to) = match name {
+            "WeakSet" => ("[1, 1]", "[1, 2]"),
+            _ => ("[0, 1]", "[0, 2]"),
+        };
+        compile(&body, &[(&id, from, to)]).unwrap_or_else(|e| panic!("{body}: {e}"));
+        let one = format!("new {name}(x)");
+        let text = refused(&one, &[(&id, from, "[0, 0]")]);
+        assert!(text.contains("argument count for new"), "{text}");
     }
+}
+
+/// The refusal of `new Float64Array`: the text is the `refuse` row's `why`.
+#[test]
+fn a_refused_new_expression_is_its_refuse_row() {
+    let (body, id) = ("new Float64Array(x)", "global.Float64Array.new");
+    let why = "new Float64Array anywhere but a const's initializer";
+    let text = refused(body, &[]);
+    assert_eq!(text, format!("src/a.ts:2:10: unsupported {why}: {body}"));
+    let text = refused(body, &[(id, why, "the row's own words")]);
+    assert_eq!(
+        text,
+        format!("src/a.ts:2:10: unsupported the row's own words: {body}")
+    );
+    // A spread counts as one, as `args_py` counts it.
+    let text = refused("new (Proxy as any)(...x, y, 1)", &[]);
+    assert!(text.contains("argument count for new Proxy"), "{text}");
     // Only the count is refused: the arguments are not lowered first.
     let text = refused("new (Map as any)(x, import.meta)", &[]);
     assert!(!text.contains('\n'), "{text}");

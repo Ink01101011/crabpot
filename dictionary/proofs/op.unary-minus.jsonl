@@ -6,6 +6,6 @@
 {"id": "array", "args": [[5]]}
 {"id": "object", "args": [{"a": 1}]}
 {"id": "zero", "program": "const f = (x: any) => -x; result = [f(0), f(-0), Object.is(f(0), -0), 1 / f(0)];"}
-{"id": "unproven-bigint", "program": "const f = (x: any) => -x; result = [f(5n), f(-5n), f(0n)];"}
+{"id": "unproven-bigint", "program": "const f = (x: any) => -x; result = [f(5n), f(-5n), f(0n)];", "at": "-x;"}
 {"id": "valueof", "program": "const o: any = { valueOf() { return 7; } }; result = -o;"}
 {"id": "loop", "program": "const out: any[] = []; for (const x of [1, \"2\", null, 3n] as any[]) { const y = x; out.push(-y, y); } result = out;"}

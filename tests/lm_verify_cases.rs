@@ -104,7 +104,13 @@ fn a_case_that_writes_to_stdout_leaves_the_answers_whole() {
     }
     let node = std::fs::read_to_string(dir.join("proofs/process.stdout.write.node.jsonl")).unwrap();
     for i in 0..5 {
-        let line = format!("{{\"id\": \"h{i}\", \"canon\": \"{i}\"}}");
+        // J105-LMF3: with what the case wrote beside it.
+        let wrote = ["abc", r"c0\t1", r"\nc1\t7\n", "", "c2"][i];
+        let stdout = match wrote {
+            "" => String::new(),
+            text => format!(", \"stdout\": \"{text}\""),
+        };
+        let line = format!("{{\"id\": \"h{i}\", \"canon\": \"{i}\"{stdout}}}");
         assert!(node.contains(&line), "{line}: {node}");
     }
     std::fs::remove_dir_all(&dir).unwrap();

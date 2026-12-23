@@ -234,47 +234,6 @@ proof   = "proofs/global.WeakRef.new.jsonl"
 status  = "verified"
 why     = "new WeakRef(target): deref() answers the target itself while something holds it; a target that is no object and no unregistered symbol is V8's TypeError (WeakRef: invalid target)"
 
-# J105-LM2 (M15): `new X(...)` with more arguments than its row takes: refused (JS evaluates and ignores them).
-[[meaning]]
-id      = "global.Map.new.many"
-js      = "Map"
-when    = { position = "new", arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new Map/Set"
-
-[[meaning]]
-id      = "global.Set.new.many"
-js      = "Set"
-when    = { position = "new", arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new Map/Set"
-
-[[meaning]]
-id      = "global.WeakMap.new.many"
-js      = "WeakMap"
-when    = { position = "new", arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new WeakMap"
-
-[[meaning]]
-id      = "global.WeakSet.new.many"
-js      = "WeakSet"
-when    = { position = "new", spread = false, arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new WeakSet"
-
-[[meaning]]
-id      = "global.WeakRef.new.many"
-js      = "WeakRef"
-when    = { position = "new", arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new WeakRef"
-
 # J105-LM4 (M06): a read of `x.size` on any receiver.
 [[meaning]]
 id      = "method.size.value"

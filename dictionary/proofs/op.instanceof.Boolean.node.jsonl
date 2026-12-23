@@ -7,6 +7,7 @@
 {"id": "plain", "canon": "false"}
 {"id": "null", "canon": "false"}
 {"id": "shadowed", "canon": "[true,false]"}
+{"id": "a-date", "canon": "false"}
 {"id": "gen.arg0.0", "canon": "false"}
 {"id": "gen.arg0.1", "canon": "false"}
 {"id": "gen.arg0.2", "canon": "false"}

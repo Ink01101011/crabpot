@@ -11,7 +11,7 @@
 {"id": "lone-surrogate-message", "args": [{"$": "units", "v": [55296]}]}
 {"id": "array-message", "args": [[1, [2, 3]]], "note": "ToString of an array joins with commas"}
 {"id": "object-message", "args": [{"a": 1}], "note": "ToString of a plain object"}
-{"id": "fields", "program": "const e = Error('m'); const f = new Error('m'); result = [e.name, e.message, String(e), e instanceof Error, f.name, f.message, String(f), f instanceof Error, e instanceof Error, f instanceof Error];"}
+{"id": "fields", "program": "const e = Error('m'); const f = new Error('m'); result = [e.name, e.message, String(e), e instanceof Error, f.name, f.message, String(f), f instanceof Error, e instanceof Error, f instanceof Error];", "at": "Error('m'); const f"}
 {"id": "fields-no-message", "program": "const e = Error(); result = [e.name, e.message, String(e), e instanceof Error];"}
 {"id": "undefined-null-messages", "program": "result = [Error(undefined).message, Error(null).message, String(Error()), String(Error(undefined))];"}
 {"id": "thrown-and-caught", "program": "const t = (): never => { throw Error('x'); }; try { t(); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message, String(e), e instanceof Error]; }"}

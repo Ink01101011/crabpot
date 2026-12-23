@@ -7,3 +7,4 @@
 {"id": "nullish", "program": "let r: any; const o: any = null; try { r = delete o.a; } catch (e: any) { r = e.name; } result = r;"}
 {"id": "frozen", "program": "const o: any = Object.freeze({ a: 1 }); let r: any; try { r = delete o.a; } catch (e: any) { r = [e.name, e.message]; } result = [r, o.a];"}
 {"id": "order", "program": "const out: string[] = []; const o: any = { a: 1 }; const f = () => { out.push(\"o\"); return o; }; const g = () => { out.push(\"k\"); return \"a\"; }; const r = delete f()[g()]; result = [r, out, o];"}
+{"id": "itself", "program": "const o: any = { a: 1 }; result = delete o.a;"}

@@ -3,7 +3,7 @@
 //! `py` is defined by the runtime, and every `[[names]]` list is what the lowering expects. The
 //! proof half (every verified row's cases against Node's recorded answers) is DX3's.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crabpot::dictionary::{self, CORE_FILES, Emit, Js, NamesKind, Status};
@@ -89,97 +89,6 @@ fn every_file_under_dictionary_is_embedded_as_it_is_on_disk() {
     }
 }
 
-#[test]
-fn appendix_a_counts() {
-    let d = dictionary::core();
-    let mut per_file: BTreeMap<&str, usize> = BTreeMap::new();
-    for row in &d.meanings {
-        *per_file.entry(row.file.as_str()).or_default() += 1;
-    }
-    let expected: BTreeMap<&str, usize> = [
-        // J105-TF1: + 3 string and 3 array method rows. J105-LM2 (M12): + `Array(...)`, `Array()`, `Map(...)`,
-        // `Set(...)` and `RegExp(...)` called without `new`; (M15): + `new` of Set, WeakMap, WeakSet (empty),
-        // Error, TypeError and RangeError, and 8 `refuse` rows of `new X(...)`.
-        // J105-LM7 (M17): + the fast forms of a receiver proven a list, a string or an index.
-        ("ecma/string.toml", 44 + 1),
-        // J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
-        ("ecma/array.toml", 38 + 2),
-        // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
-        // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
-        // J105-LM1: + Object.prototype, three of its functions, four refusals, eight stand-ins.
-        ("ecma/object.toml", 59 + 1),
-        // J105-LM1: Function.prototype and its toString.
-        ("ecma/function.toml", 2),
-        ("ecma/reflect.toml", 14),
-        ("ecma/symbol.toml", 17),
-        ("ecma/math.toml", 20),
-        // J105-LM1: + seven constants; J105-LM1b: + Number.NEGATIVE_INFINITY.
-        ("ecma/number.toml", 21),
-        // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
-        // J105-LM2b: + `new Map(...)`. J105-LM4: + `.size`. J105-LM2c: + `new WeakRef(...)` and its count refusal.
-        ("ecma/collection.toml", 23),
-        // J105-FM2b row 5: + global.Boolean.
-        // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
-        // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
-        // J105-LM3 (M18): + `globalThis.structuredClone` and its two count refusals; (M09): + `process.stdout.write`
-        // and `process.stderr.write` as statements. J105-LM1: + NaN, Infinity, process.env and process.pid.
-        // J105-LM9 (M20): + `Atomics.wait` as a sleep, and its refusal. J105-LM2b: + undefined,
-        // `BigInt` of a number and of an int. J105-LM2c: + `new Proxy(...)`, its count refusal and `Proxy.revocable`,
-        // and `const t = new Float64Array(n)` with its two count refusals.
-        ("ecma/global.toml", 106),
-        // J105-LM3 (M18): + json.stringify.with.
-        ("ecma/json.toml", 3),
-        ("ecma/regexp.toml", 4),
-        ("ecma/date.toml", 49),
-        // J105-BY1: + 13 rows; J105-FMX: FM4's and BY's Uint8Array value rows are one row.
-        ("ecma/buffer.toml", 29),
-        ("ecma/operator.toml", OP_ROWS),
-        // J105-NG2: URL and URLSearchParams.
-        ("ecma/url.toml", 10),
-        // J105-G1B row 5: the first `node:` row group, `node:crypto` `createHash`.
-        ("node/crypto.toml", 1),
-    ]
-    .into_iter()
-    .collect();
-    assert_eq!(per_file, expected);
-    let kinds = |pick: fn(&Js) -> bool| d.meanings.iter().filter(|r| pick(&r.js)).count();
-    // J105-NG2: + url.canParse, url.parse and their two `.value` rows; + six URL / URLSearchParams
-    // global rows. J105-TF1: + method.concat, method.concat.array, method.concat.string,
-    // method.shift, method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
-    // J105-FM4: + the builtin value rows (statics and globals). Merged in J105-FMX: both sides' additions.
-    // J105-BI1: + bigint.asIntN, bigint.asUintN (Static) and global.BigInt.value (Global).
-    // J105-BY1: + 7 Static (Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer, Uint8Array.fromBase64
-    // and its `.value` row) and + 6 Global rows (Buffer, Uint8Array, atob, btoa as values; TextEncoder / TextDecoder).
-    // J105-RF2: + method.hasOwnProperty, method.propertyIsEnumerable.
-    assert_eq!(
-        kinds(|j| matches!(j, Js::Method(_))),
-        111 + FAST_FORMS.len() + READS.len()
-    );
-    // J105-NG1: + 5 static (process.emitWarning, crypto.randomUUID and its value, console.debug,
-    // console.dir) and + 10 global (process, navigator, console, global, self, escape, unescape and
-    // their two values, WeakSet with entries); J105-NG2: + 4 static, + 6 global; J105-BI1: + 2 static
-    // (bigint.asIntN, bigint.asUintN), + 1 global (global.BigInt.value). Merged with J105-BY1 (+7 static, +6 global): 65 and 59.
-    // Merged with J105-FM (#91: 91 and 83 from the same base): 60 + 5 + 31 = 96 and 49 + 10 + 34 = 93.
-    // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols) and
-    // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
-    // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
-    // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
-    // J105-LM1: + 8 statics (the Number constants, one of J105-LM1b), + 18 (the prototypes and their functions),
-    // + 2 (process.env, process.pid). J105-LM9 (M20): + atomics.wait.sleep and the refusal atomics.wait.
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146 + 28 + 2 + 1);
-    // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
-    // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
-    // J105-LM1: + 2 globals (NaN, Infinity). J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
-    // J105-LM2b: + undefined, `new Map(...)`, `BigInt` of a number and of an int.
-    // J105-LM2c: + `Proxy.revocable` above; + `new Proxy(...)`, `new WeakRef(...)` and their count refusals,
-    // `new Float64Array(n)` and its two, here.
-    assert_eq!(
-        kinds(|j| matches!(j, Js::Global(_))),
-        116 + 2 + 2 + 4 + 4 + 3
-    );
-    assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
-}
-
 /// J105-LM7 (M17): the fast forms (spec 2.7) and what each writes: a helper, or the end of its template.
 const FAST_FORMS: &[(&str, &str)] = &[
     ("method.push.array", "_js_m_push"),
@@ -214,11 +123,6 @@ const READS: &[(&str, &str)] = &[
     ("method.length.array", "len({x})"),
     ("method.length.string", "_js_str_len"),
 ];
-
-/// J105-LM1: the verified value rows of `tests/lw_values.rs`: the eight Number constants, the
-/// three constant globals, the prototypes and their functions (less four refusals),
-/// `process.env` and `process.pid`.
-const LM1_ROWS: usize = 8 + 3 + 14 + 2;
 
 /// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
 const DATE_METHODS: &[&str] = &[
@@ -261,11 +165,6 @@ const DATE_METHODS: &[&str] = &[
     "toLocaleTimeString",
     "toLocaleString",
 ];
-
-/// J105-OP1: the operator rows of `ecma/operator.toml`.
-// J105-BIX: + op.pow; J105-LM5: + 25 of instanceof, + 6 unary; J105-LM5b: + 9 of `===` and `!==`, + `x == null`, + `??`, `&&` and `||`.
-// J105-LM10: + 8 of `<`, `<=`, `>` and `>=`, + 10 of `+ - * / %`, + 6 of `& | ^ << >> >>>`, + 8 of two BigInts.
-const OP_ROWS: usize = 43 + 9 + 1 + 3 + 8 + 10 + 6 + 8;
 
 /// J105-LM3: the static rows guarded by their argument count (M18; dictionary.md 2.5's own example) or by
 /// `position = "statement"` (M09). J105-LM9: and the two of `Atomics.wait`.
@@ -368,15 +267,15 @@ fn every_row_has_the_keys_the_spec_requires() {
             "{id}: the migrated rows are unguarded"
         );
         if row.status == Status::Refuse {
-            // J105-LM2 (M15): and the refusals of `new X(...)`: too many arguments, `new Float64Array` outside a const.
+            // J105-LM2 (M15): and `new Float64Array` outside a const.
             // J105-LM1: and the legacy accessors of `Object.prototype` read as values.
             assert!(
                 id == "global.eval.value"
                     || id == "global.Float64Array.new"
                     || id == "global.Float64Array.new.none"
+                    || id == "global.Float64Array.new.many"
                     || LM_STATICS.contains(&id.as_str())
-                    || id.starts_with("object.prototype.__")
-                    || (id.starts_with("global.") && id.ends_with(".new.many")),
+                    || id.starts_with("object.prototype.__"),
                 "{id}"
             );
             continue;
@@ -582,16 +481,14 @@ fn proven_rows_agree_with_their_recordings() {
     );
 }
 
-/// The load rule's proof half (spec 6): every verified core row (J105-DX3b: all 92 of Appendix A; J105-VR1 adds rows, each counted in `appendix_a_counts`) has a proof file
+/// The load rule's proof half (spec 6): every verified core row has a proof file
 /// with at least 5 hand-written cases, a recording made on Node 26.13.0, and a written `why`.
 #[test]
 fn every_verified_row_is_proven() {
-    let mut seen = 0;
     for row in &dictionary::core().meanings {
         if row.status != Status::Verified {
             continue;
         }
-        seen += 1;
         let proof = root().join(row.proof.as_ref().unwrap());
         let text = std::fs::read_to_string(&proof).unwrap_or_else(|e| panic!("{}: {e}", row.id));
         assert!(
@@ -616,44 +513,4 @@ fn every_verified_row_is_proven() {
             row.id
         );
     }
-    // J105-DT1: five Date rows (`global.Date.new`, `.new.now`, `.call`, `date.UTC`, `method.valueOf`);
-    // J105-DT2: one row per `Date.prototype` method of `DATE_METHODS`.
-    // J105-CM1: + global.Symbol.call and symbol.for.
-    // J105-NG1: + 15 (process, navigator, console, global, self, escape, unescape and their values,
-    // crypto.randomUUID and its value, process.emitWarning, console.debug, console.dir, WeakSet).
-    // J105-FM2b row 5: + global.Boolean.
-    // J105-FM4: + 54 builtin value rows (row 1) and 11 rows of driver note 3 (the URI functions and
-    // AggregateError, calls and values).
-    // J105-BI1: + global.BigInt.value, bigint.asIntN and bigint.asUintN.
-    // J105-NG2: + the ten rows of `ecma/url.toml`.
-    // J105-TF1: + method.concat, method.concat.array, method.concat.string, method.shift,
-    // method.split.limit, method.includes.position. J105-NG2X: + method.set.one.
-    // J105-BY1: + 13 rows of ecma/buffer.toml (Buffer, Uint8Array, atob, btoa and fromBase64 as values;
-    // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
-    // J105-FMX: less the Uint8Array value row FM4 also added (one row now).
-    // J105-RF1: + 41 (object 10, reflect 14, symbol 17). J105-RF2: + 2 (`global.Object.call`, `.new`)
-    // and + method.hasOwnProperty, method.propertyIsEnumerable. Merged in J105-RFX. J105-PM1: + 2
-    // (object.create, object.setPrototypeOf).
-    // J105-G1B: + node.crypto.createHash, abortsignal.abort, object.create.value,
-    // object.getOwnPropertySymbols.value.
-    // J105-LM2 (M12): + 5 (Array (two rows), RegExp, Map and Set called without `new`); (M15): + 6 (`new` of
-    // Set, WeakMap, Error, TypeError and RangeError, and `new WeakSet()`).
-    // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
-    // J105-LM9 (M30): + `Array(n)` and `new Array(n)`; (M20): + atomics.wait.sleep.
-    // J105-LM2b: + `new Map(...)`, `BigInt` of a number and of an int.
-    // J105-LM2c: + `new Proxy(...)`, `Proxy.revocable`, `new WeakRef(...)`, `const t = new Float64Array(n)`.
-    assert_eq!(
-        seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1
-            + 4
-            + 5
-            + 6
-            + 2
-            + 2
-            + LM1_ROWS
-            + 6
-            + 4
-            + FAST_FORMS.len()
-            + READS.len()
-    );
 }

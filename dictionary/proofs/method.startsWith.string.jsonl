@@ -5,3 +5,4 @@
 {"id": "a-name", "program": "const s = 'abc'; const t = 'ab'; result = [s.startsWith(t), t.startsWith(s), s.startsWith(s)];"}
 {"id": "off-ascii", "receiver": "abc", "args": ["a"], "guard": false, "note": "an ASCII literal is method.startsWith.ascii"}
 {"id": "off-position", "receiver": "abc", "args": ["é", 1], "guard": false}
+{"id": "past-the-start", "receiver": "aéb", "args": ["é"], "note": "the text is there, not at the start"}

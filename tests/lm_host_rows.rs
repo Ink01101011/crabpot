@@ -370,8 +370,9 @@ fn a_narrower_core_sibling_keeps_its_guard() {
         )
         .map(|m| m.code)
         .unwrap_err();
+        // J105-LMF3: the host row keeps the core row's `arity`, which refuses a second argument.
         assert!(
-            text.contains("unsupported argument count for new Map/Set"),
+            text.contains(&format!("unsupported argument count for new {name}")),
             "{text}"
         );
     }

@@ -8,3 +8,4 @@
 {"id": "nullish", "canon": "\"TypeError\""}
 {"id": "frozen", "canon": "[[\"TypeError\",\"Cannot delete property 'a' of #<Object>\"],1]"}
 {"id": "order", "canon": "[true,[\"o\",\"k\"],{}]"}
+{"id": "itself", "canon": "true"}

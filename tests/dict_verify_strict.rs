@@ -1,0 +1,235 @@
+//! J105-LMF3: `dict verify` notices a wrong row (`docs/compiler/dictionary.md` 5.3, 5.4d, 5.7). A core row is
+//! changed as a mistaken author would change it and verified with its own proof, on live Node; each test is
+//! skipped, loudly, where `node` is not v26.13.0 (the corpus gate runs it on the pinned Node).
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crabpot::dictionary::{self, CORE_FILES, HostLayer};
+use crabpot::dictverify::{self, NodeSource, Outcome, Setup, Tools, mutate};
+
+/// The pinned Node and the gate's Python, or `None` (skipped).
+fn tools() -> Option<Tools> {
+    let node = std::env::var("CRABPOT_NODE").unwrap_or_else(|_| "node".to_string());
+    let version = Command::new(&node).arg("--version").output();
+    if !version.is_ok_and(|v| String::from_utf8_lossy(&v.stdout).trim() == "v26.13.0") {
+        eprintln!("skipped: {node} is not Node v26.13.0");
+        return None;
+    }
+    Some(Tools {
+        node,
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    })
+}
+
+fn core_proofs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("dictionary")
+}
+
+/// The row `id` of the core with `extra` (rows, TOML) added and `from` changed to `to` in the row, verified
+/// with the proofs below `dir`.
+fn verify(tools: &Tools, id: &str, (from, to): (&str, &str), extra: &str, dir: &Path) -> Outcome {
+    let mut files: Vec<(&str, String)> = CORE_FILES
+        .iter()
+        .map(|(f, t)| (*f, t.to_string()))
+        .collect();
+    files[0].1.push_str(extra);
+    let head = format!("id      = \"{id}\"\n");
+    let (_, text) = files.iter_mut().find(|(_, t)| t.contains(&head)).unwrap();
+    let at = text.find(&head).unwrap();
+    let end = text[at..].find("\n[[").map_or(text.len(), |n| at + n);
+    let row = text[at..end].to_string();
+    assert!(row.contains(from), "{id}: no {from} in {row}");
+    text.replace_range(at..end, &row.replacen(from, to, 1));
+    let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
+    let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
+    let loaded: &'static dictionary::Dictionary = Box::leak(Box::new(loaded));
+    let mut setup = Setup::core();
+    setup.host.dictionary = Some(HostLayer {
+        dictionary: loaded,
+        rows: Vec::new(),
+    });
+    let row = loaded.meanings.iter().find(|r| r.id == id).unwrap();
+    dictverify::verify_row_with(row, dir, tools, NodeSource::Fresh, &setup).unwrap()
+}
+
+/// `verify` of a changed core row with the core's own proof: some failure says `why`.
+fn noticed(tools: &Tools, id: &str, change: (&str, &str), why: &str) {
+    let out = verify(tools, id, change, "", &core_proofs());
+    assert!(
+        out.failures.iter().any(|f| f.reason.contains(why)),
+        "{id} {change:?}: {out:?}"
+    );
+}
+
+/// M1: `returns` of every kind is held to Node's answers.
+#[test]
+fn a_wrong_returns_is_noticed() {
+    let Some(tools) = tools() else { return };
+    for (id, right, wrong) in [
+        ("json.stringify.with", "any", "string"),
+        ("math.sign", "number", "string"),
+        ("array.isArray", "boolean", "number"),
+        ("method.trim", "string", "array"),
+        ("method.trim", "string", "function"),
+        ("math.sign", "number", "boolean"),
+        ("method.split", "array", "match"),
+        ("math.random", "number", "string"),
+    ] {
+        let change = (format!("\"{right}\""), format!("\"{wrong}\""));
+        noticed(&tools, id, (&change.0, &change.1), "returns = ");
+    }
+}
+
+/// M2: the proofs that could not tell their helper from another.
+#[test]
+fn a_wrong_helper_is_noticed() {
+    let Some(tools) = tools() else { return };
+    let instance = ("_js_instanceof_builtin", "_js_is_date");
+    for (id, change) in [
+        (
+            "method.startsWith.string",
+            ("_js_str_starts_with", "_js_str_includes"),
+        ),
+        (
+            "object.prototype.propertyIsEnumerable.value",
+            (
+                "_js_object_proto_property_is_enumerable",
+                "_js_object_proto_has_own_property",
+            ),
+        ),
+        ("op.instanceof.String", instance),
+        ("op.instanceof.Number", instance),
+        ("op.instanceof.Boolean", instance),
+    ] {
+        noticed(&tools, id, change, "mismatch");
+    }
+    // The lowering has its own code for the operator: nothing of the row's `py` ran.
+    noticed(&tools, "op.truthy", ("_js_truthy", "_js_pos"), "own py");
+}
+
+/// M3: what a case writes to a stream is part of its answer.
+#[test]
+fn a_write_to_the_other_stream_is_noticed() {
+    let Some(tools) = tools() else { return };
+    let written = "mismatch in what is written to stdout";
+    noticed(
+        &tools,
+        "process.stdout.write",
+        ("[\"1\"]", "[\"2\"]"),
+        written,
+    );
+    noticed(
+        &tools,
+        "process.stderr.write",
+        ("[\"2\"]", "[\"1\"]"),
+        written,
+    );
+    let error = ("_js_console_log", "_js_console_error");
+    noticed(&tools, "console.log", error, written);
+}
+
+/// A directory with `cases` as the proof `p.jsonl`.
+fn proof(name: &str, cases: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("crabpot-lmf3-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("p.jsonl"), cases).unwrap();
+    dir
+}
+
+/// M4: five cases where the guard does not hold are no proof of the row.
+#[test]
+fn cases_of_another_row_are_not_the_hand_cases() {
+    let Some(tools) = tools() else { return };
+    let off = (0..5).map(|n| {
+        format!("{{\"id\": \"off{n}\", \"program\": \"const f = (x: any) => BigInt(x); result = f({n});\", \"guard\": false}}\n")
+    });
+    let dir = proof("off", &off.collect::<String>());
+    let change = ("proofs/global.BigInt.int.jsonl", "p.jsonl");
+    let out = verify(&tools, "global.BigInt.int", change, "", &dir);
+    assert!(
+        out.failures
+            .iter()
+            .any(|f| f.reason.starts_with("0 hand-written cases of the row")),
+        "{out:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The operand question: a program whose helper line chose the row is no case of it, unless `at` says that
+/// line is what it is about.
+#[test]
+fn a_row_chosen_beside_the_phrase_is_not_the_case() {
+    let Some(tools) = tools() else { return };
+    let line = |n: usize, at: &str| {
+        format!(
+            "{{\"id\": \"h{n}\", \"program\": \"BigInt({n}); const f = (n: any) => BigInt(n); result = f('1');\"{at}}}\n"
+        )
+    };
+    let change = ("proofs/global.BigInt.int.jsonl", "p.jsonl");
+    for (at, chosen) in [
+        ("", false),
+        (", \"at\": \"BigInt(n)\"", false),
+        (", \"at\": \"; result\"", false),
+    ] {
+        let cases: String = (0..5).map(|n| line(n, at)).collect();
+        let dir = proof("beside", &cases);
+        let out = verify(&tools, "global.BigInt.int", change, "", &dir);
+        let missed = out.failures.iter().filter(|f| {
+            f.case.starts_with('h') && f.reason.contains("the compiler did not select it")
+        });
+        assert_eq!(missed.count() == 0, chosen, "{at}: {out:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    let cases: String = (0..5)
+        .map(|n| line(n, &format!(", \"at\": \"BigInt({n})\"")))
+        .collect();
+    let dir = proof("named", &cases);
+    let out = verify(&tools, "global.BigInt.int", change, "", &dir);
+    assert!(
+        out.failures.iter().all(|f| !f.case.starts_with('h')),
+        "{out:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// m1: a general row beside a narrower one of the same (host) dictionary, which the core does not have: the
+/// generated cases the narrower row answers do not fail the general one.
+#[test]
+fn a_general_row_beside_a_narrower_one_of_the_host_is_verified() {
+    let Some(tools) = tools() else { return };
+    let row = |id: &str, when: &str| {
+        format!(
+            "\n[[meaning]]\nid      = \"{id}\"\njs      = \"Math.cbrt\"\nwhen    = {{ {when} }}\npy      = \"_js_sign\"\narity   = [1, 1]\nreturns = \"number\"\nnode    = \"26.13.0\"\nproof   = \"p.jsonl\"\nstatus  = \"verified\"\nwhy     = \"a test row: the cube root of 0, 1 and -1 is its sign\"\n"
+        )
+    };
+    let extra =
+        row("math.cbrt.number", "args = [\"number\"]") + &row("math.cbrt.int", "args = [\"int\"]");
+    let dir = proof("host", "{\"id\": \"h\", \"args\": [0.5]}\n");
+    let same = ("_js_sign", "_js_sign");
+    let out = verify(&tools, "math.cbrt.number", same, &extra, &dir);
+    assert!(out.cases > 10, "{out:?}");
+    assert!(
+        out.failures
+            .iter()
+            .all(|f| !f.reason.contains("the compiler did not select it")),
+        "{out:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `--mutate`: the mutants of a row that pass are named, and the counts add up.
+#[test]
+fn a_mutation_run_names_what_passes() {
+    let Some(tools) = tools() else { return };
+    let target = ["math.sign".to_string()];
+    let report = mutate::run(&target, &core_proofs(), &tools, 4).unwrap();
+    assert!(
+        report.contains("PASSES math.sign returns: number -> any\n"),
+        "{report}"
+    );
+    assert!(report.contains("mutants of helper: 0 pass"), "{report}");
+    let unknown = mutate::run(&["math.nope".to_string()], &core_proofs(), &tools, 1);
+    assert!(unknown.unwrap_err().contains("`math.nope`"));
+}

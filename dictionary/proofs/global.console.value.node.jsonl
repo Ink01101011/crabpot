@@ -2,7 +2,7 @@
 {"id": "typeof", "canon": "[\"object\",true]"}
 {"id": "members", "canon": "[\"function\",\"function\",\"function\",\"function\",\"function\",\"function\"]"}
 {"id": "guarded-call", "canon": "\"yes\""}
-{"id": "bound-call", "canon": "undefined"}
+{"id": "bound-call", "canon": "undefined", "stdout": "via a value\n"}
 {"id": "string", "canon": "\"[object console]\""}
 {"id": "unknown-refused", "canon": "<function>"}
 {"id": "off-shadowed-name", "canon": "1"}

@@ -1215,31 +1215,6 @@ proof   = "proofs/global.RangeError.new.jsonl"
 status  = "verified"
 why     = "new RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
 
-# J105-LM2 (M15): a second argument of `new Error(...)` (a cause) is refused.
-[[meaning]]
-id      = "global.Error.new.many"
-js      = "Error"
-when    = { position = "new", arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new Error"
-
-[[meaning]]
-id      = "global.TypeError.new.many"
-js      = "TypeError"
-when    = { position = "new", arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new Error"
-
-[[meaning]]
-id      = "global.RangeError.new.many"
-js      = "RangeError"
-when    = { position = "new", arity = [2, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new Error"
-
 # J89-3: `const t = new Float64Array(n)`. J105-LM2c: a guard cannot say "a const's initializer", so `assign.rs` tests
 # where the phrase stands and takes this row by id; anywhere else the phrase is refused in `global.Float64Array.new`'s words.
 [[meaning]]
@@ -1380,14 +1355,6 @@ node    = "26.13.0"
 proof   = "proofs/global.Proxy.new.jsonl"
 status  = "verified"
 why     = "new Proxy(target, handler): the thirteen traps with their invariants, a missing trap forwards to the target, typeof is the target's; a target or a handler that is no object is V8's TypeError (Cannot create proxy with a non-object as target or handler)"
-
-[[meaning]]
-id      = "global.Proxy.new.many"
-js      = "Proxy"
-when    = { position = "new", arity = [3, "inf"] }
-arity   = [0, "inf"]
-status  = "refuse"
-why     = "argument count for new Proxy"
 
 [[meaning]]
 id      = "proxy.revocable"

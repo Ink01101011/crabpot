@@ -3,6 +3,6 @@
 {"id": "name", "program": "result = Map.name;"}
 {"id": "length", "program": "result = Map.length;"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Map) === Map;"}
-{"id": "new", "program": "const f = Map; result = new f([[1, 2]]).get(1);"}
+{"id": "new", "program": "const f = Map; result = new f([[1, 2]]).get(1);", "at": "Map; result"}
 {"id": "call", "program": "const f = Map as unknown as () => unknown; result = f();"}
 {"id": "off-shadowed-name", "program": "const Map = 5; result = Map;", "guard": false, "note": "a binding of the name never reaches the value row"}

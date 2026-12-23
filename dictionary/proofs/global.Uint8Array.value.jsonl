@@ -3,7 +3,7 @@
 {"id": "name", "program": "result = Uint8Array.name;", "note": "J105-FM4"}
 {"id": "length", "program": "result = Uint8Array.length;", "note": "J105-FM4"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Uint8Array) === Uint8Array;", "note": "J105-FM4"}
-{"id": "new", "program": "const f = Uint8Array; result = new f([1, 2])[1];", "note": "J105-FM4"}
+{"id": "new", "program": "const f = Uint8Array; result = new f([1, 2])[1];", "at": "Uint8Array; result", "note": "J105-FM4"}
 {"id": "feature-test", "program": "result = typeof Uint8Array === 'function' ? 'yes' : 'no';", "note": "J105-BY1"}
 {"id": "same", "program": "const a = Uint8Array; result = [a === Uint8Array, a === a];", "note": "J105-BY1"}
 {"id": "truthy", "program": "result = Uint8Array ? 'yes' : 'no';", "note": "J105-BY1"}

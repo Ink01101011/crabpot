@@ -4,3 +4,4 @@
 {"id": "truthy", "program": "result = btoa ? 1 : 0;"}
 {"id": "in-array", "program": "result = [btoa].length;"}
 {"id": "off-shadowed-name", "program": "const btoa = 5; result = btoa;", "guard": false}
+{"id": "passed", "program": "const f = (g: any, s: string) => g(s); result = f(btoa, 'hi');"}

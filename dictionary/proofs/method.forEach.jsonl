@@ -4,3 +4,4 @@
 {"id": "index-arg", "program": "const out: string[] = []; ['a', 'b'].forEach((x: string, i: number) => { out.push(x + i); }); result = out;"}
 {"id": "sum", "program": "let s = 0; [1, 2, 3].forEach((x: number) => { s += x; }); result = s;"}
 {"id": "array-arg", "program": "let n = 0; [1, 2].forEach((x: number, i: number, a: number[]) => { n += a.length; }); result = n;"}
+{"id": "own-method", "program": "class Q { forEach(x: any) { return 'mine'; } } const q: any = [new Q()][0]; result = q.forEach((x: any) => x);", "note": "a method of the program's own class answers what it likes"}

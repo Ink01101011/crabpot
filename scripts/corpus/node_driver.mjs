@@ -117,6 +117,8 @@ function resolve(ns, path) {
 
 for (const c of plan.cases) {
   let text;
+  // J105-LMF3: a mark on both streams, so that what a case writes to them is told apart.
+  if (plan.streams) for (const fd of [1, 2]) writeSync(fd, `\0${c.key}\0`);
   try {
     const ns = await import(pathToFileURL(c.file).href);
     let value;

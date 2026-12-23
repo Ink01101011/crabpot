@@ -9,3 +9,4 @@
 {"id": "nullish", "program": "let r = 'none'; try { const o: any = null; o.hasOwnProperty('a'); } catch (e) { r = (e as Error).message; } result = r;"}
 {"id": "null-proto", "program": "const o: any = Object.create(null); o.a = 1; let r = 'none'; try { r = o.hasOwnProperty('a'); } catch (e) { r = (e as Error).message; } result = r;", "note": "J105-RFX (RFR B6): V8's text, worded by the callee (this module can make a null-prototype object)"}
 {"id": "off-spread", "program": "const a = ['a']; result = ({ a: 1 }).hasOwnProperty(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row"}
+{"id": "own-method", "program": "class Q { hasOwnProperty(x: any) { return 'mine'; } } const q: any = [new Q()][0]; result = q.hasOwnProperty('a');", "note": "a method of the program's own class answers what it likes"}

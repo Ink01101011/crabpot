@@ -4,4 +4,5 @@
 {"id": "not-url", "canon": "false"}
 {"id": "typeof-guard", "canon": "true"}
 {"id": "new-form", "canon": "\"1\""}
+{"id": "name", "canon": "\"URLSearchParams\""}
 {"id": "gen.min-arity", "canon": "<function>"}
