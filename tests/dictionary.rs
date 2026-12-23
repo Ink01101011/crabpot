@@ -117,7 +117,8 @@ fn appendix_a_counts() {
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
         // J105-LM3 (M18): + `globalThis.structuredClone` and its two count refusals; (M09): + `process.stdout.write`
         // and `process.stderr.write` as statements.
-        ("ecma/global.toml", 91),
+        // J105-LM9 (M20): + `Atomics.wait` as a sleep, and its refusal.
+        ("ecma/global.toml", 93),
         // J105-LM3 (M18): + json.stringify.with.
         ("ecma/json.toml", 3),
         ("ecma/regexp.toml", 4),
@@ -152,7 +153,8 @@ fn appendix_a_counts() {
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146);
+    // J105-LM9 (M20): + atomics.wait.sleep and the refusal atomics.wait.
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 148);
     // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
     // J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
@@ -206,13 +208,16 @@ const DATE_METHODS: &[&str] = &[
 const OP_ROWS: usize = 12; // J105-BIX: + op.pow.
 
 /// J105-LM3: the static rows guarded by their argument count (M18; dictionary.md 2.5's own example) or by
-/// `position = "statement"` (M09).
-const LM3_STATICS: &[&str] = &[
+/// `position = "statement"` (M09). J105-LM9: and the two of `Atomics.wait`.
+const LM_STATICS: &[&str] = &[
     "json.stringify.with",
     "globalthis.structuredClone.none",
     "globalthis.structuredClone.many",
     "process.stdout.write",
     "process.stderr.write",
+    // J105-LM9 (M20): guarded by its two literal zeros; every other wait is refused.
+    "atomics.wait.sleep",
+    "atomics.wait",
 ];
 
 #[test]
@@ -242,7 +247,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 assert!(
                     name == m
                         || (row.guarded && position_value(&row.file, id) && name == value)
-                        || LM3_STATICS.contains(&id.as_str()),
+                        || LM_STATICS.contains(&id.as_str()),
                     "{id}"
                 );
             }
@@ -286,7 +291,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 || (matches!(row.js, Js::Static(..)) && id.ends_with(".value"))
                 || spread_only_guard(&row.file, id)
                 || arity_spread_guard(&row.file, id)
-                || LM3_STATICS.contains(&id.as_str())
+                || LM_STATICS.contains(&id.as_str())
                 // J105-TF1: the receiver-typed `.concat` rows (a proven array or string answers
                 // its own type fact) and the two-argument rows of `.split` and `.includes` (their
                 // own helper, so the one-argument helper pays nothing for the second).
@@ -304,7 +309,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             assert!(
                 id == "global.eval.value"
                     || id == "global.Float64Array.new"
-                    || LM3_STATICS.contains(&id.as_str())
+                    || LM_STATICS.contains(&id.as_str())
                     || (id.starts_with("global.") && id.ends_with(".new.many")),
                 "{id}"
             );
@@ -550,9 +555,9 @@ fn every_verified_row_is_proven() {
     // J105-LM2 (M12): + 5 (Array (two rows), RegExp, Map and Set called without `new`); (M15): + 6 (`new` of
     // Set, WeakMap, Error, TypeError and RangeError, and `new WeakSet()`).
     // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
-    // J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
+    // J105-LM9 (M30): + `Array(n)` and `new Array(n)`; (M20): + atomics.wait.sleep.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2 + 2
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2 + 3
     );
 }

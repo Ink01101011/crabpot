@@ -1182,3 +1182,26 @@ when    = { position = "new" }
 arity   = [0, "inf"]
 status  = "refuse"
 why     = "new Float64Array anywhere but a const's initializer"
+
+# J105-LM9 (M20): the one spelling of a synchronous sleep. The lowering tests what a guard cannot say (the
+# first argument is written `new Int32Array(new SharedArrayBuffer(n))`), takes the row by id and gives its helper
+# the timeout alone; every other `Atomics.wait` is refused in the words of `atomics.wait`.
+[[meaning]]
+id      = "atomics.wait.sleep"
+js      = "Atomics.wait"
+when    = { position = "call", arity = [4, 4], literal = [{ arg = 1, kind = "number", value = 0 }, { arg = 2, kind = "number", value = 0 }] }
+py      = "_js_sleep_ms"
+arity   = [4, 4]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/atomics.wait.sleep.jsonl"
+status  = "verified"
+why     = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) on a buffer nothing can notify: blocks for ms milliseconds (ToNumber; a negative count is no time) and answers 'timed-out'; a wait without end (NaN, Infinity, undefined) is refused at run time"
+
+[[meaning]]
+id      = "atomics.wait"
+js      = "Atomics.wait"
+when    = { position = "call" }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "Atomics.wait other than a sleep on a fresh buffer"

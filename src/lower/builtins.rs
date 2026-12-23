@@ -1320,6 +1320,45 @@ impl<'s> Lowerer<'s> {
         )))
     }
 
+    /// J88-2: `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)`, the one spelling of
+    /// a synchronous sleep: nothing can notify that fresh buffer. J105-LM9 (M20): the `atomics.wait.sleep`
+    /// row's helper, given `ms` alone; the row's guard says the count and the two zeros, the fresh
+    /// buffer is tested here, so the row is taken by id and never by `pick`. Any other wait is
+    /// refused in the `atomics.wait` row's words.
+    fn atomics_wait(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        if self.is_local("Atomics") {
+            return Some(self.refuse(c.span, "builtin call Atomics.wait"));
+        }
+        let made_by = |a: &Argument<'_>, name: &str| match a.as_expression().map(strip) {
+            Some(Expression::NewExpression(n)) => {
+                matches!(strip(&n.callee), Expression::Identifier(i) if i.name == name)
+            }
+            _ => false,
+        };
+        let fresh = c.arguments.first().is_some_and(|a| {
+            made_by(a, "Int32Array")
+                && matches!(a.as_expression().map(strip), Some(Expression::NewExpression(n))
+                    if matches!(n.arguments.as_slice(), [b] if made_by(b, "SharedArrayBuffer")))
+        });
+        let sleep = rows::fused_row(
+            "Atomics.wait",
+            "atomics.wait.sleep",
+            Position::Call,
+            &c.arguments,
+        );
+        if let Some(row) = sleep.filter(|_| fresh) {
+            let ms = self.expr(c.arguments.last()?.as_expression()?);
+            self.rows.selected.push((c.span, row.id.clone()));
+            let code = format!("{}({})", row.helper(), ms.code);
+            return Some(returned(ret_of(row.returns), code));
+        }
+        let refused = dictionary::active()
+            .rows_of("Atomics.wait")
+            .find(|row| row.id == "atomics.wait")?;
+        self.rows.selected.push((c.span, refused.id.clone()));
+        Some(self.refuse(c.span, refused.why.clone()))
+    }
+
     /// J105-LM3 (M18): the guarded row of `<object>.<method>(...)` that holds with a spread argument
     /// counted as one, where the site has one (`args_py` refuses the spread itself).
     fn counted_row(
@@ -1415,22 +1454,11 @@ impl<'s> Lowerer<'s> {
             };
             return Py::atom(format!("{}({})", adapter.py_name, args.join(", ")));
         }
-        // J88-2: `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)`, the one
-        // spelling of a synchronous sleep: nothing can notify that fresh buffer.
-        if object == "Atomics" && method == "wait" && !self.is_local("Atomics") {
-            let fresh = c.arguments.len() == 4
-                && matches!(c.arguments[0].as_expression().map(strip), Some(Expression::NewExpression(n))
-                    if matches!(strip(&n.callee), Expression::Identifier(i) if i.name == "Int32Array")
-                        && n.arguments.len() == 1
-                        && matches!(n.arguments[0].as_expression().map(strip), Some(Expression::NewExpression(inner))
-                            if matches!(strip(&inner.callee), Expression::Identifier(i) if i.name == "SharedArrayBuffer")))
-                && matches!(c.arguments[1].as_expression().map(strip), Some(Expression::NumericLiteral(n)) if n.value == 0.0)
-                && matches!(c.arguments[2].as_expression().map(strip), Some(Expression::NumericLiteral(n)) if n.value == 0.0);
-            if !fresh {
-                return self.refuse(c.span, "Atomics.wait other than a sleep on a fresh buffer");
-            }
-            let ms = self.expr(c.arguments[3].as_expression().expect("checked above"));
-            return returned(Ret::Str, format!("_js_sleep_ms({})", ms.code));
+        if object == "Atomics"
+            && method == "wait"
+            && let Some(py) = self.atomics_wait(c)
+        {
+            return py;
         }
         // J105-GE1: the phrase's rows (`rows.rs`); its unguarded row is written below.
         let call = rows::RowCall {

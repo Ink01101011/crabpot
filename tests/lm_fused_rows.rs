@@ -133,3 +133,52 @@ fn the_keys_source_is_the_keys_row() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// `Atomics.wait` on a fresh buffer: the row's helper with the timeout alone; any other wait is refused in the words
+/// of the `atomics.wait` row, a spread timeout included.
+#[test]
+fn a_sleep_is_its_row() {
+    let fresh = "new Int32Array(new SharedArrayBuffer(4))";
+    row_decides(
+        &format!("Atomics.wait({fresh}, 0, 0, x)"),
+        "atomics.wait.sleep",
+        "return _js_sleep_ms(x)",
+        "_js_sleep_ms",
+        "_js_json_stringify",
+        "return _js_json_stringify(x)",
+    );
+    let why = "Atomics.wait other than a sleep on a fresh buffer";
+    for args in [
+        "x, 0, 0, y".to_string(),
+        format!("{fresh}, 0, 0"),
+        format!("{fresh}, 0, 1, x"),
+        format!("{fresh}, 0, 0, ...x"),
+    ] {
+        let body = format!("(Atomics as any).wait({args})");
+        for (edits, words) in [
+            (&[][..], why),
+            (
+                &[("atomics.wait", why, "the row's own words")][..],
+                "the row's own words",
+            ),
+        ] {
+            let text = compile(&body, edits).unwrap_err();
+            assert_eq!(text, format!("src/a.ts:2:10: unsupported {words}: {body}"));
+        }
+    }
+}
+
+/// `Math.max` / `Math.min` of a spread: the helper is the row's (it was before J105-LM9 too).
+#[test]
+fn an_extreme_of_a_spread_is_its_row() {
+    for (name, helper) in [("max", "_js_max"), ("min", "_js_min")] {
+        row_decides(
+            &format!("Math.{name}(y, ...x)"),
+            &format!("math.{name}"),
+            &format!("{helper}(y, *_js_spread_args(x, "),
+            helper,
+            "_js_abs",
+            "_js_abs(y, *_js_spread_args(x, ",
+        );
+    }
+}
