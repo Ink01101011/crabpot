@@ -17416,8 +17416,16 @@ impl<'s> Lowerer<'s> {
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
+                        // J105-G1X (G1R m1): a builtin receiver at run time runs the row's
+                        // helper with the arguments it reads (`_js_member_extra`); a callback
+                        // method keeps the property call (its `thisArg` is not dropped).
+                        let (helper, most) = if callback.is_none() && call_args.len() > max {
+                            ("_js_member_extra", format!(", {max}"))
+                        } else {
+                            ("_js_call_member", String::new())
+                        };
                         return Py::atom(format!(
-                            "_js_call_member({}, {}, {}, {})({})",
+                            "{helper}({}, {}, {}, {}{most})({})",
                             receiver.code,
                             py_str(method),
                             py_str(&text),

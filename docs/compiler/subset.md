@@ -2586,6 +2586,15 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   optional chain prints its `?.` as written (`memo?.attach is not a function`), and a member key
   prints as a callee (`contributors[def.check]`, `a[b['c']]` as `a[b.c]`); a key holding a call
   stays refused.
+- **A builtin method name called with more arguments than any of its rows takes** (J105-G1A row 2,
+  J105-G1X / G1R m1), on a receiver nothing proves (a name not annotated, or `any` / `unknown`, not
+  proven a string, number, boolean, array, Map, match or BigInt): `picomatch.test(s, re)` is the
+  property's value called with JS's arity rule; `_js_member_extra(o, "slice", "o.slice", 3, 2)(a, b, c)`
+  runs the row's helper (`_js_m_slice`) with the first arguments the builtin reads when the receiver is a
+  string, array, number, regular expression, Map or Set at run time (every argument evaluated first, in
+  order; JS ignores the rest), and `_js_call_member` on anything else. A callback method (`forEach(fn,
+  t, extra)`) keeps the property call, a loud stop on a builtin; a proven receiver keeps the compile-time
+  refusal `argument count for .m`.
 - **A hoisted function declaration used before a binding it reads** (J105-FM2b, FM1 spec 8.1,
   probe p48): a nested function declaration named by a statement of its body before a `const` /
   `let` / `class` of that body it reads is refused where it is first named

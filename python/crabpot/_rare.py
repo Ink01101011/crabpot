@@ -30,6 +30,7 @@ from .runtime import (  # noqa: F401
     _JsObj,
     _JsProtoMethod,
     _JsPrototype,
+    _JsRegExp,
     _JsSet,
     _JsSymbol,
     _JsTimeBase,
@@ -119,6 +120,7 @@ __all__ = [
     "_js_typeof_get",
     "_js_member_stand_in_methods",
     "_js_member_stand_in",
+    "_js_member_extra",
     "_js_typeof_opt_get",
     "_js_m_fill",
     "_js_m_trimStart",
@@ -520,6 +522,18 @@ def _js_member_stand_in(proto, key):
     if methods is None or not isinstance(key, str) or key in methods or key in ("constructor", "length"):
         raise TypeError(f"crabpot: reading {_js_str(key)!r} of {proto.name} is outside the subset")
     return _JS_UNDEFINED
+
+
+def _js_member_extra(receiver, key, text, count, most):
+    """J105-G1X (G1R m1): `receiver.key(...)` with more arguments than any builtin row of `key` takes, on a
+    receiver nothing proves: a string, array, number, regular expression, Map or Set runs its builtin method
+    (`_js_m_<key>`, as the call that fits the row does) with the first `most` arguments, which is all a builtin
+    method reads (JS ignores the rest); anything else is the property's value, called with JS's arity rule
+    (`_js_call_member`: an imported function's expando, `picomatch.test(s, re)`)."""
+    if type(receiver) is not bool and isinstance(receiver, (str, list, int, float, _JsRegExp, _JsMap, _JsSet)):
+        method = _js_helper("_js_m_" + key)
+        return lambda *args: method(receiver, *args[:most])
+    return _js_call_member(receiver, key, text, count)
 
 
 def _js_typeof_opt_get(obj, key):

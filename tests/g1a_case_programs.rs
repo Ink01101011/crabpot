@@ -401,10 +401,9 @@ fn fn10_local_let() {
 /// method as a value, which stops loudly (Node ignores the extra argument).
 #[test]
 fn fn11_regex_extra_args() {
-    loud(
-        "fn11_regex_extra_args",
-        "crabpot: reading the method 'test' as a value is outside the subset",
-    );
+    // J105-G1X (G1R m1): a regex at run time runs `test` with the argument it reads
+    // (`_js_member_extra`); it stopped loudly before.
+    answers_as_node("fn11_regex_extra_args");
 }
 
 /// A proven string's `split` with an extra argument: still refused.
@@ -634,4 +633,39 @@ fn cls37_loop_closure_before_class() {
         "cls37_loop_closure_before_class",
         "it reads `K` before its declaration is complete",
     );
+}
+
+// ---- J105-G1X (G1R m1): a call with more arguments than any builtin row of its name takes, on a
+// receiver nothing proves, runs the builtin's method on a builtin value (with the arguments it
+// reads: JS ignores the rest) and the property's value on anything else.
+
+#[test]
+fn fn14_unproven_string_extra() {
+    answers_as_node("fn14_unproven_string_extra");
+}
+
+#[test]
+fn fn15_unproven_regex_extra() {
+    answers_as_node("fn15_unproven_regex_extra");
+}
+
+#[test]
+fn fn16_unproven_number_extra() {
+    answers_as_node("fn16_unproven_number_extra");
+}
+
+#[test]
+fn fn17_unproven_map_extra() {
+    answers_as_node("fn17_unproven_map_extra");
+}
+
+/// Every argument is evaluated, in order, before the builtin drops the extra ones.
+#[test]
+fn fn18_extra_args_side_effects() {
+    answers_as_node("fn18_extra_args_side_effects");
+}
+
+#[test]
+fn fn19_plain_object_own_extra() {
+    answers_as_node("fn19_plain_object_own_extra");
 }
