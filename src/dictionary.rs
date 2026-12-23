@@ -2115,7 +2115,15 @@ pub fn host_layer(
             if c.fast {
                 continue;
             }
-            if m.guard.overlaps(&c.guard) && !(m.override_ && m.guard.more_specific(&c.guard)) {
+            // J105-LMF1: a row that replaces a core row (rule 2) stands where that row stood: a core row more
+            // specific than both keeps answering its own guard.
+            let narrower_sibling = core.meanings.iter().any(|old| {
+                old.id == m.id && old.js_text == m.js_text && c.guard.more_specific(&old.guard)
+            }) && c.guard.more_specific(&m.guard);
+            if m.guard.overlaps(&c.guard)
+                && !(m.override_ && m.guard.more_specific(&c.guard))
+                && !narrower_sibling
+            {
                 return Err(err(format!(
                     "row {} overlaps the core row {} (both apply to {} {}): set override = true with a more specific guard, or narrow it",
                     m.id, c.id, m.js_text, m.guard.shown
