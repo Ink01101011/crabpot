@@ -145,3 +145,9 @@ fn inherited_symbol_key() {
 fn own_symbols_of_builtins() {
     agree(&[fixture!("n2_own_symbols", "mjs")]);
 }
+
+/// `o.constructor` of an object with a side record (a symbol key, frozen, a defined property) is `Object`.
+#[test]
+fn constructor_of_a_side_record_object() {
+    agree(&[fixture!("n3_constructor", "mjs")]);
+}

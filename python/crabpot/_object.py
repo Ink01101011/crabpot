@@ -3298,10 +3298,8 @@ def _js_ob_constructor_of(value):
         # J105-FMX (merge of BY #89): `Uint8Array` / `Buffer` read as a value is the class itself.
         return type(value)
     # J105-RFX: `Object.prototype`'s, a promoted object's chain's, a wrapper's primitive's.
-    if value is _JS_OBJECT_PROTOTYPE:
+    if value is _JS_OBJECT_PROTOTYPE or type(value) is _JsObj:
         return _JS_V_OBJECT
-    if type(value) is _JsObj:
-        return _js_get(value, "constructor")
     if getattr(type(value), "_js_unwrap", None) is not None:
         return _js_ob_constructor_of(value._js_unwrap())
     kind = _js_builtin_kind(value)
