@@ -183,19 +183,19 @@ impl<'s> Lowerer<'s> {
         self.value_row(rows::Phrase::Global(name), span)
     }
 
-    /// J105-LM1: `m` is a phrase only its own arm of `static_member` reads by its core row: a
-    /// builtin's stand-in prototype (an operand of `===` only), and a number constant or a member of
-    /// a prototype named through a `const` alias of the builtin (`const N = Number; N.NaN`), which
-    /// keeps the refusal of the global read so.
-    pub(super) fn arm_row(&self, m: &StaticMemberExpression<'_>) -> bool {
-        use dictionary::{Position, Returns};
+    /// `m` as a phrase of a builtin (`Ns.a`, `Ns.a.b`), `Ns` the name written or the builtin its `const`
+    /// alias stands for: the name, whether it is such an alias, and the phrase.
+    fn builtin_phrase<'e, 'a>(
+        &self,
+        m: &'e StaticMemberExpression<'a>,
+    ) -> Option<(&'e IdentifierReference<'a>, bool, String)> {
         let (root, link) = match strip(&m.object) {
             Expression::Identifier(id) => (id, None),
             Expression::StaticMemberExpression(inner) => match strip(&inner.object) {
                 Expression::Identifier(id) => (id, Some(inner.property.name.as_str())),
-                _ => return false,
+                _ => return None,
             },
-            _ => return false,
+            _ => return None,
         };
         let alias = self.builtin_alias(root.name.as_str());
         let ns = alias.as_deref().unwrap_or(root.name.as_str());
@@ -203,14 +203,39 @@ impl<'s> Lowerer<'s> {
             Some(link) => format!("{ns}.{link}.{}", m.property.name),
             None => format!("{ns}.{}", m.property.name),
         };
-        is_stand_in(&js)
-            || alias.is_some()
-                && dictionary::active().rows_of(&js).any(|row| {
-                    row.file.starts_with("ecma/")
-                        && row.guard.position() == Some(Position::Value)
-                        && (link.is_some()
-                            || matches!(row.returns, Some(Returns::Number | Returns::Proto)))
-                })
+        Some((root, alias.is_some(), js))
+    }
+
+    /// J105-LM1: `m` is a phrase only its own arm of `static_member` reads by its core row: a
+    /// builtin's stand-in prototype (an operand of `===` only).
+    pub(super) fn arm_row(&self, m: &StaticMemberExpression<'_>) -> bool {
+        self.builtin_phrase(m)
+            .is_some_and(|(_, _, js)| is_stand_in(&js))
+    }
+
+    /// J105-LM1b: `py`, what the row of `m` writes. Where `m` is a constant or a prototype read through a
+    /// `const` alias (`const N = Number; N.NaN`), the row does not mention the alias, so the site reads
+    /// it first: in its temporal dead zone it throws, as JS's read of `N` does.
+    pub(super) fn read_through_alias(&mut self, m: &StaticMemberExpression<'_>, py: Py) -> Py {
+        use dictionary::{Position, Returns};
+        let Some((root, true, js)) = self.builtin_phrase(m) else {
+            return py;
+        };
+        let named = js.matches('.').count() == 1;
+        let constant = dictionary::active().rows_of(&js).any(|row| {
+            row.guard.position() == Some(Position::Value)
+                && (!named || matches!(row.returns, Some(Returns::Number | Returns::Proto)))
+        });
+        if !constant || py.code == "None" {
+            return py;
+        }
+        let alias = self.resolve(root.name.as_str(), root.span).code;
+        Py {
+            code: format!("({alias}, {})[1]", py.code),
+            prec: ATOM,
+            pure: false,
+            ..py
+        }
     }
 
     /// J105-FM4: the builtin a `const` alias `name` (not the global itself) stands for.

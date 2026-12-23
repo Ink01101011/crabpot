@@ -401,7 +401,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   four names are a load error, as is `position = "new"` (no site of the lowering constructs a path).
   The row is asked for only where every link is written plainly (`Ns.a.b`, through parentheses and TS
   casts; no `?.`, no `["a"]`), `Ns` is unshadowed (no local, module binding, import or catch
-  parameter of the name; a `const` alias of a builtin counts as the builtin, as for `Ns.name`), and
+  parameter of the name; a `const` alias of a builtin counts as the builtin, as for `Ns.name`: the site
+  then reads the alias first, `(<alias>, <the row's text>)[1]`, J105-LM1b), and
   the host declares no `[[adapter]]` of any prefix: `Ns`, `Ns.a` or `Ns.a.b`. A host adapter of a
   prefix wins: the site is then lowered (or refused) as if the row did not exist. A
   path is asked for before the rows of its last name alone (`.b`). The lowering has no code of its

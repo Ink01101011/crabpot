@@ -383,6 +383,30 @@ fn x2_negated_loanword() {
     }
 }
 
+/// J105-LM1b: a host row in the place of a constant's core row answers its read, also through a `const`
+/// alias of the builtin (after a read of the alias); a `refuse` row refuses both.
+#[test]
+fn x2_a_host_row_answers_a_read_through_an_alias() {
+    let source =
+        "const N = Number; export const x = [Number.NEGATIVE_INFINITY, N.NEGATIVE_INFINITY];\n";
+    let row = |keys: &str| {
+        in_place_of(
+            "number.NEGATIVE_INFINITY.value",
+            &format!(
+                "js = \"Number.NEGATIVE_INFINITY\"\nwhen = {{ position = \"value\" }}\nemit = \"value\"\narity = [0, 0]\nreturns = \"number\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nwhy = \"w of the host\"\n{keys}"
+            ),
+        )
+        .unwrap()
+    };
+    let verified = row("status = \"verified\"\npy = \"-_JS_NAN\"\n");
+    let py = compile(source, Arc::new(verified)).unwrap();
+    assert!(py.contains("[(-_JS_NAN), (_N, (-_JS_NAN))[1]]"), "{py}");
+    let refuse = row("status = \"refuse\"\n");
+    let err = compile(source, Arc::new(refuse)).unwrap_err();
+    assert_eq!(err.len(), 2, "{err:?}");
+    assert!(err.iter().all(|e| e.contains("w of the host")), "{err:?}");
+}
+
 // ---- C: a runtime class `_Js<Name>` as `py` ------------------------------------------------------
 
 #[test]

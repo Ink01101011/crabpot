@@ -416,7 +416,7 @@ impl<'s> Lowerer<'s> {
         if !self.arm_row(m)
             && let Some(py) = self.pick_static_value(m)
         {
-            return py;
+            return self.read_through_alias(m, py);
         }
         // J105-FM4 (FM1 spec 7.1): a builtin read as a value answers `name`, `length` and the statics
         // its value rows name; any other member (`Array.prototype.push`, `Symbol.iterator`) keeps
