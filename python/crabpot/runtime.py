@@ -7225,7 +7225,9 @@ def _js_in(key, obj):
     if isinstance(obj, _JsHostObject):
         # J105-NG1: `name in process.env` (a host object answers what it models).
         return obj._js_has(key)
-    if not _js_is_subset_leaf(obj) and not isinstance(obj, str):
+    if isinstance(obj, _JsRegExp):
+        return _js_get(obj, key) is not _JS_UNDEFINED
+    if not _js_is_primitive(obj) and type(obj) is not _JsSymbol:
         # J103-U1: JS answers `in` over any object; a Python object outside the subset is refused
         # rather than given JS's primitive-receiver TypeError, which a `catch` could take.
         raise _js_python_object(obj, f"{key!r} in")

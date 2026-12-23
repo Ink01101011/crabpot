@@ -42,3 +42,13 @@ macro_rules! fixture {
 fn bigint_of_each_kind() {
     agree(&[fixture!("big_bigint")]);
 }
+
+/// `Object.defineProperty(o, k, d)` reads the fields `d` inherits (HasProperty, then Get), a proxy's through its traps; `k in /x/` answers.
+#[test]
+fn a_descriptor_inherits_fields() {
+    agree(&[
+        fixture!("r6_inherited"),
+        fixture!("r6_proxy"),
+        fixture!("r6_in_regexp"),
+    ]);
+}

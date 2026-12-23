@@ -183,7 +183,6 @@ __all__ = [
     "_JsObDesc",
     "_JsObAbsent",
     "_JS_OB_ABSENT",
-    "_js_ob_has_property",
     "_js_ob_to_descriptor",
     "_js_ob_callable",
     "_js_ob_same_value",
@@ -1094,34 +1093,29 @@ class _JsObAbsent:
 _JS_OB_ABSENT: _Final = _JsObAbsent()
 
 
-def _js_ob_has_property(obj, key):
-    """HasProperty of a descriptor object's field name: own, then `Object.prototype` (which has none
-    of the six fields)."""
-    if type(obj) is dict:
-        return key in obj
-    return _js_ob_own(obj, key) is not None
-
-
 def _js_ob_to_descriptor(desc):
-    """ToPropertyDescriptor(desc) (ECMA-262 6.2.6.5), V8's texts (o04)."""
+    """ToPropertyDescriptor(desc) (ECMA-262 6.2.6.5), V8's texts (o04); a field may be inherited."""
     if not _js_ob_is_object(desc):
         raise _JsTypeError(f"Property description must be an object: {_js_ob_text(desc)}")
     out = _JsObDesc()
-    read = (lambda k: desc[k]) if type(desc) is dict else (lambda k: _js_ob_get(desc, k, desc))
-    if _js_ob_has_property(desc, "enumerable"):
+    if type(desc) is dict:
+        has, read = desc.__contains__, desc.__getitem__
+    else:
+        has, read = (lambda k: _js_in(k, desc)), (lambda k: _js_ob_get(desc, k, desc))
+    if has("enumerable"):
         out.enumerable = _js_truthy(read("enumerable"))
-    if _js_ob_has_property(desc, "configurable"):
+    if has("configurable"):
         out.configurable = _js_truthy(read("configurable"))
-    if _js_ob_has_property(desc, "value"):
+    if has("value"):
         out.value = read("value")
-    if _js_ob_has_property(desc, "writable"):
+    if has("writable"):
         out.writable = _js_truthy(read("writable"))
-    if _js_ob_has_property(desc, "get"):
+    if has("get"):
         getter = read("get")
         if getter is not _JS_UNDEFINED and not _js_ob_callable(getter):
             raise _JsTypeError(f"Getter must be a function: {_js_ob_text(getter)}")
         out.get = getter
-    if _js_ob_has_property(desc, "set"):
+    if has("set"):
         setter = read("set")
         if setter is not _JS_UNDEFINED and not _js_ob_callable(setter):
             raise _JsTypeError(f"Setter must be a function: {_js_ob_text(setter)}")
