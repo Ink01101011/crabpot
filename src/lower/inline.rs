@@ -387,7 +387,7 @@ pub(super) fn guarded_add_fallback(c: &str) -> Option<usize> {
 /// J90-P6: `name(arg, ...)` spanning all of `code`: the name and the top-level arguments, split at
 /// commas outside brackets and string literals. `None` for anything else (a call followed by more
 /// code, a keyword argument, a starred argument, an unbalanced text).
-fn split_call(code: &str) -> Option<(&str, Vec<String>)> {
+pub(super) fn split_call(code: &str) -> Option<(&str, Vec<String>)> {
     let open = code.find('(')?;
     let name = &code[..open];
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {

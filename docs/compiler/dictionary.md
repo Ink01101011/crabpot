@@ -492,8 +492,21 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
     either refuses such a receiver (its `returns` then holds of every answer it gives), or passes the answer on, and then
     the row says so: `.split`, `.includes` (each with its two-argument row), `.has`, `.delete`, `.toFixed`, `.toString`,
     `.keys`, `.values`, `.entries`. The site claims the `returns` only where the receiver is proven a string, number,
-    boolean, BigInt, array or Map, or `own`; elsewhere the answer is `any`. For `emit = "call"` rows of a method's call
+    boolean, BigInt, array, Map or Set, or `own`; elsewhere the answer is `any`. For `emit = "call"` rows of a method's call
     whose `returns` claims something and whose guard lets an object through; anything else is a load error.
+
+  - *Whose object it may be* (J105-LM8b): the proof is of the value, not of the compile set. That no file of a compile
+    makes an own method of the name (or, for `- & | ^ << >> ~`, a BigInt) proves nothing of a value that comes from
+    outside, and any caller of an exported function, another module or a Python one, can pass such an object or a
+    BigInt in; a module's exports are its interface in every mode. So there is no fact of the whole compile here. A Map or a
+    Set made by `new Map` / `new Set` of the builtin is proven wherever its binding is read: no property is ever
+    written on one (the write is refused at run time), so it has no own method.
+  - *An own method in a loop* (J105-LM8b, `src/lower/own_answers.rs`): where the site claims nothing, a loop of a
+    function tells the usual case by one test in line and hands only the rest to the general helper: a truth test
+    (`t is True or t is not False and _js_truthy(t)`; the last arm of `has`), `s.split(sep).length` and a `for`-of over
+    `s.split(sep)` (`type(s) is str`), a `for`-of over `keys`, `values`, `entries` (`type(m) in _JS_FOR_OF_TYPES`), and,
+    of an answer that is a number unless it is a BigInt, a sum and an order against an integer literal (`type(t) is
+    int`). Each operand is read once, in the source's order. It proves nothing: the answer is `any` as before.
 
   A form names a receiver its row's `when.receiver` (and `protos`, where given) allows, or the row does not load.
   The facts are of the site a row writes, and of the lowering's own code for a row (`answered`,

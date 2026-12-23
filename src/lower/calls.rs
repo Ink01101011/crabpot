@@ -2403,6 +2403,7 @@ impl<'s> Lowerer<'s> {
         };
         Py {
             is_map: builtin_map && class == "_JsMap",
+            is_set: builtin_set && class == "_JsSet",
             own: made,
             elem,
             ..Py::atom(format!("{class}({})", args.join(", ")))

@@ -889,7 +889,18 @@ impl Lowerer<'_> {
         if let Some(code) = self.fused_length(row, m, &object) {
             return Ok(len_idx(returned(super::Ret::Num, code)));
         }
-        Ok(self.write(row, &call, Some(object), Vec::new()))
+        let split = (object.usual == super::Ret::List).then(|| object.code.clone());
+        let value = self.write(row, &call, Some(object), Vec::new());
+        Ok(
+            match split.and_then(|split| self.usual_length(&split, &value)) {
+                Some(code) => Py {
+                    code,
+                    usual: super::Ret::Num,
+                    ..value
+                },
+                None => value,
+            },
+        )
     }
 
     /// J105-LM4 (M06): a phrase that reads `.length` and means it in fewer steps than its row

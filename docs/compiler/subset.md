@@ -437,6 +437,7 @@ returns), so nothing reads it.
 | `bool` | `type(v) is bool` | a comparison, `!`, a method or builtin that always returns a boolean; a `boolean` parameter in a typed body |
 | `list` | a Python `list` | an array literal; `split`, `map`, `filter`, `sort`, `reverse`, `entries`; an array or tuple parameter in a typed body |
 | `map` (J91-1) | `type(v) is _JsMap` | `new Map(...)` of the builtin; `new Map(Object.entries(x))` |
+| `set` (J105-LM8b) | `type(v) is _JsSet` | `new Set(...)` of the builtin |
 | `int` (J91-1) | `type(v) is int` within +-2^53 (so also `num`) | a whole literal below 2^53 and its negation; `+` / `-` of two indices; a counted loop's update |
 | `idx` (J91-1) | `type(v) is int` in `[0, 2^52]` (so also `int`) | a whole literal in that range; `.length` of a proven list or string (no one object holds 2^52 items or UTF-16 units); a proven list's `push`; a counted loop's variable in its body (rules.md, *J91-1 rules*) |
 | `match` | `None` or a match array (element 0 the matched `str`) | `.exec` |

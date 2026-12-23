@@ -152,7 +152,9 @@ impl<'s> Lowerer<'s> {
                 match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
                     rows::OpPick::None => self.refuse_operator(b),
                     rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
-                        self.write_op(row, vec![settled(left), settled(right)], b.span)
+                        let (l, r) = (settled(left.clone()), settled(right.clone()));
+                        let value = self.write_op(row, vec![l, r], b.span);
+                        self.usual_order(b.operator.as_str(), &left, &right, value)
                     }
                 }
             }
@@ -168,7 +170,7 @@ impl<'s> Lowerer<'s> {
                         match arith_by(dictionary::active(), row, &left, &right) {
                             Some(value) => {
                                 self.warn_of(row, b.span);
-                                value
+                                self.usual_sum(&left, &right, value)
                             }
                             None => self.write_op(row, vec![left, right], b.span),
                         }
@@ -719,7 +721,10 @@ impl<'s> Lowerer<'s> {
     /// the dictionary, and a `refuse` row refuses the test.
     pub(super) fn truthy(&mut self, value: Py, e: &Expression<'_>) -> Py {
         match self.pick_op("truthy", &[(&value, Some(e))], e.span()) {
-            rows::OpPick::None | rows::OpPick::Base(_) => truthy(value),
+            rows::OpPick::None | rows::OpPick::Base(_) => match self.usual_truthy(&value) {
+                Some(test) => test,
+                None => truthy(value),
+            },
             rows::OpPick::Row(row) => self.write_op(row, vec![value], e.span()),
         }
     }
@@ -1005,6 +1010,7 @@ fn big_or_num(code: String) -> Py {
     Py {
         is_double: true,
         canon: true,
+        usual: Ret::Num,
         ..Py::atom(code)
     }
 }
@@ -1057,6 +1063,7 @@ fn arith_word(word: &str, left: &Py, right: &Py) -> Option<Py> {
             is_num: one_no_bigint(left, right),
             is_double: true,
             canon: true,
+            usual: Ret::Num,
             ..call()
         },
         // J103-U2: two BigInts (each `isinstance` of `_JsBigInt`): `_js_add` answers a fresh
@@ -1277,6 +1284,7 @@ pub(super) fn maybe_float_out(value: Py) -> Py {
         || value.is_bool
         || value.is_list
         || value.is_map
+        || value.is_set
         || value.is_bigint
         || value.is_dict
     {
@@ -1338,6 +1346,7 @@ pub(super) fn may_float(p: &Py) -> bool {
         || p.is_bool
         || p.is_list
         || p.is_map
+        || p.is_set
         || p.is_bigint
         || p.is_dict
         || p.is_null

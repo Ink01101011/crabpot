@@ -29,6 +29,7 @@ fn is_builtins(receiver: &Py) -> bool {
         || receiver.is_big
         || receiver.is_list
         || receiver.is_map
+        || receiver.is_set
         || receiver.own
 }
 
@@ -61,7 +62,10 @@ pub(super) fn ret_of(returns: Option<Returns>) -> Ret {
 pub(super) fn answered(row: &Meaning, receiver: &Py, code: String) -> Py {
     // The helper passes on what an object's own method answers (`{ split: () => 1 }.split(',')`).
     if row.own_method && !is_builtins(receiver) {
-        return Py::atom(code);
+        return Py {
+            usual: row_ret(row),
+            ..Py::atom(code)
+        };
     }
     let result = returned(row_ret(row), code);
     match made_of(row, receiver) {

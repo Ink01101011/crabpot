@@ -47,6 +47,7 @@ mod loops;
 mod members;
 mod module;
 mod operators;
+mod own_answers;
 mod patterns;
 mod reflect;
 mod reflect_values;
@@ -188,6 +189,11 @@ struct Py {
     is_list: bool,
     /// J91-1 (#341): always a `_JsMap` itself (`types::Fact::map`).
     is_map: bool,
+    /// J105-LM8b: always a `_JsSet` itself (`types::Fact::set`).
+    is_set: bool,
+    /// J105-LM8b: what the call answers unless its receiver has an own method of the name (`own_answers.rs`):
+    /// proves nothing, and never part of the value's own fact.
+    usual: Ret,
     /// J91-1: always a safe int (`types::Fact::int_`); set only with `is_num` and `is_double`.
     is_int: bool,
     /// J91-1: always an index (`types::Fact::idx`); set only with `is_int`.
@@ -258,6 +264,7 @@ impl Py {
             bool_: self.is_bool,
             list: self.is_list,
             map: self.is_map,
+            set: self.is_set,
             int_: self.is_int && self.is_num && self.is_double,
             idx: self.is_idx && self.is_int && self.is_num && self.is_double,
             match_: self.is_match,
@@ -289,6 +296,7 @@ impl Py {
                 || self.is_bool
                 || self.is_list
                 || self.is_map
+                || self.is_set
                 || self.is_dict
                 || self.is_bigint
                 || self.is_match
@@ -311,6 +319,7 @@ impl Py {
                 self.is_bool = true;
                 self.is_list = true;
                 self.is_map = true;
+                self.is_set = true;
                 self.is_int = true;
                 self.is_idx = true;
                 self.own = true;
@@ -333,6 +342,7 @@ impl Py {
                 self.is_bool |= f.bool_;
                 self.is_list |= f.list;
                 self.is_map |= f.map;
+                self.is_set |= f.set;
                 if f.int_ {
                     self.is_num = true;
                     self.is_double = true;
@@ -380,6 +390,7 @@ impl Py {
             is_str: both.str_,
             is_list: both.list,
             is_map: both.map,
+            is_set: both.set,
             is_int: both.int_,
             is_idx: both.idx,
             own: both.own,
@@ -409,7 +420,7 @@ impl Py {
 }
 
 /// What a builtin method is known to return.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 enum Ret {
     Bool,
     Str,
@@ -419,6 +430,7 @@ enum Ret {
     List,
     /// J87: `None` or a match array (`_js_m_exec`).
     Match,
+    #[default]
     Any,
 }
 
