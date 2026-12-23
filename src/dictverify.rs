@@ -22,12 +22,14 @@ use crate::dictionary::{
     V_NULL, V_OBJECT, V_STR, V_UNDEF,
 };
 
+pub mod mutate;
+
 /// The corpus harness's Node half of the canonicaliser (`scripts/corpus/node_driver.mjs`).
 pub const NODE_DRIVER: &str = include_str!("../scripts/corpus/node_driver.mjs");
 /// The corpus harness's Python half (`scripts/corpus/py_driver.py`).
 pub const PY_DRIVER: &str = include_str!("../scripts/corpus/py_driver.py");
 
-pub const USAGE: &str = "usage: crabpot dict verify [--row ID]... [--config FILE] [--core] [--names] [--record-node]\n                          [--node PATH] [--python PATH] [--jobs N] [--json FILE] [--dictionary DIR]";
+pub const USAGE: &str = "usage: crabpot dict verify [--row ID]... [--config FILE] [--core] [--names] [--record-node]\n                          [--node PATH] [--python PATH] [--jobs N] [--json FILE] [--dictionary DIR]\n       crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]";
 
 /// The hash seeds Python runs under (spec 5.3 step 3).
 const SEEDS: [u32; 2] = [0, 4242];
@@ -1143,6 +1145,8 @@ pub enum NodeSource {
     Record,
     /// Read the recording only (`cargo test`, no Node needed).
     Recorded,
+    /// J105-LMF3: run Node now, the recording neither read nor written (`--mutate`).
+    Fresh,
 }
 
 #[derive(Clone, Debug)]
@@ -1173,6 +1177,9 @@ impl Outcome {
         self.failures.is_empty()
     }
 }
+
+/// A driver's answers, by case key (`c<N>`).
+type Answers = BTreeMap<String, String>;
 
 static WORK: AtomicUsize = AtomicUsize::new(0);
 
@@ -1463,6 +1470,8 @@ pub struct Setup {
     /// J105-GEX (GER B1): the row is one the lowering selects (a core or host `[[meaning]]` row),
     /// so each case must prove it selected it; an `[[adapter]]` row is not a dictionary row.
     pub selects: bool,
+    /// J105-LMF3: the answers a mutation run holds (`mutate`), else every run is made.
+    pub memo: Option<std::sync::Arc<mutate::Memo>>,
 }
 
 impl Setup {
@@ -1473,6 +1482,7 @@ impl Setup {
             header: String::new(),
             generated: true,
             selects: true,
+            memo: None,
         }
     }
 
@@ -1568,7 +1578,9 @@ fn run_python(
     std::fs::write(&plan, plan_json(Some(work), "pk", None, count, &answers))
         .map_err(|e| e.to_string())?;
     let mut both = [BTreeMap::new(), BTreeMap::new()];
-    for (slot, seed) in SEEDS.iter().enumerate() {
+    // A mutation run asks one seed.
+    let seeds = if setup.memo.is_some() { 1 } else { SEEDS.len() };
+    for (slot, seed) in SEEDS.iter().enumerate().take(seeds) {
         let out = base_command(&tools.python)
             .args(["-P", "-B", "-s"])
             .arg(work.join("py_driver.py"))
@@ -1804,18 +1816,22 @@ pub fn verify_row_with(
                     return Ok(outcome.clone());
                 }
             },
-            NodeSource::Live | NodeSource::Record => {
+            NodeSource::Live | NodeSource::Record | NodeSource::Fresh => {
                 let (all, _) = program_text(&cases, &vec![false; cases.len()], &setup.header);
                 // J105-DT1: one Node run per zone the cases name; each case keeps the answer of
                 // its own zone's run.
                 let mut live = BTreeMap::new();
                 for tz in zones_of(&cases) {
-                    let run = run_node(tools, &row.node_flags, &work, &all, cases.len(), tz)?;
+                    let run = || run_node(tools, &row.node_flags, &work, &all, cases.len(), tz);
+                    let run = match &setup.memo {
+                        Some(memo) => memo.answers(format!("{tz} {:?} {all}", row.node_flags), run),
+                        None => run(),
+                    }?;
                     take_zone(&cases, tz, run, &mut live);
                 }
                 if source == NodeSource::Record {
                     write_recording(&recording, &row.node_flags, &cases, &live)?;
-                } else {
+                } else if source == NodeSource::Live {
                     match &recorded {
                         Ok(Some(map)) => {
                             for (n, c) in cases.iter().enumerate() {
@@ -1854,7 +1870,20 @@ pub fn verify_row_with(
         let (modules, compile_refused, spans) = compile_cases(&cases, setup)?;
         let mut py = [BTreeMap::new(), BTreeMap::new()];
         for tz in zones_of(&cases) {
-            let [p0, p1] = run_python(tools, &work, &modules, cases.len(), setup, tz)?;
+            let [p0, p1] = match &setup.memo {
+                Some(memo) => {
+                    let code: String = modules
+                        .iter()
+                        .flat_map(|m| [m.code.as_str(), m.sidecar.as_deref().unwrap_or("")])
+                        .collect();
+                    let one = memo.answers(format!("{tz} {} {code}", cases.len()), || {
+                        run_python(tools, &work, &modules, cases.len(), setup, tz)
+                            .map(|[first, _]| first)
+                    })?;
+                    [one.clone(), one]
+                }
+                None => run_python(tools, &work, &modules, cases.len(), setup, tz)?,
+            };
             take_zone(&cases, tz, p0, &mut py[0]);
             take_zone(&cases, tz, p1, &mut py[1]);
         }
@@ -2437,6 +2466,7 @@ pub fn host_checks(host: &crate::Host, shown: &str) -> Result<Vec<HostCheck>, St
             header,
             generated: false,
             selects: false,
+            memo: None,
         };
         let row = dictionary::adapter_meaning(&a.label, &local, &a.proof, shown)
             .map_err(|e| format!("crabpot: dict verify: {}: {e}", a.label))?;
@@ -2556,16 +2586,19 @@ pub fn run(args: &[String]) -> ExitCode {
     let mut jobs = 4usize;
     let mut json: Option<String> = None;
     let mut dir: Option<String> = None;
+    let mut mutate: Vec<String> = Vec::new();
     let mut i = 0;
     while i < args.len() {
         let value = |i: usize| args.get(i + 1).cloned();
         match args[i].as_str() {
-            "--row" | "--config" | "--node" | "--python" | "--jobs" | "--json" | "--dictionary" => {
+            "--row" | "--config" | "--node" | "--python" | "--jobs" | "--json" | "--dictionary"
+            | "--mutate" => {
                 let Some(v) = value(i) else {
                     return usage(&format!("{} needs a value", args[i]));
                 };
                 match args[i].as_str() {
                     "--row" => rows.push(v),
+                    "--mutate" => mutate.push(v),
                     "--config" => config = Some(v),
                     "--node" => node = v,
                     "--python" => python = v,
@@ -2643,6 +2676,15 @@ pub fn run(args: &[String]) -> ExitCode {
     if let Err(e) = check_node(&node).and_then(|()| check_python(&python)) {
         eprintln!("{e}");
         return ExitCode::from(2);
+    }
+    if !mutate.is_empty() {
+        return match mutate::run(&mutate, &dict_dir, &tools, jobs) {
+            Ok(report) => {
+                print!("{report}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => usage(&e),
+        };
     }
     let all: Vec<&Meaning> = dictionary::core()
         .meanings

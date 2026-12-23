@@ -789,6 +789,7 @@ must satisfy every listed property; Node's values are not recorded.
 ```
 crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
                     [--node PATH] [--python PATH] [--jobs N] [--json FILE]
+crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
 ```
 
 - Default: every core row (from a crabpot checkout: `dictionary/` below the current directory or
@@ -1246,6 +1247,28 @@ of a core global row (whose proof holds Node's answer: `self` is such a row, and
 `pure-builtins` constant must be an own, non-writable, non-configurable primitive; a call must take an
 argument and answer the same primitive twice for each of seven probe values, two of them Proxies none
 of whose traps may run (a revoked Proxy is not probed: `Array.isArray` throws on one).
+
+### 5.7 Would a wrong row be noticed: `--mutate` (J105-LMF3)
+
+`crabpot dict verify --mutate <target>` (`src/dictverify/mutate.rs`) asks whether the proofs of the
+verified core rows of a file (`math.toml`), of one row (its id) or of `all` notice a wrong row. It changes one row in one way at a
+time and verifies the changed row with its own proof file. Node answers again, as for an author who
+recorded the wrong row; no recording is read or written. A person runs it on the rows they wrote; it is
+no part of `cargo test` or of the gate. A file takes about a minute with `--jobs 10`, `all` much longer.
+
+| Class | The change |
+|---|---|
+| `helper` | `py` is that of another row of the file written the same way (`emit`, position, `right`): the 12 nearest |
+| `returns` | every other kind |
+| `arity` | one argument more or fewer at either end; `when.arity` follows |
+| `guard` | one key of `when` left out, or one type one step wider |
+| `bind` | another literal |
+
+It prints `PASSES <row> <class>: <change>` for each mutant whose proof still passes, then per class how
+many pass, are caught, and do not load (the loader refuses them). The exit code is 0: a mutant that
+passes is a question to its author, not an error. Either the proof lacks a case that tells the two apart,
+or the change means the same: a helper that answers alike here, a weaker `returns`, a count another row or
+the runtime refuses. Python runs under one hash seed.
 
 ---
 
