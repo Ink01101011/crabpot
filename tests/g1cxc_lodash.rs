@@ -112,3 +112,17 @@ fn upper_case_of_non_ascii_text() {
         fixture!("r2_upper_sweep", "mjs"),
     ]);
 }
+
+/// Row 4: a property no Date has (`length`) reads as `undefined`; a method read as a value and a write stay loud.
+#[test]
+fn missing_property_of_a_date() {
+    agree(&[
+        fixture!("r4_date_reads", "mjs"),
+        fixture!("r4_date_array_like", "mjs"),
+    ]);
+    loud(&[
+        fixture!("r4_date_method_value_loud", "mjs"),
+        fixture!("r4_date_define_loud", "mjs"),
+        fixture!("r4_date_write_loud", "mjs"),
+    ]);
+}
