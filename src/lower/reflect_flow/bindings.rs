@@ -156,7 +156,7 @@ impl<'a> Walk<'a> {
         {
             let n = self.declare(id.name.as_str(), false);
             self.classes.insert(n, id.name.as_str());
-            self.make(Some(Made::Other), Use::node(n));
+            self.make(Some(Made::Class), Use::node(n));
         }
         if let Some(heritage) = &c.heritage {
             let flags = ESC | direct(&heritage.expression);
@@ -166,7 +166,7 @@ impl<'a> Walk<'a> {
         if let Some(id) = &c.id {
             let n = self.declare(id.name.as_str(), false);
             self.classes.insert(n, id.name.as_str());
-            self.make(Some(Made::Other), Use::node(n));
+            self.make(Some(Made::Class), Use::node(n));
         }
         for element in &c.body.body {
             // A field's value and a static block run in a function of their own.

@@ -1,0 +1,1 @@
+number|TypeError: Class constructor P cannot be invoked without 'new'|number|TypeError: Class constructor P cannot be invoked without 'new'|number

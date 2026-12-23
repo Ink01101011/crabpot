@@ -68,6 +68,7 @@ impl<'a> Walk<'a> {
                     self.value(Made::Array, to);
                     return;
                 }
+                self.called.push((name, self.scope, c.span.start));
                 if name == "eval" {
                     self.opaque = true;
                 }

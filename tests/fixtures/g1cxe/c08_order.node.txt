@@ -1,0 +1,1 @@
+TypeError: Class constructor P cannot be invoked without 'new'|0|1|RangeError: arg first|RangeError: arg first|number|0|2

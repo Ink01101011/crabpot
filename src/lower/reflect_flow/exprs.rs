@@ -98,7 +98,7 @@ impl<'a> Walk<'a> {
             Expression::FunctionExpression(f) => self.function(f, to),
             Expression::ClassExpression(c) => {
                 self.class(c, false);
-                self.value(Made::Other, to);
+                self.make(Some(Made::Class), to);
             }
             Expression::AssignmentExpression(a) => self.assignment(a, to),
             Expression::AwaitExpression(a) => {
@@ -345,7 +345,7 @@ impl<'a> Walk<'a> {
             self.expr(object, Use::flag(flags | read | direct(object)));
         }
         if name == "constructor" {
-            let n = self.make(Some(Made::Other), to);
+            let n = self.make(Some(Made::Class), to);
             self.constructors.push(n);
             return;
         }

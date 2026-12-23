@@ -539,6 +539,9 @@ pub struct ModuleCtx {
     /// missing (a class read as a value and constructed by code no type checker held to it): each
     /// parameter reads `undefined` then, as a function read as a value does (`Assume::fn_values`).
     pub short_ctors: HashSet<String>,
+    /// J105-G1CXe: per module path, the span starts of the calls of a name whose value may be a class,
+    /// which JS does not call without `new`.
+    pub class_calls: HashMap<String, HashSet<u32>>,
     /// J105-RF1 (object model 2.3): the unit's rule-P plan, from the last lowering pass.
     pub reflect: std::sync::Arc<crate::reflect::Plan>,
     /// J105-AS1 (async-model.md 1.2): package mode, a compile with no host file: promises are

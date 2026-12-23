@@ -61,6 +61,10 @@ const READ: u16 = 64;
 /// `new`, the right side of `instanceof`, a heritage, an export, a member read.
 const DIRECT: u16 = 128;
 
+/// J105-G1CXe: (a class) it is handed where the walk does not follow it: `ESC`, but for an export and a
+/// heritage (`DIRECT`), which hand it to no call.
+const HANDED: u16 = 256;
+
 /// The members of `Object` and `Reflect` through which no property, prototype or integrity level of
 /// an existing object is written (`freeze` is a `dict`'s too).
 const READING: &[&str] = &[
@@ -135,6 +139,13 @@ pub struct Flow {
     /// J105-G1CXd: the fewest arguments each class, by its name in the module, is constructed with:
     /// 0 when it is read as a value (anything may construct it).
     pub made: HashMap<String, usize>,
+    /// J105-G1CXe: the imports handed on as a value, by name (one may be a class); whether a class of the
+    /// module is.
+    pub handed: HashSet<String>,
+    pub hands_class: bool,
+    /// The calls of a name, by span start, whose callee may be a class (`true`), or is one only if
+    /// some code of the unit hands one on.
+    pub class_calls: Vec<(u32, bool)>,
     /// ... and any class of the unit, through `new x.constructor(...)`, `new this(...)` or a
     /// `.constructor` read as a value.
     pub made_any: Option<usize>,
@@ -221,6 +232,8 @@ enum Made {
     Builtin(u32, Option<&'static str>),
     /// J105-G1CXd: `Object.create` read as a value.
     Create,
+    /// J105-G1CXe: a class.
+    Class,
     Other,
 }
 
@@ -268,6 +281,8 @@ struct Walk<'a> {
     writes: Vec<(&'a str, usize, usize)>,
     /// Calls of a name: the name, its scope, and each argument's node.
     calls: Vec<(&'a str, usize, Vec<usize>)>,
+    /// J105-G1CXe: every call of a name: the name, its scope, the call's span start.
+    called: Vec<(&'a str, usize, u32)>,
     /// J105-G1CXd: the calls `Object.create(p)`: the answer's node, `p`'s and the call's span start.
     creates: Vec<(usize, usize, u32)>,
     /// The calls of a name with one argument, which may be such: the name, its scope, the same.
@@ -328,8 +343,9 @@ fn reflective_global(name: &str) -> Option<&'static str> {
 
 impl<'a> Walk<'a> {
     pub(super) fn make(&mut self, made: Option<Made>, to: Use) -> usize {
+        let handed = if to.flags & ESC != 0 { HANDED } else { 0 };
         self.nodes.push(Node {
-            flags: to.flags,
+            flags: to.flags | handed,
             made,
             ..Node::default()
         });
@@ -428,6 +444,20 @@ impl<'a> Walk<'a> {
         out
     }
 
+    /// Per node, whether it can hold a value of kind `made`.
+    fn holding(&self, made: Made) -> Vec<bool> {
+        let mut out: Vec<bool> = self.nodes.iter().map(|n| n.made == Some(made)).collect();
+        let mut work: Vec<usize> = (0..out.len()).filter(|n| out[*n]).collect();
+        while let Some(n) = work.pop() {
+            for &t in &self.nodes[n].to {
+                if !std::mem::replace(&mut out[t], true) {
+                    work.push(t);
+                }
+            }
+        }
+        out
+    }
+
     /// J105-G1CXd: `class` is constructed with `args` arguments somewhere.
     fn made(made: &mut HashMap<String, usize>, class: &str, args: usize) {
         match made.get_mut(class) {
@@ -440,6 +470,8 @@ impl<'a> Walk<'a> {
 
     fn finish(mut self, text: &str) -> Flow {
         let mut made: HashMap<String, usize> = HashMap::new();
+        let mut handed_on: HashSet<String> = HashSet::new();
+        let mut own_class = false;
         for (name, scope, args) in std::mem::take(&mut self.news) {
             if let Some(n) = self.resolve(name, scope)
                 && let Some(class) = self.classes.get(&n)
@@ -449,14 +481,27 @@ impl<'a> Walk<'a> {
         }
         for (name, scope, to, at) in std::mem::take(&mut self.reads) {
             let handed = to.flags & DIRECT == 0 && (to.flags != 0 || to.node.is_some());
+            let escapes = to.flags & (ESC | DIRECT) == ESC;
             let to = Use {
-                flags: to.flags & !DIRECT,
+                flags: to.flags & !DIRECT | if escapes { HANDED } else { 0 },
                 ..to
             };
             match self.resolve(name, scope) {
                 Some(n) => {
                     if handed && let Some(class) = self.classes.get(&n) {
                         Self::made(&mut made, class, 0);
+                        // A member read off it, or a pattern, hands it to nothing.
+                        if escapes || to.node.is_some() {
+                            if self.nodes[n]
+                                .from
+                                .iter()
+                                .any(|f| self.nodes[*f].made == Some(Made::Class))
+                            {
+                                own_class = true;
+                            } else {
+                                handed_on.insert(class.to_string());
+                            }
+                        }
                     }
                     self.nodes[n].flags |= to.flags;
                     if let Some(t) = to.node {
@@ -478,7 +523,7 @@ impl<'a> Walk<'a> {
                 None => {
                     // A write of a host global patches it.
                     self.opaque |= self.hosts.contains(name);
-                    self.nodes[value].flags |= ESC;
+                    self.nodes[value].flags |= ESC | HANDED;
                 }
             }
         }
@@ -490,6 +535,9 @@ impl<'a> Walk<'a> {
             let read = !self.constructors.is_empty();
             return Flow {
                 made,
+                handed: handed_on,
+                hands_class: own_class,
+                class_calls: self.called.iter().map(|(_, _, at)| (*at, false)).collect(),
                 made_any: if read { Some(0) } else { self.made_any },
                 ..self.opaque_flow(text)
             };
@@ -524,10 +572,21 @@ impl<'a> Walk<'a> {
                 match callee.map(|f| (self.functions[f].params.get(i), self.functions[f].rest)) {
                     Some((Some(&param), _)) => self.edge(arg, param),
                     Some((None, false)) => {}
-                    _ => self.nodes[arg].flags |= ESC,
+                    _ => self.nodes[arg].flags |= ESC | HANDED,
                 }
             }
         }
+        // J105-G1CXe: with the arguments in place, a parameter may hold a class.
+        let class = self.holding(Made::Class);
+        let other = self.holding(Made::Other);
+        let class_calls = std::mem::take(&mut self.called)
+            .into_iter()
+            .filter_map(|(name, scope, at)| {
+                let n = self.resolve(name, scope)?;
+                let value = !self.classes.contains_key(&n) && (class[n] || other[n]);
+                value.then_some((at, class[n]))
+            })
+            .collect();
         let mut writes = HashMap::new();
         let mut open_writes = false;
         for w in std::mem::take(&mut self.keyed) {
@@ -545,7 +604,11 @@ impl<'a> Walk<'a> {
                 if held.iter().any(|m| {
                     matches!(
                         m,
-                        Made::Other | Made::Builtin(..) | Made::Function(_) | Made::Create
+                        Made::Other
+                            | Made::Builtin(..)
+                            | Made::Function(_)
+                            | Made::Create
+                            | Made::Class
                     )
                 }) {
                     open_writes = true;
@@ -574,6 +637,10 @@ impl<'a> Walk<'a> {
             }
             self.nodes[n].from = from;
         }
+        // An object's `.constructor` is a class only where the unit or a caller has one.
+        let hands_class = self.nodes.iter().enumerate().any(|(i, n)| {
+            n.made == Some(Made::Class) && n.flags & HANDED != 0 && !self.constructors.contains(&i)
+        });
         // A `.constructor` only compared, tested or read for its name constructs nothing.
         let made_by = |n: &usize| self.nodes[*n].flags & !(COERCE | HOOK) != 0;
         if self.constructors.iter().any(made_by) {
@@ -584,6 +651,9 @@ impl<'a> Walk<'a> {
             open_writes,
             creates,
             made,
+            handed: handed_on,
+            hands_class,
+            class_calls,
             made_any: self.made_any,
             ..Flow::default()
         };
