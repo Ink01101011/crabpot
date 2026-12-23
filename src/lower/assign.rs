@@ -1055,6 +1055,7 @@ impl<'s> Lowerer<'s> {
             // J89-2: a module-level `let`, assigned from a module function: declared `global`
             // there. J105-MS1: from a nested function (a closure) too, in that `def`.
             if self.module_lets.contains(name) {
+                self.observed.closure_writes.extend(self.write_key(name));
                 if let Some(globals) = self.def_globals.last_mut() {
                     globals.insert(name.to_string());
                     self.let_writes.insert(name.to_string());
@@ -1099,6 +1100,7 @@ impl<'s> Lowerer<'s> {
             && index < *start
         {
             nonlocals.insert(name.to_string());
+            self.observed.closure_writes.extend(self.write_key(name));
         }
         for frame in &mut self.def_frames {
             if index < frame.scope {

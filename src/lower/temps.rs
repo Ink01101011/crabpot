@@ -5,7 +5,8 @@
 //!   `o[k]`, then evaluates `v`, then writes. A receiver or a key that is not a plain name or a
 //!   literal is held in a temporary (a line `_js_tN = ...` before a statement, a walrus
 //!   `(_js_uN := ...)` inside an expression), so it runs once; a name or a literal is read where it
-//!   stands, since nothing can run between its two reads (both are arguments evaluated before `v`).
+//!   stands, unless code that can rebind the name runs between its two reads (J105-LM5e, `rebound`): the
+//!   key, or in a logical form the read of the member (a getter).
 //! - **A compound operator is the binary operator's own row** (`Lowerer::compound`, J105-LM5e): the row
 //!   the site of `target op v` would choose, written as that site writes it. No bare Python operator
 //!   meets an operand that is not proven.
@@ -24,7 +25,7 @@
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
-use super::{ATOM, Lowerer, Py, pad, py_str, rows, strip};
+use super::{ATOM, Lowerer, Py, has_assign, pad, py_str, rows, strip};
 use crate::dictionary::{self, Meaning, Status};
 
 /// An assignment target with TS's non-null `!` (and parentheses) erased from a member target.
@@ -235,14 +236,37 @@ impl Lowerer<'_> {
         }
     }
 
+    /// J105-LM5e: `e` is a name that may be bound to another value by code that runs after it is read: `then`, evaluated
+    /// next, assigns it, or a nested function does (`Assume::closure_writes`), which any call or getter may run.
+    pub(super) fn rebound(&self, e: &Expression<'_>, then: Option<&Expression<'_>>) -> bool {
+        let Expression::Identifier(id) = strip(e) else {
+            return false;
+        };
+        let Some(key) = self.write_key(id.name.as_str()) else {
+            return false;
+        };
+        self.assume.closure_writes.contains(&key)
+            || then.is_some_and(|e| {
+                let span = e.span();
+                has_assign(e)
+                    && self
+                        .assume
+                        .assign_spans
+                        .get(&key)
+                        .is_some_and(|at| at.range(span.start..span.end).next().is_some())
+            })
+    }
+
     /// `o.k` / `o[k]` as an assignment target that is read before it is written: the receiver and
     /// the key evaluated once, in order. In a statement a temporary is a line before it (`lines`);
-    /// in an expression (`lines` is `None`) a walrus, so `None` where a walrus cannot stand.
+    /// in an expression (`lines` is `None`) a walrus, so `None` where a walrus cannot stand. `logical`: the member is
+    /// read before the receiver and the key are, a second time, by the write.
     fn hold_member(
         &mut self,
         object: &Expression<'_>,
         key: Option<&Expression<'_>>,
         static_key: &str,
+        logical: bool,
         p: &str,
         mut lines: Option<&mut Vec<String>>,
     ) -> Option<Held> {
@@ -268,7 +292,17 @@ impl Lowerer<'_> {
                 }
             }
         };
-        let simple_object = matches!(strip(object), Expression::Identifier(_));
+        let simple = |e: &Expression<'_>| {
+            matches!(
+                strip(e),
+                Expression::Identifier(_)
+                    | Expression::StringLiteral(_)
+                    | Expression::NumericLiteral(_)
+            )
+        };
+        let then = key.filter(|k| !simple(k));
+        let simple_object = matches!(strip(object), Expression::Identifier(_))
+            && !((logical || then.is_some()) && self.rebound(object, then));
         let lowered = self.expr(object);
         let (object, object_again) = hold(self, lowered.code, simple_object);
         let (key, key_again) = match key {
@@ -277,12 +311,7 @@ impl Lowerer<'_> {
                 (k.clone(), k)
             }
             Some(k) => {
-                let simple = matches!(
-                    strip(k),
-                    Expression::Identifier(_)
-                        | Expression::StringLiteral(_)
-                        | Expression::NumericLiteral(_)
-                );
+                let simple = simple(k) && !(logical && self.rebound(k, None));
                 let lowered = self.expr(k);
                 hold(self, lowered.code, simple)
             }
@@ -330,7 +359,7 @@ impl Lowerer<'_> {
         };
         let p = pad(indent);
         let held = self
-            .hold_member(object, key, name, &p, Some(out))
+            .hold_member(object, key, name, is_logical(a.operator), &p, Some(out))
             .expect("a statement holds in lines");
         let current = Py::atom(format!(
             "_js_get({}, {})",
@@ -418,7 +447,7 @@ impl Lowerer<'_> {
             return;
         };
         let held = self
-            .hold_member(object, key, name, &p, Some(out))
+            .hold_member(object, key, name, is_logical(a.operator), &p, Some(out))
             .expect("a statement holds in lines");
         let current = format!("_js_get({}, {})", held.object_again, held.key_again);
         // J105-FX4: a property a Python caller reads as it stands.
@@ -491,7 +520,7 @@ impl Lowerer<'_> {
             };
             return Some(self.member_with(a, o.code, k));
         }
-        let held = self.hold_member(object, key, name, "", None)?;
+        let held = self.hold_member(object, key, name, is_logical(a.operator), "", None)?;
         if let Some(op) = compound_op(a.operator) {
             let current = Py::atom(format!(
                 "_js_get({}, {})",

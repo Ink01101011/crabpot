@@ -342,6 +342,29 @@ export function probe(): string {
 }
 "#;
 
+/// What `probe()` of the compiled module answers.
+fn probe(code: &str, name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("crabpot-lm-assign-{name}-{}", std::process::id()));
+    let pkg = dir.join("pkg");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(pkg.join("__init__.py"), "").unwrap();
+    std::fs::write(pkg.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    std::fs::write(pkg.join("a.py"), code).unwrap();
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let out = Command::new(python)
+        .current_dir(&dir)
+        .args(["-c", "from pkg.a import probe; print(probe())"])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
 /// With the row of `||` or `&&` saying `??`'s helper, a program of `||=` does what the same program of `??=` does: the right
 /// side and the setter run only where the helper calls its function.
 #[test]
@@ -349,26 +372,7 @@ fn another_helper_decides_when_a_logical_assignment_writes() {
     let run = |op: &str, host: &Arc<crabpot::Host>, name: &str| {
         let (code, _) =
             compile(&SHORT_CIRCUIT.replace('@', op), host).unwrap_or_else(|e| panic!("{e}"));
-        let dir =
-            std::env::temp_dir().join(format!("crabpot-lm-assign-{name}-{}", std::process::id()));
-        let pkg = dir.join("pkg");
-        std::fs::create_dir_all(&pkg).unwrap();
-        std::fs::write(pkg.join("__init__.py"), "").unwrap();
-        std::fs::write(pkg.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
-        std::fs::write(pkg.join("a.py"), code).unwrap();
-        let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
-        let out = Command::new(python)
-            .current_dir(&dir)
-            .args(["-c", "from pkg.a import probe; print(probe())"])
-            .output()
-            .unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
-        assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8(out.stdout).unwrap()
+        probe(&code, name)
     };
     let wanted = run("??", &core(), "coalesce");
     for (op, id, py) in [("||", "op.or", "_js_or"), ("&&", "op.and", "_js_and")] {
@@ -415,5 +419,23 @@ fn an_update_asks_no_row() {
                 assert_eq!(same, code, "{src}");
             }
         }
+    }
+}
+
+/// The receiver and the key are read once, before anything that can rebind their names: the key's own effects, a
+/// getter, the right side.
+#[test]
+fn the_target_is_evaluated_once_and_first() {
+    let src = include_str!("fixtures/lm_assign/order.ts");
+    let (code, _) = compile(src, &core()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        probe(&code, "order"),
+        include_str!("fixtures/lm_assign/order.node.txt")
+    );
+    // A name nothing can rebind meanwhile is still read where it stands.
+    for target in ["o[y()]", "o.k"] {
+        let src = function(&format!("{target} ??= x;\n  {target} += x;"));
+        let (code, _) = compile(&src, &core()).unwrap();
+        assert!(code.contains("_js_put(o, "), "{code}");
     }
 }

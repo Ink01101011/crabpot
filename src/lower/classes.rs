@@ -2041,7 +2041,9 @@ impl<'s> Lowerer<'s> {
             None
         } else {
             let o = self.expr(&p.object);
-            if a.operator == AssignmentOperator::Assign || is_name(&o.code) {
+            // J105-LM5e: a getter may rebind the name before the write of a logical form reads it again.
+            let rebound = is_logical(a.operator) && self.rebound(&p.object, None);
+            if a.operator == AssignmentOperator::Assign || (is_name(&o.code) && !rebound) {
                 Some(o.code)
             } else {
                 self.tmp += 1;
