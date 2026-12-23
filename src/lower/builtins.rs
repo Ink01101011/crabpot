@@ -1320,7 +1320,8 @@ impl<'s> Lowerer<'s> {
             // same and always answers a `_JsObj` (or the class's instance).
             if object == "Object" && method == "create" && c.arguments.len() == 1 {
                 let py = self.static_row_call(object, method, c);
-                let promoted = self.ctx.reflect.promotes(&self.ctx.path, c.span.start);
+                let site = (self.ctx.path.clone(), c.span.start);
+                let promoted = self.ctx.reflect.creates.contains(&site);
                 return match py.code.strip_prefix("_js_ob_create(") {
                     Some(args) if promoted && !args.starts_with('*') => {
                         let args = args.strip_suffix(')').unwrap_or(args);

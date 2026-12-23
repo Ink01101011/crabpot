@@ -79,6 +79,17 @@ fn only_a_promoted_create_changes() {
         code.contains("[_create(p, {}), _js_ob_create(p, {})]"),
         "{code}"
     );
+    // A prototype that is only ever a literal is not `Object.prototype`: a `_JsObj` as it is.
+    let code = emitted(&[(
+        "src/m.mjs",
+        "const create = Object.create; const base = { z: 1 };\n\
+         export function out(k) { const o = create(base); o[k] = Symbol('s'); return [o, Object.create({ y: 1 })]; }\n",
+    )])
+    .remove(0);
+    assert!(
+        code.contains("_create(") && !code.contains(", {})"),
+        "{code}"
+    );
     for body in [
         // No reflective write in the unit.
         "const create = Object.create; export function f(p) { return create(p); }",

@@ -125,8 +125,8 @@ pub struct Flow {
     /// The `Object.create(null)` sites not proven to stay dicts, or written with a key that may be a
     /// symbol, by span start: tables whose keys the callers of the unit may give.
     pub tables: Vec<u32>,
-    /// J105-G1CXd: the calls `create(p)` of a name only ever bound to `Object.create`, by span start:
-    /// allocation sites the lowering cannot see are ones (lodash-es `_baseCreate`).
+    /// J105-G1CXd: the calls `Object.create(p)`, also of a name only ever bound to `Object.create`
+    /// (lodash-es `_baseCreate`), by span start, unless `p` is only ever a literal of the module.
     pub creates: Vec<u32>,
     /// The module may read a prototype back (`Object.getPrototypeOf`, `__proto__`).
     pub reads_prototypes: bool,
@@ -268,9 +268,10 @@ struct Walk<'a> {
     writes: Vec<(&'a str, usize, usize)>,
     /// Calls of a name: the name, its scope, and each argument's node.
     calls: Vec<(&'a str, usize, Vec<usize>)>,
-    /// J105-G1CXd: the calls of a name with one argument: the name, its scope, the answer's node and
-    /// the call's span start.
-    single: Vec<(&'a str, usize, usize, u32)>,
+    /// J105-G1CXd: the calls `Object.create(p)`: the answer's node, `p`'s and the call's span start.
+    creates: Vec<(usize, usize, u32)>,
+    /// The calls of a name with one argument, which may be such: the name, its scope, the same.
+    single: Vec<(&'a str, usize, (usize, usize, u32))>,
     /// J105-G1CXd: the nodes of the names bound to a class or an import, and that name; the `new` calls
     /// of a name: the name, its scope, how many arguments at least; `Flow::made_any`.
     classes: HashMap<usize, &'a str>,
@@ -438,7 +439,7 @@ impl<'a> Walk<'a> {
     }
 
     fn finish(mut self, text: &str) -> Flow {
-        let mut made = HashMap::new();
+        let mut made: HashMap<String, usize> = HashMap::new();
         for (name, scope, args) in std::mem::take(&mut self.news) {
             if let Some(n) = self.resolve(name, scope)
                 && let Some(class) = self.classes.get(&n)
@@ -493,15 +494,25 @@ impl<'a> Walk<'a> {
                 ..self.opaque_flow(text)
             };
         }
-        // J105-G1CXd: `create(p)` with `create` only ever `Object.create` makes an object here.
-        let mut creates = Vec::new();
-        for (name, scope, answer, at) in std::mem::take(&mut self.single) {
+        // J105-G1CXd: `Object.create(p)`, or `create(p)` with `create` only ever `Object.create`, makes
+        // an object here; one whose prototype is only ever a literal is a `_JsObj` as it is.
+        let literal = |w: &Self, p: usize| {
+            let held = w.holds(p);
+            !held.is_empty() && held.iter().all(|m| matches!(m, Made::Object(_)))
+        };
+        let mut calls = std::mem::take(&mut self.creates);
+        for (name, scope, call) in std::mem::take(&mut self.single) {
             if let Some(n) = self.resolve(name, scope)
                 && self.holds(n) == [Made::Create]
             {
-                self.nodes[answer].made = Some(Made::Object(at));
-                creates.push(at);
+                calls.push(call);
             }
+        }
+        calls.retain(|(_, proto, _)| !literal(&self, *proto));
+        let mut creates = Vec::new();
+        for (answer, _, at) in calls {
+            self.nodes[answer].made = Some(Made::Object(at));
+            creates.push(at);
         }
         // D3: an argument of a function of the module goes to its parameter.
         for (name, scope, args) in std::mem::take(&mut self.calls) {
@@ -518,6 +529,7 @@ impl<'a> Walk<'a> {
             }
         }
         let mut writes = HashMap::new();
+        let mut open_writes = false;
         for w in std::mem::take(&mut self.keyed) {
             let string = self.holds(w.key).iter().all(|m| *m == Made::Primitive);
             if !string {
@@ -529,7 +541,6 @@ impl<'a> Walk<'a> {
             let Some(span) = w.span else { continue };
             let mut literals = Vec::new();
             if !string {
-        let mut open_writes = false;
                 let held = self.holds(w.object);
                 if held.iter().any(|m| {
                     matches!(
@@ -537,6 +548,7 @@ impl<'a> Walk<'a> {
                         Made::Other | Made::Builtin(..) | Made::Function(_) | Made::Create
                     )
                 }) {
+                    open_writes = true;
                     continue;
                 }
                 literals.extend(held.iter().filter_map(|m| match m {
@@ -544,11 +556,11 @@ impl<'a> Walk<'a> {
                     _ => None,
                 }));
             }
+            open_writes |= !literals.is_empty();
             writes.insert(span, literals);
         }
         // Each node has the flags of every node its value reaches.
         let mut work: Vec<usize> = (0..self.nodes.len())
-                    open_writes = true;
             .filter(|n| self.nodes[*n].flags != 0)
             .collect();
         while let Some(n) = work.pop() {
@@ -556,7 +568,6 @@ impl<'a> Walk<'a> {
             let from = std::mem::take(&mut self.nodes[n].from);
             for &f in &from {
                 if self.nodes[f].flags | flags != self.nodes[f].flags {
-            open_writes |= !literals.is_empty();
                     self.nodes[f].flags |= flags;
                     work.push(f);
                 }
@@ -570,6 +581,7 @@ impl<'a> Walk<'a> {
         }
         let mut flow = Flow {
             writes,
+            open_writes,
             creates,
             made,
             made_any: self.made_any,
@@ -581,7 +593,6 @@ impl<'a> Walk<'a> {
                 Some(Made::Object(at))
                     if self.tables.contains(&at) && flags & (ESC | THIS | SYM) != 0 =>
                 {
-            open_writes,
                     flow.tables.push(at);
                 }
                 Some(Made::Object(at))
@@ -608,6 +619,7 @@ impl<'a> Walk<'a> {
     /// Nothing is known: no site stays a dict, no write is followed, every value goes somewhere.
     fn opaque_flow(&self, text: &str) -> Flow {
         Flow {
+            creates: self.creates.iter().map(|(_, _, at)| *at).collect(),
             tables: self.tables.iter().copied().collect(),
             members: self
                 .nodes

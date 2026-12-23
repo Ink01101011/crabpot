@@ -139,8 +139,8 @@ pub struct Plan {
     /// J105-G1CXa: under `promote_all`, the sites proven never to reach a reflective write
     /// (`Flow::dicts`), as (module path, span start).
     pub dicts: BTreeSet<(String, u32)>,
-    /// J105-G1CXd: the promoted `create(p)` calls of an `Object.create` held in a name
-    /// (`Flow::creates`), as (module path, span start).
+    /// J105-G1CXd: the promoted `Object.create(p)` calls (`Flow::creates`), as (module path, span
+    /// start).
     pub creates: BTreeSet<(String, u32)>,
     /// The sites that set `promote_all`, as `path:line:col: text`.
     pub causes: Vec<String>,

@@ -86,7 +86,8 @@ impl<'a> Walk<'a> {
                     }
                     if nodes.len() == 1 {
                         let answer = self.make(Some(Made::Other), to);
-                        self.single.push((name, self.scope, answer, c.span.start));
+                        let made = (answer, nodes[0], c.span.start);
+                        self.single.push((name, self.scope, made));
                         self.calls.push((name, self.scope, nodes));
                         return;
                     }
@@ -196,13 +197,15 @@ impl<'a> Walk<'a> {
                     self.make(Some(Made::Object(c.span.start)), to);
                     return true;
                 }
+                let proto = self.make(None, Use::flag(PROTO));
                 if let Some(e) = first {
-                    self.expr(e, Use::flag(PROTO));
+                    self.expr(e, Use::node(proto));
                 }
                 self.descriptors(args.get(1).copied());
                 if args.len() == 1 {
                     // J105-G1CXd: with `Object.prototype` it answers a plain object.
-                    self.make(Some(Made::Object(c.span.start)), to);
+                    let answer = self.make(Some(Made::Other), to);
+                    self.creates.push((answer, proto, c.span.start));
                     return true;
                 }
             }
