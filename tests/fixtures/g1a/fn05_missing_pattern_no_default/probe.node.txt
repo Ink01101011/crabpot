@@ -1,0 +1,1 @@
+TypeError: Cannot destructure property 'glob' of 'undefined' as it is undefined.

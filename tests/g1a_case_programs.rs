@@ -126,6 +126,16 @@ fn answers_as_node(case: &str) {
     assert_eq!(run(case), node(case), "{case}");
 }
 
+/// Node answers, the compiled program stops loudly with `expected` (never a wrong answer).
+fn loud(case: &str, expected: &str) {
+    let got = run(case);
+    assert_ne!(got, node(case), "{case}");
+    assert!(
+        got.starts_with("THROW ") && got.contains(expected),
+        "{case}: {got}"
+    );
+}
+
 fn refused(case: &str, expected: &str) {
     match compile(case) {
         Ok(_) => panic!("{case}: compiled, not refused ({expected})"),
@@ -324,4 +334,90 @@ fn cjs26_an_export_star_of_commonjs_is_refused() {
 #[test]
 fn cjs27_null_module_exports_throws_as_node() {
     answers_as_node("cjs27_null_exports");
+}
+
+// ---- row 2: a call of a function value with properties at another arity than its declaration
+
+#[test]
+fn fn01_missing_destructured() {
+    answers_as_node("fn01_missing_destructured");
+}
+
+#[test]
+fn fn02_extra_args() {
+    answers_as_node("fn02_extra_args");
+}
+
+#[test]
+fn fn03_through_variable() {
+    answers_as_node("fn03_through_variable");
+}
+
+#[test]
+fn fn04_through_call() {
+    answers_as_node("fn04_through_call");
+}
+
+#[test]
+fn fn05_missing_pattern_no_default() {
+    answers_as_node("fn05_missing_pattern_no_default");
+}
+
+#[test]
+fn fn06_plain_object_method() {
+    answers_as_node("fn06_plain_object_method");
+}
+
+/// `tool.slice()` with no argument fits the Array row, which stops loudly on a function at run
+/// time (the 4-argument call is the property's, row 2).
+#[test]
+fn fn07_rest_param() {
+    loud(
+        "fn07_rest_param",
+        "crabpot: .slice() on function is outside the subset",
+    );
+}
+
+#[test]
+fn fn08_this_property() {
+    answers_as_node("fn08_this_property");
+}
+
+/// One argument fits RegExp's `test` row: a function receiver stops loudly at run time.
+#[test]
+fn fn09_fits_row() {
+    loud(
+        "fn09_fits_row",
+        "crabpot: .test() on function is outside the subset",
+    );
+}
+
+#[test]
+fn fn10_local_let() {
+    answers_as_node("fn10_local_let");
+}
+
+/// A RegExp nothing proves, called with an extra argument: the property path reads the builtin
+/// method as a value, which stops loudly (Node ignores the extra argument).
+#[test]
+fn fn11_regex_extra_args() {
+    loud(
+        "fn11_regex_extra_args",
+        "crabpot: reading the method 'test' as a value is outside the subset",
+    );
+}
+
+/// A proven string's `split` with an extra argument: still refused.
+#[test]
+fn fn12_string_extra_args() {
+    assert_eq!(node("fn12_string_extra_args"), "a,b\n");
+    refused(
+        "fn12_string_extra_args",
+        "unsupported argument count for .split",
+    );
+}
+
+#[test]
+fn fn13_fits_row_chain() {
+    answers_as_node("fn13_fits_row_chain");
 }

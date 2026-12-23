@@ -17270,6 +17270,29 @@ impl<'s> Lowerer<'s> {
                 });
                 let call_args = &c.arguments[..c.arguments.len() - usize::from(this_arg.is_some())];
                 if !class_method && (call_args.len() < min || call_args.len() > max) {
+                    // J105-G1A (row 2): no builtin of the name takes this many arguments, so on a
+                    // receiver nothing proves a builtin's (a name bound to anything, as an
+                    // imported function with properties: `picomatch.test(s, re)`) the call is
+                    // JS's: the property's value, called with JS's arity rule (FM,
+                    // `_js_call_member`); a builtin's method read so stops loudly at run time.
+                    if this_arg.is_none()
+                        && self.receiver_unproven(&m.object)
+                        && let Some(text) = callee_text(&c.callee)
+                    {
+                        let receiver = self.expr(&m.object);
+                        self.spread_call = true;
+                        let Some(args) = self.args(&c.arguments, None, false) else {
+                            return Py::atom("None");
+                        };
+                        return Py::atom(format!(
+                            "_js_call_member({}, {}, {}, {})({})",
+                            receiver.code,
+                            py_str(method),
+                            py_str(&text),
+                            arg_count(&c.arguments),
+                            args.join(", ")
+                        ));
+                    }
                     let construct = format!("argument count for .{method}");
                     return self.refuse(c.span, construct);
                 }
@@ -22348,6 +22371,29 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-FM3: whether `e` is a name proven a string.
+    /// J105-G1A (row 2): `e` is a name nothing proves to be a string, number, boolean, array,
+    /// `Map`, match or BigInt here (so a builtin method row's arity says nothing of its call; a
+    /// plain object has no such method of its own).
+    fn receiver_unproven(&mut self, e: &Expression<'_>) -> bool {
+        let Expression::Identifier(id) = strip(e) else {
+            return false;
+        };
+        let Some(key) = self.var_key(id.name.as_str()) else {
+            return true;
+        };
+        self.current(&key).is_none_or(|f| {
+            f.top
+                || !(f.str_
+                    || f.num
+                    || f.bool_
+                    || f.list
+                    || f.map
+                    || f.match_
+                    || f.bigint
+                    || f.tuple.is_some())
+        })
+    }
+
     fn py_of_proven_string(&mut self, e: &Expression<'_>) -> bool {
         if matches!(
             strip(e),
