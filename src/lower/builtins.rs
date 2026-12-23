@@ -676,9 +676,12 @@ impl<'s> Lowerer<'s> {
                         if u.operator == UnaryOperator::Typeof && is_param(&u.argument))
                 };
                 let string = |e: &Expression<'_>| matches!(strip(e), Expression::StringLiteral(s) if s.value == "string");
-                ((typeof_param(&b.left) && string(&b.right))
-                    || (string(&b.left) && typeof_param(&b.right)))
-                .then_some("string")
+                let test = (typeof_param(&b.left) && string(&b.right))
+                    || (string(&b.left) && typeof_param(&b.right));
+                // J105-LM5d (LMR2 m1): the helper stands for the core's rows of `typeof` and of the comparison. With
+                // another row of either (a host's, a `refuse`) the test is lowered as written, and asks them.
+                (test && rows::all_core("typeof") && rows::all_core(b.operator.as_str()))
+                    .then_some("string")
             }
             _ => None,
         }

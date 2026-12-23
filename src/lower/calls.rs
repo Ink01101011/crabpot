@@ -1655,8 +1655,17 @@ impl<'s> Lowerer<'s> {
                     };
                     // A comprehension's element may be a conditional expression; its `if` clause
                     // may not.
+                    // J105-LM5d: what the callback answers is tested: the `op:truthy` row.
+                    let own_test = arrow
+                        .body
+                        .as_expression()
+                        .filter(|_| !maps)
+                        .and_then(|e| Some((self.truth_row(&value, Some(e), e.span())?, e.span())))
+                        .map(|(row, span)| self.write_op(row, vec![value.clone()], span));
                     let test = |v: &Py, prec: u8| {
-                        if v.is_bool {
+                        if let Some(own) = &own_test {
+                            own.at(prec)
+                        } else if v.is_bool {
                             v.at(prec)
                         } else {
                             format!("_js_truthy({})", v.code)

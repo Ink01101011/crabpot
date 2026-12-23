@@ -1,0 +1,12 @@
+{"id": "null", "args": [null, null]}
+{"id": "undefined", "args": [{"$": "undefined"}, null]}
+{"id": "zero", "args": [0, null]}
+{"id": "nan", "args": [{"$": "NaN"}, null]}
+{"id": "empty", "args": ["", null]}
+{"id": "false", "args": [false, null]}
+{"id": "two-literals", "args": [null, {"$": "undefined"}]}
+{"id": "every", "program": "const f = (x: any) => [x != null, null != x, x != undefined, undefined != x]; const out: any[] = []; for (const v of [undefined, null, 0, -0, NaN, \"\", false, [], {}, 0n, \"null\", \"undefined\"]) { const x: any = v; out.push(f(x)); } result = out;"}
+{"id": "missing", "program": "const o: any = { a: null, b: undefined, c: 0 }; result = [o.a != null, o.b != null, o.c != null, o.d != null];"}
+{"id": "effects", "program": "let n = 0; const g = (): any => { n += 1; return n > 1 ? undefined : n; }; result = [g() != null, null != g(), n];"}
+{"id": "chained", "program": "const f = (x: any, y: any) => (x != null) === (y != null); result = [f(null, undefined), f(0, null), f(1, 2)];"}
+{"id": "a-value", "program": "const f = (x: any, y: any) => x != y; result = [f(null, undefined), f(0, null)];", "guard": false}

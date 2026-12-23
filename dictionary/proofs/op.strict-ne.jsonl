@@ -1,0 +1,12 @@
+{"id": "null-undefined-text", "args": ["null", {"a": 1}], "guard": false}
+{"id": "bigint-number", "args": [{"$": "bigint", "v": "1"}, 1]}
+{"id": "array", "args": [[1], [1]]}
+{"id": "boolean-number", "args": [true, 1]}
+{"id": "object", "args": [{}, {}]}
+{"id": "nan", "program": "const f = (x: any, y: any) => x !== y; const n: any = [NaN][0]; result = [f(n, n), f(n, 1), f(1, n)];"}
+{"id": "neg-zero", "program": "const f = (x: any, y: any) => x !== y; result = [f(-0, 0), f(0, -0), f(-0, -0)];"}
+{"id": "no-conversion", "program": "const f = (x: any, y: any) => x !== y; result = [f(1, \"1\"), f(1, true), f(0, false), f(0, \"\"), f(null, 0), f(null, undefined), f(1, 1n), f(1n, 1n), f(2, 2.5)];"}
+{"id": "built-strings", "program": "const f = (x: any, y: any) => x !== y; const a = [\"ab\", \"c\"].join(\"\"); const b = [\"a\", \"bc\"].join(\"\"); result = [f(a, b), f(a, \"abd\")];"}
+{"id": "alias", "program": "const f = (x: any, y: any) => x !== y; const o: any = {}; const q = o; result = [f(o, q), f(o, {})]; q.k = 1; result.push(f(o, q), o.k);"}
+{"id": "effects", "program": "const log: string[] = []; const g = (n: string, v: any): any => { log.push(n); return v; }; result = [g(\"a\", 1) !== g(\"b\", 1), g(\"c\", {}) !== g(\"d\", null), log];"}
+{"id": "loop", "program": "const f = (x: any, y: any) => x !== y; let last: any = null; let n = 0; for (const v of [1, 1, \"1\", null, undefined, undefined]) { const x: any = v; if (f(x, last)) { n += 1; } last = x; } result = n;"}

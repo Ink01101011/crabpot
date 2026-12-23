@@ -1,0 +1,12 @@
+# Fixture of src/dictionary.rs: emit = not with an answer that is no boolean
+
+[[meaning]]
+id      = "op.not"
+js      = "op:!"
+emit    = "not"
+py      = "_js_round"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.not.jsonl"
+status  = "verified"
+why     = "not at a site that is no operator, or whose answer is no boolean"

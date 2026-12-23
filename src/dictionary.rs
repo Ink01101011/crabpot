@@ -32,6 +32,16 @@ const BINOPS: &[&str] = &[
     "==", "!=", "<", "<=", ">", ">=", "+", "-", "*", "is", "is not",
 ];
 
+/// The load error of a `binop` row whose guard does not prove what Python's operator needs.
+const BINOP_OPERANDS: &str = "emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)";
+
+/// J105-LM5d (driver ruling 2026-12-24): a `binop` row of strict equality with ONE operand guarded as a string.
+/// Python never equates a `str` with a value of another type, and neither does `===`; `==` does (`"1" == 1`).
+fn one_string(js: &str, py: &str, guard: &Guard) -> bool {
+    matches!((js, py), ("op:===", "==") | ("op:!==", "!="))
+        && (0..2).any(|i| guard.arg_values(i) == V_STR)
+}
+
 /// J105-LM7: the methods whose core rows with a `when.receiver` type are FAST FORMS (`Meaning::fast`):
 /// what the phrase's general row means, said in fewer steps for a receiver proven that type.
 /// `fast_method` (`lower/builtins.rs`) asks for them once the lowering has lowered the operands its
@@ -72,7 +82,7 @@ pub const OPERATORS: &[(&str, usize, bool)] = &[
     ("delete", 1, true),
     ("unary-", 1, true),
     ("~", 1, true),
-    ("!", 1, false),
+    ("!", 1, true),
     ("<", 2, true),
     ("<=", 2, true),
     (">", 2, true),
@@ -365,6 +375,8 @@ pub enum Emit {
     Call,
     Value,
     Binop,
+    /// J105-LM5d: `not py(operands)`, an operator row only.
+    Not,
     /// J105-LM7 (T): `py` is a text of the fixed list `template::TEMPLATES`.
     Template,
 }
@@ -1624,17 +1636,23 @@ fn check_meaning(
             };
             // J105-LM5b (Q-LP-3): Python's identity is JS's `===` only against a value there is one of:
             // two equal strings or numbers may be two Python objects.
-            if matches!(raw.py.as_deref(), Some("is" | "is not")) {
+            let py = raw.py.as_deref().unwrap_or_default();
+            if matches!(py, "is" | "is not") {
                 let one = |i: usize| matches!(guard.arg_values(i), V_NULL | V_UNDEF);
                 if !op || !(one(0) || one(1)) {
                     return Err(row(format!(
-                        "py {:?} (identity) needs an op: row with an operand guarded as null or undefined",
-                        raw.py.as_deref().unwrap_or_default()
+                        "py {py:?} (identity) needs an op: row with an operand guarded as null or undefined"
                     )));
                 }
-            } else if !op || !proven(0) || !proven(1) {
+            } else if !op || !(proven(0) && proven(1) || one_string(&raw.js, py, &guard)) {
+                return Err(row(BINOP_OPERANDS.to_string()));
+            }
+        }
+        Emit::Not => {
+            let helper = raw.py.as_deref().is_none_or(|py| py.starts_with("_js_"));
+            if !op || !helper || verified && returns != Some(Returns::Boolean) {
                 return Err(row(
-                    "emit = \"binop\" needs an op: row with when.args proving both operand types"
+                    "emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
                         .to_string(),
                 ));
             }
@@ -2717,7 +2735,29 @@ mod tests {
     bad!(
         binop_without_types,
         "binop-without-types.toml",
-        "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types"
+        "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    // J105-LM5d: `not` writes `not helper(...)`, a boolean, at an operator's site.
+    bad!(
+        not_of_a_method,
+        "not-of-a-method.toml",
+        "crabpot: dictionary: not-of-a-method.toml: row method.includes: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+    );
+    bad!(
+        not_of_a_value,
+        "not-of-a-value.toml",
+        "crabpot: dictionary: not-of-a-value.toml: row op.not: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+    );
+    // J105-LM5d: one proven string is enough for `===` only: `"1" == 1` holds in JS.
+    bad!(
+        binop_one_string_loose,
+        "binop-one-string-loose.toml",
+        "crabpot: dictionary: binop-one-string-loose.toml: row op.loose-eq.string: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    bad!(
+        binop_one_number,
+        "binop-one-number.toml",
+        "crabpot: dictionary: binop-one-number.toml: row op.strict-eq.number: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
     );
     bad!(
         binop_identity_of_strings,

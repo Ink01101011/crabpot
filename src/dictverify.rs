@@ -1667,8 +1667,8 @@ fn run_python(
     let seeds = if setup.memo.is_some() { 1 } else { SEEDS.len() };
     for (slot, seed) in SEEDS.iter().enumerate().take(seeds) {
         let mut cmd = base_command(&tools.python);
-        // As `NODE_NO_WARNINGS`: Python's own word on `1 is None` is not the program's.
-        cmd.args(["-P", "-B", "-s", "-W", "ignore::SyntaxWarning"])
+        // Python's own warnings stay on (J105-LM5d): a SyntaxWarning of the compiled text is a mismatch.
+        cmd.args(["-P", "-B", "-s"])
             .arg(work.join("py_driver.py"))
             .arg(&plan)
             .env("PYTHONHASHSEED", seed.to_string())
