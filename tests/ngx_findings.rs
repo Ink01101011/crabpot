@@ -199,26 +199,19 @@ pub fn classify(lines: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// J105-NGX B5 refused `__proto__: v` in an object literal (C06b) until the prototype model.
+/// J105-PMX: since J105-PM1 it links the new object's prototype (`pmx_review::proto_literal_key`
+/// proves the forms against Node); a computed `['__proto__']` stays an own key.
 #[test]
-fn b5_a_proto_key_in_an_object_literal_is_refused_by_name() {
-    for (source, column) in [
-        ("{ __proto__: null, a: 1 }", 12),
-        ("{ a: 1, '__proto__': { inherited: 1 } }", 18),
+fn b5_a_proto_key_in_an_object_literal_links_the_prototype() {
+    for source in [
+        "{ __proto__: null, a: 1 }",
+        "{ a: 1, '__proto__': { inherited: 1 } }",
     ] {
         let src = format!("export function f(): unknown {{\n  return {source};\n}}\n");
         match crabpot::compile(&src, "t.ts", &options()) {
-            Ok(code) => panic!("{source} compiled:\n{code}"),
-            Err(lines) => {
-                assert_eq!(lines.len(), 1, "{lines:?}");
-                assert!(
-                    lines[0].starts_with(&format!(
-                        "t.ts:2:{column}: unsupported object literal __proto__ (a prototype link): "
-                    )),
-                    "{lines:?}"
-                );
-                let class = classify(&lines);
-                assert!(class[0].starts_with("C06b "), "{class:?}");
-            }
+            Ok(code) => assert!(code.contains("_JS_OB_PROTO_KEY"), "{source}:\n{code}"),
+            Err(lines) => panic!("{source} refused: {lines:?}"),
         }
     }
     assert_node("b5_computed_proto_key");

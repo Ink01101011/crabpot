@@ -190,7 +190,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `x += e`, `x -= e`, `x *= e` (J86; `x` a local or `this.x`) | `x = <x + e>` as the binary operator lowers | `x` read before `e` is evaluated |
 | `o.k += e`, `o[k] -= e` (J88-2; `o` a local, `k` a local or a literal) | `_js_put(o, "k", <_js_get(o, "k") + e>)` | the property read before `e` is evaluated, then written back; anything else as the object (`o.a.k += 1`) is refused, since it would be evaluated twice |
 | `[a, b] = e` (J86) | `a, b = _js_destructure(e, 2)` | as the declaration |
-| `{ __proto__: v, ... }` (J105-NGX, NGR B5; an identifier or string key, not computed and not shorthand) | refused at compile time, `object literal __proto__ (a prototype link)` (C06b) | JS links the new object's prototype (`{ __proto__: null }` is a null-prototype object, `{ __proto__: p }` reads p's properties); the meaning is the prototype model's (job PM). A computed `['__proto__']: v` is an own key and compiles |
+| `{ __proto__: v, ... }` (J105-NGX, NGR B5; J105-PM1 / J105-PMX: an identifier or string key, not computed and not shorthand) | `_js_ob_build((_JS_OB_PROTO_KEY, v), ...)` | links the new object's prototype, in source order: `{ __proto__: null, ... }` is a null-prototype object (it inherits nothing: `toString`, `constructor`, `hasOwnProperty` are not there), `{ __proto__: p }` reads `p`'s properties, a primitive value is ignored. NGX refused it (C06b, `object literal __proto__ (a prototype link)`) until the prototype model; the classify row stays for old lines. A computed `['__proto__']: v` and a shorthand `{ __proto__ }` are own keys (`pmx_review::proto_literal_key`, `ngx_findings::b5_*`) |
 | `o.k = e`, `o[k] = e` (statement) | `_js_put(o, "k", e)` | sets a key on a plain object (`__proto__` is refused at run time: JS would set the prototype); on a class instance (J86) the attribute, a TypeError on a frozen one |
 | `xs.length = n`, `xs.length -= k`, `xs.length--` on an array (ADLC B3, #27, X5) | `_js_put(xs, "length", n)` | `n` converted by ToNumber (a primitive; an object is outside the subset) must be a whole number in [0, 2^32 - 1], else `RangeError: Invalid array length`; a shorter length cuts the array in place (aliases see it), the same one changes nothing, a longer one adds holes: exact on an array `new Array(n)` made, outside the subset at run time on any other; a frozen array keeps its `TypeError` |
 | an `if`, `while`, `do-while`, C-style `for`, `for-of`, `for-in` (J105-CF1), `try`, `switch`, labelled (J105-CF1), block, `throw` or expression statement at module level (J105-MS1, C03) | `def _js_top<n>():` holding the statement as a function body, called at once where the statement stands (`_js_top<n>()`) | it runs in source order with the module's other items (a function it calls is hoisted above it, J105-MA2; a `let` is not); its block-scoped bindings are that function's locals, with every rule a function body's have (R2.9 for closures in loops); a module `let` or `var` it assigns is declared `global` there; a read of an import in a cycle is refused as a module initializer's is; a host callback in it is outside a function (J103-UM3's refusal); in a CommonJS module, `exports.x = ...` and `module.exports... = ...` are such statements (J105-MS2) (fixtures `ms1/p01`, `p02`, `p05`, `p09`, `p10`, `p18`, `p26`) |
@@ -2453,7 +2453,9 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | a pattern character beyond the code units that the matcher cannot take | `crabpot: a RegExp pattern character beyond the code units is outside the subset` |
 | any other construct the matcher does not take | `crabpot: this RegExp syntax is outside the subset` |
 | `re.lastIndex` written with a value that is not a number | `crabpot: a RegExp lastIndex that is not a number is outside the subset` |
-| writing any property of a RegExp but `lastIndex` | `crabpot: assigning 'k' on a RegExp (anything but lastIndex) is outside the subset` (`'k'` is the key) |
+| writing an accessor (`source`, `flags`, a flag name) or a method name of a RegExp, or any property of a frozen one (J105-PMX: any other key is an expando, read and deleted by name) | `crabpot: assigning 'k' on a RegExp (an accessor, a method or frozen) is outside the subset` (`'k'` is the key) |
+| listing or serialising the own keys of a RegExp that holds an expando (`Object.keys`, `JSON.stringify`, `Object.hasOwn`, a descriptor, inspect; J105-PMX) | `crabpot: <what> of a RegExp with an expando property is outside the subset` |
+| `delete re.lastIndex` (J105-PMX) | `crabpot: deleting a RegExp's lastIndex is outside the subset` |
 | reading `message` of a RegExp `SyntaxError` whose reason is not in table M | `crabpot: the message of this RegExp SyntaxError is outside the subset` |
 | a regex literal that oxc accepted and the runtime parser rejects (a disagreement the agreement tests keep empty) | `crabpot: regex literal /<source>/<flags> rejected at load` |
 | a class as a replacement function | `crabpot: a class as a replacement function is outside the subset` |
@@ -2581,12 +2583,12 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `f.apply(t, arguments)` (a new list too). An arrow
   inside reads the same. Assigning a parameter does not change `arguments[i]` (strict).
   `arguments.callee` throws V8's TypeError (`'caller', 'callee', and 'arguments' properties may
-  not be accessed on strict mode functions or the arguments objects for calls to them`). Every
-  other read, and any read where the function does not own it, is refused
-  `arguments read as a value` (C06).
-- **`new.target` in a function** (FM1 spec 5.6) is `_JS_UNDEFINED`: a function that is not a
-  class constructor is never called with `new` in the subset. In a class (an arrow in a
-  constructor reads the constructor's) only `new.target.name` in a constructor compiles, as before.
+  not be accessed on strict mode functions or the arguments objects for calls to them`). J105-PM1
+  / J105-PM2: every other read is the arguments object (*The prototype model* below); a read
+  where the function does not own it stays refused `arguments read as a value` (C06).
+- **`new.target` in a function** (FM1 spec 5.6; J105-PM2, J105-PMX PMR B1: *The prototype
+  model* below): the keyword-only `_js_new_target` that only `new` passes. In a class (an arrow in
+  a constructor reads the constructor's) only `new.target.name` in a constructor compiles, as before.
 - **`this` in a function** (J105-FM3, FM1 spec 3). A non-arrow function (a declaration, a nested
   one, a function expression, an object literal's method) whose text names `this` (outside string
   and template text) takes it as the keyword-only parameter `_js_this=_JS_UNDEFINED` and is
@@ -2760,8 +2762,8 @@ on any C14 line.
 | Refusal | Class | Reason |
 |---|---|---|
 | `C-style for loop: ...`, `try: ...` (a statement at module level) | C03 | a C-style for loop or a try statement at module level is module-level code writing module state (job MS); inside a function both compile. J105-MS1 compiles both at module level (`_js_top<n>`) |
-| `new (<expr>): ...` (`new (A \|\| B)`, `new (a?.B ?? C)`, `new (x.constructor as T)`) | C06b | the class is a value chosen at run time, not a compiled class; the prototype model is after 0.2.0 |
-| `class: class extends <expr> {}` | C06b | a class expression that extends an expression: `extends <expr>` is the prototype model, after 0.2.0 |
+| `new (<expr>): ...` (`new (A \|\| B)`, `new (a?.B ?? C)`, `new (x.constructor as T)`) | C06b | the class is a value chosen at run time, not a compiled class. J105-PM1 lowers it (`_js_ob_construct`, *The prototype model*): the row classifies an old line |
+| `class: class extends <expr> {}` | C06b | a class expression that extends an expression. J105-PM2 lowers one with an empty body (`_js_ob_class_extends`); any other class expression keeps the refusal |
 | `catch binding that shadows a binding` | C09 | one Python local per name per function (`DeclSite::resolve`, J105-CPR F5). J105-SC1 lowers it (*Statements*): no line remains, the row classifies an old line |
 | `array destructuring rest that is a pattern`, `nested object pattern with no property`, `nested or defaulted destructuring` (J105-SC1; no corpus line) | C09 | a rest pattern form that is neither an array nor an object pattern (J105-SCX, SCR m1, lowers `[a, ...[b]]`); `{ a: {} }` under a source whose text is unknown (V8 words its TypeError with the enclosing pattern's source); an array-element form left unmodelled |
 | `assignment to `x` in another clause of the switch that declares it` (J105-SCX, SCR M3; no corpus line) | C09 | a write from one `case` to a declaration made directly in another `case` of the same `switch`: the clause that declares it may not have run (TDZ). J105-SCX (SCR M4): a write before its shadowing declaration is no longer refused (Node's ReferenceError) |
@@ -2774,13 +2776,14 @@ on any C14 line.
 | `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
 | `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
-| `assignment to a function's prototype (prototype model)` (J105-FM2) | C06b | a function expression assigned to `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`): the prototype model is after 1.0.0; refused where it is written now that function expressions compile (FM1 spec 1.2). Any other value assigned to a prototype keeps the run-time stop `reading 'prototype' of a function` |
-| `property assignment on a function (expando)` (J105-FM2) | C06b | a function expression assigned to a property of a name proven a function (a module function: `EventEmitter.init = function () ...`): expandos are after 1.0.0 (QUESTIONS-P1 Q7); any other expando keeps the run-time stop `property assignment on a non-object` |
+| `assignment to a function's prototype (prototype model)` (J105-FM2) | C06b | a function expression assigned to `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`). J105-PM1 lowers it (*The prototype model*): no line remains; `classify.py` keeps the row for old lines |
+| `property assignment on a function (expando)` (J105-FM2) | C06b | a function expression assigned to a property of a name proven a function (`EventEmitter.init = function () ...`). J105-PM1 lowers it (a function's property table): no line remains; `classify.py` keeps the row for old lines |
 | `global arguments`, `arguments read as a value` (J105-FM2) | C06 | `arguments` outside a function, or read as anything but the strict forms FM2 compiles; `global arguments` classified as C13 until J105-FM2 |
 | `expression: new.target` (J105-FM2) | C06 | `new.target` where FM2 does not compile it; it classified as C14 until J105-FM2 |
 | `property key: <n>` (a numeric-literal key in an object literal: `{ 8: 'b' }`; J105-MOX, MOR B1: the qs dependency closure of J105-MO1 unmasks 5, object-inspect `lowbyte`) | C06 | its key is the number's ToString and an integer key reads back in index order: the object-literal model, lifted by job FM3 |
 | `import of <name> from <spec> (<why> (Node: ERR_...))` (J105-MOX, MOR m2; no corpus line) | C02 | an import of a mapped package's specifier that Node's resolver throws for (a subpath its `exports` does not export, an invalid target, an invalid package config): refused with Node's reason and error code. A `require` of one reads `global require (<why> (Node: ERR_...))`, C01 |
 | `sloppy-mode syntax (<what>)` (J105-MOX, owner ruling Q-MOR-1 (A); no corpus line) | C01 | a construct of a CommonJS module without `'use strict'` that strict mode rejects (a legacy octal number or escape, `with`, `delete` of a name, a repeated parameter, `eval` / `arguments` bound, a reserved name, a function-level `'use strict'`): refused where it stands, the rest of the module compiles in sloppy mode |
+| `array hole` (J105-PMX; lodash-es `_createSet`'s `new Set([,-0])`, unmasked by the prototype model) | C07 | an elision in an array literal (`[, -0]`, `[a, , b]`): a literal's hole is not modelled (`new Array(n)`'s are, `_JsHoleyArray`); refused where it is written |
 
 ## Supported behaviour that was once a limit (history)
 
@@ -2825,6 +2828,47 @@ Each item below is a case the compiler or the runtime refuses although Node give
 - **`structuredClone` of a class instance.** Node clones an instance as a plain object (the prototype is dropped); the subset refuses it at run time (`crabpot: structuredClone of <name> is outside the subset`). This is the owner's ruling (refuse). A function (Node throws `DataCloneError`), a WeakMap / WeakSet and any other value are refused too.
 - **`structuredClone` nesting deeper than 1000 levels.** Past 1000 levels (the root is level 1) the clone raises `crabpot: structuredClone nesting deeper than 1000 levels is outside the subset`. Node 26.13.0 answered 2000 levels of plain object / array nesting and threw `RangeError` at 5000 in the probe of B3-T22F1; its limit depends on the stack size.
 - **The `__proto__` key.** Assigning `__proto__` (`o["__proto__"] = v`) is refused at run time, where Node answers.
+
+## The prototype model (J105-PM1, J105-PM2, J105-PMX; `docs/compiler/object-model.md` 5-6)
+
+Pinned against Node 26.13.0 by `tests/pm1_prototype.rs`, `tests/pm2_constructors.rs` and
+`tests/pmx_review.rs` (fixtures `tests/fixtures/pm1/`, `pm2/`, `pmx/`). The code is the `_object`
+submodule's (`_js_ob_*`); the core keeps one-line hooks.
+
+| JS | Python | Notes |
+|---|---|---|
+| `function F(...) { this.k = ...; }`, `new F(...)`, `new x.constructor(...)`, `new (A \|\| B)(...)`, `new C(...)` of a constructor value (a parameter, a record's member, a bound function) | `_js_ob_ctor_fn(F)` after the declaration (one that reads `this` or `new.target`, or that the module names in `new F` / `F.prototype`); `_js_ob_construct(callee, "<V8's callee text>", ...)` | a fresh object whose prototype is `F.prototype` (`Object.prototype` when that is not an object) is `this`; the answer is it unless `F` returns an object. A compiled class is called; a bound function constructs its target with its partial arguments first; a value that is not a function is V8's `X is not a constructor`; an arrow, a method, an async or generator function (its source says so) is V8's TypeError too. A function the compiler cannot place stops loudly |
+| `F.prototype`, `F.prototype.m = function () {...}`, `F.prototype = {...}`, `Object.defineProperty(F.prototype, ...)` | the function's property table (`_JS_FN_PROPS`; `_js_ob_fn_get` / `_js_ob_fn_put`) | one lazy object per constructor: a non-enumerable `constructor`; `prototype` itself writable, non-enumerable, non-configurable. Instances made later read the current `prototype` |
+| an object made by `new F` or `Object.create(p)`: `o.k`, `o.k = v`, `k in o`, `for (k in o)`, `String(o)`, `o.constructor`, `JSON.stringify(o)` | `_js_get` / `_js_put` / `_js_in` / `_js_for_in` route a `_JsObj` whose prototype is not `Object.prototype` to `_js_ob_chain_get`, `_js_ob_put`, `_js_ob_chain_has`, `_js_ob_for_in` | [[Get]] walks the chain (a getter runs with the receiver); [[Set]] runs an inherited setter, throws V8's TypeError for an inherited read-only property (a frozen plain prototype's too, PMR B4) and adds an own property otherwise; for-in lists own keys, then each level's (shadowed and non-enumerable ones skipped); an inherited `toJSON` is called (PMR B5); V8's TypeError texts name the object by its chain's `constructor` (`#<F>`, PMR B6). A builtin method row called on such an object (`this.set(k, v)`) calls the method found along its chain (`_js_chain_method`) |
+| `x instanceof F`, `x instanceof K` (a compiled class) | `_js_ob_instance_of(x, F)`; `_js_instanceof(x, K)` | an own `Symbol.hasInstance` decides first (its answer ToBoolean'd); then the chain is walked for `F.prototype`; a compiled class is `isinstance`, then, for an object with a prototype of its own, a walk for `K.prototype` (PMR B3). V8's TypeErrors for a right side that is not an object, not callable, or whose `prototype` is not an object |
+| `Object.create(p, props?)`, `Object.setPrototypeOf(o, p)`, `Object.getPrototypeOf(x)`, `o.__proto__`, `o.__proto__ = p` on such an object | rows `object.create` (`_js_ob_create`), `object.setPrototypeOf` (`_js_ob_set_prototype_of`), `object.getPrototypeOf` | `null` makes a null-prototype object; a compiled class's prototype makes an instance with no constructor run; a primitive is V8's TypeError; a cycle is V8's `Cyclic __proto__ value`. `Object.getPrototypeOf` of a class instance is the class's prototype object (`K.prototype`, o71); of a class that extends another, that class; of a root class `Function.prototype` (SY2R B3) |
+| `K.prototype` of a compiled class (read) | `_js_ob_class_proto(K)` | one object per class: a non-enumerable `constructor`, then the methods and accessors `K` declares; its prototype is the base class's prototype object (`null` for `extends null`). Changing it stops loudly (PMR B2: the class's instances read the Python class) |
+| `f.k = v`, `f.k`, `delete f.k`, `'k' in f`, `Object.keys(f)`, `Object.defineProperty(f, 'name' \| 'length' \| k, ...)` of a function | the function's property table | expandos as on an object; `name` and `length` read-only with V8's text unless redefined |
+| `arguments` read as a value in a function that owns it | `_js_ob_arguments(_js_args)`, once per call | an unmapped, array-like object: index keys, a non-enumerable `length`, `@@iterator`, a `callee` that throws V8's strict-mode TypeError, `[object Arguments]`; FM2b's five forms keep their fast paths |
+| `new.target` in a function | the keyword-only `_js_new_target` (`_js_ob_new_target_fn(F)`) | the constructor only for the call `new` made; `undefined` for a plain call, `Parent.call(this)` in another constructor, a method called from one (PMR B1); an arrow reads the enclosing function's |
+| a static method that reads `this` (not `super`): `this.k`, `new this(...)` | `@_JsObStaticThis` and a keyword-only `_js_this` | `C.m()` passes `C`, `Sub.m()` passes `Sub`; a detached call passes `undefined` |
+| `class [Name] extends <expr> {}` (an empty body) as a value | `_js_ob_class_extends(base, "Name")` | the heritage evaluated once; a compiled or Error class (anything else is V8's TypeError, or a loud stop for `null` or a function) |
+| a source name holding `$` | `_jsx_<hex>` (J105-NGX) | as *Names* says; PM2's own spelling gave way to NGX's in the merge |
+
+Loud stops (`TypeError: crabpot: ... is outside the subset`) the model adds, each where Node
+answers something the model cannot carry:
+
+- `changing the arguments object` (a write, delete or definition: each read may be a fresh object);
+- `changing K.prototype (the prototype object of a compiled class)` (PMR B2);
+- `new X of a function not known as a constructor`, `instanceof a function not known as a constructor`;
+- `new of a value that is not a constructor, with a callee V8 words differently`;
+- `a Symbol.hasInstance that is not a function`, `a @@toPrimitive that is not a function`;
+- `a class that extends null or a function`;
+- `a prototype chain through <kind>`, `a prototype chain this long`, `for-in along a chain through <kind>`;
+- `an object whose prototype is <kind>`, `a module namespace as a prototype`, `changing the prototype of this value`;
+- `assigning 'prototype' of a function not known as a constructor`, `defining 'prototype' of a function not known as a constructor`, `assigning 'k' on a function (shadowing Function.prototype)`;
+- `the own property names of a function (J105-PM1's property table)`, `a property of <type>`;
+- `new of <class> as a value`, `instanceof <class> as a value`, `the constructor of a <type>`.
+
+`scripts/corpus/classify.py` still names the compile-time refusals the model removed (FM2's
+`assignment to a function's prototype (prototype model)` and `property assignment on a function
+(expando)`, NGX's `object literal __proto__ (a prototype link)`, all C06b), so an older line keeps
+its class.
 
 ## J105-SY2: class heritage
 

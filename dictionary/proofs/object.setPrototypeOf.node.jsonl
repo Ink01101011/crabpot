@@ -1,0 +1,41 @@
+{"node": "26.13.0", "flags": []}
+{"id": "basic", "canon": "[true,\"hi\",true,\"{\\\"n\\\":1}\"]"}
+{"id": "to-null", "canon": "[true,false,\"{\\\"n\\\":1}\"]"}
+{"id": "primitive-target", "canon": "[1,\"s\"]"}
+{"id": "bad-prototype", "canon": "[\"TypeError: Object prototype may only be an Object or null: 1\",\"TypeError: Object prototype may only be an Object or null: undefined\"]"}
+{"id": "nullish-target", "canon": "[\"TypeError: Object.setPrototypeOf called on null or undefined\",\"TypeError: Object.setPrototypeOf called on null or undefined\"]"}
+{"id": "cycle", "canon": "\"TypeError: Cyclic __proto__ value\""}
+{"id": "object-prototype-immutable", "canon": "\"TypeError: Immutable prototype object 'Object.prototype' cannot have their prototype set\""}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Object.setPrototypeOf called on null or undefined\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Object.setPrototypeOf called on null or undefined\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 0\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: abc\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: \")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: true\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: false\")"}
+{"id": "gen.arg1.6", "canon": "1"}
+{"id": "gen.arg1.7", "canon": "1"}
+{"id": "gen.arg1.8", "canon": "1"}
+{"id": "gen.arg1.9", "canon": "1"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 1\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: 0\")"}
+{"id": "gen.arg1.12", "canon": "1"}
+{"id": "gen.arg1.13", "canon": "1"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
+{"id": "gen.arg1.15", "canon": "1"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Object.setPrototypeOf called on null or undefined\")"}

@@ -1,0 +1,1 @@
+Cannot set property g of #<F> which has only a getter|Cannot delete property 'z' of #<F>|Cannot assign to read only property 'x' of object '#<Object>'|Cannot assign to read only property 'x' of object '#<H>'|Cannot assign to read only property 'x' of object '#<constructor>'|Cannot assign to read only property 'own' of object '#<F>'|#<F> is not extensible

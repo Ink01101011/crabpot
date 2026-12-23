@@ -1,0 +1,1 @@
+TypeError: Function has non-object prototype 'undefined' in instanceof check

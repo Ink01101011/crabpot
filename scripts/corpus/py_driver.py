@@ -91,6 +91,19 @@ HOST_OBJECTS = {
 }
 
 
+def proto_tag(v):
+    """J105-PM1: node_driver.mjs's tag of an object: `NullProto` with no prototype, nothing with
+    `Object.prototype`, else its constructor's name read along the chain (`Object` without one)."""
+    proto = v._js_proto
+    if proto is None:
+        return "NullProto"
+    if proto is runtime._JS_OBJECT_PROTOTYPE:
+        return ""
+    found = runtime._js_ob_chain_find(proto, "constructor")
+    name = None if found is None or found[1].accessor else runtime._js_get(found[1].value, "name")
+    return name if isinstance(name, str) and name else "Object"
+
+
 def canon(v, seen=()):
     if v is UNDEFINED:
         return "undefined"
@@ -127,6 +140,8 @@ def canon(v, seen=()):
     seen = seen + (id(v),)
     if type(v) is getattr(runtime, "_JsSymbol", None):  # J105-CM1: a symbol prints as Node's driver prints one
         return "<symbol>"
+    if type(v) is getattr(runtime, "_JsRegExp", None):  # J105-PMX: `RegExp("/src/flags")`, as node_driver.mjs prints one
+        return f"RegExp({escape(runtime._js_str(v))})"
     if isinstance(v, runtime._JsBigInt):  # J105-DX3a: a BigInt prints as Node prints it (`12n`)
         return f"{v.value}n"
     if isinstance(v, runtime._JsMap):  # J105-DX3a: `Map[[k,v],...]` in insertion order
@@ -153,8 +168,10 @@ def canon(v, seen=()):
         value = v._js_value
         return v._js_wrapper_tag() + "{" + ",".join(f"{escape(str(i))}:{escape(runtime._js_get(value, i))}" for i in range(runtime._js_len(value) if isinstance(value, str) else 0)) + "}"
     if type(v) is getattr(runtime, "_JsObj", None):  # J105-RF1: a promoted object prints its enumerable own keys, as Node's `Object.keys`
-        return "{" + ",".join(f"{escape(k)}:{canon(runtime._js_get(v, k), seen)}" for k in runtime._js_own_property_names(v)) + "}"
+        return proto_tag(v) + "{" + ",".join(f"{escape(k)}:{canon(runtime._js_get(v, k), seen)}" for k in runtime._js_own_property_names(v)) + "}"
     if isinstance(v, dict):
+        if type(v) is getattr(runtime, "_JsNullProto", None):  # J105-PM1: no prototype, as node_driver.mjs tags it
+            return "NullProto{" + ",".join(f"{escape(k)}:{canon(x, seen)}" for k, x in v.items()) + "}"
         if type(v) is not dict:
             return f"<unknown:{type(v).__name__}>"
         # J105-DX3b: read in OrdinaryOwnPropertyKeys order (array indices ascending first), as every observer
@@ -210,7 +227,14 @@ for c in plan["cases"]:
             for part in path.split("."):
                 # J105-NGX: a step into a plain JS object (a dict) reads its key: a CommonJS module's
                 # `module.exports = {...}` is such an object (`py_call` "_jsd_init.valid").
-                target = target[part] if type(target) is dict else getattr(target, part)
+                # J105-PMX: a step into a compiled function reads its own property (an expando:
+                # picomatch's `module.exports = picomatch` with `picomatch.isMatch`).
+                if type(target) is dict:
+                    target = target[part]
+                elif type(target).__name__ == "function" and not hasattr(target, part):
+                    target = runtime._js_get(target, part)
+                else:
+                    target = getattr(target, part)
             args = [decode(a) for a in c.get("args", [])]
             value = target(*args) if callable(target) else target
         # J105-AS1 (async-model.md 5): a JsPromise is what node_driver.mjs's Promise is; only a case

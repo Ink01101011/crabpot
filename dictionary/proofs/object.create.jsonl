@@ -1,0 +1,9 @@
+{"id": "reads-through", "program": "const p: any = { x: 1, shared: 'p' }; const o: any = Object.create(p); o.y = 2; o.shared = 'own'; result = [o.x, o.y, o.shared, p.shared, Object.keys(o), JSON.stringify(o), 'x' in o, Object.hasOwn(o, 'x'), Object.getPrototypeOf(o) === p];"}
+{"id": "null-prototype", "program": "const o: any = Object.create(null); o.a = 1; result = [JSON.stringify(o), 'toString' in o, Object.getPrototypeOf(o) === null];"}
+{"id": "null-to-primitive", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const o: any = Object.create(null); result = t(() => String(o));"}
+{"id": "object-prototype", "program": "const o: any = Object.create(Object.prototype); o.k = 1; result = [JSON.stringify(o), Object.getPrototypeOf(o) === Object.prototype];"}
+{"id": "with-properties", "program": "const d: any = Object.create({}, { x: { value: 7, enumerable: true }, y: { value: 8 } }); result = [JSON.stringify(d), d.y, Object.keys(d)];"}
+{"id": "primitive-prototype", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = [t(() => Object.create(1 as any)), t(() => Object.create(undefined as any)), t(() => Object.create('s' as any))];"}
+{"id": "null-properties", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.create({}, null as any));"}
+{"id": "for-in-chain", "program": "const p: any = { a: 1, b: 2 }; const o: any = Object.create(p); o.c = 3; o.a = 9; const ks: string[] = []; for (const k in o) ks.push(k); result = ks;"}
+{"id": "chain-of-two", "program": "const a: any = { x: 'a' }; const b: any = Object.create(a); const c: any = Object.create(b); b.y = 'b'; result = [c.x, c.y, Object.getPrototypeOf(Object.getPrototypeOf(c)) === a];"}

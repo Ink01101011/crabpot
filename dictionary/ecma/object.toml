@@ -285,6 +285,30 @@ proof   = "proofs/method.propertyIsEnumerable.jsonl"
 status  = "verified"
 why     = "Object.prototype.propertyIsEnumerable called on its receiver: an own enumerable property (array and string indices yes, length no, a defined key by its flag); an object whose chain holds its own method runs that one; null and undefined are V8's TypeError; a receiver without the method stops loudly"
 
+# J105-PM1 (docs/compiler/object-model.md 5.2, 5.6): prototypes. An object made with a prototype of its own is
+# the runtime's `_JsObj` with `_js_proto` set; reads, `in`, for-in and ToPrimitive walk its chain (`_object.py`).
+[[meaning]]
+id      = "object.create"
+js      = "Object.create"
+py      = "_js_ob_create"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.create.jsonl"
+status  = "verified"
+why     = "Object.create: null makes an object with no prototype (no toString, a TypeError on ToPrimitive); an object makes one whose reads, in and for-in go through it while keys, JSON and spread stay own; a compiled class's prototype makes an instance with no constructor run; a primitive prototype and a null properties object are V8's TypeErrors; the second argument is defineProperties."
+
+[[meaning]]
+id      = "object.setPrototypeOf"
+js      = "Object.setPrototypeOf"
+py      = "_js_ob_set_prototype_of"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/object.setPrototypeOf.jsonl"
+status  = "verified"
+why     = "Object.setPrototypeOf: answers the object; a primitive target is answered as it is; a prototype that is neither an object nor null, a null or undefined target and a cycle are V8's TypeErrors; Object.prototype's own prototype is immutable."
+
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]
 kind  = "builtin-methods"

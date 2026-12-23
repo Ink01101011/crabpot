@@ -95,10 +95,10 @@ fn async_and_await() {
 
 #[test]
 fn this() {
-    // J105-FM3: a function's own `this` compiles (FM1 spec 3, `tests/fm3_this.rs`); a static
-    // method's stays refused.
+    // J105-FM3: a function's own `this` compiles (FM1 spec 3, `tests/fm3_this.rs`); J105-PM2: a
+    // static method's too (`tests/pm2_constructors.rs`); a static getter's stays refused.
     assert_refused(
-        "export class A {\n  static f(): unknown {\n    return this;\n  }\n}\n",
+        "export class A {\n  static get f(): unknown {\n    return this;\n  }\n}\n",
         "t.ts:3:12: unsupported this outside a class: this",
     );
 }
@@ -118,10 +118,7 @@ fn labelled_break_and_continue() {
 fn unsupported_builtin_calls() {
     // J88-2 lowered `Object.assign` and `.trim`; their neighbours stay refused (J105-VR1 lowered
     // `.trimEnd`; its alias `.trimLeft` stays refused).
-    assert_refused(
-        "export function f(x: object): object {\n  return Object.create(x);\n}\n",
-        "t.ts:2:10: unsupported builtin call Object.create: Object.create(x)",
-    );
+    // J105-PM1 lowered `Object.create` (`tests/pm1_prototype.rs`).
     assert_refused(
         "export function f(s: string): string {\n  return s.trimLeft();\n}\n",
         "t.ts:2:10: unsupported builtin method .trimLeft: s.trimLeft()",
@@ -173,7 +170,7 @@ fn other_refusals() {
 #[test]
 fn every_offence_is_reported_in_source_order() {
     let lines = refusals(
-        "enum E { A }\nexport class A {\n  static f(): unknown {\n    return this;\n  }\n}\n",
+        "enum E { A }\nexport class A {\n  static get f(): unknown {\n    return this;\n  }\n}\n",
     );
     assert_eq!(
         lines,

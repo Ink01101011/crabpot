@@ -101,8 +101,8 @@ fn appendix_a_counts() {
         ("ecma/string.toml", 35),
         ("ecma/array.toml", 28),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
-        // `.hasOwnProperty` and `.propertyIsEnumerable`.
-        ("ecma/object.toml", 35),
+        // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
+        ("ecma/object.toml", 37),
         ("ecma/reflect.toml", 14),
         ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 20),
@@ -142,8 +142,8 @@ fn appendix_a_counts() {
     // Merged with J105-FM (#91: 91 and 83 from the same base): 60 + 5 + 31 = 96 and 49 + 10 + 34 = 93.
     // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols) and
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
-    // Merged in J105-RFX.
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 135);
+    // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 137);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
@@ -508,6 +508,7 @@ fn every_verified_row_is_proven() {
     // Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer; Uint8Array.fromBase64; TextEncoder / TextDecoder).
     // J105-FMX: less the Uint8Array value row FM4 also added (one row now).
     // J105-RF1: + 41 (object 10, reflect 14, symbol 17). J105-RF2: + 2 (`global.Object.call`, `.new`)
-    // and + method.hasOwnProperty, method.propertyIsEnumerable. Merged in J105-RFX.
-    assert_eq!(seen, 232 + 15 + 45 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
+    // and + method.hasOwnProperty, method.propertyIsEnumerable. Merged in J105-RFX. J105-PM1: + 2
+    // (object.create, object.setPrototypeOf).
+    assert_eq!(seen, 232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
 }

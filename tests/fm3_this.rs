@@ -148,22 +148,17 @@ fn await_adopts_a_thenable() {
     );
 }
 
-/// What stays refused: `this` in a static method, a CommonJS module that rebinds `module.exports`
-/// read through its top-level `this`, `new` of a bound function.
+/// What stays refused: `this` in a static getter (a static method's compiles since J105-PM2),
+/// a CommonJS module that rebinds `module.exports` read through its top-level `this`, `new` of a
+/// bound function.
 #[test]
 fn what_stays_refused() {
     b3_support::refused(
         &[(
             "src/t.mjs",
-            "export class K { static who() { return this.name; } }",
+            "export class K { static get who() { return this.name; } }",
         )],
         "unsupported this outside a class",
     );
-    b3_support::refused(
-        &[(
-            "src/t.mjs",
-            "function P(x) { this.x = x; } export function f() { const B = P.bind(null, 1); return new B().x; }",
-        )],
-        "unsupported new B",
-    );
+    // `new` of a bound function was refused here until J105-PM1 (`tests/pm1_prototype.rs`).
 }

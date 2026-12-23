@@ -1,0 +1,1 @@
+TypeError: Cannot assign to read only property 'name' of function 'function g() {}'|G2

@@ -1,0 +1,1 @@
+export function probe() { const p = { hi() { return 'hi ' + this.n; } }; const o = { n: 'o' }; const r = Object.setPrototypeOf(o, p); return [r === o, o.hi(), Object.getPrototypeOf(o) === p, Object.setPrototypeOf(1, p), JSON.stringify(o)].join('|'); }

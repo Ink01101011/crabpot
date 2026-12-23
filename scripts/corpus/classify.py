@@ -122,6 +122,12 @@ NAMED = [
     (C06B, r"^object literal __proto__ ",
      "an object literal's `__proto__: v` sets the prototype (`{ __proto__: null }` is a null-prototype object): the "
      "prototype model (job PM)"),
+    # J105-PMX: an older refusal the prototype model unmasks (lodash-es `_createSet`'s `new Set([,-0])` was behind
+    # `this outside a class` and `F.prototype` stops until PM): a hole in an array literal.
+    ("C07 operator & expression semantics (==, unary +, void, compound/chained/in-expression assignment, ++ as value)",
+     r"^array hole: ",
+     "an elision in an array literal (`[, -0]`, `[a, , b]`): a hole there is not modelled (`new Array(n)`'s holes "
+     "are, `_JsHoleyArray`); the literal is refused where it is written"),
     # J105-FM2: refusals the function model adds or unmasks (FM1 spec 1.2), named from the start.
     (C06B, r"^assignment to a function's prototype \(prototype model\)",
      "an assignment to `F.prototype` or `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`): "

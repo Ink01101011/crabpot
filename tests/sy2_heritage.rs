@@ -186,13 +186,12 @@ fn a20_bag_members() {
     answers_as_node("a20_bag_members");
 }
 
-/// J105-SY2 (loud): proto objects.
+/// J105-SY2 (loud): proto objects. J105-PMX (merge of PM, object model 5.3): `B.prototype` is
+/// the class's prototype object and `B.prototype instanceof A` walks its chain (PMR B3), as Node
+/// answers.
 #[test]
 fn a21_proto_objects() {
-    loud(
-        "a21_proto_objects",
-        "reading 'prototype' of a function is outside the subset",
-    );
+    answers_as_node("a21_proto_objects");
 }
 
 /// J105-SY2 (loud): super tostring. J105-RFX (merge of RF2, object model 5.5): past the
@@ -319,14 +318,11 @@ fn q07_computed_method_key() {
     answers_as_node("q07_computed_method_key");
 }
 
-/// J105-SY2 (refused): hasinstance object rhs.
+/// J105-SY2 (refused): hasinstance object rhs. J105-PMX (merge of PM, object model 6.3): an
+/// object's own `Symbol.hasInstance` decides `instanceof` (J105-PM2), as Node answers.
 #[test]
 fn q07_hasinstance_object_rhs() {
-    // J105-RFX (merge of RF1): `Symbol` is a value now; the right side stays refused.
-    refused(
-        "q07_hasinstance_object_rhs",
-        "instanceof anything but a compiled or Error class",
-    );
+    answers_as_node("q07_hasinstance_object_rhs");
 }
 
 /// J105-SY2 (match): class instanceof plain.
@@ -341,10 +337,11 @@ fn q14_new_this_static() {
     refused("q14_new_this_static", "class member named from");
 }
 
-/// J105-SY2 (refused): this constructor new.
+/// J105-SY2 (refused): this constructor new. J105-PMX (merge of PM, object model 6.5): `new C`
+/// of a constructor value (`this.constructor`) builds the subclass, as Node answers.
 #[test]
 fn q16_this_constructor_new() {
-    refused("q16_this_constructor_new", "new C");
+    answers_as_node("q16_this_constructor_new");
 }
 
 /// J105-SY2 (match): this constructor.
@@ -354,12 +351,14 @@ fn q16_this_constructor() {
 }
 
 /// J105-SY2 (refused): super pm parent. J105-FMX (merge of SY #87 into FM): since FM3 the
-/// function's `this` compiles; the prototype model (C06b) is what stays refused.
+/// function's `this` compiles; the prototype model (C06b) is what stays refused. J105-PMX (merge
+/// of PM): `Animal.prototype.speak = ...` compiles since J105-PM1; a class that extends a function
+/// constructor stays refused, now at the method it inherits from it.
 #[test]
 fn q18_super_pm_parent() {
     refused(
         "q18_super_pm_parent",
-        "assignment to a function's prototype (prototype model)",
+        "this.speak() for a method the class does not declare",
     );
 }
 
@@ -375,19 +374,19 @@ fn q20_extends_not_ctor() {
     refused("q20_extends_not_ctor", "class");
 }
 
-/// J105-SY2 (loud): extends null.
+/// J105-SY2 (loud): extends null. J105-PMX (merge of PM, object model 5.3): `N.prototype` is
+/// the class's prototype object, whose own prototype is `null`, as Node answers.
 #[test]
 fn q21_extends_null() {
-    loud(
-        "q21_extends_null",
-        "reading 'prototype' of a function is outside the subset",
-    );
+    answers_as_node("q21_extends_null");
 }
 
-/// J105-SY2 (refused): static this plain.
+/// J105-SY2 (refused): static this plain. J105-PMX (merge of PM, object model 6.5): a static
+/// method's `this` is the class it is called on (J105-PM2), `new this()` builds that one, as Node
+/// answers.
 #[test]
 fn q35_static_this_plain() {
-    refused("q35_static_this_plain", "new this");
+    answers_as_node("q35_static_this_plain");
 }
 
 // J105-SY2X (SY2R B1): a value returned from a base class's constructor. `this` and a primitive leave

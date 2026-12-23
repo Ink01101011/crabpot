@@ -1,0 +1,1 @@
+export function probe() { const __proto__ = { z: 1 }; const a = { ['__proto__']: 5 }; const b = { __proto__ }; return [JSON.stringify(Object.keys(a)), JSON.stringify(Object.keys(b)), Object.getPrototypeOf(a) === Object.prototype, Object.getPrototypeOf(b) === Object.prototype].join('|'); }

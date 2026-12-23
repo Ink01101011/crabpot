@@ -120,11 +120,14 @@ for value in ["1", True, None, rt._JS_UNDEFINED, [1], {}, rt._JsBigInt(1)]:
         print("stored", value)
     except TypeError as error:
         print("refused", str(error).startswith("crabpot:"), "lastIndex that is not a number" in str(error))
-for key in ["source", "flags", "global", "x"]:
+for key in ["source", "flags", "global", "test"]:
     try:
         rt._js_put(r, key, 1)
     except TypeError as error:
         print("refused", key, str(error).startswith("crabpot:"))
+# J105-PMX: any other key is an expando (picomatch's `regex.state`), read back by name.
+rt._js_put(r, "x", 1)
+print("expando", rt._js_get(r, "x"))
 for key in ["test", "exec", "toString", "constructor", "compile"]:
     try:
         rt._js_get(r, key)
@@ -151,7 +154,8 @@ print(rt._js_get(r, "lastIndex"))
          refused source True\n\
          refused flags True\n\
          refused global True\n\
-         refused x True\n\
+         refused test True\n\
+         expando 1\n\
          method test True\n\
          method exec True\n\
          method toString True\n\

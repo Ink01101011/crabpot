@@ -63,34 +63,13 @@ fn a_function_expression_is_a_value() {
     );
 }
 
-/// Row 2: what stays refused, at compile time. A function expression assigned to a function's
-/// prototype or to a property of a function is the prototype model (C06b, after 1.0.0), refused
-/// where it is written, not at run time; a named function expression made in a loop that reads its
-/// own name would read a later iteration's `def`. (A function expression that reads `this` was
+/// Row 2: what stays refused, at compile time: a named function expression made in a loop that
+/// reads its own name would read a later iteration's `def`. (A function expression assigned to a
+/// function's prototype or to a property of a function was refused here until J105-PM1 compiled
+/// it: `tests/pm1_prototype.rs`.) (A function expression that reads `this` was
 /// refused here until J105-FM3 compiled it: `tests/fm3_this.rs`.)
 #[test]
 fn what_a_function_expression_still_refuses() {
-    b3_support::refused(
-        &[(
-            "src/t.mjs",
-            "function F() {}\nF.prototype.m = function (x) { return x };\nexport const f = F;",
-        )],
-        "unsupported assignment to a function's prototype (prototype model)",
-    );
-    b3_support::refused(
-        &[(
-            "src/t.mjs",
-            "function F() {}\nF.prototype['k'] = function () { return 1 };\nexport const f = F;",
-        )],
-        "unsupported assignment to a function's prototype (prototype model)",
-    );
-    b3_support::refused(
-        &[(
-            "src/t.mjs",
-            "function visit() { return 1 }\nvisit.skip = function () { return 2 };\nexport const v = visit;",
-        )],
-        "unsupported property assignment on a function (expando)",
-    );
     b3_support::refused(
         &[(
             "src/t.mjs",
