@@ -84,6 +84,12 @@ impl<'a> Walk<'a> {
                             self.expr(e, Use::node(n));
                         }
                     }
+                    if nodes.len() == 1 {
+                        let answer = self.make(Some(Made::Other), to);
+                        self.single.push((name, self.scope, answer, c.span.start));
+                        self.calls.push((name, self.scope, nodes));
+                        return;
+                    }
                     self.calls.push((name, self.scope, nodes));
                 }
             }
@@ -194,6 +200,11 @@ impl<'a> Walk<'a> {
                     self.expr(e, Use::flag(PROTO));
                 }
                 self.descriptors(args.get(1).copied());
+                if args.len() == 1 {
+                    // J105-G1CXd: with `Object.prototype` it answers a plain object.
+                    self.make(Some(Made::Object(c.span.start)), to);
+                    return true;
+                }
             }
             "defineProperty" | "defineProperties" => {
                 if let Some(e) = first {

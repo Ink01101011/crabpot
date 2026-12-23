@@ -319,6 +319,9 @@ impl<'a> Walk<'a> {
             Some(name) => {
                 self.make(Some(Made::Builtin(span.start, Some(name))), to);
             }
+            None if host && name == "create" && global(object) == Some("Object") => {
+                self.value(Made::Create, to);
+            }
             None => self.value(Made::Other, to),
         }
     }

@@ -39,7 +39,10 @@
 //!   only ever literals, it is a P.2 site of those (`Flow::symbol_write`).
 //!
 //! An allocation site is an object literal, `Object.create(null)` and (J105-G1CXa) `new Object()`
-//! and `Object.fromEntries(...)`. A `JSON.parse` result is none: it stays rule R's loud stop.
+//! and `Object.fromEntries(...)`; J105-G1CXd: and `Object.create(p)`, whose answer is a plain object
+//! when `p` is `Object.prototype`, also called through a name only ever bound to it (lodash-es
+//! `objectCreate(proto)`). A promoted one is written `Object.create(p, {})`, the same meaning, which
+//! the runtime always answers with a `_JsObj` (or the class's instance). A `JSON.parse` result is none: it stays rule R's loud stop.
 //!
 //! A receiver that is `this` in a class body, a compiled class instance or a function needs no
 //! promotion (an instance gets its side record at run time; a function's own properties are
@@ -136,6 +139,9 @@ pub struct Plan {
     /// J105-G1CXa: under `promote_all`, the sites proven never to reach a reflective write
     /// (`Flow::dicts`), as (module path, span start).
     pub dicts: BTreeSet<(String, u32)>,
+    /// J105-G1CXd: the promoted `create(p)` calls of an `Object.create` held in a name
+    /// (`Flow::creates`), as (module path, span start).
+    pub creates: BTreeSet<(String, u32)>,
     /// The sites that set `promote_all`, as `path:line:col: text`.
     pub causes: Vec<String>,
 }
@@ -157,6 +163,7 @@ impl Plan {
         self.promote_all == other.promote_all
             && self.literals == other.literals
             && self.dicts == other.dicts
+            && self.creates == other.creates
     }
 }
 
@@ -263,6 +270,13 @@ pub fn plan<'a>(
         for (path, flow) in flows {
             let dicts = flow.dicts(symbols, prototypes);
             out.dicts.extend(dicts.map(|at| (path.to_string(), at)));
+        }
+    }
+    for (path, flow) in flows {
+        for &at in &flow.creates {
+            if out.promotes(path, at) {
+                out.creates.insert((path.to_string(), at));
+            }
         }
     }
     out

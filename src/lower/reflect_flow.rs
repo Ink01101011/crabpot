@@ -3,7 +3,7 @@
 //! can reach it.
 //!
 //! One walk of the module's syntax tree builds a graph: a node per binding and per allocation site
-//! (`{...}`, `Object.create(null)`, `new Object()`, `Object.fromEntries(...)`), an edge where a
+//! (`{...}`, `Object.create(...)`, `new Object()`, `Object.fromEntries(...)`), an edge where a
 //! value goes from one to another (`const o = {}`, `a = b`, `x || {}`, an argument of a function of
 //! the module to its parameter), and on each node a flag per use that matters (`ESC`, `THIS`, ...).
 //! A site has the flags of everything its value reaches. The graph has no order and no paths: a
@@ -115,6 +115,9 @@ pub struct Flow {
     /// The `Object.create(null)` sites not proven to stay dicts, or written with a key that may be a
     /// symbol, by span start: tables whose keys the callers of the unit may give.
     pub tables: Vec<u32>,
+    /// J105-G1CXd: the calls `create(p)` of a name only ever bound to `Object.create`, by span start:
+    /// allocation sites the lowering cannot see are ones (lodash-es `_baseCreate`).
+    pub creates: Vec<u32>,
     /// The module may read a prototype back (`Object.getPrototypeOf`, `__proto__`).
     pub reads_prototypes: bool,
     /// The module names `Symbol`: it may make a symbol.
@@ -200,6 +203,8 @@ enum Made {
     Primitive,
     /// The host `Object` / `Reflect`: its span start, and its name when read off another object.
     Builtin(u32, Option<&'static str>),
+    /// J105-G1CXd: `Object.create` read as a value.
+    Create,
     Other,
 }
 
@@ -247,6 +252,9 @@ struct Walk<'a> {
     writes: Vec<(&'a str, usize, usize)>,
     /// Calls of a name: the name, its scope, and each argument's node.
     calls: Vec<(&'a str, usize, Vec<usize>)>,
+    /// J105-G1CXd: the calls of a name with one argument: the name, its scope, the answer's node and
+    /// the call's span start.
+    single: Vec<(&'a str, usize, usize, u32)>,
     keyed: Vec<KeyedWrite>,
     /// The `Object.create(null)` sites, by span start.
     tables: HashSet<u32>,
@@ -420,6 +428,16 @@ impl<'a> Walk<'a> {
         if self.opaque {
             return self.opaque_flow(text);
         }
+        // J105-G1CXd: `create(p)` with `create` only ever `Object.create` makes an object here.
+        let mut creates = Vec::new();
+        for (name, scope, answer, at) in std::mem::take(&mut self.single) {
+            if let Some(n) = self.resolve(name, scope)
+                && self.holds(n) == [Made::Create]
+            {
+                self.nodes[answer].made = Some(Made::Object(at));
+                creates.push(at);
+            }
+        }
         // D3: an argument of a function of the module goes to its parameter.
         for (name, scope, args) in std::mem::take(&mut self.calls) {
             let callee = match self.resolve(name, scope).map(|n| self.holds(n)).as_deref() {
@@ -447,10 +465,12 @@ impl<'a> Walk<'a> {
             let mut literals = Vec::new();
             if !string {
                 let held = self.holds(w.object);
-                if held
-                    .iter()
-                    .any(|m| matches!(m, Made::Other | Made::Builtin(..) | Made::Function(_)))
-                {
+                if held.iter().any(|m| {
+                    matches!(
+                        m,
+                        Made::Other | Made::Builtin(..) | Made::Function(_) | Made::Create
+                    )
+                }) {
                     continue;
                 }
                 literals.extend(held.iter().filter_map(|m| match m {
@@ -477,6 +497,7 @@ impl<'a> Walk<'a> {
         }
         let mut flow = Flow {
             writes,
+            creates,
             ..Flow::default()
         };
         for node in &self.nodes {
