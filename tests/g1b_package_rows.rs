@@ -54,6 +54,24 @@ fn loud(fixtures: &[(&str, &str, &str, &str)]) {
     }
 }
 
+/// Each fixture is refused at compile time with the named reason (`unsupported <reason>`): a form the subset
+/// does not lower (Node's answer is beside it all the same).
+fn refused(fixtures: &[(&str, &str, &str, &str)], reason: &str) {
+    for (name, ext, src, node) in fixtures {
+        let path = format!("src/{name}.{ext}");
+        match crabpot::compile_modules(&[(&path, src)], &b3_support::options()) {
+            Ok(_) => panic!("{name}: compiled where crabpot should refuse (Node: {node:?})"),
+            Err(lines) => assert!(
+                lines
+                    .iter()
+                    .any(|l| l.contains(&format!("unsupported {reason}"))),
+                "{name}: not the refusal `{reason}`:\n{}",
+                lines.join("\n")
+            ),
+        }
+    }
+}
+
 /// Row 5: `createHash` of `node:crypto` (md5, sha1, sha224, sha256, sha384, sha512 under Node's names), its
 /// `update` (strings in Node's encodings, every ArrayBufferView) and `digest` (a Buffer or an encoded string), and
 /// Node's errors (a second digest, an unknown algorithm, a bad algorithm or data argument, odd-length hex).
@@ -94,4 +112,33 @@ fn abort_signal_abort() {
         fixture!("r4_throw_string_loud", "ts"),
         fixture!("r4_unmodelled_loud", "ts"),
     ]);
+}
+
+/// Row 2: a function expression (named or not) that reads its own `arguments` beside a `'function'` string or a
+/// nested function with reads of its own (`src/lower/fn_arguments.rs`); its inner name is bound inside it only.
+#[test]
+fn function_expression_arguments() {
+    agree(&[
+        fixture!("r2_typeof_function_string", "ts"),
+        fixture!("r2_inner_name_recursion", "ts"),
+        fixture!("r2_inner_name_no_leak", "ts"),
+        fixture!("r2_nested_owns_reads", "ts"),
+        fixture!("r2_promise_executor", "ts"),
+        fixture!("r2_arrow_inherits", "ts"),
+        fixture!("r2_name_length", "ts"),
+        fixture!("r2_this_and_arguments", "ts"),
+        fixture!("r2_comment_string_mentions", "ts"),
+        fixture!("r2_outer_reads_beside_nested", "js"),
+    ]);
+    refused(
+        &[
+            fixture!("r2_strict_inner_assign_refused", "ts"),
+            fixture!("r2_sloppy_inner_assign_refused", "cjs"),
+        ],
+        "assignment to the const binding `named`",
+    );
+    refused(
+        &[fixture!("r2_class_inside_refused", "ts")],
+        "function expression",
+    );
 }

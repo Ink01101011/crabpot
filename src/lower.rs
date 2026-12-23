@@ -20,6 +20,8 @@ use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed,
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
 pub(crate) mod kwattr;
+// J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
+mod fn_arguments;
 mod patterns;
 mod rows;
 mod temps;
@@ -22921,7 +22923,7 @@ impl<'s> Lowerer<'s> {
         // J105-FM3: one that reads `this` takes it (`_js_this`); `super`, and `arguments` it does
         // not own (or beside `this`), stay refused.
         if word_count(&text, "super") > 0
-            || word_count(&text, "arguments") > 0 && !own_arguments(&text)
+            || word_count(&text, "arguments") > 0 && !arguments_attributed(&text)
         {
             return self.refuse(f.span, "function expression");
         }
@@ -27162,10 +27164,19 @@ fn arguments_unpack(names: &[(String, String)], indent: usize) -> Vec<String> {
 /// class, whose `arguments` would be theirs. An arrow in it reads its `arguments`. J105-FM3: it
 /// may read its `this` (`_js_this`, keyword-only after `*_js_args`).
 fn own_arguments(text: &str) -> bool {
-    word_count(text, "arguments") > 0
+    (word_count(text, "arguments") > 0
         && word_count(text, "function") <= 1
         && word_count(text, "class") == 0
-        && word_count(text, "super") == 0
+        && word_count(text, "super") == 0)
+        // J105-G1B (row 2): or, read as tokens, it reads `arguments` outside every nested function
+        // (a `'function'` string, a nested `function` with reads of its own).
+        || fn_arguments::own_reads(text).is_some_and(|n| n > 0)
+}
+
+/// J105-G1B (row 2): every `arguments` read in `text` (a function's source) is known to be its own
+/// or a nested function's, which lowers it in its own body (`fn_arguments::own_reads`).
+fn arguments_attributed(text: &str) -> bool {
+    own_arguments(text) || fn_arguments::own_reads(text).is_some()
 }
 
 /// J105-FM2b (FM1 spec 2.2, 5.2): a function's JS `length`: its parameters before the first one with a
@@ -27281,7 +27292,8 @@ fn nested_receiver_ok(text: &str) -> bool {
     if !names_receiver_fm2(text) {
         return true;
     }
-    word_count(text, "super") == 0 && (word_count(text, "arguments") == 0 || own_arguments(text))
+    word_count(text, "super") == 0
+        && (word_count(text, "arguments") == 0 || arguments_attributed(text))
 }
 
 /// J105-PM2 (NamedEvaluation): the name `x = <here>` / `const x = <here>` gives the expression
