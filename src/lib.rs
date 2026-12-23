@@ -699,6 +699,7 @@ pub fn compile_modules(
     // J105-DX4: the lowering reads the host's effective dictionary (host > core) while this runs.
     let _dictionary =
         dictionary::Active::set(options.host.dictionary.as_ref().map(|l| l.dictionary));
+    let mut profile = CompileProfile::new();
     // ADLC B3 (#27): a mapped package compiles to a Python package: the package layout only.
     if !options.packages.is_empty() && options.package_root.is_none() {
         return Err(vec![
@@ -1444,26 +1445,63 @@ pub fn compile_modules(
         .iter()
         .any(|word| text.contains(word))
     };
+    // J105-CPU: each such module runs its own rounds of the type-fact fixpoint, as a pass does, so
+    // a site only the settled facts reach (a branch the optimistic facts prove dead: yaml's
+    // `addPairToJSMap`) is in the guess too. Once the notes so far promote every literal (rule P.3)
+    // the guess is settled whatever the rest would add (two such plans lower alike), and the
+    // pre-pass stops. When the guess is the plan the pre-pass lowered under (the empty one), each
+    // module's last round is exactly the first pass's first lowering of it (the same context, the
+    // same facts), so the first pass takes it from `prelowered` instead of lowering it again.
+    let mut prelowered: HashMap<&str, (lower::Lowerer<'_>, String, usize)> = HashMap::new();
     {
-        let notes: Vec<(&str, lower::Lowerer<'_>)> = sources
-            .iter()
-            .zip(&programs)
-            .filter(|((_, source), _)| reflective_text(source))
-            .map(|((display_path, source), program)| {
-                let mut lowerer = lower::Lowerer::with_assume(
-                    source,
-                    module_ctx_of(&ctx, display_path, &HashSet::new()),
-                    types::Assume::default(),
-                );
-                lowerer.program(program);
-                (*display_path, lowerer)
-            })
-            .collect();
+        let mut notes: Vec<(&str, Vec<reflect::Site>, reflect::Binds)> = Vec::new();
+        let guess = |notes: &[(&str, Vec<reflect::Site>, reflect::Binds)]| {
+            reflect::plan(
+                notes
+                    .iter()
+                    .map(|(path, sites, binds)| (*path, &sites[..], binds)),
+            )
+        };
+        'modules: for ((display_path, source), program) in sources.iter().zip(&programs) {
+            if !reflective_text(source) {
+                continue;
+            }
+            let module_ctx = module_ctx_of(&ctx, display_path, &HashSet::new());
+            let mut assume = types::Assume::default();
+            let mut rounds = 0;
+            loop {
+                let at = profile.now();
+                let mut lowerer =
+                    lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
+                let body = lowerer.program(program);
+                if let Some(at) = at {
+                    profile.prepass.0 += 1;
+                    profile.prepass.1 += at.elapsed();
+                }
+                let next = lowerer.next_assume();
+                rounds += 1;
+                let done = next == *lowerer.assumed() || rounds >= MAX_ROUNDS;
+                notes.push((
+                    display_path,
+                    lowerer.reflect_sites.clone(),
+                    lowerer.reflect_binds.clone(),
+                ));
+                if guess(&notes).promote_all {
+                    break 'modules;
+                }
+                if done {
+                    prelowered.insert(display_path, (lowerer, body, rounds));
+                    break;
+                }
+                notes.pop();
+                assume = next;
+            }
+        }
         if !notes.is_empty() {
-            ctx.reflect =
-                Arc::new(reflect::plan(notes.iter().map(|(path, l)| {
-                    (*path, &l.reflect_sites[..], &l.reflect_binds)
-                })));
+            ctx.reflect = Arc::new(guess(&notes));
+        }
+        if *ctx.reflect != reflect::Plan::default() {
+            prelowered.clear();
         }
     }
     let mut settled: Vec<(lower::Lowerer<'_>, String, usize)> = Vec::new();
@@ -1481,10 +1519,16 @@ pub fn compile_modules(
     let mut ordered: HashSet<String> = HashSet::new();
     loop {
         for _pass in 0..3 {
+            profile.passes += 1;
             for _ in 0..MAX_COMPILE_ROUNDS {
                 settled.clear();
                 let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
                 for ((display_path, source), program) in sources.iter().zip(&programs) {
+                    if let Some((lowerer, body, rounds)) = prelowered.remove(*display_path) {
+                        proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                        settled.push((lowerer, body, rounds));
+                        continue;
+                    }
                     let module_ctx = module_ctx_of(&ctx, display_path, &ordered);
                     // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
                     // under the facts the last one left standing, until a round observes exactly what it
@@ -1492,9 +1536,14 @@ pub fn compile_modules(
                     let mut assume = types::Assume::default();
                     let mut rounds = 0;
                     let (lowerer, body) = loop {
+                        let at = profile.now();
                         let mut lowerer =
                             lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
                         let body = lowerer.program(program);
+                        if let Some(at) = at {
+                            profile.lowerings.0 += 1;
+                            profile.lowerings.1 += at.elapsed();
+                        }
                         let next = lowerer.next_assume();
                         rounds += 1;
                         if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
@@ -1544,11 +1593,37 @@ pub fn compile_modules(
             );
             // J105-RF2: two plans that promote every literal lower alike, whatever else they list.
             let replan = !(plan.promote_all && ctx.reflect.promote_all) && plan != *ctx.reflect;
+            let prev_plan = ctx.reflect.clone();
             if plan != *ctx.reflect {
                 ctx.reflect = Arc::new(plan);
             }
             if !stale && !replan {
                 break;
+            }
+            profile.replans += usize::from(replan);
+            if profile.on && replan {
+                eprintln!(
+                    "crabpot: profile: replan: plan was promote_all={} literals={} causes={:?}; now promote_all={} literals={} causes={:?}",
+                    prev_plan.promote_all,
+                    prev_plan.literals.len(),
+                    prev_plan.causes,
+                    ctx.reflect.promote_all,
+                    ctx.reflect.literals.len(),
+                    ctx.reflect.causes
+                );
+                for ((path, source), (l, _, _)) in sources.iter().zip(&settled) {
+                    if !l.reflect_sites.is_empty() {
+                        eprintln!(
+                            "crabpot: profile: replan: {path} has {} reflective site(s){}",
+                            l.reflect_sites.len(),
+                            if reflective_text(source) {
+                                ""
+                            } else {
+                                ", not in the pre-pass"
+                            }
+                        );
+                    }
+                }
             }
             for (path, m) in ctx.modules.iter_mut() {
                 if let Some(writes) = let_writes.get(path) {
@@ -1673,7 +1748,11 @@ pub fn compile_modules(
         let layout = layouts.get(*display_path);
         let depth = layout.map_or(0, |l| l.package().len());
         let wrap = esm_scope.contains(*display_path);
+        let at = profile.now();
         let code = emit(source, display_path, options, depth, &lowerer, &body, wrap);
+        if let Some(at) = at {
+            profile.emit += at.elapsed();
+        }
         let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
         let digest = Sha256::digest(source.as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
@@ -1705,6 +1784,7 @@ pub fn compile_modules(
             selected_rows,
         });
     }
+    profile.report();
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -1826,10 +1906,14 @@ fn emit(
                 .values()
                 .flatten()
                 .any(|n| rebound.contains(&imported_name(n)));
-            let used: Vec<&str> = runtime_names()
-                .into_iter()
+            // J105-CPU: the body's identifiers are gathered once; a runtime name is looked up in
+            // them (`uses` for each of the runtime's names scanned the body once per name).
+            let idents = identifiers(body);
+            let used: Vec<&str> = runtime_names_cached()
+                .iter()
+                .copied()
                 .filter(|n| {
-                    uses(body, n)
+                    uses_ident(&idents, body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
                         || (*n == "_js_p_main" && pm_used)
@@ -2047,6 +2131,50 @@ fn imported_name(entry: &str) -> &str {
     entry.split_once(" as ").map_or(entry, |(name, _)| name)
 }
 
+/// J105-CPU: where `compile_modules` spends its time, printed to stderr when
+/// `CRABPOT_PROFILE_COMPILE` is set (never on by default; the output does not change).
+#[derive(Default)]
+struct CompileProfile {
+    on: bool,
+    start: Option<std::time::Instant>,
+    prepass: (usize, std::time::Duration),
+    lowerings: (usize, std::time::Duration),
+    passes: usize,
+    replans: usize,
+    emit: std::time::Duration,
+}
+
+impl CompileProfile {
+    fn new() -> Self {
+        let on = std::env::var_os("CRABPOT_PROFILE_COMPILE").is_some();
+        CompileProfile {
+            on,
+            start: on.then(std::time::Instant::now),
+            ..Default::default()
+        }
+    }
+
+    fn now(&self) -> Option<std::time::Instant> {
+        self.on.then(std::time::Instant::now)
+    }
+
+    fn report(&self) {
+        if let Some(start) = self.start {
+            eprintln!(
+                "crabpot: profile: total {:?}; reflect pre-pass {} lowering(s) {:?}; {} pass(es), {} replan(s), {} lowering(s) {:?}; emit {:?}",
+                start.elapsed(),
+                self.prepass.0,
+                self.prepass.1,
+                self.passes,
+                self.replans,
+                self.lowerings.0,
+                self.lowerings.1,
+                self.emit
+            );
+        }
+    }
+}
+
 /// The Python module a TypeScript path compiles to: its file stem.
 pub fn py_module_name(display_path: &str) -> String {
     let file = display_path.rsplit('/').next().unwrap_or(display_path);
@@ -2102,6 +2230,31 @@ pub fn runtime_names() -> Vec<&'static str> {
     names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
     names.dedup();
     names
+}
+
+/// J105-CPU: [`runtime_names`], computed once per process (it reads the whole runtime's text).
+fn runtime_names_cached() -> &'static [&'static str] {
+    static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(runtime_names)
+}
+
+/// J105-CPU: every whole identifier of `code`: its maximal runs of the characters [`uses`] counts
+/// as an identifier's. For a `name` made only of those characters, `uses(code, name)` is
+/// `identifiers(code).contains(name)`.
+fn identifiers(code: &str) -> HashSet<&str> {
+    code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// [`uses`] through the identifiers of `code` already gathered ([`identifiers`]); a `name` with
+/// any other character (none of the runtime's) is looked for in `code` itself.
+fn uses_ident(idents: &HashSet<&str>, code: &str, name: &str) -> bool {
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        idents.contains(name)
+    } else {
+        uses(code, name)
+    }
 }
 
 /// `name` appears in `code` as a whole identifier.
@@ -2503,4 +2656,36 @@ fn class_registry(
     }
     ctx.class_infos = infos;
     ctx.async_overrides = overrides;
+}
+
+#[cfg(test)]
+mod cpu_tests {
+    use super::*;
+
+    /// J105-CPU: the lookup `emit` makes through a body's identifiers answers as `uses` does, for
+    /// every runtime name, on bodies with names at the edges, inside longer names, beside
+    /// non-ASCII characters and in strings.
+    #[test]
+    fn uses_ident_answers_as_uses() {
+        let bodies = [
+            "_js_get(x, 'a')\n_js_getx = 1\nx_js_get = 2",
+            "é_js_str(1)ü _js_add_js_add(_JS_UNDEFINED)",
+            "\"_js_list_join\" + _js_list_join_\n_JsAny: int",
+            "",
+            "_js_str",
+        ];
+        for body in bodies {
+            let idents = identifiers(body);
+            for name in runtime_names_cached() {
+                assert_eq!(
+                    uses_ident(&idents, body, name),
+                    uses(body, name),
+                    "{name} in {body:?}"
+                );
+            }
+            for name in ["", "a.b", "_js_get(", "x"] {
+                assert_eq!(uses_ident(&idents, body, name), uses(body, name));
+            }
+        }
+    }
 }
