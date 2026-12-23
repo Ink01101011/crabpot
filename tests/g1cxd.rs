@@ -1,16 +1,19 @@
-//! J105-G1CXd: a symbol key on what `Object.create(p)` answers. Each probe under `tests/fixtures/g1cxd/` answers as
+//! J105-G1CXd: a symbol key on what `Object.create(p)` answers; a class constructed with a parameter missing. Each probe under `tests/fixtures/g1cxd/` answers as
 //! Node v26.13.0 does: the `.node.txt` beside it was recorded once by running Node on the fixture as written and is
 //! never edited.
 mod b3_support;
 
 macro_rules! fixture {
     ($name:literal, $ext:literal) => {
+        fixture!($name, $ext, [])
+    };
+    ($name:literal, $ext:literal, [$($other:literal),*]) => {
         (
             $name,
-            vec![(
-                concat!("src/main.", $ext),
-                include_str!(concat!("fixtures/g1cxd/", $name, ".", $ext)),
-            )],
+            vec![
+                (concat!("src/main.", $ext), include_str!(concat!("fixtures/g1cxd/", $name, ".", $ext))),
+                $((concat!("src/", $other), include_str!(concat!("fixtures/g1cxd/", $name, ".", $other))),)*
+            ],
             include_str!(concat!("fixtures/g1cxd/", $name, ".node.txt")),
         )
     };
@@ -86,5 +89,85 @@ fn only_a_promoted_create_changes() {
     ] {
         let code = emitted(&[("src/m.mjs", body)]).remove(0);
         assert!(!code.contains(", {})"), "{body}\n{code}");
+    }
+}
+
+/// Row 2: a class constructed with a required constructor parameter missing reads `undefined` there, however the class
+/// got to the `new`: a parameter, a variable, a map, an imported or re-exported name, `.constructor`, a static `this`.
+#[test]
+fn a_missing_constructor_argument_is_undefined() {
+    agree(vec![
+        fixture!("t01_direct", "ts"),
+        fixture!("t02_map", "ts"),
+        fixture!("t03_subclass_implicit", "ts"),
+        fixture!("t04_subclass_super", "ts"),
+        fixture!("t05_default_rest", "ts"),
+        fixture!("t08_ctor_property", "ts"),
+        fixture!("t09_ctor_value", "ts"),
+        fixture!("t10_typed_number", "ts"),
+        fixture!("t11_throws", "ts"),
+        fixture!("t12_local_class", "ts"),
+        fixture!("t13_shorthand_export", "ts"),
+        fixture!("t14_error_class", "ts"),
+        fixture!("t15_reflect_construct", "ts"),
+        fixture!("t17_destructured", "ts"),
+        fixture!("t18_shadow", "ts"),
+        fixture!("t19_static_this", "ts"),
+        fixture!("t20_modules", "ts", ["lib.ts", "barrel.ts"]),
+        fixture!("t21_js_makes_ts", "mjs", ["lib.ts"]),
+        fixture!("t22_subclass_module", "ts", ["lib.ts"]),
+    ]);
+}
+
+/// Row 2: `C.length` counts JS's parameters, whatever defaults the lowered constructor has.
+#[test]
+fn a_class_keeps_its_length() {
+    agree(vec![
+        fixture!("t07_length", "ts"),
+        fixture!("c30_js_length", "mjs"),
+    ]);
+}
+
+/// Row 2: what already answered still does (JavaScript classes, too many arguments).
+#[test]
+fn constructors_that_already_agreed() {
+    agree(vec![
+        fixture!("t06_many", "ts"),
+        fixture!("t16_kept_text", "ts"),
+        fixture!("c04_map", "mjs"),
+        fixture!("c05_subclass_implicit", "mjs"),
+        fixture!("c08_rest", "mjs"),
+        fixture!("c09_many", "mjs"),
+        fixture!("c27_this_constructor", "mjs"),
+    ]);
+}
+
+/// Row 2: only a constructor something may call short changes; a class only constructed by name, tested, extended,
+/// exported or read for a member keeps its `def`, and so does one whose `.constructor` is only read for its name.
+#[test]
+fn other_constructors_keep_their_text() {
+    let class = "class P { x: string; constructor(x: string) { this.x = x } static s(): number { return 1 } }\n";
+    let head = |body: &str| {
+        let src = format!("{class}{body}\n");
+        let code = emitted(&[("src/m.ts", &src)]).remove(0);
+        code.contains("def __init__(self, x, *_):")
+    };
+    for body in [
+        "export { P }; export function f(o: any): any { return [new P('a').x, o instanceof P, P.s(), P.name]; }",
+        "class S extends P { y = 1 } export function f(): any { return new S('a').x; }",
+        "class S extends P { constructor() { super('a') } } export const all: any = [S];",
+        "export function f(e: any): any { const c = e.constructor; return c && typeof c.name === 'string' ? c.name : ''; }",
+        "export function f(p: P): any { return p.constructor === P; }",
+    ] {
+        assert!(head(body), "{body}");
+    }
+    for body in [
+        "export const all: any = [P];",
+        "class S extends P { y = 1 } export const all: any = [S];",
+        "export function f(): any { return new (P as any)(); }",
+        "export function f(p: any): any { return new p.constructor(); }",
+        "export function f(p: any): any { const C = p.constructor; return new C(); }",
+    ] {
+        assert!(!head(body), "{body}");
     }
 }

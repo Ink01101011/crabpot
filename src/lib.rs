@@ -1485,6 +1485,7 @@ pub fn compile_modules(
             (*path, lower::reflect_flow::Flow::of(program, &exported))
         })
         .collect();
+    ctx.short_ctors = short_constructors(&ctx, &sources, &programs, &flows);
     let mut prelowered: HashMap<&str, (lower::Lowerer<'_>, String, usize)> = HashMap::new();
     {
         let mut notes: Vec<(&str, Vec<reflect::Site>, reflect::Binds)> = Vec::new();
@@ -2203,6 +2204,71 @@ fn program_trailer(
 /// J103-U6 (B5): the imported name of an import entry (`a` of a renamed import's `a as b`).
 fn imported_name(entry: &str) -> &str {
     entry.split_once(" as ").map_or(entry, |(name, _)| name)
+}
+
+/// J105-G1CXd: the classes of the unit, by key, that some code of it may construct with fewer
+/// arguments than the constructor's `def` needs (`ModuleCtx::short_ctors`): each module says with how
+/// few it constructs a class it names (none, once the class is a value: `Flow::made`); a class with no
+/// constructor hands what it is given to its base's.
+fn short_constructors(
+    ctx: &lower::ModuleCtx,
+    sources: &[(&str, &str)],
+    programs: &[oxc_ast::ast::Program<'_>],
+    flows: &BTreeMap<&str, lower::reflect_flow::Flow>,
+) -> HashSet<String> {
+    let classes: Vec<_> = sources
+        .iter()
+        .zip(programs)
+        .map(|((path, _), program)| lower::constructors(program, path))
+        .collect();
+    let needs = |(own, _): &(Option<usize>, Option<String>)| own.is_some_and(|n| n > 0);
+    if !classes.iter().any(|m| m.values().any(needs)) {
+        return HashSet::new();
+    }
+    let any = flows.values().filter_map(|f| f.made_any).min();
+    let mut least: HashMap<String, usize> = HashMap::new();
+    let mut lower_to = |key: &str, args: usize| {
+        let known = least.entry(key.to_string()).or_insert(usize::MAX);
+        let less = args < *known;
+        *known = args.min(*known);
+        less
+    };
+    // Each class with no constructor of its own, and its base's key.
+    let mut hands_on: Vec<(String, String)> = Vec::new();
+    let mut required: HashMap<String, usize> = HashMap::new();
+    let mut work: Vec<(String, usize)> = Vec::new();
+    for (((path, _), program), classes) in sources.iter().zip(programs).zip(&classes) {
+        let keys = lower::class_keys(program, path, &ctx.modules, &ctx.packages, &ctx.adapters);
+        for (name, args) in flows.get(path).into_iter().flat_map(|f| &f.made) {
+            if let Some(key) = keys.get(name) {
+                work.push((key.clone(), *args));
+            }
+        }
+        for (name, (own, base)) in classes {
+            let key = format!("{path}#{name}");
+            if let Some(args) = any {
+                work.push((key.clone(), args));
+            }
+            match (own, base.as_ref().and_then(|b| keys.get(b))) {
+                (Some(n), _) => {
+                    required.insert(key, *n);
+                }
+                (None, Some(base)) => hands_on.push((key, base.clone())),
+                (None, None) => {}
+            }
+        }
+    }
+    while let Some((key, args)) = work.pop() {
+        if lower_to(&key, args) {
+            let bases = hands_on.iter().filter(|(class, _)| *class == key);
+            work.extend(bases.map(|(_, base)| (base.clone(), args)));
+        }
+    }
+    required
+        .into_iter()
+        .filter(|(key, n)| least.get(key).is_some_and(|args| args < n))
+        .map(|(key, _)| key)
+        .collect()
 }
 
 /// J105-CPU: where `compile_modules` spends its time, printed to stderr when

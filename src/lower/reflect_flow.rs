@@ -25,6 +25,10 @@
 //! - whether an `Object` / `Reflect` value goes anywhere (V1), also one read off another object
 //!   (`root.Object`, V3): not when it is only compared, tested or read for a member that writes
 //!   nothing (`R.apply`, `R.ownKeys`).
+//!
+//! J105-G1CXd: the walk also notes with how few arguments each class of the module, or imported into
+//! it, may be constructed (`Flow::made`), which `lib.rs` reads for the constructors whose missing
+//! arguments must read `undefined`.
 
 use std::collections::{HashMap, HashSet};
 
@@ -53,6 +57,9 @@ const COERCE: u16 = 16;
 const HOOK: u16 = 32;
 /// (An `Object` / `Reflect` value) a member that may write is read off it, or it is written.
 const READ: u16 = 64;
+/// J105-G1CXd: (on a name itself, never kept on a node) a use that hands no class on: the callee of a
+/// `new`, the right side of `instanceof`, a heritage, an export, a member read.
+const DIRECT: u16 = 128;
 
 /// The members of `Object` and `Reflect` through which no property, prototype or integrity level of
 /// an existing object is written (`freeze` is a `dict`'s too).
@@ -122,6 +129,12 @@ pub struct Flow {
     pub reads_prototypes: bool,
     /// The module names `Symbol`: it may make a symbol.
     pub makes_symbols: bool,
+    /// J105-G1CXd: the fewest arguments each class, by its name in the module, is constructed with:
+    /// 0 when it is read as a value (anything may construct it).
+    pub made: HashMap<String, usize>,
+    /// ... and any class of the unit, through `new x.constructor(...)`, `new this(...)` or a
+    /// `.constructor` read as a value.
+    pub made_any: Option<usize>,
 }
 
 impl Flow {
@@ -136,7 +149,7 @@ impl Flow {
         });
         w.stmts(&program.body);
         for name in exported {
-            w.reads.push((name, 0, Use::flag(ESC), 0));
+            w.reads.push((name, 0, Use::flag(ESC | DIRECT), 0));
         }
         let text = program.source_text;
         let mut flow = w.finish(text);
@@ -255,6 +268,16 @@ struct Walk<'a> {
     /// J105-G1CXd: the calls of a name with one argument: the name, its scope, the answer's node and
     /// the call's span start.
     single: Vec<(&'a str, usize, usize, u32)>,
+    /// J105-G1CXd: the nodes of the names bound to a class or an import, and that name; the `new` calls
+    /// of a name: the name, its scope, how many arguments at least; `Flow::made_any`.
+    classes: HashMap<usize, &'a str>,
+    news: Vec<(&'a str, usize, usize)>,
+    made_any: Option<usize>,
+    /// The nodes of the `x.constructor` values, and of a static method's `this`.
+    constructors: Vec<usize>,
+    /// The next function walked is a static method; the walk is in one (or an arrow of it).
+    static_next: bool,
+    static_this: bool,
     keyed: Vec<KeyedWrite>,
     /// The `Object.create(null)` sites, by span start.
     tables: HashSet<u32>,
@@ -276,6 +299,14 @@ fn key_name<'b>(key: &'b PropertyKey<'_>) -> &'b str {
         PropertyKey::StaticIdentifier(id) => id.name.as_str(),
         PropertyKey::StringLiteral(s) => s.value.as_str().unwrap_or(""),
         _ => "",
+    }
+}
+
+/// `DIRECT` for a name or `this`, else nothing.
+fn direct(e: &Expression<'_>) -> u16 {
+    match strip(e) {
+        Expression::Identifier(_) | Expression::ThisExpression(_) => DIRECT,
+        _ => 0,
     }
 }
 
@@ -393,10 +424,36 @@ impl<'a> Walk<'a> {
         out
     }
 
+    /// J105-G1CXd: `class` is constructed with `args` arguments somewhere.
+    fn made(made: &mut HashMap<String, usize>, class: &str, args: usize) {
+        match made.get_mut(class) {
+            Some(least) => *least = args.min(*least),
+            None => {
+                made.insert(class.to_string(), args);
+            }
+        }
+    }
+
     fn finish(mut self, text: &str) -> Flow {
+        let mut made = HashMap::new();
+        for (name, scope, args) in std::mem::take(&mut self.news) {
+            if let Some(n) = self.resolve(name, scope)
+                && let Some(class) = self.classes.get(&n)
+            {
+                Self::made(&mut made, class, args);
+            }
+        }
         for (name, scope, to, at) in std::mem::take(&mut self.reads) {
+            let handed = to.flags & DIRECT == 0 && (to.flags != 0 || to.node.is_some());
+            let to = Use {
+                flags: to.flags & !DIRECT,
+                ..to
+            };
             match self.resolve(name, scope) {
                 Some(n) => {
+                    if handed && let Some(class) = self.classes.get(&n) {
+                        Self::made(&mut made, class, 0);
+                    }
                     self.nodes[n].flags |= to.flags;
                     if let Some(t) = to.node {
                         self.edge(n, t);
@@ -426,7 +483,12 @@ impl<'a> Walk<'a> {
             .iter()
             .any(|s| s.names.keys().any(|name| self.hosts.contains(name)));
         if self.opaque {
-            return self.opaque_flow(text);
+            let read = !self.constructors.is_empty();
+            return Flow {
+                made,
+                made_any: if read { Some(0) } else { self.made_any },
+                ..self.opaque_flow(text)
+            };
         }
         // J105-G1CXd: `create(p)` with `create` only ever `Object.create` makes an object here.
         let mut creates = Vec::new();
@@ -495,9 +557,16 @@ impl<'a> Walk<'a> {
             }
             self.nodes[n].from = from;
         }
+        // A `.constructor` only compared, tested or read for its name constructs nothing.
+        let made_by = |n: &usize| self.nodes[*n].flags & !(COERCE | HOOK) != 0;
+        if self.constructors.iter().any(made_by) {
+            self.made_any = Some(0);
+        }
         let mut flow = Flow {
             writes,
             creates,
+            made,
+            made_any: self.made_any,
             ..Flow::default()
         };
         for node in &self.nodes {

@@ -256,6 +256,17 @@ anywhere in its module has the same parameters, and its `def` head also gets `*_
 dropped, as in JavaScript (FMR a08 and r49, FM4 fm4_38). A function that is only ever called
 directly keeps the head it was written with, so it costs nothing.
 
+Arity of a constructor (J105-G1CXd). A JavaScript class's `__init__` gives every parameter
+`=_JS_UNDEFINED`. A TypeScript one does so only where some code of the compile unit may construct the
+class with fewer arguments than it requires (`lib.rs` `short_constructors`, from the names each
+module's `reflect_flow.rs` walk saw): the class is read as a value (passed, stored, aliased, imported
+under any name; not the callee of a `new`, the right side of `instanceof`, a heritage, an export or a
+member read), a `new` of its name passes too few, a subclass with no constructor of its own is such a
+class, or the unit constructs through a `.constructor` value or a static method's `this` (then every
+class). A class declared in a function always does. `C.length` stays JS's (`_js_length`). Not covered:
+a TypeScript class exported to code compiled in another unit that constructs it short is Python's
+TypeError.
+
 ### 3.6 A compiled-class method read as a value and called later
 
 `_js_method_of(K, "m")` is a `_JsMethodValue` holding `K.m` (the Python function, `self` first).

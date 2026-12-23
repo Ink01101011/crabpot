@@ -70,6 +70,9 @@ impl<'a> Walk<'a> {
             return READ;
         }
         let name = key_name(key);
+        if name == "constructor" {
+            self.any_made(0);
+        }
         // `const { Object: O } = globalThis`: a reflective builtin the graph does not follow.
         if let Some(name) = reflective_global(name) {
             let at = key.span().start;
@@ -97,7 +100,9 @@ impl<'a> Walk<'a> {
     }
 
     pub(super) fn function(&mut self, f: &'a Function<'a>, to: Use) {
+        let static_this = std::mem::take(&mut self.static_next);
         let Some(body) = &f.body else { return };
+        let static_this = std::mem::replace(&mut self.static_this, static_this);
         let id = self.functions.len();
         self.functions.push(Called {
             params: Vec::new(),
@@ -118,6 +123,7 @@ impl<'a> Walk<'a> {
         self.functions[id].rest = rest;
         self.stmts(&body.statements);
         self.around.pop();
+        self.static_this = static_this;
         self.scope = before;
     }
 
@@ -149,14 +155,17 @@ impl<'a> Walk<'a> {
             && declared
         {
             let n = self.declare(id.name.as_str(), false);
+            self.classes.insert(n, id.name.as_str());
             self.make(Some(Made::Other), Use::node(n));
         }
         if let Some(heritage) = &c.heritage {
-            self.expr(&heritage.expression, Use::flag(ESC));
+            let flags = ESC | direct(&heritage.expression);
+            self.expr(&heritage.expression, Use::flag(flags));
         }
         let before = self.open(false);
         if let Some(id) = &c.id {
             let n = self.declare(id.name.as_str(), false);
+            self.classes.insert(n, id.name.as_str());
             self.make(Some(Made::Other), Use::node(n));
         }
         for element in &c.body.body {
@@ -167,6 +176,7 @@ impl<'a> Walk<'a> {
                 ClassElement::MethodDefinition(m) => {
                     self.opaque |= !m.decorators.is_empty();
                     self.key(&m.key, m.computed);
+                    self.static_next = m.r#static;
                     self.function(&m.value, Use::SAFE);
                 }
                 ClassElement::PropertyDefinition(p) => {

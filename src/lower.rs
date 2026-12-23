@@ -65,7 +65,8 @@ use builtins::*;
 use calls::*;
 use classes::*;
 pub use classes::{
-    TopMethod, class_keys, class_py_name, generator_methods, is_builtin_method, top_methods,
+    TopMethod, class_keys, class_py_name, constructors, generator_methods, is_builtin_method,
+    top_methods,
 };
 use control::*;
 use facts::*;
@@ -534,6 +535,10 @@ pub struct ModuleCtx {
     pub held_fields: HashMap<String, HashSet<String>>,
     /// J103-UM4: per class key, the constructor parameters stored into a held field.
     pub holder_params: HashMap<String, BTreeSet<usize>>,
+    /// J105-G1CXd: the classes, by key, whose constructor may be called with a required argument
+    /// missing (a class read as a value and constructed by code no type checker held to it): each
+    /// parameter reads `undefined` then, as a function read as a value does (`Assume::fn_values`).
+    pub short_ctors: HashSet<String>,
     /// J105-RF1 (object model 2.3): the unit's rule-P plan, from the last lowering pass.
     pub reflect: std::sync::Arc<crate::reflect::Plan>,
     /// J105-AS1 (async-model.md 1.2): package mode, a compile with no host file: promises are
