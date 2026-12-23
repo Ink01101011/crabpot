@@ -290,3 +290,21 @@ fn symbol_reads_through_symbol_prototype() {
     ]);
     loud(&[fixture!("cy_b2_symbol_write_loud", "cjs")]);
 }
+
+/// J105-G1CY (G1CR B3): `console.<method>` read as a value is the original method (`_console`'s
+/// `_js_console_raw_*`), which never calls an assignment, so a wrapper that saved it and calls it prints once, as in
+/// Node; at c7b9b33a the value was the static call's entry, which called the wrapper again (`p21`, `q18`: a re-entry
+/// a recursion cap or Python's recursion limit ended). The static `console.<method>(...)` keeps calling the
+/// assignment, and the original assigned back is no override (`p22`, `r07`, `restore` kept agreeing).
+#[test]
+fn console_original_read_before_an_override() {
+    agree(&[
+        fixture!("cy_b3_console_wrap_original", "mjs"),
+        fixture!("cy_b3_console_error_wrap", "cjs"),
+        fixture!("cy_b3_console_log_wrap_apply", "mjs"),
+        fixture!("cy_b3_console_restore_after_wrap", "mjs"),
+        fixture!("cy_b3_console_identity_restore", "mjs"),
+        fixture!("cy_b3_console_override_chain", "cjs"),
+        fixture!("cy_b3_console_wrap_each", "mjs"),
+    ]);
+}
