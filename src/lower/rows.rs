@@ -488,7 +488,8 @@ impl Lowerer<'_> {
     /// J105-GE1: an unshadowed global the lowering would refuse (`global <name>`) read as a value:
     /// its `position = "value"` row, if one holds.
     pub(super) fn pick_global_value(&mut self, name: &str, span: Span) -> Option<Py> {
-        if !self.names_global(name) || matches!(name, "undefined" | "Infinity" | "NaN") {
+        // J105-LM1 (M02): a constant (`Infinity`, `NaN`) is read by `resolve`, after the scopes.
+        if !self.names_global(name) || super::is_constant_global(name) {
             return None;
         }
         self.pick_value(Phrase::Global(name), span)

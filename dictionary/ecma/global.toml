@@ -1182,3 +1182,56 @@ when    = { position = "new" }
 arity   = [0, "inf"]
 status  = "refuse"
 why     = "new Float64Array anywhere but a const's initializer"
+
+# J105-LM1 (M02): the constant globals (`undefined` is code in `resolve`).
+[[meaning]]
+id      = "global.NaN.value"
+js      = "NaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NAN"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/global.NaN.value.jsonl"
+status  = "verified"
+why     = "the number NaN itself, equal to nothing, as Number.NaN reads"
+
+[[meaning]]
+id      = "global.Infinity.value"
+js      = "Infinity"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_INFINITY"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/global.Infinity.value.jsonl"
+status  = "verified"
+why     = "the number Infinity itself, as Number.POSITIVE_INFINITY reads"
+
+# J105-LM1 (M03): members of `process` with no host adapter (the arms of `static_member` look for one first).
+[[meaning]]
+id      = "process.env.value"
+js      = "process.env"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_ENV"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.env.value.jsonl"
+status  = "verified"
+why     = "the live view of the environment, one object; its values are strings, a name not set is undefined"
+
+[[meaning]]
+id      = "process.pid.value"
+js      = "process.pid"
+when    = { position = "value" }
+py      = "_js_node_pid"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/process.pid.value.jsonl"
+status  = "verified"
+why     = "the id of the running process, a positive integer, the same at every read"

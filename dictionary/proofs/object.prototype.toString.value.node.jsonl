@@ -1,0 +1,8 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "\"function\""}
+{"id": "tags", "canon": "[\"[object Array]\",\"[object Null]\",\"[object Undefined]\",\"[object Number]\",\"[object String]\",\"[object Boolean]\",\"[object Object]\"]"}
+{"id": "kept-in-an-object", "canon": "[\"[object Array]\",\"[object Function]\"]"}
+{"id": "identity", "canon": "true"}
+{"id": "in-a-loop", "canon": "[\"[object Object]\",\"[object Object]\"]"}
+{"id": "off-shadowed-name", "canon": "\"mine\""}
+{"id": "gen.min-arity", "canon": "<function>"}

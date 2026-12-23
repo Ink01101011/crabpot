@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Function.prototype.toString;"}
+{"id": "identity", "program": "const f: any = Function.prototype.toString; result = f === Function.prototype.toString;"}
+{"id": "of-a-builtin", "program": "const f: any = Function.prototype.toString; result = f.call(Map);"}
+{"id": "of-an-arrow", "program": "const f: any = Function.prototype.toString; const g: any = (x: any) => x + 1; result = typeof f.call(g);"}
+{"id": "native-detection", "program": "const f: any = Function.prototype.toString; result = f.call(Object).includes(\"[native code]\");"}
+{"id": "in-a-loop", "program": "let n = 0; for (const v of [Map, Set] as any[]) { const f: any = Function.prototype.toString; if (f.call(v).includes(\"native\")) n++; } result = n;"}
+{"id": "off-shadowed-name", "program": "const f = (Function: any): any => Function.prototype.toString; result = f({ prototype: { toString: \"mine\" } });", "guard": false}

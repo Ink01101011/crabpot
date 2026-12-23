@@ -507,3 +507,192 @@ node    = "26.13.0"
 proof   = "proofs/object.getOwnPropertySymbols.value.jsonl"
 status  = "verified"
 why     = "the Object.getOwnPropertySymbols row's function as a value: one object (===), typeof 'function', truthy, called with JS's arguments (the row's answers), Node's name and length 1"
+
+# J105-LM1 (M05): `Object.prototype` and its functions as values, and the stand-in prototypes.
+[[meaning]]
+id      = "object.prototype.value"
+js      = "Object.prototype"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OBJECT_PROTOTYPE"
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.value.jsonl"
+status  = "verified"
+why     = "the prototype object at the end of every ordinary chain, one object (===)"
+
+[[meaning]]
+id      = "object.prototype.toString.value"
+js      = "Object.prototype.toString"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_object_proto_tostring"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.toString.value.jsonl"
+status  = "verified"
+why     = "the function that tags its this: [object Array], [object Null], ..."
+
+[[meaning]]
+id      = "object.prototype.hasOwnProperty.value"
+js      = "Object.prototype.hasOwnProperty"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_object_proto_has_own_property"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.hasOwnProperty.value.jsonl"
+status  = "verified"
+why     = "the function that asks its this for an own key"
+
+[[meaning]]
+id      = "object.prototype.propertyIsEnumerable.value"
+js      = "Object.prototype.propertyIsEnumerable"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_object_proto_property_is_enumerable"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.propertyIsEnumerable.value.jsonl"
+status  = "verified"
+why     = "the function that asks its this whether an own key is enumerable"
+
+[[meaning]]
+id     = "object.prototype.__defineGetter__.value"
+js     = "Object.prototype.__defineGetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__defineGetter__ read as a value"
+
+[[meaning]]
+id     = "object.prototype.__defineSetter__.value"
+js     = "Object.prototype.__defineSetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__defineSetter__ read as a value"
+
+[[meaning]]
+id     = "object.prototype.__lookupGetter__.value"
+js     = "Object.prototype.__lookupGetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__lookupGetter__ read as a value"
+
+[[meaning]]
+id     = "object.prototype.__lookupSetter__.value"
+js     = "Object.prototype.__lookupSetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__lookupSetter__ read as a value"
+
+[[meaning]]
+id      = "number.prototype.value"
+js      = "Number.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Number"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/number.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Number.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "string.prototype.value"
+js      = "String.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"String"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/string.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for String.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "boolean.prototype.value"
+js      = "Boolean.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Boolean"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/boolean.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Boolean.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "array.prototype.value"
+js      = "Array.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Array"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/array.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Array.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "date.prototype.value"
+js      = "Date.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Date"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/date.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Date.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "regexp.prototype.value"
+js      = "RegExp.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"RegExp"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/regexp.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for RegExp.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "map.prototype.value"
+js      = "Map.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Map"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/map.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Map.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "set.prototype.value"
+js      = "Set.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Set"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/set.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Set.prototype, compared by identity only (an operand of === or !==)"

@@ -1,0 +1,7 @@
+{"id": "read-back", "program": "const x: any = Infinity; result = [x, typeof x, String(x)];"}
+{"id": "in-a-container", "program": "const o: any = { v: Infinity }; const a: any[] = [Infinity, 1]; result = [o.v, a[0], a.length, JSON.stringify(o), JSON.stringify(a)];"}
+{"id": "argument-and-return", "program": "const f = (v: any): any => [v, Infinity]; result = f(Infinity);"}
+{"id": "default-parameter", "program": "const f = (v: any = 1): any => v; result = f(Infinity);"}
+{"id": "conversions", "program": "const x: any = Infinity; result = [x + 1, `${x}`, !x, x || \"or\", x ?? \"nullish\"];"}
+{"id": "identity-in-a-loop", "program": "const xs: any[] = []; for (let i = 0; i < 3; i++) xs.push(Infinity); result = [xs, xs.includes(Infinity), xs.indexOf(Infinity), Object.is(xs[0], Infinity)];"}
+{"id": "off-shadowed-parameter", "program": "const f = (Infinity: any): any => Infinity; result = f(\"mine\");", "guard": false}

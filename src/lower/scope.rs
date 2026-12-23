@@ -1576,18 +1576,9 @@ impl<'s> Lowerer<'s> {
                 ..Py::atom("_JS_UNDEFINED")
             };
         }
-        // J86: the two non-finite number globals.
-        if name == "Infinity" || name == "NaN" {
-            return Py {
-                pure: true,
-                is_num: true,
-                is_double: true,
-                ..Py::atom(if name == "NaN" {
-                    "_JS_NAN"
-                } else {
-                    "_JS_INFINITY"
-                })
-            };
+        // J86: the two non-finite number globals. J105-LM1 (M02): their rows.
+        if let Some(py) = self.constant_global(name, span) {
+            return py;
         }
         // J105-SY1 (row 1): a name only an ambient (`declare`) namespace binds: nothing exists at
         // run time, so the read is Node's ReferenceError.

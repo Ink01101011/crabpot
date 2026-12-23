@@ -41,6 +41,39 @@ pub(super) fn is_method_row(name: &str) -> bool {
 pub(super) fn is_object_proto_name(name: &str) -> bool {
     dictionary::active().is_object_proto_name(name)
 }
+
+/// J105-LM1 (M01): `Number.<name>` has a row that means a number constant (not a function's value).
+pub(super) fn is_number_constant(name: &str) -> bool {
+    dictionary::active()
+        .rows_of(&format!("Number.{name}"))
+        .any(|row| {
+            row.returns == Some(dictionary::Returns::Number)
+                && row.guard.position() == Some(dictionary::Position::Value)
+        })
+}
+
+/// J105-LM1 (M02): the global `name` is a constant (`NaN`, `Infinity`): its core value row answers
+/// `undefined` or a number without a call.
+pub(super) fn is_constant_global(name: &str) -> bool {
+    use dictionary::{Emit, Position, Returns};
+    dictionary::active().rows_of(name).any(|row| {
+        row.file.starts_with("ecma/")
+            && row.emit == Emit::Value
+            && row.guard.position() == Some(Position::Value)
+            && matches!(row.returns, Some(Returns::Undefined | Returns::Number))
+    })
+}
+
+/// J105-LM1 (M05): the row of `js` (`<Builtin>.prototype`) answers an identity stand-in: it binds the
+/// builtin's name.
+fn is_stand_in(js: &str) -> bool {
+    dictionary::active().rows_of(js).any(|row| {
+        row.file.starts_with("ecma/")
+            && row.returns == Some(dictionary::Returns::Proto)
+            && !row.bind.is_empty()
+    })
+}
+
 impl<'s> Lowerer<'s> {
     /// J105-SCX (MOR f13): `name` at `pos` is bound only by block declarations of the functions
     /// around it, none in reach (`scope_of`), by nothing at module level, and is no property of
@@ -130,26 +163,72 @@ impl<'s> Lowerer<'s> {
     /// J105-FM4: `<Builtin>.prototype` as a value, only ever compared by identity: a stand-in no
     /// value of the subset is (`Object.prototype` has its own arm). Reading through it is refused
     /// (`_js_get` of a stand-in), so it is written only where it is an operand of `===` / `!==`.
-    pub(super) fn builtin_prototype(&mut self, builtin: &str) -> Option<Py> {
-        if !self.proto_operand {
+    /// J105-LM1 (M05): its row (`object.toml`), the one that binds the builtin's name.
+    pub(super) fn builtin_prototype(&mut self, builtin: &str, span: Span) -> Option<Py> {
+        if !self.proto_operand || !is_stand_in(&format!("{builtin}.prototype")) {
             return None;
         }
-        matches!(
-            builtin,
-            "Number"
-                | "String"
-                | "Boolean"
-                | "Array"
-                | "Function"
-                | "Date"
-                | "RegExp"
-                | "Map"
-                | "Set"
-        )
-        .then(|| Py {
-            pure: true,
-            ..Py::atom(format!("_js_builtin_prototype({})", py_str(builtin)))
-        })
+        let py = self.member_row(builtin, "prototype", span)?;
+        Some(Py { pure: true, ..py })
+    }
+
+    /// J105-LM1: `<ns>.<name>` read as a value, written by its `position = "value"` row, for an arm
+    /// of the lowering that has checked where the phrase stands (shadowing, host adapters).
+    pub(super) fn member_row(&mut self, ns: &str, name: &str, span: Span) -> Option<Py> {
+        self.value_row(rows::Phrase::Static(ns, name), span)
+    }
+
+    fn value_row(&mut self, phrase: rows::Phrase<'_>, span: Span) -> Option<Py> {
+        let call = rows::RowCall {
+            phrase,
+            position: dictionary::Position::Value,
+            receiver: None,
+            args: &[],
+            span,
+            callee: None,
+        };
+        match self.pick(&call) {
+            rows::Pick::Done(py) => Some(py),
+            rows::Pick::Base(_) | rows::Pick::None => None,
+        }
+    }
+
+    /// J105-LM1 (M02): the constant global `name` (`is_constant_global`) read as a value.
+    pub(super) fn constant_global(&mut self, name: &str, span: Span) -> Option<Py> {
+        if !is_constant_global(name) {
+            return None;
+        }
+        self.value_row(rows::Phrase::Global(name), span)
+    }
+
+    /// J105-LM1: `m` is a phrase only its own arm of `static_member` reads by its core row: a
+    /// builtin's stand-in prototype (an operand of `===` only), and a number constant or a member of
+    /// a prototype named through a `const` alias of the builtin (`const N = Number; N.NaN`), which
+    /// keeps the refusal of the global read so.
+    pub(super) fn arm_row(&self, m: &StaticMemberExpression<'_>) -> bool {
+        use dictionary::{Position, Returns};
+        let (root, link) = match strip(&m.object) {
+            Expression::Identifier(id) => (id, None),
+            Expression::StaticMemberExpression(inner) => match strip(&inner.object) {
+                Expression::Identifier(id) => (id, Some(inner.property.name.as_str())),
+                _ => return false,
+            },
+            _ => return false,
+        };
+        let alias = self.builtin_alias(root.name.as_str());
+        let ns = alias.as_deref().unwrap_or(root.name.as_str());
+        let js = match link {
+            Some(link) => format!("{ns}.{link}.{}", m.property.name),
+            None => format!("{ns}.{}", m.property.name),
+        };
+        is_stand_in(&js)
+            || alias.is_some()
+                && dictionary::active().rows_of(&js).any(|row| {
+                    row.file.starts_with("ecma/")
+                        && row.guard.position() == Some(Position::Value)
+                        && (link.is_some()
+                            || matches!(row.returns, Some(Returns::Number | Returns::Proto)))
+                })
     }
 
     /// J105-FM4: the builtin a `const` alias `name` (not the global itself) stands for.

@@ -104,19 +104,23 @@ fn appendix_a_counts() {
         ("ecma/array.toml", 30),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
-        ("ecma/object.toml", 39),
+        // J105-LM1: + Object.prototype, three of its functions, four refusals, eight stand-ins.
+        ("ecma/object.toml", 55),
+        // J105-LM1: Function.prototype and its toString.
+        ("ecma/function.toml", 2),
         ("ecma/reflect.toml", 14),
         ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 20),
-        ("ecma/number.toml", 13),
+        // J105-LM1: + seven constants.
+        ("ecma/number.toml", 20),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
         ("ecma/collection.toml", 19),
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
         // J105-LM3 (M18): + `globalThis.structuredClone` and its two count refusals; (M09): + `process.stdout.write`
-        // and `process.stderr.write` as statements.
-        ("ecma/global.toml", 91),
+        // and `process.stderr.write` as statements. J105-LM1: + NaN, Infinity, process.env and process.pid.
+        ("ecma/global.toml", 95),
         // J105-LM3 (M18): + json.stringify.with.
         ("ecma/json.toml", 3),
         ("ecma/regexp.toml", 4),
@@ -151,12 +155,20 @@ fn appendix_a_counts() {
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146);
+    // J105-LM1: + 7 statics (the Number constants), + 18 (the prototypes and their functions),
+    // + 2 (process.env, process.pid).
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146 + 27);
     // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116);
+    // J105-LM1: + 2 globals (NaN, Infinity).
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
+
+/// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
+/// two constant globals, the prototypes and their functions (less four refusals),
+/// `process.env` and `process.pid`.
+const LM1_ROWS: usize = 7 + 2 + 14 + 2;
 
 /// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
 const DATE_METHODS: &[&str] = &[
@@ -233,7 +245,8 @@ fn every_row_has_the_keys_the_spec_requires() {
             // named `<ns>.<name>.value`, as a global's is.
             Js::Static(ns, m) => {
                 let value = format!("{m}.value");
-                // J105-LM3 (M09): a dotted path's row (`Ns.a.b`, 2.7 D) is named by the path.
+                // J105-LM3 (M09): a dotted path's row (`Ns.a.b`, 2.7 D) is named by the path
+                // (J105-LM1: read as a value, `object.prototype.toString.value`).
                 let ns = ns.to_lowercase();
                 assert_eq!(group, ns.split('.').next().unwrap(), "{id}");
                 let name = id.strip_prefix(&format!("{ns}.")).expect("<ns>.<name>");
@@ -271,7 +284,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             }
         }
         // J105-VR2: only the position-guarded global rows (the eval class, the Error constructors) and the
-        // `spread = false` console rows are guarded, and `global.eval.value` is the one core refuse row.
+        // `spread = false` console rows are guarded, and `global.eval.value` was the one core refuse row.
         // J105-VRX (m1): every other guarded row is guarded by `spread = false` alone, so a spread argument
         // is refused as a builtin call (C12) and not as `spread argument` (C14).
         // J105-RF1: a static member read as a value (`Symbol.iterator`, the 15 well-known symbols) is guarded
@@ -299,10 +312,12 @@ fn every_row_has_the_keys_the_spec_requires() {
         );
         if row.status == Status::Refuse {
             // J105-LM2 (M15): and the refusals of `new X(...)`: too many arguments, `new Float64Array` outside a const.
+            // J105-LM1: and the legacy accessors of `Object.prototype` read as values.
             assert!(
                 id == "global.eval.value"
                     || id == "global.Float64Array.new"
                     || LM3_STATICS.contains(&id.as_str())
+                    || id.starts_with("object.prototype.__")
                     || (id.starts_with("global.") && id.ends_with(".new.many")),
                 "{id}"
             );
@@ -358,7 +373,8 @@ fn every_py_is_defined_by_the_runtime() {
     for row in &dictionary::core().meanings {
         if let Some(py) = &row.py {
             // J105-OP1: a `binop` row's `py` is a Python operator (spec 2.3), not a runtime name.
-            if row.emit == dictionary::Emit::Binop {
+            // J105-LM1: nor is a numeric literal (X1), checked by the loader.
+            if row.emit == dictionary::Emit::Binop || dictionary::is_numeric_literal(py) {
                 continue;
             }
             assert!(runtime_defines(py), "{}: {py}", row.id);
@@ -550,6 +566,6 @@ fn every_verified_row_is_proven() {
     // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2 + LM1_ROWS
     );
 }

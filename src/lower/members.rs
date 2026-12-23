@@ -186,33 +186,28 @@ impl<'s> Lowerer<'s> {
             return self.refuse(m.span, ASYNC_MEMBER_REFUSAL);
         }
         // J87-3: `Number.MAX_SAFE_INTEGER`, the constant; `process.env.NAME`, the adapter.
+        // ADLC B3 (#27): and the other number constants. J105-LM1 (M01): their rows (`number.toml`).
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Number"
             && !self.is_local("Number")
-            && let Some(value) = match m.property.name.as_str() {
-                "MAX_SAFE_INTEGER" => Some("9007199254740991"),
-                // ADLC B3 (#27): and the other number constants (each double's exact shortest
-                // repr, as Python's `float` prints it).
-                "MIN_SAFE_INTEGER" => Some("(-9007199254740991)"),
-                "POSITIVE_INFINITY" => Some("_JS_INFINITY"),
-                "NEGATIVE_INFINITY" => Some("(-_JS_INFINITY)"),
-                "NaN" => Some("_JS_NAN"),
-                "EPSILON" => Some("2.220446049250313e-16"),
-                "MAX_VALUE" => Some("1.7976931348623157e+308"),
-                "MIN_VALUE" => Some("5e-324"),
-                _ => None,
-            }
         {
-            return Py {
-                is_num: true,
-                is_double: true,
-                pure: true,
-                ..Py::atom(value)
-            };
+            let name = m.property.name.as_str();
+            // No row's `py` says a negated loanword.
+            if name == "NEGATIVE_INFINITY" {
+                return Py {
+                    pure: true,
+                    ..returned(Ret::Num, "(-_JS_INFINITY)".to_string())
+                };
+            }
+            if is_number_constant(name)
+                && let Some(py) = self.member_row("Number", name, m.span)
+            {
+                return py;
+            }
         }
         if self.is_process_env(&m.object) {
             let key = py_str(m.property.name.as_str());
-            return self.process_env_read(key, m.span);
+            return self.process_env_read(key, m.object.span());
         }
         // J90-3: a constant of a namespace-imported Node module (`path.sep`): its adapter
         // row, read by name. Anything else of the namespace stays refused below.
@@ -252,12 +247,7 @@ impl<'s> Lowerer<'s> {
         {
             let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
                 // J105-NG1: without a host row, the live view of the environment (`_JsNodeEnv`).
-                return Py {
-                    pure: true,
-                    no_null: true,
-                    no_undef: true,
-                    ..Py::atom("_JS_NODE_ENV")
-                };
+                return self.process_env(m.span);
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
@@ -272,8 +262,10 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.pid") else {
-                // J105-NG1: without a host row, the running process's id.
-                return returned(Ret::Num, "_js_node_pid()".to_string());
+                // J105-NG1: without a host row, the running process's id. J105-LM1 (M03): its row.
+                return self
+                    .member_row("process", "pid", m.span)
+                    .unwrap_or_else(|| self.refuse(id.span, "global process"));
             };
             self.imports
                 .entry(self.ctx.adapter_module.clone())
@@ -379,48 +371,36 @@ impl<'s> Lowerer<'s> {
             return self.this_member(m.property.name.as_str(), m.span);
         }
         // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString` as a value tags its `this`.
-        if self.is_object_prototype(&m.object) {
-            // J105-FMX (gate: dequal, qs): `hasOwnProperty` and `propertyIsEnumerable` too, each a
-            // function that reads its `this` (`.call(o, k)`). J105-RF2 (object model 5.5):
-            // `isPrototypeOf`, `valueOf` and `toLocaleString` are values the run time answers
-            // (`_object.py`); the legacy accessors stay J105-PM1's, refused here.
-            match m.property.name.as_str() {
-                "toString" => return Py::atom("_js_object_proto_tostring"),
-                "hasOwnProperty" => return Py::atom("_js_object_proto_has_own_property"),
-                "propertyIsEnumerable" => {
-                    return Py::atom("_js_object_proto_property_is_enumerable");
-                }
-                name @ ("__defineGetter__" | "__defineSetter__" | "__lookupGetter__"
-                | "__lookupSetter__") => {
-                    return self.refuse(m.span, format!("Object.prototype.{name} read as a value"));
-                }
-                _ => {}
+        // J105-FMX (gate: dequal, qs): `hasOwnProperty` and `propertyIsEnumerable` too, each a
+        // function that reads its `this` (`.call(o, k)`). J105-RF2 (object model 5.5):
+        // `isPrototypeOf`, `valueOf` and `toLocaleString` are values the run time answers
+        // (`_object.py`); the legacy accessors stay J105-PM1's, refused. J105-RF2 (5.5, 7.2):
+        // `Function.prototype.toString` is the native-detection method value (`_object.py`).
+        // J105-LM1 (M05): each is its row of the path (`object.toml`, `function.toml`); the site
+        // claims nothing of the answer.
+        let path = if self.is_object_prototype(&m.object) {
+            Some("Object.prototype")
+        } else if self.is_function_prototype(&m.object) {
+            Some("Function.prototype")
+        } else {
+            None
+        };
+        if let Some(path) = path
+            && let Some(py) = self.member_row(path, m.property.name.as_str(), m.span)
+        {
+            return Py::atom(py.code);
+        }
+        // `Function.prototype` is a callable value, `Object.prototype` a stand-in.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && m.property.name == "prototype"
+            && match id.name.as_str() {
+                "Function" => self.is_host_global("Function"),
+                "Object" => !self.is_local("Object"),
+                _ => false,
             }
-        }
-        // J105-RF2 (object model 5.5, 7.2): `Function.prototype` is a callable value, and its
-        // `toString` the native-detection method value (`_object.py`).
-        if m.property.name == "toString" && self.is_function_prototype(&m.object) {
-            return Py::atom("_js_ob_fn_proto_tostring");
-        }
-        if let Expression::Identifier(id) = strip(&m.object)
-            && id.name == "Function"
-            && m.property.name == "prototype"
-            && self.is_host_global("Function")
+            && let Some(py) = self.member_row(id.name.as_str(), "prototype", m.span)
         {
-            return Py {
-                pure: true,
-                ..Py::atom("_JS_FUNCTION_PROTOTYPE")
-            };
-        }
-        if let Expression::Identifier(id) = strip(&m.object)
-            && id.name == "Object"
-            && m.property.name == "prototype"
-            && !self.is_local("Object")
-        {
-            return Py {
-                pure: true,
-                ..Py::atom("_JS_OBJECT_PROTOTYPE")
-            };
+            return py;
         }
         // J91-3 (#341): `.length` / `.size` of a local reads it without letting it escape.
         if matches!(m.property.name.as_str(), "length" | "size") {
@@ -431,7 +411,9 @@ impl<'s> Lowerer<'s> {
             return py;
         }
         // J105-GE1: a `position = "value"` row of `Ns.name` (`rows.rs`).
-        if let Some(py) = self.pick_static_value(m) {
+        if !self.arm_row(m)
+            && let Some(py) = self.pick_static_value(m)
+        {
             return py;
         }
         // J105-FM4 (FM1 spec 7.1): a builtin read as a value answers `name`, `length` and the statics
@@ -443,7 +425,7 @@ impl<'s> Lowerer<'s> {
             && !self.builtin_class_value(&builtin)
         {
             if m.property.name == "prototype"
-                && let Some(py) = self.builtin_prototype(&builtin)
+                && let Some(py) = self.builtin_prototype(&builtin, m.span)
             {
                 return py;
             }
@@ -536,7 +518,7 @@ impl<'s> Lowerer<'s> {
         // J87-3: `process.env[name]`, through the adapter.
         if self.is_process_env(&m.object) {
             let key = self.expr(&m.expression);
-            return self.process_env_read(key.code, m.span);
+            return self.process_env_read(key.code, m.object.span());
         }
         // J89-3: an element of a Float64Array: a float, or `undefined` for a key that is
         // not a valid index (`_js_ta_get`); in the proven copy of a counted loop, at the
@@ -964,14 +946,27 @@ impl<'s> Lowerer<'s> {
                     if p.name == "process" && !self.is_local("process")))
     }
 
+    /// J105-LM1 (M03): `process.env` without a host adapter: its row, an object.
+    fn process_env(&mut self, span: Span) -> Py {
+        match self.member_row("process", "env", span) {
+            Some(env) => Py {
+                no_null: true,
+                no_undef: true,
+                ..env
+            },
+            None => self.refuse(span, "global process"),
+        }
+    }
+
     /// J87-3: a read of the process environment (`adapters.rs`, `process.env`): a string, or
     /// `undefined` when the variable is unset. J105-NG1: without a host row, the core's live view
-    /// of `os.environ` (`_JsNodeEnv`).
-    fn process_env_read(&mut self, key: String, _span: Span) -> Py {
+    /// of `os.environ` (`_JsNodeEnv`). `span` is the `process.env` read.
+    fn process_env_read(&mut self, key: String, span: Span) -> Py {
         let Some(adapter) = self.ctx.adapters.global("process.env") else {
+            let env = self.process_env(span);
             return Py {
                 no_null: true,
-                ..Py::atom(format!("_js_get(_JS_NODE_ENV, {key})"))
+                ..Py::atom(format!("_js_get({}, {key})", env.code))
             };
         };
         self.imports

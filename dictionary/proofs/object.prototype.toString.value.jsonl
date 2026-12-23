@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof Object.prototype.toString;"}
+{"id": "tags", "program": "const f: any = Object.prototype.toString; result = [f.call([]), f.call(null), f.call(undefined), f.call(1), f.call(\"s\"), f.call(true), f.call({})];"}
+{"id": "kept-in-an-object", "program": "const o: any = { tag: Object.prototype.toString }; const f: any = o.tag; result = [f.call([1]), f.call(() => 1)];"}
+{"id": "identity", "program": "const f: any = Object.prototype.toString; result = f === Object.prototype.toString;"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (const o of [{ a: 1 }, {}] as any[]) { const f: any = Object.prototype.toString; out.push(f.call(o, \"a\")); } result = out;"}
+{"id": "off-shadowed-name", "program": "const Object: any = { prototype: { toString: \"mine\" } }; result = Object.prototype.toString;", "guard": false}

@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof Object.prototype.propertyIsEnumerable;"}
+{"id": "call", "program": "const f: any = Object.prototype.propertyIsEnumerable; const o: any = { a: 1 }; result = [f.call(o, \"a\"), f.call(o, \"b\"), f.call(o, \"toString\")];"}
+{"id": "after-a-write", "program": "const f: any = Object.prototype.propertyIsEnumerable; const o: any = {}; const before = f.call(o, \"k\"); o.k = 1; result = [before, f.call(o, \"k\")];"}
+{"id": "identity", "program": "const f: any = Object.prototype.propertyIsEnumerable; result = f === Object.prototype.propertyIsEnumerable;"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (const o of [{ a: 1 }, {}] as any[]) { const f: any = Object.prototype.propertyIsEnumerable; out.push(f.call(o, \"a\")); } result = out;"}
+{"id": "off-shadowed-name", "program": "const Object: any = { prototype: { propertyIsEnumerable: \"mine\" } }; result = Object.prototype.propertyIsEnumerable;", "guard": false}
