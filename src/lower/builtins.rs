@@ -576,13 +576,6 @@ impl<'s> Lowerer<'s> {
         };
         let one_str = args.len() == 1 && args[0].is_str;
         match method {
-            "join" if receiver.is_list && args.len() <= 1 && args.iter().all(|a| a.is_str) => {
-                let separator = args.first().map_or("\",\"".to_string(), |a| a.code.clone());
-                Some(returned(
-                    Ret::Str,
-                    format!("_js_list_join({}, {separator})", receiver.code),
-                ))
-            }
             // J94-4P: `s.replace(/^[C]+/, '')` / `s.replace(/[C]+$/, '')`, `s` a proven `str`, no
             // flag, `C` a class of ASCII characters listed one by one (`strip_class`): the run of
             // them that starts (ends) the string removed, which is `str.lstrip(C)` (`rstrip`). `C`
@@ -701,9 +694,6 @@ impl<'s> Lowerer<'s> {
                 Ret::Bool,
                 format!("_js_str_starts_with({})", all(args)),
             )),
-            "slice" if receiver.is_str && args.len() <= 2 => {
-                Some(returned(Ret::Str, format!("_js_str_slice({})", all(args))))
-            }
             _ => None,
         }
     }

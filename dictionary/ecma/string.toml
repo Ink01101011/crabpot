@@ -482,3 +482,16 @@ node    = "26.13.0"
 proof   = "proofs/method.indexOf.string.jsonl"
 status  = "verified"
 why     = "String.prototype.indexOf of a proven string in a proven string: the index in code units or -1, any position clamped to 0..length."
+
+# J105-LM7 (M17): fast forms of slice and join.
+[[meaning]]
+id      = "method.slice.string"
+js      = ".slice"
+when    = { receiver = "string", arity = [0, 2] }
+py      = "_js_str_slice"
+arity   = [0, 2]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.slice.string.jsonl"
+status  = "verified"
+why     = "String.prototype.slice on a proven string: bounds in code units, negative ones from the end, NaN is 0, fractions truncate; an astral character can be cut between its units."

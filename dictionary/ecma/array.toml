@@ -450,3 +450,29 @@ node    = "26.13.0"
 proof   = "proofs/method.includes.array.jsonl"
 status  = "verified"
 why     = "Array.prototype.includes of a proven string: SameValueZero holds for an equal string element and nothing else, which is what Python's in tests."
+
+# J105-LM7 (M17): fast forms of slice and join.
+[[meaning]]
+id      = "method.join.array"
+js      = ".join"
+when    = { receiver = "array", args = ["string"], arity = [1, 1] }
+py      = "_js_list_join"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.join.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.join of a proven array with a proven string between: null, undefined and holes are empty, nested arrays join with ',', numbers print as JS prints them."
+
+[[meaning]]
+id      = "method.join.array.default"
+js      = ".join"
+when    = { receiver = "array", arity = [0, 0] }
+py      = "_js_list_join"
+bind    = ['","']
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.join.array.default.jsonl"
+status  = "verified"
+why     = "Array.prototype.join of a proven array with no argument: the separator is ','."

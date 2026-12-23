@@ -101,8 +101,8 @@ fn appendix_a_counts() {
         // `Set(...)` and `RegExp(...)` called without `new`; (M15): + `new` of Set, WeakMap, WeakSet (empty),
         // Error, TypeError and RangeError, and 8 `refuse` rows of `new X(...)`.
         // J105-LM7 (M17): + the fast forms of a receiver proven a list, a string or an index.
-        ("ecma/string.toml", 37),
-        ("ecma/array.toml", 34),
+        ("ecma/string.toml", 38),
+        ("ecma/array.toml", 36),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
         // J105-LM1: + Object.prototype, three of its functions, four refusals, eight stand-ins.
@@ -177,6 +177,9 @@ const FAST_FORMS: &[(&str, &str)] = &[
     ("method.includes.array", "{0} in {x}"),
     ("method.includes.string", "_js_str_includes"),
     ("method.indexOf.string", "_js_str_index_of"),
+    ("method.slice.string", "_js_str_slice"),
+    ("method.join.array", "_js_list_join"),
+    ("method.join.array.default", "_js_list_join"),
 ];
 
 /// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the

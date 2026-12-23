@@ -123,6 +123,38 @@ fn push_includes_and_index_of_are_their_rows() {
     }
 }
 
+#[test]
+fn slice_and_join_are_their_rows() {
+    for (stmt, id, py) in [
+        (
+            "return `${s}${t}`.slice(1, k);",
+            "method.slice.string",
+            "_js_str_slice(_js_cat(s, t), 1, k)",
+        ),
+        (
+            "return xs.join(s);",
+            "method.join.array",
+            "_js_list_join(xs, s)",
+        ),
+        // The default separator is the row's bound literal.
+        (
+            "return xs.join();",
+            "method.join.array.default",
+            "_js_list_join(xs, \",\")",
+        ),
+    ] {
+        row_decides(stmt, id, py);
+    }
+    for (stmt, py) in [
+        ("return xs.slice(1);", "_js_m_slice(xs, 1)"),
+        ("return r.slice(1);", "_js_m_slice(r, 1)"),
+        ("return xs.join(r);", "_js_m_join(xs, r)"),
+        ("return r.join('-');", "_js_m_join(r, \"-\")"),
+    ] {
+        general(stmt, py);
+    }
+}
+
 /// A host row of a phrase is held against the general core row, not its fast forms, and where it holds
 /// it is taken before them.
 #[test]
