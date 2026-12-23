@@ -1235,8 +1235,18 @@ or it rewrites more than one call): `fast_method`; the sort comparator forms (`_
 inline comprehensions of `every/some/map/filter`; `Math.max/min` spreads; `BigInt` of a proven number;
 `parseInt` of a hash chain (an adapter); `getTime`/`toISOString` of any receiver; `matchAll`'s
 `Ret::Any` outside a for-of; a `Math` function named as a callback (`xs.map(Math.abs)`, which reads the
-row's helper and arity); `Atomics.wait`; `globalThis.structuredClone`. Where such code tests a JS name,
+row's helper and arity); `globalThis.structuredClone`. Where such code tests a JS name,
 DX2 may key it by row id; it does not change what it emits.
+
+Since job LM (owner question Q-LP-2 = A) the shape analysis is still code, and the phrase is fused only where
+its core rows answer:
+
+- J105-LM9: `Atomics.wait` is two rows: `atomics.wait.sleep` (the helper of a sleep on a fresh buffer; the
+  buffer is tested in code) and the `refuse` row `atomics.wait`.
+- J105-LM9b: the comparator forms ask `method.sort`, the inline comprehensions and `every_test` ask
+  `method.every` / `.some` / `.map` / `.filter` (`every_test` also `number.isInteger`), the wrap of a float sum
+  asks `method.reduce`. The site claims the row's `returns`. The forms' own helpers (`_js_sort_*`,
+  `_js_sorted_keys`, `_js_every_*`, `_js_bounded*`) stay in code: no guard of section 3 says a callback's shape.
 
 ### 7.3 Refusal strings
 
@@ -1255,9 +1265,9 @@ produce, which DX2 keeps byte for byte (21 lines of `tests/*.rs` quote them, `gr
 `new Function("...")` is refused as `new Function` and `Function("return this")()` as
 `call of a computed callee` today (MEASURED); VR's rows replace both. A `refuse` row prints
 `unsupported <why>`; the templates above remain the answer when NO row exists. Builtin-specific sentences
-that live in code (`argument count for structuredClone()`, `Atomics.wait other than a sleep on a fresh
-buffer`, `Object.prototype.hasOwnProperty.call with a key not proven a string or a number`, gone since J105-TF1: any key is `_js_has_own`) stay code in
-DX2; a later unit may turn one into a `refuse` row only with the same bytes.
+that live in code (`argument count for structuredClone()`, `Object.prototype.hasOwnProperty.call with a key not proven a string or a number`, gone since J105-TF1: any key is `_js_has_own`) stay code in
+DX2; a later unit may turn one into a `refuse` row only with the same bytes (J105-LM9 did for `Atomics.wait
+other than a sleep on a fresh buffer`, the `why` of `atomics.wait`).
 
 ### 7.4 The byte-identical proof (DX2)
 
