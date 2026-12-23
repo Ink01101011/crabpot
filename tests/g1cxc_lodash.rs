@@ -126,3 +126,16 @@ fn missing_property_of_a_date() {
         fixture!("r4_date_write_loud", "mjs"),
     ]);
 }
+
+/// A symbol key an object inherits from another object is `in` it, and an inherited `@@toStringTag` is its tag (at
+/// f0b4583a both answered as if there were none).
+#[test]
+fn inherited_symbol_key() {
+    agree(&[
+        fixture!("n1_inherited_symbol_in", "mjs"),
+        fixture!("n1_symbol_along_chain", "mjs"),
+        fixture!("n1_frozen_symbol_in", "mjs"),
+        fixture!("n1_arguments_symbol_in", "cjs"),
+        fixture!("n1_string_keys_in", "mjs"),
+    ]);
+}

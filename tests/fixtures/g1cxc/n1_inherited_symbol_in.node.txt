@@ -1,0 +1,1 @@
+true|true|true|true|false|[object P]|false|true|Cannot assign to read only property 'Symbol(k)' of object '#<Object>'|Cannot add property Symbol(Symbol.toStringTag), object is not extensible|[object Object]|true

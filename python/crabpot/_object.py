@@ -2324,7 +2324,7 @@ def _js_ob_in_symbol(key, obj):
     if type(obj) is _JsObj:
         if obj._js_side is not None and key in obj._js_side.props:
             return True
-        return False
+        return obj._js_proto is not _JS_OBJECT_PROTOTYPE and _js_ob_in(key, obj)  # J105-G1CXc: an inherited one
     if obj is None or obj is _JS_UNDEFINED or isinstance(
         obj, (str, bool, int, float, _JsBigInt, _JsSymbol)
     ):
@@ -2515,7 +2515,8 @@ def _js_ob_object_tag(value):
     promoted object's own string @@toStringTag (4.3), a weak collection's name (7.3), a wrapper's
     primitive's (5.6), a proxy's IsArray / callable then its @@toStringTag (7.1)."""
     if type(value) is _JsObj:
-        own = _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value) if value._js_side is not None else None
+        plain = value._js_side is None and value._js_proto is _JS_OBJECT_PROTOTYPE
+        own = None if plain else _js_ob_get(value, _JS_SYM_TO_STRING_TAG, value)
         return own if type(own) is str else "Object"
     if isinstance(value, (_JsWeakMap, _JsWeakSet, _JsWeakRef)):
         return type(value).__name__[3:]
