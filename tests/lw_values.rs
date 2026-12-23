@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use crabpot::dictionary::{self, CORE_FILES, HostLayer};
+mod lm_support;
 
 const PY: &str = "._crabpot_runtime";
 
@@ -34,24 +34,10 @@ fn refused(source: &str) -> String {
         .join("\n")
 }
 
-/// `source` compiled over a core whose text has `from` replaced by `to` (once).
-fn with_row(from: &str, to: &str, source: &str) -> String {
-    let mut found = 0;
-    let texts: Vec<(&str, String)> = CORE_FILES
-        .iter()
-        .map(|(file, text)| {
-            found += text.matches(from).count();
-            (*file, text.replace(from, to))
-        })
-        .collect();
-    assert_eq!(found, 1, "{from}");
-    let files: Vec<(&str, &str)> = texts.iter().map(|(f, t)| (*f, t.as_str())).collect();
-    let changed = dictionary::load(&files, crabpot::runtime_single()).unwrap();
+/// `source` compiled over a core whose row `id` has `from` replaced by `to`.
+fn with_row(id: &str, from: &str, to: &str, source: &str) -> String {
     let host = crabpot::Host {
-        dictionary: Some(HostLayer {
-            rows: Vec::new(),
-            dictionary: Box::leak(Box::new(changed)),
-        }),
+        dictionary: Some(lm_support::core_with(&[(id, from, to)])),
         ..crabpot::Host::default()
     };
     crabpot::compile(source, "src/v.ts", &options(host)).unwrap_or_else(|e| panic!("{e:?}"))
@@ -77,6 +63,7 @@ fn m01_number_constants_are_rows() {
         );
     }
     let code = with_row(
+        "number.MAX_SAFE_INTEGER.value",
         "py      = \"9007199254740991\"",
         "py      = \"9007199254740990\"",
         "export const x = Number.MAX_SAFE_INTEGER;",
@@ -84,6 +71,7 @@ fn m01_number_constants_are_rows() {
     assert!(code.contains("= 9007199254740990"), "{code}");
     let source = "export const x = Number.NEGATIVE_INFINITY ** 2;";
     let code = with_row(
+        "number.NEGATIVE_INFINITY.value",
         "py      = \"-_JS_INFINITY\"",
         "py      = \"-_JS_NAN\"",
         source,
@@ -112,8 +100,9 @@ fn m02_constant_globals_are_rows() {
         );
     }
     let code = with_row(
-        "id      = \"global.Infinity.value\"\njs      = \"Infinity\"\nwhen    = { position = \"value\" }\nemit    = \"value\"\npy      = \"_JS_INFINITY\"",
-        "id      = \"global.Infinity.value\"\njs      = \"Infinity\"\nwhen    = { position = \"value\" }\nemit    = \"value\"\npy      = \"_JS_NAN\"",
+        "global.Infinity.value",
+        "py      = \"_JS_INFINITY\"",
+        "py      = \"_JS_NAN\"",
         "export const x = [Infinity];",
     );
     assert!(code.contains("[_JS_NAN]"), "{code}");
@@ -154,6 +143,7 @@ fn m05_prototypes_and_their_functions_are_rows() {
         assert_eq!(selected(&format!("export const x = [{phrase}];")), [row]);
     }
     let code = with_row(
+        "object.prototype.toString.value",
         "py      = \"_js_object_proto_tostring\"",
         "py      = \"_js_object_proto_has_own_property\"",
         "export const x = [Object.prototype.toString];",
@@ -182,9 +172,9 @@ fn m05_the_legacy_accessors_refusal_is_a_row() {
         assert_eq!(text.lines().count(), 1, "{text}");
     }
     assert!(
-        dictionary::core()
+        crabpot::dictionary::core()
             .rows_of("Object.prototype.__defineGetter__")
-            .any(|row| row.status == dictionary::Status::Refuse)
+            .any(|row| row.status == crabpot::dictionary::Status::Refuse)
     );
 }
 
@@ -206,6 +196,7 @@ fn m05_a_builtins_stand_in_is_an_operand_of_identity_only() {
         assert!(text.contains(&format!("global {name}")), "{text}");
     }
     let code = with_row(
+        "map.prototype.value",
         "bind    = ['\"Map\"']",
         "bind    = ['\"Mop\"']",
         "export const f = (v: any): any => v === Map.prototype;",
@@ -219,6 +210,7 @@ fn m05_a_binding_of_array_prototype_is_the_row() {
     let source = "const P = Array.prototype; export const s = P.slice;";
     assert_eq!(selected(source), ["array.prototype.value"]);
     let code = with_row(
+        "array.prototype.value",
         "bind    = ['\"Array\"']\narity ",
         "bind    = ['\"Arroy\"']\narity ",
         source,
@@ -310,6 +302,7 @@ fn m03_process_env_and_pid_are_rows() {
         assert_eq!(selected(source), [row], "{source}");
     }
     let code = with_row(
+        "process.pid.value",
         "py      = \"_js_node_pid\"",
         "py      = \"_js_node_languages\"",
         "export const x = [process.pid];",
@@ -365,7 +358,12 @@ fn m26_a_builtin_callback_is_its_call_row() {
             ["method.map".to_string(), format!("global.{name}")]
         );
         let key = format!("as_callback = \"{helper}\"");
-        let code = with_row(&key, "as_callback = \"_js_json_parse\"", &source);
+        let code = with_row(
+            &format!("global.{name}"),
+            &key,
+            "as_callback = \"_js_json_parse\"",
+            &source,
+        );
         assert!(
             code.contains(&format!("*_: _js_json_parse({passed})")),
             "{code}"

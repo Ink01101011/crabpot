@@ -430,3 +430,33 @@ fn a_host_row_beside_a_core_row_is_still_a_conflict() {
         );
     }
 }
+
+/// J105-LMX1: `if (typeof x === 'object' && x !== undefined)` gives a `dict` a branch without the test, for the core's
+/// answers only: a host's row of `undefined`, or of an operator in the test, is asked for every value.
+#[test]
+fn a_test_a_dict_decides_asks_a_host_row_of_each_of_its_parts() {
+    let split = "if type(x) is dict:";
+    for (test, ids) in [
+        (
+            "typeof x === 'object' && x !== undefined",
+            &["global.undefined.value", "op.strict-eq", "op.and"][..],
+        ),
+        (
+            "typeof x !== 'object' || x == null",
+            &["op.strict-ne", "op.loose-eq.null", "op.or"],
+        ),
+        ("!(typeof x === 'object')", &["op.not"]),
+    ] {
+        let body = format!("if ({test}) {{ return x.k + x.j; }} return x.i + x.k;");
+        let core = compile(&body, crabpot::Host::default()).unwrap().code;
+        assert!(core.contains(split), "{test}: {core}");
+        for id in ids {
+            match compile(&body, in_place_of(id, true)) {
+                Err(text) => assert!(text.contains("the host's words"), "{id}: {text}"),
+                Ok(m) => assert!(!m.code.contains(split), "{test}: {id}: {}", m.code),
+            }
+            let code = compile(&body, in_place_of(id, false)).unwrap().code;
+            assert!(!code.contains(split), "{test}: {id}: {code}");
+        }
+    }
+}

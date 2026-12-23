@@ -19,6 +19,7 @@ baseline records. Python 3.11+, stdlib only.
 """
 
 import argparse
+import ast
 import bisect
 import collections
 import difflib
@@ -967,18 +968,97 @@ def _uses(lines, name):
     return sum(len(re.findall(rf"(?<!\w){re.escape(name)}(?!\w)", line)) for line in lines)
 
 
-def _assigned(lines, at, name):
-    """The binding `name` read at line `at` is assigned after its declaration: the innermost `def` that binds it (as a
-    parameter or by a statement) binds it at least twice, a nested `nonlocal` or a module's `global` included."""
-    bind = re.compile(rf"^\s*(?:{re.escape(name)}(?:: [^=]+)? = |for (?:\w+, )*{re.escape(name)}(?:, \w+)* in |(?:\w+, )+{re.escape(name)}(?:, \w+)* = |{re.escape(name)}(?:, \w+)+ = )")
-    lo, hi = _function_of(lines, at)
-    while True:
-        head = FUNCTION.match(lines[lo])
-        params = [p.split("=")[0].split(":")[0].strip(" *") for p in _top_items(head.group(3)) or []] if head else []
-        count = params.count(name) + sum(bool(bind.match(line)) for line in lines[lo:hi])
-        if count or not head:
-            return count >= 2
-        lo, hi = _function_of(lines, lo)
+class _Bindings(ast.NodeVisitor):
+    """How often each scope of a module binds each name, every form of binding counted: a parameter, `=`, `+=`, `:=`, `for`,
+    `with .. as`, `*out`, a tuple of any of these, `import`, `def`, `del`. A nested `nonlocal` or `global` binds the outer one."""
+
+    def __init__(self, text):
+        self.scopes = []  # (first line, last line, kind, parent, names)
+        self.outer = {}  # (scope, name) -> "nonlocal" | "global"
+        self.at = self._open(ast.parse(text), "module", None)
+
+    def _open(self, node, kind, parent):
+        self.scopes.append((getattr(node, "lineno", 0), getattr(node, "end_lineno", sys.maxsize), kind, parent, collections.Counter()))
+        outside, self.at = getattr(self, "at", None), len(self.scopes) - 1
+        opened = self.at
+        for child in ast.iter_child_nodes(node):
+            self.visit(child)
+        self.at = outside
+        return opened
+
+    def _bind(self, name, at=None):
+        at = self.at if at is None else at
+        way = self.outer.get((at, name))
+        if way == "global":
+            at = 0
+        elif way == "nonlocal":
+            at = self._up(at)
+            while self.scopes[at][3] is not None and not self.scopes[at][4][name]:
+                at = self._up(at)
+        self.scopes[at][4][name] += 1
+
+    def _up(self, at):
+        """The scope a name `at` does not bind is looked up in: a class's names are not seen from its methods."""
+        at = self.scopes[at][3]
+        while self.scopes[at][2] == "class":
+            at = self.scopes[at][3]
+        return at
+
+    def visit_Global(self, node):
+        self.outer.update({(self.at, name): "global" for name in node.names})
+
+    def visit_Nonlocal(self, node):
+        self.outer.update({(self.at, name): "nonlocal" for name in node.names})
+
+    def visit_Name(self, node):
+        if not isinstance(node.ctx, ast.Load):
+            self._bind(node.id)
+
+    def visit_NamedExpr(self, node):
+        # In a comprehension it binds the name of the function around it.
+        at = self.at
+        while self.scopes[at][2] == "comprehension":
+            at = self.scopes[at][3]
+        self._bind(node.target.id, at)
+        self.visit(node.value)
+
+    def visit_arg(self, node):
+        self._bind(node.arg)
+
+    def visit_alias(self, node):
+        self._bind((node.asname or node.name).split(".")[0])
+
+    def visit_ExceptHandler(self, node):
+        if node.name:
+            self._bind(node.name)
+        self.generic_visit(node)
+
+    def visit_FunctionDef(self, node):
+        self._bind(node.name)
+        self._open(node, "def", self.at)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ClassDef(self, node):
+        self._bind(node.name)
+        self._open(node, "class", self.at)
+
+    def visit_Lambda(self, node):
+        self._open(node, "lambda", self.at)
+
+    def visit_ListComp(self, node):
+        self._open(node, "comprehension", self.at)
+
+    visit_SetComp = visit_DictComp = visit_GeneratorExp = visit_ListComp
+
+    def assigned(self, line, name):
+        """The binding `name` read by the statement at `line` (from 1) is assigned after its declaration: the innermost `def`
+        that binds it (or the module) binds it at least twice."""
+        at = max((k for k, scope in enumerate(self.scopes) if scope[0] <= line <= scope[1] and scope[2] in ("module", "def", "class")),
+                 key=lambda k: (self.scopes[k][0], k))
+        while not self.scopes[at][4][name] and self.scopes[at][3] is not None:
+            at = self._up(at)
+        return self.scopes[at][4][name] >= 2
 
 
 def undo_push(ref_text, out_text, rules):
@@ -999,6 +1079,12 @@ def undo_push(ref_text, out_text, rules):
     lines = out_text.splitlines()
     held = {line.strip() for line in ref_text.splitlines()}
     text, origin, counts = [], [], collections.Counter()
+    bindings = []
+
+    def assigned(at, name):
+        if not bindings:
+            bindings.append(_Bindings(out_text))
+        return bindings[0].assigned(at + 1, name)
 
     def put(new, at, cls, taken):
         text.extend(new)
@@ -1015,17 +1101,17 @@ def undo_push(ref_text, out_text, rules):
             uses = _uses(lines[lo:hi], temp)
             after = lines[i + 1 : i + 5]
             plain = len(after) > 1 and re.fullmatch(re.escape(pad) + rf"(\w+)\.(append|extend)\({temp}\)", after[1])
-            if plain and uses == 2 and after[0] == f"{pad}_JS_FROZEN and _js_frozen_write({plain[1]}, len({plain[1]}))" and not _assigned(lines, i, plain[1]):
+            if plain and uses == 2 and after[0] == f"{pad}_JS_FROZEN and _js_frozen_write({plain[1]}, len({plain[1]}))" and not assigned(i, plain[1]):
                 put([after[0], f"{pad}{plain[1]}.{plain[2]}({item})"], i, kinds["push-bound"], 3)
                 i += 3
                 continue
             store = len(after) == 4 and re.fullmatch(re.escape(pad) + rf"    (\w+)\.append\({temp}\)", after[1])
-            if store and uses == 3 and not _assigned(lines, i, store[1]) and after == _guarded_store(pad, store[1], temp):
+            if store and uses == 3 and not assigned(i, store[1]) and after == _guarded_store(pad, store[1], temp):
                 put(_guarded_store(pad, store[1], item), i, kinds["push-bound"], 5)
                 i += 5
                 continue
         m = PUSH_CALL.match(line) if "push-general" in kinds else None
-        if m and not _store_else(lines, i) and _assigned(lines, i, m.group(2)):
+        if m and not _store_else(lines, i) and assigned(i, m.group(2)):
             pad, name, items = m.groups()
             new = _fast_push(held, pad, name, items)
             if new:
@@ -1673,7 +1759,21 @@ def selftest_push(allow, rules):
     first = "    _js_v1 = read(u)\n"
     guard = "    _JS_FROZEN and _js_frozen_write(out, len(out))\n    out.append(_js_v1)\n"
     store = "        _js_v3 = read(x)\n"
+    made = "    out = []\n"
+
+    def after(line):
+        return PUSH_REF.replace(made, made + line), PUSH_OUT.replace(made, made + line)
+
+    own = "    bucket = _js_m_get(facts, u)\n    def g():\n        bucket = 1\n        return bucket\n"
     for ref, out, label in (
+        (*after("    xs and (out := xs)\n"), "an item bound first for an array `:=` rebinds"),
+        (*after("    with u as out:\n        pass\n"), "an item bound first for an array `with` rebinds"),
+        (*after("    for (a, out) in xs:\n        pass\n"), "an item bound first for an array a `for` over pairs rebinds"),
+        (*after("    out += xs\n"), "an item bound first for an array `+=` rebinds"),
+        (*after("    a, *out = xs\n"), "an item bound first for an array a starred target rebinds"),
+        (PUSH_REF.replace("out.append(read(u))", "out.append(read((out := u)))"), PUSH_OUT.replace("_js_v1 = read(u)", "_js_v1 = read((out := u))"),
+         "an item bound first that rebinds its array"),
+        (PUSH_REF.replace(fixed, own), PUSH_OUT.replace(fixed, own), "a general push to an array only a nested `def` has a namesake of"),
         (PUSH_REF, PUSH_OUT.replace("_js_v1 = read(u)", "_js_v1 = read(xs)"), "another item bound first"),
         (PUSH_REF, PUSH_OUT.replace("_js_v2 = (read(u), 1,)", "_js_v2 = (1, read(u),)"), "the items of one push exchanged"),
         (PUSH_REF, PUSH_OUT.replace("        return out\n", "        return _js_v1\n"), "a bound item read again"),

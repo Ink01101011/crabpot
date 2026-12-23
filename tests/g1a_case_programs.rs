@@ -574,12 +574,11 @@ fn cls25_in_async() {
     answers_as_node("cls25_in_async");
 }
 
-/// `new C()` in the class's temporal dead zone, in the same block: Node's ReferenceError, caught.
-/// Python's unbound local is no error a JS `catch` takes (`_js_catch` re-raises it), so the
-/// program stops loudly, as for a function-local `const` read in its dead zone.
+/// `new C()` in the class's temporal dead zone, in the same block: Node's ReferenceError, caught
+/// (J105-LMX1: `dead_zone.rs`).
 #[test]
 fn cls26_new_before_declaration() {
-    loud("cls26_new_before_declaration", "UnboundLocalError");
+    answers_as_node("cls26_new_before_declaration");
 }
 
 #[test]

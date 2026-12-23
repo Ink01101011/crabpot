@@ -1140,8 +1140,9 @@ fn canon_items(text: &str) -> Option<Vec<Item>> {
     Some(items)
 }
 
-/// Why `text` (a canonical array of answers) does not have the properties, or `None` when it does.
-fn check_props(props: &[Prop], text: &str, repeat: usize, now_ms: f64) -> Option<String> {
+/// Why `text` (a canonical array of answers) does not have the properties, or `None` when it does. `ran`: the clock
+/// before and after the answers were made (J105-LMX1), so how long a loaded machine took says nothing of an answer.
+fn check_props(props: &[Prop], text: &str, repeat: usize, ran: (f64, f64)) -> Option<String> {
     let Some(items) = canon_items(text) else {
         return Some(format!("not an array of answers: {text}"));
     };
@@ -1204,7 +1205,7 @@ fn check_props(props: &[Prop], text: &str, repeat: usize, now_ms: f64) -> Option
             Prop::NearWallClockMs(ms) => {
                 for i in &items {
                     match i {
-                        Item::Num(n) if (n - now_ms).abs() <= *ms => {}
+                        Item::Num(n) if (ran.0 - ms..=ran.1 + ms).contains(n) => {}
                         other => {
                             return Some(format!("{other:?} is not within {ms} ms of the clock"));
                         }
@@ -1877,6 +1878,7 @@ pub fn verify_row_with(
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| format!("cannot create {}: {e}", work.display()))?;
     let result = (|| -> Result<Outcome, String> {
+        let began = now_ms();
         let node: BTreeMap<String, String> = match source {
             NodeSource::Recorded => match &recorded {
                 Ok(Some(map)) => {
@@ -1998,7 +2000,7 @@ pub fn verify_row_with(
             take_zone(&cases, tz, p0, &mut py[0]);
             take_zone(&cases, tz, p1, &mut py[1]);
         }
-        let wall = now_ms();
+        let ran = (began, now_ms());
         let mut kinds_checked = 0usize;
         let mut callbacks_matched = 0usize;
         let mut shown = facts::Shown::default();
@@ -2161,7 +2163,7 @@ pub fn verify_row_with(
             if !c.props.is_empty() {
                 // Nondeterministic row: properties, not values; Node's values are not recorded.
                 let side = |text: &str, who: &str, outcome: &mut Outcome| {
-                    if let Some(why) = check_props(&c.props, text, c.repeat, wall) {
+                    if let Some(why) = check_props(&c.props, text, c.repeat, ran) {
                         outcome.failures.push(Failure {
                             case: c.id.clone(),
                             reason: format!("property ({who}): {why}"),
@@ -3062,26 +3064,26 @@ mod tests {
             Prop::Range(0.0, 1.0),
             Prop::Distinct,
         ];
-        assert_eq!(check_props(&props, "[0.25,0.5,0.75]", 3, 0.0), None);
+        assert_eq!(check_props(&props, "[0.25,0.5,0.75]", 3, (0.0, 0.0)), None);
         assert!(
-            check_props(&props, "[0.25,0.25,0.75]", 3, 0.0)
+            check_props(&props, "[0.25,0.25,0.75]", 3, (0.0, 0.0))
                 .unwrap()
                 .contains("equal")
         );
         assert!(
-            check_props(&props, "[0.25,1,0.75]", 3, 0.0)
+            check_props(&props, "[0.25,1,0.75]", 3, (0.0, 0.0))
                 .unwrap()
                 .contains("not in")
         );
         assert!(
-            check_props(&props, "[0.25]", 3, 0.0)
+            check_props(&props, "[0.25]", 3, (0.0, 0.0))
                 .unwrap()
                 .contains("answers")
         );
         let len = [Prop::Length(2), Prop::UnitsIn("ab".into())];
-        assert_eq!(check_props(&len, "[\"ab\",\"ba\"]", 2, 0.0), None);
-        assert!(check_props(&len, "[\"ab\",\"bc\"]", 2, 0.0).is_some());
-        assert_eq!(check_props(&[Prop::Integer], "[1,2]", 2, 0.0), None);
+        assert_eq!(check_props(&len, "[\"ab\",\"ba\"]", 2, (0.0, 0.0)), None);
+        assert!(check_props(&len, "[\"ab\",\"bc\"]", 2, (0.0, 0.0)).is_some());
+        assert_eq!(check_props(&[Prop::Integer], "[1,2]", 2, (0.0, 0.0)), None);
         // J105-TF2X: an integral float within 2^53 (`float:2.0`, py_driver's spelling) is a leak of
         // the number model where Node answers an int, under any property, never a pass.
         for props in [
@@ -3090,21 +3092,46 @@ mod tests {
             vec![],
         ] {
             assert!(
-                check_props(&props, "[1,float:2.0]", 2, 0.0)
+                check_props(&props, "[1,float:2.0]", 2, (0.0, 0.0))
                     .unwrap()
                     .contains("float:2.0"),
                 "{props:?}"
             );
         }
         assert_eq!(
-            check_props(&[Prop::Type("number".into())], "[0.5,-0]", 2, 0.0),
+            check_props(&[Prop::Type("number".into())], "[0.5,-0]", 2, (0.0, 0.0)),
             None
         );
         assert_eq!(
-            check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1005]", 2, 1000.0),
+            check_props(
+                &[Prop::NearWallClockMs(10.0)],
+                "[1000,1005]",
+                2,
+                (1000.0, 1000.0)
+            ),
             None
         );
-        assert!(check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1500]", 2, 1000.0).is_some());
+        assert!(
+            check_props(
+                &[Prop::NearWallClockMs(10.0)],
+                "[1000,1500]",
+                2,
+                (1000.0, 1000.0)
+            )
+            .is_some()
+        );
+        // The run took nine seconds: an answer of any moment of it is near the clock, one from before it is not.
+        let near = [Prop::NearWallClockMs(10.0)];
+        assert_eq!(
+            check_props(&near, "[1000,5000,10009]", 3, (1000.0, 10000.0)),
+            None
+        );
+        for far in ["[989]", "[10011]"] {
+            assert!(
+                check_props(&near, far, 1, (1000.0, 10000.0)).is_some(),
+                "{far}"
+            );
+        }
     }
 
     /// J105-LM2b: a row of 4 or more required arguments has its generated cases (they panicked: J105-LM9), each of

@@ -1,5 +1,5 @@
 //! J105-LM7c: a call `r.m(...)` of a builtin method's name on an object that declares `m` itself
-//! (an object literal's property, `o.m = f`).
+//! (an object literal's property, `o.m = f`), or on `Reflect` read as a value (J105-LMX1: `R.has(o, k)`).
 //!
 //! JS looks the name up on the receiver first, so the object's own function runs, with every
 //! argument the call passed. The builtin's helper runs it too where the runtime gives a plain

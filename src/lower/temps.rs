@@ -14,7 +14,7 @@
 //!   neither evaluate the right side nor write (no setter, no frozen-object TypeError) when the
 //!   target is kept.
 //!   J105-LM5e: it is the site of `target ?? v`. For the core's row the test and the write are the text
-//!   here (`writes_when`, `kept_or`); another row's helper is given the target's value and a function of no
+//!   here (`writes_when`, `kept_or`; the test of `||=` and `&&=` is the `op:truthy` row's, J105-LMX1); another row's helper is given the target's value and a function of no
 //!   arguments that writes the target and answers `v`, so it writes only if the helper calls it.
 //! - **An assignment used as a value is the value assigned** (`_js_set` answers it; a walrus for a
 //!   name), never a re-read of the target.
@@ -25,7 +25,7 @@
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
-use super::{ATOM, Lowerer, Py, has_assign, pad, py_str, rows, strip};
+use super::{ATOM, Lowerer, NOT, OR, Py, TERNARY, has_assign, pad, py_str, rows, strip};
 use crate::dictionary::{self, Meaning, Status};
 
 /// An assignment target with TS's non-null `!` (and parentheses) erased from a member target.
@@ -95,27 +95,6 @@ pub(super) fn is_logical(op: AssignmentOperator) -> bool {
             | AssignmentOperator::LogicalOr
             | AssignmentOperator::LogicalAnd
     )
-}
-
-/// The test under which a logical assignment writes, on the target's value `v`.
-pub(super) fn writes_when(op: AssignmentOperator, v: &str) -> String {
-    match op {
-        AssignmentOperator::LogicalNullish => format!("_js_is_nullish({v})"),
-        AssignmentOperator::LogicalOr => format!("not _js_truthy({v})"),
-        _ => format!("_js_truthy({v})"),
-    }
-}
-
-/// The value of a logical assignment by the core's row: the target's value `v` where it is kept, else `write`, which
-/// answers the value written; `read` is what is tested (it binds `v`, or is `v`).
-pub(super) fn kept_or(op: AssignmentOperator, v: &str, read: &str, write: &str) -> String {
-    match op {
-        AssignmentOperator::LogicalNullish => {
-            format!("({v} if not _js_is_nullish({read}) else {write})")
-        }
-        AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
-        _ => format!("({write} if _js_truthy({read}) else {v})"),
-    }
 }
 
 /// The right side of a logical assignment (`Lowerer::logical_right`).
@@ -193,6 +172,70 @@ impl Lowerer<'_> {
         LogicalRight { value, by }
     }
 
+    /// The test under which the logical assignment `a` writes, on the target's value `v`; `current` is what is known of
+    /// it. J105-LMX1: ToBoolean is the `op:truthy` row's.
+    pub(super) fn writes_when(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        current: &Py,
+        v: &str,
+    ) -> String {
+        match a.operator {
+            AssignmentOperator::LogicalNullish => format!("_js_is_nullish({v})"),
+            AssignmentOperator::LogicalOr => {
+                format!("not {}", self.target_test(a, current, v, NOT))
+            }
+            _ => self.target_test(a, current, v, TERNARY),
+        }
+    }
+
+    /// The value of a logical assignment by the core's row of its operator: the target's value `v` where it is kept,
+    /// else `write`, which answers the value written; `read` is what is tested (it binds `v`, or is `v`).
+    pub(super) fn kept_or(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        current: &Py,
+        v: &str,
+        read: &str,
+        write: &str,
+    ) -> String {
+        match a.operator {
+            AssignmentOperator::LogicalNullish => {
+                format!("({v} if not _js_is_nullish({read}) else {write})")
+            }
+            AssignmentOperator::LogicalOr => {
+                format!(
+                    "({v} if {} else {write})",
+                    self.target_test(a, current, read, OR)
+                )
+            }
+            _ => format!(
+                "({write} if {} else {v})",
+                self.target_test(a, current, read, OR)
+            ),
+        }
+    }
+
+    /// The target of `||=` or `&&=` tested: the text `read` by the row of `op:truthy` that `current` chooses.
+    fn target_test(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        current: &Py,
+        read: &str,
+        prec: u8,
+    ) -> String {
+        match self.truth_row(current, None, a.left.span()) {
+            None => format!("_js_truthy({read})"),
+            Some(row) => {
+                let held = Py {
+                    code: read.to_string(),
+                    ..current.clone()
+                };
+                self.write_op(row, vec![held], a.left.span()).at(prec)
+            }
+        }
+    }
+
     /// J105-LM5e: a logical assignment by a row that is not the core's: its helper, given the target's value and the
     /// function that writes the target (`write` answers the value written).
     pub(super) fn logical_by(
@@ -238,11 +281,16 @@ impl Lowerer<'_> {
 
     /// J105-LM5e: `e` is a name that may be bound to another value by code that runs after it is read: `then`, evaluated
     /// next, assigns it, or a nested function does (`Assume::closure_writes`), which any call or getter may run.
+    /// J105-LMX1: so may an import whose module assigns it (`live_reads`: read through that module at every read).
     pub(super) fn rebound(&self, e: &Expression<'_>, then: Option<&Expression<'_>>) -> bool {
         let Expression::Identifier(id) = strip(e) else {
             return false;
         };
-        let Some(key) = self.write_key(id.name.as_str()) else {
+        let name = id.name.as_str();
+        if self.live_reads.contains(name) && self.scope_of(name, id.span.start).is_none() {
+            return true;
+        }
+        let Some(key) = self.write_key(name) else {
             return false;
         };
         self.assume.closure_writes.contains(&key)
@@ -403,7 +451,10 @@ impl Lowerer<'_> {
             }
             self.check_carried(name, &right);
             self.bind(name, right.fact());
-            out.push(format!("{p}if {}:", writes_when(a.operator, &target.code)));
+            out.push(format!(
+                "{p}if {}:",
+                self.writes_when(a, &target, &target.code)
+            ));
             out.push(format!("{q}{} = {}", target.code, right.code));
             return;
         }
@@ -420,7 +471,10 @@ impl Lowerer<'_> {
                 out.push(format!("{p}{}", value.code));
                 return;
             }
-            out.push(format!("{p}if {}:", writes_when(a.operator, &target.code)));
+            out.push(format!(
+                "{p}if {}:",
+                self.writes_when(a, &target, &target.code)
+            ));
             out.push(format!("{q}{} = {}", target.code, right.code));
             return;
         }
@@ -438,7 +492,7 @@ impl Lowerer<'_> {
                 out.push(format!("{p}{}", value.code));
                 return;
             }
-            out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
+            out.push(format!("{p}if {}:", self.writes_when(a, &read, &current)));
             out.push(format!("{q}_js_ta_put({py}, {}, {})", k.0, right.code));
             return;
         }
@@ -460,7 +514,7 @@ impl Lowerer<'_> {
             out.push(format!("{p}{}", value.code));
             return;
         }
-        out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
+        out.push(format!("{p}if {}:", self.writes_when(a, &read, &current)));
         let helper = self.write_helper("_js_put", a.span.start);
         out.push(format!(
             "{q}{helper}({}, {}, {})",
@@ -548,7 +602,7 @@ impl Lowerer<'_> {
         if let Some(by) = by {
             return Some(self.logical_by(by, &current, &write, a));
         }
-        let code = kept_or(a.operator, &v, &read, &write);
+        let code = self.kept_or(a, &value, &v, &read, &write);
         Some(Py {
             code,
             prec: ATOM,
@@ -636,7 +690,7 @@ impl Lowerer<'_> {
             return Some(self.logical_by(by, &current.code, &write, a));
         }
         let write = write(self, &right.code);
-        let code = kept_or(a.operator, &v, &read, &write);
+        let code = self.kept_or(a, &current, &v, &read, &write);
         Some(Py {
             code,
             prec: ATOM,
@@ -764,7 +818,7 @@ impl Lowerer<'_> {
         if let Some(by) = by {
             return Some(self.logical_by(by, &current, &write, a));
         }
-        let code = kept_or(a.operator, &v, &read, &write);
+        let code = self.kept_or(a, &value, &v, &read, &write);
         Some(Py {
             pure: false,
             ..Py::atom(code)
@@ -842,6 +896,17 @@ impl Lowerer<'_> {
             let value = self.logical_by(by, &current, &write, a);
             let params: Vec<String> = [o, k].into_iter().chain(binds).collect();
             format!("({}: {})({object}, {key})", lambda(&params), value.code)
+        } else if let Some(row) = (a.operator != AssignmentOperator::LogicalNullish)
+            .then(|| self.truth_row(&read, None, a.left.span()))
+            .flatten()
+        {
+            // J105-LMX1: the helper tests the member itself, by the core's row.
+            let construct = format!(
+                "operator {} (its test is the row {}, which cannot be written inline here)",
+                a.operator.as_str(),
+                row.id
+            );
+            return self.refuse(a.span, construct);
         } else {
             let op = match a.operator {
                 AssignmentOperator::LogicalNullish => "??",
