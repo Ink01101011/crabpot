@@ -633,6 +633,20 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// Whether the right side of a logical operator is no thunk.
+    /// ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
+    /// lambda binds the lambda's own scope. It stays inline, in a conditional expression
+    /// (Python evaluates the test first, then only the branch taken).
+    /// J105-EX1: only where a walrus binds this function's scope; elsewhere the right side is
+    /// the thunk it always was (a member write there needs no walrus, a name's refuses).
+    /// J105-AS1: a right side that awaits in a package-mode async body stays inline too (a
+    /// `yield` in a lambda would make the lambda a generator).
+    pub(super) fn stays_inline(&self, right: &Expression<'_>) -> bool {
+        (has_assign(right) && self.walrus_ok())
+            || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
+                && word_count(&self.code_text(right.span()), "await") > 0)
+    }
+
     pub(super) fn logical(&mut self, l: &LogicalExpression<'_>) -> Py {
         let exit = std::mem::take(&mut self.exit_now);
         let typed = std::mem::take(&mut self.exit_typed_now);
@@ -652,16 +666,7 @@ impl<'s> Lowerer<'s> {
             }
             LogicalOperator::Coalesce => self.length_ok = false,
         }
-        // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
-        // lambda binds the lambda's own scope. It stays inline, in a conditional expression
-        // (Python evaluates the test first, then only the branch taken).
-        // J105-EX1: only where a walrus binds this function's scope; elsewhere the right side is
-        // the thunk it always was (a member write there needs no walrus, a name's refuses).
-        // J105-AS1: a right side that awaits in a package-mode async body stays inline too (a
-        // `yield` in a lambda would make the lambda a generator).
-        let inline = (has_assign(&l.right) && self.walrus_ok())
-            || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
-                && word_count(&self.code_text(l.right.span()), "await") > 0);
+        let inline = self.stays_inline(&l.right);
         if !inline {
             self.open_thunk();
         }

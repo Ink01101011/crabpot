@@ -1220,7 +1220,11 @@ the base `_js_in` and `_js_delete` test for:
     right one. For the core's own helper the lowering also writes `<helper>_value(a, b)` (a right side with no
     effect), a conditional expression (one that assigns or awaits) and Python's `and` / `or` (two booleans). A
     host row's helper is always given the function; a right side that assigns or awaits is then refused.
-  - The compound assignments (`??=`, `&&=`, `||=`) ask no row yet.
+  - `target ??= v`, `&&=` and `||=` (J105-LM5e; `Lowerer::logical_right`) are the site of `target ?? v`: the target is read once, and `v` is evaluated
+    and the target written only where it is not kept (no setter runs, no frozen object throws). For the core's own helper the lowering writes the
+    test and the write (`writes_when`, `kept_or`; `_js_logical_with` where no walrus can stand). Another helper is given the target's value and a function
+    of no arguments that writes the target and answers `v` (a name takes the helper's answer instead); a right side that assigns or
+    awaits is then refused.
 - **Comparison, arithmetic, bitwise** (J105-LM10, M24). Every operator has an unguarded row (`op.lt` ...
   `op.shift-right-zero`); the guarded ones are `.same-number` (`< <= > >= + - * /`), `op.add.same-string` and `.bigint`
   (`+ ** & | ^ << >> >>>`, both operands).

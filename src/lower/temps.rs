@@ -12,6 +12,9 @@
 //! - **A logical assignment short-circuits**: `??=`, `||=` and `&&=` read the target once, and
 //!   neither evaluate the right side nor write (no setter, no frozen-object TypeError) when the
 //!   target is kept.
+//!   J105-LM5e: it is the site of `target ?? v`. For the core's row the test and the write are the text
+//!   here (`writes_when`, `kept_or`); another row's helper is given the target's value and a function of no
+//!   arguments that writes the target and answers `v`, so it writes only if the helper calls it.
 //! - **An assignment used as a value is the value assigned** (`_js_set` answers it; a walrus for a
 //!   name), never a re-read of the target.
 //!
@@ -21,7 +24,8 @@
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
-use super::{ATOM, Lowerer, Py, pad, py_str, strip};
+use super::{ATOM, Lowerer, Py, pad, py_str, rows, strip};
+use crate::dictionary::{self, Meaning, Status};
 
 /// An assignment target with TS's non-null `!` (and parentheses) erased from a member target.
 pub(super) enum Place<'b, 'a> {
@@ -93,12 +97,31 @@ pub(super) fn is_logical(op: AssignmentOperator) -> bool {
 }
 
 /// The test under which a logical assignment writes, on the target's value `v`.
-fn writes_when(op: AssignmentOperator, v: &str) -> String {
+pub(super) fn writes_when(op: AssignmentOperator, v: &str) -> String {
     match op {
         AssignmentOperator::LogicalNullish => format!("_js_is_nullish({v})"),
         AssignmentOperator::LogicalOr => format!("not _js_truthy({v})"),
         _ => format!("_js_truthy({v})"),
     }
+}
+
+/// The value of a logical assignment by the core's row: the target's value `v` where it is kept, else `write`, which
+/// answers the value written; `read` is what is tested (it binds `v`, or is `v`).
+pub(super) fn kept_or(op: AssignmentOperator, v: &str, read: &str, write: &str) -> String {
+    match op {
+        AssignmentOperator::LogicalNullish => {
+            format!("({v} if not _js_is_nullish({read}) else {write})")
+        }
+        AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
+        _ => format!("({write} if _js_truthy({read}) else {v})"),
+    }
+}
+
+/// The right side of a logical assignment (`Lowerer::logical_right`).
+pub(super) struct LogicalRight {
+    pub(super) value: Py,
+    /// A row that is not the core's, and the names its function binds; `None`: the core's text.
+    pub(super) by: Option<(&'static Meaning, Vec<String>)>,
 }
 
 /// The receiver and the key of a member target, lowered, each with the code that reads it again
@@ -111,6 +134,85 @@ struct Held {
 }
 
 impl Lowerer<'_> {
+    /// J105-LM5e: the right side of `target ??= v` (`&&=`, `||=`), lowered, and the row of `target ?? v`, `current` the
+    /// target's value (`exit`: as `exit_expr` lowers it). The right side is a function of its own only for a row that is
+    /// not the core's; one that assigns or awaits is no function, so such a row refuses it, as `logical` does.
+    pub(super) fn logical_right(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        current: &Py,
+        exit: bool,
+    ) -> LogicalRight {
+        let (js, core) = match a.operator {
+            AssignmentOperator::LogicalNullish => ("??", "_js_coalesce"),
+            AssignmentOperator::LogicalOr => ("||", "_js_or"),
+            _ => ("&&", "_js_and"),
+        };
+        let is_core = |row: &Meaning| row.status == Status::Verified && row.helper() == core;
+        let inline = dictionary::active()
+            .rows_of(&format!("op:{js}"))
+            .all(is_core)
+            || self.stays_inline(&a.right);
+        if !inline {
+            self.open_thunk();
+        }
+        let value = if exit {
+            self.exit_expr(&a.right)
+        } else {
+            self.expr(&a.right)
+        };
+        let binds = if inline {
+            Vec::new()
+        } else {
+            self.lambda_binds()
+        };
+        let operands = [(current, None), (&value, Some(&a.right))];
+        let by = match self.pick_op(js, &operands, a.span) {
+            rows::OpPick::None => {
+                self.refuse(a.span, format!("operator {js}"));
+                None
+            }
+            rows::OpPick::Base(row) | rows::OpPick::Row(row) if is_core(row) => None,
+            rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                if row.status == Status::Refuse {
+                    self.write_op(row, Vec::new(), a.span);
+                    None
+                } else if inline {
+                    let construct = format!(
+                        "operator {js}= by row {} (its right side assigns or awaits, so it is no function)",
+                        row.id
+                    );
+                    self.refuse(a.span, construct);
+                    None
+                } else {
+                    Some((row, binds))
+                }
+            }
+        };
+        LogicalRight { value, by }
+    }
+
+    /// J105-LM5e: a logical assignment by a row that is not the core's: its helper, given the target's value and the
+    /// function that writes the target (`write` answers the value written).
+    pub(super) fn logical_by(
+        &mut self,
+        (row, binds): (&'static Meaning, Vec<String>),
+        current: &str,
+        write: &str,
+        a: &AssignmentExpression<'_>,
+    ) -> Py {
+        let thunk = if binds.is_empty() {
+            format!("lambda: {write}")
+        } else {
+            format!("lambda {}: {write}", binds.join(", "))
+        };
+        let operands = vec![Py::atom(current), Py::atom(thunk)];
+        Py {
+            pure: false,
+            ..self.write_op(row, operands, a.span)
+        }
+    }
+
     /// `compound` on a member (`o.k -= v`, `o[k] -= v`). J105-OPX: the difference with a current value that is
     /// not a proven number carries no facts.
     fn compound_member(
@@ -261,7 +363,15 @@ impl Lowerer<'_> {
         if let Place::Name(id) = place {
             let name = id.name.as_str();
             let target = self.local_target(name, id.span);
-            let right = self.expr(&a.right);
+            let LogicalRight { value: right, by } = self.logical_right(a, &target, false);
+            if let Some(by) = by {
+                // The name takes the helper's answer: its own value where it is kept.
+                let value = self.logical_by(by, &target.code, &right.code, a);
+                self.check_carried(name, &value);
+                self.bind(name, value.fact());
+                out.push(format!("{p}{} = {}", target.code, value.code));
+                return;
+            }
             self.check_carried(name, &right);
             self.bind(name, right.fact());
             out.push(format!("{p}if {}:", writes_when(a.operator, &target.code)));
@@ -273,7 +383,14 @@ impl Lowerer<'_> {
         {
             let target = self.this_member(m.property.name.as_str(), m.span);
             // J105-FX4: a field a Python caller reads as it stands.
-            let right = self.exit_expr(&a.right);
+            let LogicalRight { value: right, by } = self.logical_right(a, &target, true);
+            if let Some(by) = by {
+                let key = py_str(m.property.name.as_str());
+                let write = format!("_js_set(self, {key}, {})", right.code);
+                let value = self.logical_by(by, &target.code, &write, a);
+                out.push(format!("{p}{}", value.code));
+                return;
+            }
             out.push(format!("{p}if {}:", writes_when(a.operator, &target.code)));
             out.push(format!("{q}{} = {}", target.code, right.code));
             return;
@@ -284,7 +401,14 @@ impl Lowerer<'_> {
                 .typed_key(key, &p, Some(out))
                 .expect("a statement holds in lines");
             let current = format!("_js_ta_get({py}, {})", k.1);
-            let right = self.expr(&a.right);
+            let read = Py::atom(current.as_str());
+            let LogicalRight { value: right, by } = self.logical_right(a, &read, false);
+            if let Some(by) = by {
+                let write = format!("_js_ta_set({py}, {}, {})", k.0, right.code);
+                let value = self.logical_by(by, &current, &write, a);
+                out.push(format!("{p}{}", value.code));
+                return;
+            }
             out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
             out.push(format!("{q}_js_ta_put({py}, {}, {})", k.0, right.code));
             return;
@@ -298,7 +422,15 @@ impl Lowerer<'_> {
             .expect("a statement holds in lines");
         let current = format!("_js_get({}, {})", held.object_again, held.key_again);
         // J105-FX4: a property a Python caller reads as it stands.
-        let right = self.exit_expr(&a.right);
+        let read = Py::atom(current.as_str());
+        let LogicalRight { value: right, by } = self.logical_right(a, &read, true);
+        if let Some(by) = by {
+            let helper = self.write_helper("_js_set", a.span.start);
+            let write = format!("{helper}({}, {}, {})", held.object, held.key, right.code);
+            let value = self.logical_by(by, &current, &write, a);
+            out.push(format!("{p}{}", value.code));
+            return;
+        }
         out.push(format!("{p}if {}:", writes_when(a.operator, &current)));
         let helper = self.write_helper("_js_put", a.span.start);
         out.push(format!(
@@ -373,22 +505,21 @@ impl Lowerer<'_> {
             return Some(value_of(code, value));
         }
         // A logical form: the target's value read once (a walrus), the write under the test.
+        let current = format!("_js_get({}, {})", held.object, held.key);
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);
-        let read = format!("({v} := _js_get({}, {}))", held.object, held.key);
-        let right = self.exit_expr(&a.right);
+        let read = format!("({v} := {current})");
+        let value = Py::atom(current.as_str());
+        let LogicalRight { value: right, by } = self.logical_right(a, &value, true);
         let helper = self.write_helper("_js_set", a.span.start);
         let write = format!(
             "{helper}({}, {}, {})",
             held.object_again, held.key_again, right.code
         );
-        let code = match a.operator {
-            AssignmentOperator::LogicalNullish => {
-                format!("({v} if not _js_is_nullish({read}) else {write})")
-            }
-            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
-            _ => format!("({write} if _js_truthy({read}) else {v})"),
-        };
+        if let Some(by) = by {
+            return Some(self.logical_by(by, &current, &write, a));
+        }
+        let code = kept_or(a.operator, &v, &read, &write);
         Some(Py {
             code,
             prec: ATOM,
@@ -470,15 +601,13 @@ impl Lowerer<'_> {
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);
         let read = format!("({v} := {})", current.code);
-        let right = self.exit_expr(&a.right);
+        let LogicalRight { value: right, by } = self.logical_right(a, &current, true);
+        if let Some(by) = by {
+            let write = format!("_js_set({}, {key}, {})", object.code, right.code);
+            return Some(self.logical_by(by, &current.code, &write, a));
+        }
         let write = write(self, &right.code);
-        let code = match a.operator {
-            AssignmentOperator::LogicalNullish => {
-                format!("({v} if not _js_is_nullish({read}) else {write})")
-            }
-            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
-            _ => format!("({write} if _js_truthy({read}) else {v})"),
-        };
+        let code = kept_or(a.operator, &v, &read, &write);
         Some(Py {
             code,
             prec: ATOM,
@@ -598,16 +727,15 @@ impl Lowerer<'_> {
         self.hot_tmp += 1;
         let v = format!("_js_u{}", self.hot_tmp);
         // J105-EXX (EXR B1): the element kept is the value, int-when-exact as the written one.
-        let read = format!("({v} := _js_double_out(_js_ta_get({py}, {k})))");
-        let right = self.exit_expr(&a.right);
+        let current = format!("_js_double_out(_js_ta_get({py}, {k}))");
+        let read = format!("({v} := {current})");
+        let value = Py::atom(current.as_str());
+        let LogicalRight { value: right, by } = self.logical_right(a, &value, true);
         let write = format!("_js_ta_set({py}, {again}, {})", right.code);
-        let code = match a.operator {
-            AssignmentOperator::LogicalNullish => {
-                format!("({v} if not _js_is_nullish({read}) else {write})")
-            }
-            AssignmentOperator::LogicalOr => format!("({v} if _js_truthy({read}) else {write})"),
-            _ => format!("({write} if _js_truthy({read}) else {v})"),
-        };
+        if let Some(by) = by {
+            return Some(self.logical_by(by, &current, &write, a));
+        }
+        let code = kept_or(a.operator, &v, &read, &write);
         Some(Py {
             pure: false,
             ..Py::atom(code)
@@ -621,8 +749,12 @@ impl Lowerer<'_> {
     /// right side, evaluated after the read as JS evaluates it; for a logical form only when it
     /// writes), writes with `_js_put` and answers the value assigned (or the member kept).
     fn member_with(&mut self, a: &AssignmentExpression<'_>, object: String, key: String) -> Py {
+        if is_logical(a.operator) {
+            return self.member_logical_with(a, object, key);
+        }
         self.open_thunk();
-        let code = if let Some(op) = compound_op(a.operator) {
+        let code = {
+            let op = compound_op(a.operator).expect("compound operator");
             self.tmp += 1;
             let c = format!("_js_c{}", self.tmp);
             let right = self.expr(&a.right);
@@ -638,22 +770,59 @@ impl Lowerer<'_> {
                 "_js_update_with({object}, {key}, lambda {params}: {})",
                 value.code
             )
-        } else {
-            let right = self.exit_expr(&a.right);
-            let binds = self.lambda_binds();
-            let lambda = if binds.is_empty() {
+        };
+        Py {
+            pure: false,
+            ..Py::atom(code)
+        }
+    }
+
+    /// `member_with` of a logical form. J105-LM5e: by the core's row, `_js_logical_with`; by another, its helper, the
+    /// receiver and the key held as the parameters of a lambda called at once.
+    fn member_logical_with(
+        &mut self,
+        a: &AssignmentExpression<'_>,
+        object: String,
+        key: String,
+    ) -> Py {
+        self.open_thunk();
+        let read = Py::atom("");
+        let LogicalRight { value: right, by } = self.logical_right(a, &read, true);
+        let mut binds = self.lambda_binds();
+        let lambda = |binds: &[String]| {
+            if binds.is_empty() {
                 "lambda".to_string()
             } else {
                 format!("lambda {}", binds.join(", "))
-            };
+            }
+        };
+        let code = if let Some(by) = by {
+            self.tmp += 2;
+            let (o, k) = (
+                format!("_js_c{}", self.tmp - 1),
+                format!("_js_c{}", self.tmp),
+            );
+            let current = format!("_js_get({o}, {k})");
+            let helper = self.write_helper("_js_set", a.span.start);
+            let write = format!("{helper}({o}, {k}, {})", right.code);
+            for bind in &by.1 {
+                if !binds.contains(bind) {
+                    binds.push(bind.clone());
+                }
+            }
+            let value = self.logical_by(by, &current, &write, a);
+            let params: Vec<String> = [o, k].into_iter().chain(binds).collect();
+            format!("({}: {})({object}, {key})", lambda(&params), value.code)
+        } else {
             let op = match a.operator {
                 AssignmentOperator::LogicalNullish => "??",
                 AssignmentOperator::LogicalOr => "||",
                 _ => "&&",
             };
             format!(
-                "_js_logical_with({object}, {key}, {}, {lambda}: {})",
+                "_js_logical_with({object}, {key}, {}, {}: {})",
                 py_str(op),
+                lambda(&binds),
                 right.code
             )
         };

@@ -2067,13 +2067,15 @@ impl<'s> Lowerer<'s> {
             (Some(o), _) => format!("_js_private_get({o}, {})", py_str(&private.attr)),
         };
         if is_logical(a.operator) {
-            let test = match a.operator {
-                AssignmentOperator::LogicalNullish => format!("_js_is_nullish({read})"),
-                AssignmentOperator::LogicalOr => format!("not _js_truthy({read})"),
-                _ => format!("_js_truthy({read})"),
-            };
-            let right = self.expr(&a.right);
-            out.push(format!("{pd}if {test}:"));
+            let current = Py::atom(read.as_str());
+            let LogicalRight { value: right, by } = self.logical_right(a, &current, false);
+            if let Some(by) = by {
+                let write = self.private_write(&private, object.as_deref(), &right.code, false);
+                let value = self.logical_by(by, &read, &write, a);
+                out.push(format!("{pd}{}", value.code));
+                return;
+            }
+            out.push(format!("{pd}if {}:", writes_when(a.operator, &read)));
             let write = self.private_write(&private, object.as_deref(), &right.code, true);
             out.push(format!("{}{write}", pad(indent + 1)));
             return;
@@ -2121,17 +2123,13 @@ impl<'s> Lowerer<'s> {
             Some(o) => format!("_js_private_get({o}, {})", py_str(&private.attr)),
         };
         let code = if is_logical(a.operator) {
-            let right = self.expr(&a.right);
+            let current = Py::atom(read.as_str());
+            let LogicalRight { value: right, by } = self.logical_right(a, &current, false);
             let write = self.private_write(&private, object.as_deref(), &right.code, false);
-            match a.operator {
-                AssignmentOperator::LogicalNullish => {
-                    format!("({read} if not _js_is_nullish({read}) else {write})")
-                }
-                AssignmentOperator::LogicalOr => {
-                    format!("({read} if _js_truthy({read}) else {write})")
-                }
-                _ => format!("({write} if _js_truthy({read}) else {read})"),
+            if let Some(by) = by {
+                return self.logical_by(by, &read, &write, a);
             }
+            kept_or(a.operator, &read, &read, &write)
         } else {
             let value = match compound_op(a.operator) {
                 None => self.expr(&a.right),

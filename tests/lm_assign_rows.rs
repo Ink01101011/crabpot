@@ -4,6 +4,7 @@
 //! `override = true` where section 4.3 lets one, else in the core's text.
 
 use std::path::Path;
+use std::process::Command;
 use std::sync::Arc;
 
 use crabpot::dictionary::{self, CORE_FILES, HostLayer};
@@ -261,5 +262,118 @@ fn the_stride_of_a_counted_loop_is_the_row_of_plus() {
             assert!(code.contains("i = _js_coalesce(i, "), "{src}{code}");
             assert!(!code.contains("i = i + "), "{src}{code}");
         }
+    }
+}
+
+/// Every logical assignment: its operator, the row, the row's helper, and the test the core's row writes under.
+const LOGICAL: &[(&str, &str, &str, &str)] = &[
+    ("??", "op.coalesce", "_js_coalesce", "_js_is_nullish("),
+    ("&&", "op.and", "_js_and", "_js_truthy("),
+    ("||", "op.or", "_js_or", "_js_truthy("),
+];
+
+/// A logical assignment is the row of its operator on every kind of target. Another row's helper is given the
+/// target's value and a function of no arguments that writes the target.
+#[test]
+fn a_logical_assignment_is_the_row_of_its_operator() {
+    for (op, id, py, test) in LOGICAL {
+        let [other, refuse] = changed(id, py, "_js_strict_eq");
+        for (src, read) in targets() {
+            let src = src.replace('@', op);
+            let (code, ids) = compile(&src, &core()).unwrap_or_else(|e| panic!("{src}{e}"));
+            if !src.contains(".map(") {
+                assert!(code.contains(test), "{src}{code}");
+            }
+            assert!(ids.iter().any(|i| i == id), "{src}{ids:?}");
+            let (code, _) = compile(&src, &other).unwrap_or_else(|e| panic!("{src}{e}"));
+            assert!(code.contains("_js_strict_eq("), "{src}{code}");
+            assert!(code.contains(read), "{src}{code}");
+            assert!(code.contains(", lambda: "), "{src}{code}");
+            assert!(!code.contains(test), "{src}{code}");
+            let text = compile(&src, &refuse).expect_err(&src);
+            assert!(
+                text.contains(&format!("unsupported {WORDS}")),
+                "{src}{text}"
+            );
+        }
+        for target in ["x", "o.k", "o[x]"] {
+            let src = function(&format!("{target} {op}= (y = 3);\n  return x;"));
+            compile(&src, &core()).unwrap_or_else(|e| panic!("{src}{e}"));
+            let text = compile(&src, &other).expect_err(&src);
+            let words = format!(
+                "unsupported operator {op}= by row {id} (its right side assigns or awaits, so it is no function)"
+            );
+            assert!(text.contains(&words), "{src}{text}");
+        }
+    }
+}
+
+const SHORT_CIRCUIT: &str = r#"
+class C {
+  f: any; #p: any; static s: any; log: string[]; _a: any;
+  constructor(v: any, log: string[]) { this.f = v; this.#p = v; this._a = v; C.s = v; this.log = log; }
+  get a(): any { this.log.push('get'); return this._a; }
+  set a(v: any) { this.log.push('set'); this._a = v; }
+  r(v: any): any { this.log.push('r'); return v; }
+  run(c: C): any[] {
+    this.f @= this.r(1); this.#p @= this.r(2); this.a @= this.r(3); C.s @= this.r(4); c.#p @= this.r(5);
+    return [(this.f @= this.r(6)), (this.#p @= this.r(7)), (this.a @= this.r(8)), (C.s @= this.r(9)), this.#p, c.#p];
+  }
+}
+export function probe(): string {
+  const log: string[] = []; const out: any[] = [];
+  const r = (v: any): any => { log.push('r'); return v; };
+  for (const v of [null, undefined, 0, '', 5, 'a', false, true] as any[]) {
+    let x: any = v; x @= r(1); out.push(x); let w: any = v; out.push((w @= r(2)), w);
+    const o: any = { _k: v, get k() { log.push('get'); return this._k; }, set k(n: any) { log.push('set'); this._k = n; } };
+    const alias = o; o.k @= r(3); out.push((alias['k'] @= r(4)), o._k);
+    const key = (): any => { log.push('key'); return 'k'; }; const at = (): any => { log.push('at'); return o; };
+    at()[key()] @= r(5); out.push((at()[key()] @= r(6)));
+    const frozen: any = Object.freeze({ k: v });
+    try { frozen.k @= r(7); log.push('kept'); } catch (e) { log.push(String(e instanceof TypeError)); }
+    const os: any[] = [{ k: v }, { k: 1 }]; out.push(os.map((q) => (q.k @= v)).join('/'), JSON.stringify(os));
+    const fs: any[] = []; for (const q of os) { fs.push(() => (q.k @= r(q.k))); } out.push(fs.map((g) => String(g())).join('/'));
+    const t = new Float64Array(2); t[1] = 3; t[0] @= r(2); out.push((t[1] @= r(4)), t[0], t[1]);
+    out.push(...new C(v, log).run(new C(v, log)));
+  }
+  const rec = (n: any): any => { let y: any = n > 1 ? null : n; if (n > 0) { y @= rec(n - 1); } return y; };
+  out.push(rec(4), rec(0));
+  return JSON.stringify([out.map(String), log]);
+}
+"#;
+
+/// With the row of `||` or `&&` saying `??`'s helper, a program of `||=` does what the same program of `??=` does: the right
+/// side and the setter run only where the helper calls its function.
+#[test]
+fn another_helper_decides_when_a_logical_assignment_writes() {
+    let run = |op: &str, host: &Arc<crabpot::Host>, name: &str| {
+        let (code, _) =
+            compile(&SHORT_CIRCUIT.replace('@', op), host).unwrap_or_else(|e| panic!("{e}"));
+        let dir =
+            std::env::temp_dir().join(format!("crabpot-lm-assign-{name}-{}", std::process::id()));
+        let pkg = dir.join("pkg");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(pkg.join("__init__.py"), "").unwrap();
+        std::fs::write(pkg.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+        std::fs::write(pkg.join("a.py"), code).unwrap();
+        let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
+        let out = Command::new(python)
+            .current_dir(&dir)
+            .args(["-c", "from pkg.a import probe; print(probe())"])
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let wanted = run("??", &core(), "coalesce");
+    for (op, id, py) in [("||", "op.or", "_js_or"), ("&&", "op.and", "_js_and")] {
+        assert_ne!(run(op, &core(), id), wanted, "{op}");
+        let [other, _] = changed(id, py, "_js_coalesce");
+        assert_eq!(run(op, &other, id), wanted, "{op}");
     }
 }

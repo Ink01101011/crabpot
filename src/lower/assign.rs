@@ -217,21 +217,19 @@ impl<'s> Lowerer<'s> {
             | AssignmentOperator::LogicalAnd => {
                 // The right side runs only where the target is not kept: it is lowered inline (a
                 // conditional expression), so its own walrus binds this function's scope.
-                let right = self.expr(&a.right);
+                let LogicalRight { value: right, by } = self.logical_right(a, &target, false);
+                if let Some(by) = by {
+                    let value = self.logical_by(by, &x, &right.code, a);
+                    self.check_carried(name, &value);
+                    self.note_float(name, &a.right, &value);
+                    self.bind(name, value.fact().shallow());
+                    return Py::atom(format!("({x} := {})", value.code));
+                }
                 self.check_carried(name, &right);
                 self.note_float(name, &a.right, &right);
                 self.bind(name, right.fact().shallow());
-                let code = match a.operator {
-                    AssignmentOperator::LogicalNullish => format!(
-                        "({x} if not _js_is_nullish({x}) else ({x} := {}))",
-                        right.code
-                    ),
-                    AssignmentOperator::LogicalOr => {
-                        format!("({x} if _js_truthy({x}) else ({x} := {}))", right.code)
-                    }
-                    _ => format!("(({x} := {}) if _js_truthy({x}) else {x})", right.code),
-                };
-                return Py::atom(code);
+                let write = format!("({x} := {})", right.code);
+                return Py::atom(kept_or(a.operator, &x, &x, &write));
             }
             _ => {
                 let right = self.expr(&a.right);
