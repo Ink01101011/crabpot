@@ -1183,7 +1183,20 @@ arity   = [0, "inf"]
 status  = "refuse"
 why     = "new Float64Array anywhere but a const's initializer"
 
-# J105-LM1 (M02): the constant globals (`undefined` is code in `resolve`).
+# J105-LM1 (M02): the constant globals.
+[[meaning]]
+id      = "global.undefined.value"
+js      = "undefined"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_UNDEFINED"
+arity   = [0, 0]
+returns = "undefined"
+node    = "26.13.0"
+proof   = "proofs/global.undefined.value.jsonl"
+status  = "verified"
+why     = "the one undefined value of the runtime, told apart from null (Python None)"
+
 [[meaning]]
 id      = "global.NaN.value"
 js      = "NaN"

@@ -121,8 +121,8 @@ fn appendix_a_counts() {
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
         // J105-LM3 (M18): + `globalThis.structuredClone` and its two count refusals; (M09): + `process.stdout.write`
         // and `process.stderr.write` as statements. J105-LM1: + NaN, Infinity, process.env and process.pid.
-        // J105-LM9 (M20): + `Atomics.wait` as a sleep, and its refusal.
-        ("ecma/global.toml", 97),
+        // J105-LM9 (M20): + `Atomics.wait` as a sleep, and its refusal. J105-LM2b: + undefined.
+        ("ecma/global.toml", 98),
         // J105-LM3 (M18): + json.stringify.with.
         ("ecma/json.toml", 3),
         ("ecma/regexp.toml", 4),
@@ -163,14 +163,15 @@ fn appendix_a_counts() {
     // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
     // J105-LM1: + 2 globals (NaN, Infinity). J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2 + 2);
+    // J105-LM2b: + undefined.
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2 + 2 + 1);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
 /// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
-/// two constant globals, the prototypes and their functions (less four refusals),
+/// three constant globals, the prototypes and their functions (less four refusals),
 /// `process.env` and `process.pid`.
-const LM1_ROWS: usize = 7 + 2 + 14 + 2;
+const LM1_ROWS: usize = 7 + 3 + 14 + 2;
 
 /// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
 const DATE_METHODS: &[&str] = &[

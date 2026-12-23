@@ -52,7 +52,7 @@ pub(super) fn is_number_constant(name: &str) -> bool {
         })
 }
 
-/// J105-LM1 (M02): the global `name` is a constant (`NaN`, `Infinity`): its core value row answers
+/// J105-LM1 (M02): the global `name` is a constant (`undefined`, `NaN`, `Infinity`): its core value row answers
 /// `undefined` or a number without a call.
 pub(super) fn is_constant_global(name: &str) -> bool {
     use dictionary::{Emit, Position, Returns};
