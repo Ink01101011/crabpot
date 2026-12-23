@@ -323,3 +323,18 @@ fn inspect_of_side_record_objects() {
     ]);
     loud(&[fixture!("cy_m2_inspect_symbol_escape_loud", "cjs")]);
 }
+
+/// J105-G1CY (G1CR m1): `Object`'s statics read through the `Object` value past the core's table
+/// (`getOwnPropertyNames`, `getOwnPropertyDescriptor(s)`, `setPrototypeOf`, `defineProperties`, `seal`, `isSealed`,
+/// `isExtensible`, `preventExtensions`) are `_rare`'s `_js_member_object_static`: one value object each (`===`
+/// across routes), Node's `name` and `length`, running the static call row's helper. At c7b9b33a each read stopped
+/// loudly. `Object.groupBy` (no row) stays loud.
+#[test]
+fn object_statics_through_the_value() {
+    agree(&[
+        fixture!("cy_m1_object_statics_value", "mjs"),
+        fixture!("cy_m1_object_value_statics_calls", "mjs"),
+        fixture!("cy_m1_gopd_through_value", "cjs"),
+    ]);
+    loud(&[fixture!("cy_m1_object_group_by_loud", "mjs")]);
+}

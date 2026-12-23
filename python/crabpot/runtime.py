@@ -5283,6 +5283,8 @@ class _JsBuiltin:
         if key == "prototype" and self._js_label in _JS_BUILTIN_PROTO_LABELS:
             # J105-G1C: `Ctor.prototype` read through a value (lodash's `isPrototype`).
             return _JS_OBJECT_PROTOTYPE if self._js_label == "Object" else _js_builtin_prototype(self._js_label)
+        if self._js_label == "Object":
+            return _js_helper("_js_member_object_static")(key)  # J105-G1CY (G1CR m1): `_rare`'s
         raise TypeError(
             f"crabpot: reading {_js_str(key)!r} of the builtin {self._js_label} is outside the subset"
         )
