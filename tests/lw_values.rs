@@ -1,4 +1,4 @@
-//! J105-LM1: values and constants written by dictionary rows (job LM, M01, M02, M03, M05). A move is
+//! J105-LM1: values and constants written by dictionary rows (job LM, M01, M02, M03, M05, M26). A move is
 //! output-neutral, so these tests check who writes the site: the row selected there, and that the
 //! row's own text reaches the output (a dictionary whose row says something else writes that).
 
@@ -272,4 +272,79 @@ fn m03_a_host_adapter_wins() {
     );
     assert!(modules[0].selected_rows.is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- M26: a builtin named as a callback (J105-LM1b) ----------------------------------------------
+
+#[test]
+fn m26_a_builtin_callback_is_its_call_row() {
+    for (name, helper, passed) in [
+        ("String", "_js_fx_string", "_js_a0"),
+        ("Number", "_js_number", "_js_a0"),
+        ("Boolean", "_js_boolean", "_js_a0"),
+        ("parseInt", "_js_parse_int", "_js_a0, _js_a1"),
+        ("parseFloat", "_js_parse_float", "_js_a0"),
+        ("isNaN", "_js_global_is_nan", "_js_a0"),
+        ("isFinite", "_js_global_is_finite", "_js_a0"),
+    ] {
+        let source = format!("export const f = (xs: any[]): any => xs.map({name});");
+        assert_eq!(
+            selected(&source),
+            ["method.map".to_string(), format!("global.{name}")]
+        );
+        let key = format!("as_callback = \"{helper}\"");
+        let code = with_row(&key, "as_callback = \"_js_json_parse\"", &source);
+        assert!(
+            code.contains(&format!("*_: _js_json_parse({passed})")),
+            "{code}"
+        );
+    }
+}
+
+/// A builtin with no `as_callback` row is its value object; so is a `const` alias.
+#[test]
+fn m26_other_builtins_and_aliases_are_values() {
+    for source in [
+        "export const f = (xs: any[]): any => xs.map(encodeURIComponent);",
+        "const S = String; export const f = (xs: any[]): any => xs.map(S);",
+    ] {
+        let code =
+            crabpot::compile(source, "src/v.ts", &options(crabpot::Host::default())).unwrap();
+        assert!(code.contains("_js_callback("), "{code}");
+        assert!(!selected(source).contains(&"global.String".to_string()));
+    }
+}
+
+/// A parameter, a local, an import and a module class of the name are no builtin.
+#[test]
+fn m26_a_shadowed_name_is_no_row() {
+    for name in ["String", "parseInt"] {
+        for source in [
+            format!("export function f({name}: any, xs: any[]): any {{ return xs.map({name}); }}"),
+            format!(
+                "export function f(xs: any[]): any {{ const {name}: any = (x: any) => [x]; return xs.map({name}); }}"
+            ),
+            format!(
+                "class {name} {{ a = 1; }} export function f(xs: any[]): any {{ return xs.map({name}); }}"
+            ),
+            format!(
+                "import {{ {name} }} from './w.ts'; export function f(xs: any[]): any {{ return xs.map({name}); }}"
+            ),
+        ] {
+            let other = format!("export function {name}(x: any): any {{ return [x]; }}");
+            let modules = crabpot::compile_modules(
+                &[("src/w.ts", &other), ("src/v.ts", &source)],
+                &options(crabpot::Host::default()),
+            )
+            .unwrap_or_else(|e| panic!("{source}: {e:?}"));
+            for module in &modules {
+                let rows = &module.selected_rows;
+                assert!(
+                    rows.iter()
+                        .all(|(_, _, id)| *id != format!("global.{name}")),
+                    "{source}: {rows:?}"
+                );
+            }
+        }
+    }
 }

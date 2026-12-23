@@ -85,6 +85,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `warn` | string | no | A compile-time warning printed for every site the row translates: `<path>:<line>:<col>: warning: <warn>` on stderr. The exit status is unchanged. | none (new: the eval-class ruling) |
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
 | `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row. | none (code) |
+| `as_callback` | string, a runtime helper (`_js_[a-z0-9_]+`) | no | J105-LM1b (2.7, K): the helper a callback slot calls when the row's global is named there (`xs.map(String)`). Only on a verified `emit = "call"` row of a global's call. | `String`'s `_js_fx_string` and a list of seven names in `args_py` |
 
 ### 2.2 The `js` grammar
 
@@ -486,6 +487,25 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   compared with Node's. The hand `program`s of a template row with `returns = "index"` answer the phrase
   itself, and are checked as its other cases are.
 
+- **K — a builtin named as a callback** (J105-LM1b). `as_callback = "<helper>"` on the call row of a global:
+  where the unshadowed global is named in a callback slot (`xs.map(String)`, `xs.map(parseInt)`), the site
+  is `lambda _js_a0=_JS_UNDEFINED, ..., *_: <helper>(_js_a0, ...)` with as many parameters as the row's
+  `arity` has at most. So the builtin gets the callback's arguments JS gives it and no others: `parseInt`
+  reads the index as its radix, `Number` never sees it. The helper is named apart from `py` because the
+  two calls may differ: `String(x)` written as a call is `_js_str` (ToString), and `String` called with a
+  symbol answers its description (`_js_fx_string`). A global with no such row is handed over as its value
+  object (`global.<name>.value`: `xs.map(encodeURIComponent)`), and a `const` alias of any builtin is too.
+  The row that answers is the one that holds (section 3) for a call with three arguments nothing is proven
+  of (the value, the index, the array), so a guard on a type or a literal never holds there. The key is
+  allowed only on a `status = "verified"`, `emit = "call"` row whose `js` is a global (`name`), at
+  `position = "call"`, with no `when.args` or `when.literal`, and with a maximum arity of 1 or more (not
+  `"inf"`); anything else is a load error. A host row that takes the place of a core row with the key
+  should name its own; if it does not, its `py` is called the same way. If it is `status = "refuse"`, the
+  callback is refused with its `why`. `dict verify` generates the callback cases of a row that names the key
+  (5.2): `[v, v, v].map(G)` for every hard value and a symbol, then `filter`, `find`, `some`, `every`,
+  `flatMap`, `Array.from(xs, G)` and `reduce`, which pass other arguments. Each must select the row, and at
+  least one must match Node, or the row fails.
+
 - **Fast forms** (J105-LM7). The core rows of `.push`, `.includes`, `.indexOf`, `.join`, `.slice`,
   `.replace`, `.startsWith`, `.endsWith`, `.toString` and `.codePointAt` with a `when.receiver` type say
   what the phrase's general row means, in fewer steps, for a receiver proven that type (`emit =
@@ -739,6 +759,7 @@ For every verified row the generator adds cases from the declared types (the `wh
 value of their type (the first entry below); every required argument varies, an optional one up to the
 third (J105-LM2b); the order is fixed (no randomness); at most 64 generated
 cases per row (ESTIMATE: enough for every list below with one varying argument).
+A row with `as_callback` gets its callback cases beside these (J105-LM1b, 2.7 K).
 
 | Declared type | Hard values (always included) |
 |---|---|
