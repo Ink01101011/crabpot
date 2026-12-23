@@ -165,9 +165,11 @@ impl Flow {
     /// The graph of `program`; `exported` are the module-level names exported by no statement (the
     /// names `esm.rs` and `cjs.rs` made for `export default` and `module.exports`).
     pub fn of<'a>(program: &'a Program<'a>, exported: &[&'a str]) -> Flow {
-        let mut w = Walk::default();
-        w.typed = program.source_type.is_typescript();
-        w.text = program.source_text;
+        let mut w = Walk {
+            typed: program.source_type.is_typescript(),
+            text: program.source_text,
+            ..Walk::default()
+        };
         w.scopes.push(Scope {
             parent: None,
             function: true,
