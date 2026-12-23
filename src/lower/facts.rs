@@ -307,6 +307,7 @@ impl<'s> Lowerer<'s> {
             str_spread: None,
             consts: HashSet::new(),
             solid_receivers: HashMap::new(),
+            receiver_tmp: 0,
             narrow: Vec::new(),
             peek_read: false,
             seal: None,

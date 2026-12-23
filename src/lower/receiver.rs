@@ -1,8 +1,9 @@
 //! J105-LMF5: `v.m(<args>)` on `null` / `undefined`. JS reads `v.m` before it runs an argument, so the
 //! TypeError comes first; a helper called as `_js_m_x(v, <args>)` tests its receiver only once Python has
 //! run them. Where the receiver may be nullish and an argument can act or throw, the receiver is tested in
-//! its own argument position: `v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "m")` for a name,
-//! `_js_recv(<v>, "m")` for anything else, the read that throws Node's error. Every other site keeps its words.
+//! its own argument position: `v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "m")`, the read that
+//! throws Node's error. A receiver that is no name is bound by the test's first read (`(_js_o1 := <v>) is not None`);
+//! `_js_recv(<v>, "m")` is the same test where no `:=` may stand. Every other site keeps its words.
 
 use super::receiver_flow::Proof;
 use super::*;
@@ -156,7 +157,7 @@ impl Lowerer<'_> {
     /// The receiver of `<object>.<name>(...)`, lowered to `receiver`, as the call's helper is given it
     /// after JS's own test of it. `args` are the codes of the arguments.
     pub(super) fn receiver_first<'c>(
-        &self,
+        &mut self,
         (object, name): (&Expression<'_>, &str),
         receiver: Py,
         args: impl IntoIterator<Item = &'c str>,
@@ -167,6 +168,14 @@ impl Lowerer<'_> {
         let (v, key) = (&receiver.code, py_str(name));
         let (code, prec) = if is_name(v) {
             (tested(v, &key), TERNARY)
+        } else if self.no_walrus == 0 {
+            // Bound and read again with no code of the program in between, so any scope may hold it: a
+            // lambda's own, a comprehension's function, the module's.
+            self.receiver_tmp += 1;
+            let t = format!("_js_o{}", self.receiver_tmp);
+            let test =
+                tested(&t, &key).replacen(&format!("if {t} "), &format!("if ({t} := {v}) "), 1);
+            (test, TERNARY)
         } else {
             (format!("_js_recv({v}, {key})"), ATOM)
         };
@@ -179,7 +188,7 @@ impl Lowerer<'_> {
     }
 }
 
-/// The name `v`, tested as JS tests the receiver of `v.<key>(...)` (`_js_recv` of anything else).
+/// The name `v`, tested as JS tests the receiver of `v.<key>(...)`.
 fn tested(v: &str, key: &str) -> String {
     format!("{v} if {v} is not None and {v} is not _JS_UNDEFINED else _js_get({v}, {key})")
 }

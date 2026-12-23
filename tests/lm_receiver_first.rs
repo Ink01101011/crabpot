@@ -24,6 +24,17 @@ fn a_nullish_receiver_throws_before_an_argument_runs() {
     );
 }
 
+/// J105-LMF5b: the receiver bound where it is tested, in recursion, generators, closures, comprehensions, class bodies,
+/// default values, nested calls and loops.
+#[test]
+fn a_bound_receiver_is_its_own_in_every_scope() {
+    answers_as_node(
+        "lm_receiver_scopes",
+        include_str!("fixtures/lm_receiver/scopes.ts"),
+        include_str!("fixtures/lm_receiver/scopes.node.txt"),
+    );
+}
+
 #[test]
 fn every_kind_of_method_name_tests_its_receiver_first() {
     answers_as_node(
@@ -52,7 +63,12 @@ fn the_receiver_is_tested_in_its_own_position() {
         ("return r.slice(g());", format!("_js_m_slice({TEST}, g())")),
         (
             "return r.b.slice(g());",
-            "_js_recv(_js_get(r, \"b\"), \"slice\")".to_string(),
+            "_js_m_slice(_js_o1 if (_js_o1 := _js_get(r, \"b\")) is not None and _js_o1 is not _JS_UNDEFINED else _js_get(_js_o1, \"slice\"), g())".to_string(),
+        ),
+        // No `:=` may stand in a comprehension's iterable.
+        (
+            "return r.b.concat(g()).map((x: any) => x);",
+            "_js_m_concat(_js_recv(_js_get(r, \"b\"), \"concat\"), g())".to_string(),
         ),
         (
             "for (const k of [1]) { r.push(g()); }",
@@ -86,6 +102,21 @@ fn a_site_that_needs_no_test_keeps_its_words() {
             "{stmt}: {code}"
         );
     }
+}
+
+/// The number of a bound receiver is no difference between a function's two bodies.
+#[test]
+fn a_bound_receiver_makes_no_typed_twin() {
+    let src = "export function f(root: string, r: any, g: any): void {\n  r.b.push(g(root));\n}\n";
+    let modules = crabpot::compile_modules(
+        &[("src/a.ts", src)],
+        &lm_support::options(crabpot::Host::default(), &[]),
+    );
+    let code = modules.unwrap()[0].code.clone();
+    assert!(
+        code.contains(" := _js_get(r, \"b\"))") && !code.contains("def _f__typed"),
+        "{code}"
+    );
 }
 
 /// A host's row in the core row's place is given the tested receiver, or refuses the site.

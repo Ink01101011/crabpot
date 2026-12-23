@@ -343,12 +343,12 @@ impl<'s> Lowerer<'s> {
 }
 
 /// J90-P3: the lines with every compiler temporary (`_js_caught`, `_js_error`, `_js_fn`,
-/// `_js_arg`, `_js_t`, `_js_first`, `_js_obj`, `_js_switch`, `_js_item`, `_js_v` followed by digits, as a
+/// `_js_arg`, `_js_t`, `_js_first`, `_js_obj`, `_js_switch`, `_js_item`, `_js_v`, `_js_o` followed by digits, as a
 /// whole name) renumbered in the order it first appears: two bodies that differ only in which
 /// numbers their temporaries got are equal here.
 pub(super) fn canonical_temps(lines: &[&String]) -> Vec<String> {
-    const TEMPS: [&str; 10] = [
-        "caught", "error", "fn", "arg", "t", "first", "obj", "switch", "item", "v",
+    const TEMPS: [&str; 11] = [
+        "caught", "error", "fn", "arg", "t", "first", "obj", "switch", "item", "v", "o",
     ];
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let mut seen: HashMap<String, usize> = HashMap::new();
