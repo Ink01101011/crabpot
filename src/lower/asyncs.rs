@@ -437,7 +437,7 @@ impl<'s> Lowerer<'s> {
         let live = format!("_js_fa{n}x");
         let caught = format!("_js_fa{n}e");
         let closing = format!("_js_fa{n}c");
-        let pattern = bound.first().is_some_and(|(_, p)| p.is_some());
+        let pattern = bound.first().is_none_or(|(_, p)| p.is_some());
         let mut names = Vec::new();
         for (js, _) in &bound {
             if js.is_empty() {
@@ -463,9 +463,8 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{p}        {live} = True"));
         if pattern {
             out.push(format!(
-                "{p}        {}{} = _js_destructure({rec}.value, {})",
-                names.join(", "),
-                if names.len() == 1 { "," } else { "" },
+                "{p}        {} = _js_destructure({rec}.value, {})",
+                super::control::for_target(&names),
                 names.len()
             ));
         } else {

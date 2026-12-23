@@ -1,0 +1,63 @@
+//! J105-LM7c: four old gaps. A for-of head's array pattern of one name takes the item apart; a method an
+//! object declares itself wins over the builtin of its name, with every argument the call passed; a parameter default
+//! reads no UTF-16 view that is not written yet; a function-local class's method is one in a function above it too.
+//!
+//! Each `tests/fixtures/lm7c/<group>/<name>.ts` has a `probe()`; the `.node.txt` beside it is Node v26.13.0's
+//! answer, recorded once by running Node on the fixture (`runp.py --record` of the unit), never edited.
+mod b3_support;
+
+use std::path::Path;
+
+/// Every fixture of `group` answers as Node.
+fn agree(group: &str) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/lm7c")
+        .join(group);
+    let mut paths: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ts"))
+        .collect();
+    paths.sort();
+    assert!(!paths.is_empty(), "no fixture in {}", dir.display());
+    let mut wrong = Vec::new();
+    for path in paths {
+        let name = path.file_stem().unwrap().to_str().unwrap().to_string();
+        let src = std::fs::read_to_string(&path).unwrap();
+        let node = std::fs::read_to_string(path.with_extension("node.txt")).unwrap();
+        let file = format!("src/{name}.ts");
+        let run = std::panic::catch_unwind(|| {
+            b3_support::try_run(&format!("lm7c-{name}"), &[(&file, &src)], &name)
+        });
+        match run {
+            Ok(Ok(got)) if got.trim_end() == node.trim_end() => {}
+            Ok(Ok(got)) => wrong.push(format!("{name}: SILENT {got} where Node answers {node}")),
+            Ok(Err(e)) => wrong.push(format!("{name}: {}", e.lines().last().unwrap_or_default())),
+            Err(_) => wrong.push(format!("{name}: refused")),
+        }
+    }
+    assert!(wrong.is_empty(), "{group}:\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_pattern_of_one_name_takes_the_item_apart() {
+    agree("targets");
+}
+
+/// `for await`: the item of a head of nothing (`[]`) and of one hole or name is taken apart too.
+#[test]
+fn a_for_await_pattern_of_one_name_or_none_is_a_target() {
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        ..crabpot::Options::default()
+    };
+    for (head, target) in [("[]", "[]"), ("[,]", "_js_hole,"), ("[w]", "w,")] {
+        let src = format!(
+            "async function* g(): any {{ yield ['a']; }}\nexport async function f(): Promise<any> {{ let n = 0; for await (const {head} of g()) {{ n++; }} return n; }}\n"
+        );
+        let code = crabpot::compile(&src, "src/main.ts", &options)
+            .unwrap_or_else(|e| panic!("{head}: {e:?}"));
+        let line = format!("{target} = _js_destructure(");
+        assert!(code.contains(&line), "{head}: no `{line}` in\n{code}");
+    }
+}

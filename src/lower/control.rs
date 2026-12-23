@@ -805,7 +805,7 @@ impl<'s> Lowerer<'s> {
                 } else if exact.is_some() && !right.is_map {
                     // J87: every element is a fresh array of exactly this many items. (J91-3: a
                     // Map's entries are, but `_js_rows` walks a Map without making them.)
-                    out.push(format!("{p}for {} in {}:", names.join(", "), right.code));
+                    out.push(format!("{p}for {} in {}:", for_target(&names), right.code));
                 } else if right.is_list && !right.top {
                     // J91-2 (#341): a proven list, iterated by Python's own list iterator (as
                     // `_js_rows` iterates it), each item unpacked in the loop: a list of exactly
@@ -821,9 +821,8 @@ impl<'s> Lowerer<'s> {
                     let item = format!("_js_r{}", self.hot_tmp);
                     out.push(format!("{p}for {item} in {}:", right.code));
                     out.push(format!(
-                        "{p}    {}{} = {item} if type({item}) is list and len({item}) == {} else _js_row({item}, {}, ({}{}))",
-                        names.join(", "),
-                        if names.len() == 1 { "," } else { "" },
+                        "{p}    {} = {item} if type({item}) is list and len({item}) == {} else _js_row({item}, {}, ({}{}))",
+                        for_target(&names),
                         names.len(),
                         names.len(),
                         wanted.join(", "),
@@ -842,9 +841,8 @@ impl<'s> Lowerer<'s> {
                     // J105-CFX2 (ruling 2): `_js_rows` walks what `_js_for_of` hands back.
                     let rows = |iterable: &str| {
                         format!(
-                            "{p}for {}{} in _js_rows({iterable}, {}, ({}{})):",
-                            names.join(", "),
-                            if names.len() == 1 { "," } else { "" },
+                            "{p}for {} in _js_rows({iterable}, {}, ({}{})):",
+                            for_target(&names),
                             names.len(),
                             wanted.join(", "),
                             if wanted.len() == 1 { "," } else { "" }
@@ -1618,5 +1616,16 @@ pub(super) fn continues_to(s: &Statement<'_>, labels: &[String]) -> bool {
         Statement::ForInStatement(f) => continues_to(&f.body, labels),
         Statement::SwitchStatement(sw) => sw.cases.iter().any(|case| any(&case.consequent)),
         _ => false,
+    }
+}
+
+/// J105-LM7c: a for-of head's array pattern as a Python unpacking target: `a, b`, `a,` (one name
+/// alone would bind the whole item) and `[]` (a pattern of nothing, which Python spells no other
+/// way in a `for` head).
+pub(super) fn for_target(names: &[String]) -> String {
+    match names {
+        [] => "[]".to_string(),
+        [one] => format!("{one},"),
+        many => many.join(", "),
     }
 }
