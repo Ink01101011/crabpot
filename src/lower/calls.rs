@@ -616,7 +616,8 @@ impl<'s> Lowerer<'s> {
     /// integral float (`(a, b) => a + b`): the call's answer int-when-exact (`_js_double_out(...)`),
     /// once, where its accumulator stays the native float the arrow answers, so `_js_add`'s
     /// float+float fast path keeps every step (the wrap of each step would hand it an int and a
-    /// float instead).
+    /// float instead). J105-LM9b (M16): a `.reduce` whose row is not the core's keeps the wrap of
+    /// each step; `reduceRight` has no row (a compiled class may declare the name).
     pub(super) fn call(&mut self, c: &CallExpression<'_>) -> Py {
         // J105-AS2: the arrows a timer global of package mode is handed.
         if self.ctx.promise_model
@@ -634,7 +635,11 @@ impl<'s> Lowerer<'s> {
         }
         let reduce_cb = match strip(&c.callee) {
             Expression::StaticMemberExpression(m)
-                if matches!(m.property.name.as_str(), "reduce" | "reduceRight") =>
+                if m.property.name == "reduceRight"
+                    || m.property.name == "reduce"
+                        && dictionary::active()
+                            .method("reduce")
+                            .is_some_and(|row| row.id == "method.reduce") =>
             {
                 match c
                     .arguments
@@ -1591,7 +1596,7 @@ impl<'s> Lowerer<'s> {
                 // J89-3: `xs.sort((a, b) => t[b] - t[a] || a - b)` (or `t[a] - t[b]`) for `t` a
                 // Float64Array: a key sort when the items allow it (`_js_sort_by_f64`), else the
                 // general sort with the same comparator.
-                let by_key = if method == "sort" && c.arguments.len() == 1 {
+                let by_key = if fused == "method.sort" {
                     c.arguments[0]
                         .as_expression()
                         .and_then(|e| self.key_comparator(e))
@@ -1601,11 +1606,7 @@ impl<'s> Lowerer<'s> {
                 // J90-P: `xs.sort((a, b) => k(a) - k(b))` (or `k(b) - k(a)`) for a pure key `k`:
                 // a stable sort by the keys when every key is a number and none is NaN
                 // (`_js_sort_keyed`), else the general sort with the same comparator.
-                let keyed = if method == "sort"
-                    && !class_method
-                    && by_key.is_none()
-                    && c.arguments.len() == 1
-                {
+                let keyed = if fused == "method.sort" && !class_method && by_key.is_none() {
                     c.arguments[0]
                         .as_expression()
                         .and_then(|e| self.keyed_comparator(e))
@@ -1615,11 +1616,10 @@ impl<'s> Lowerer<'s> {
                 // J90-P2: `xs.sort((a, b) => k1(a) - k1(b) || cmpCodepoint(k2(a), k2(b)) || ...)`:
                 // stable sorts by each key, last first, when every key is a number JS holds
                 // exactly and none is NaN (a code-point key: a `str`), else the general sort.
-                let lex = if method == "sort"
+                let lex = if fused == "method.sort"
                     && !class_method
                     && by_key.is_none()
                     && keyed.is_none()
-                    && c.arguments.len() == 1
                 {
                     c.arguments[0]
                         .as_expression()
@@ -1800,7 +1800,7 @@ impl<'s> Lowerer<'s> {
                         if descending { "True" } else { "False" },
                         args[0].code
                     );
-                    let result = returned(Ret::List, code);
+                    let result = returned(ret, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1828,7 +1828,7 @@ impl<'s> Lowerer<'s> {
                             receiver.code, key, flag, args[0].code
                         )
                     };
-                    let result = returned(Ret::List, code);
+                    let result = returned(ret, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1850,7 +1850,7 @@ impl<'s> Lowerer<'s> {
                         parts.join(", "),
                         args[0].code
                     );
-                    let result = returned(Ret::List, code);
+                    let result = returned(ret, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1861,10 +1861,9 @@ impl<'s> Lowerer<'s> {
                 // code-point order (not a local) and `Set` the builtin: `_js_sort_unique(xs, cmp)`,
                 // which answers `sorted(set(xs))` for a list of `str`s and the general lowering's
                 // own `_js_m_sort([*_JsSet(xs)], cmp)` for anything else.
-                if method == "sort"
+                if fused == "method.sort"
                     && !class_method
                     && !spread
-                    && args.len() == 1
                     && simple_operand(&args[0].code)
                     && matches!(c.arguments[0].as_expression().map(strip),
                         Some(Expression::Identifier(id))
@@ -1873,7 +1872,7 @@ impl<'s> Lowerer<'s> {
                     && let Some(inner) = self.set_spread(&m.object, &receiver.code)
                 {
                     let code = format!("_js_sort_unique({inner}, {})", args[0].code);
-                    let result = returned(Ret::List, code);
+                    let result = returned(ret, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1886,10 +1885,9 @@ impl<'s> Lowerer<'s> {
                 // keys, each a key `Object.keys` answers; code-point order is `str`'s own `<`,
                 // and no two keys tie, so the order `Object.keys` gave them is gone) and the
                 // general lowering's own `_js_m_sort(_js_object_keys(o), cmp)` for anything else.
-                if method == "sort"
+                if fused == "method.sort"
                     && !class_method
                     && !spread
-                    && args.len() == 1
                     && simple_operand(&args[0].code)
                     && matches!(c.arguments[0].as_expression().map(strip),
                         Some(Expression::Identifier(id))
@@ -1898,7 +1896,7 @@ impl<'s> Lowerer<'s> {
                     && let Some(inner) = self.object_keys_of(&m.object, &receiver.code)
                 {
                     let code = format!("_js_sorted_keys({inner}, {})", args[0].code);
-                    let result = returned(Ret::List, code);
+                    let result = returned(ret, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
