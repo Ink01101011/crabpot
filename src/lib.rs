@@ -699,6 +699,7 @@ pub fn compile_modules(
     // J105-DX4: the lowering reads the host's effective dictionary (host > core) while this runs.
     let _dictionary =
         dictionary::Active::set(options.host.dictionary.as_ref().map(|l| l.dictionary));
+    let mut profile = CompileProfile::new();
     // ADLC B3 (#27): a mapped package compiles to a Python package: the package layout only.
     if !options.packages.is_empty() && options.package_root.is_none() {
         return Err(vec![
@@ -1450,12 +1451,17 @@ pub fn compile_modules(
             .zip(&programs)
             .filter(|((_, source), _)| reflective_text(source))
             .map(|((display_path, source), program)| {
+                let at = profile.now();
                 let mut lowerer = lower::Lowerer::with_assume(
                     source,
                     module_ctx_of(&ctx, display_path, &HashSet::new()),
                     types::Assume::default(),
                 );
                 lowerer.program(program);
+                if let Some(at) = at {
+                    profile.prepass.0 += 1;
+                    profile.prepass.1 += at.elapsed();
+                }
                 (*display_path, lowerer)
             })
             .collect();
@@ -1481,6 +1487,7 @@ pub fn compile_modules(
     let mut ordered: HashSet<String> = HashSet::new();
     loop {
         for _pass in 0..3 {
+            profile.passes += 1;
             for _ in 0..MAX_COMPILE_ROUNDS {
                 settled.clear();
                 let mut proved: HashMap<String, HashMap<String, types::Fact>> = HashMap::new();
@@ -1492,9 +1499,14 @@ pub fn compile_modules(
                     let mut assume = types::Assume::default();
                     let mut rounds = 0;
                     let (lowerer, body) = loop {
+                        let at = profile.now();
                         let mut lowerer =
                             lower::Lowerer::with_assume(source, module_ctx.clone(), assume.clone());
                         let body = lowerer.program(program);
+                        if let Some(at) = at {
+                            profile.lowerings.0 += 1;
+                            profile.lowerings.1 += at.elapsed();
+                        }
                         let next = lowerer.next_assume();
                         rounds += 1;
                         if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
@@ -1544,11 +1556,37 @@ pub fn compile_modules(
             );
             // J105-RF2: two plans that promote every literal lower alike, whatever else they list.
             let replan = !(plan.promote_all && ctx.reflect.promote_all) && plan != *ctx.reflect;
+            let prev_plan = ctx.reflect.clone();
             if plan != *ctx.reflect {
                 ctx.reflect = Arc::new(plan);
             }
             if !stale && !replan {
                 break;
+            }
+            profile.replans += usize::from(replan);
+            if profile.on && replan {
+                eprintln!(
+                    "crabpot: profile: replan: plan was promote_all={} literals={} causes={:?}; now promote_all={} literals={} causes={:?}",
+                    prev_plan.promote_all,
+                    prev_plan.literals.len(),
+                    prev_plan.causes,
+                    ctx.reflect.promote_all,
+                    ctx.reflect.literals.len(),
+                    ctx.reflect.causes
+                );
+                for ((path, source), (l, _, _)) in sources.iter().zip(&settled) {
+                    if !l.reflect_sites.is_empty() {
+                        eprintln!(
+                            "crabpot: profile: replan: {path} has {} reflective site(s){}",
+                            l.reflect_sites.len(),
+                            if reflective_text(source) {
+                                ""
+                            } else {
+                                ", not in the pre-pass"
+                            }
+                        );
+                    }
+                }
             }
             for (path, m) in ctx.modules.iter_mut() {
                 if let Some(writes) = let_writes.get(path) {
@@ -1673,7 +1711,11 @@ pub fn compile_modules(
         let layout = layouts.get(*display_path);
         let depth = layout.map_or(0, |l| l.package().len());
         let wrap = esm_scope.contains(*display_path);
+        let at = profile.now();
         let code = emit(source, display_path, options, depth, &lowerer, &body, wrap);
+        if let Some(at) = at {
+            profile.emit += at.elapsed();
+        }
         let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
         let digest = Sha256::digest(source.as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
@@ -1705,6 +1747,7 @@ pub fn compile_modules(
             selected_rows,
         });
     }
+    profile.report();
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -2045,6 +2088,50 @@ fn program_trailer(
 /// J103-U6 (B5): the imported name of an import entry (`a` of a renamed import's `a as b`).
 fn imported_name(entry: &str) -> &str {
     entry.split_once(" as ").map_or(entry, |(name, _)| name)
+}
+
+/// J105-CPU: where `compile_modules` spends its time, printed to stderr when
+/// `CRABPOT_PROFILE_COMPILE` is set (never on by default; the output does not change).
+#[derive(Default)]
+struct CompileProfile {
+    on: bool,
+    start: Option<std::time::Instant>,
+    prepass: (usize, std::time::Duration),
+    lowerings: (usize, std::time::Duration),
+    passes: usize,
+    replans: usize,
+    emit: std::time::Duration,
+}
+
+impl CompileProfile {
+    fn new() -> Self {
+        let on = std::env::var_os("CRABPOT_PROFILE_COMPILE").is_some();
+        CompileProfile {
+            on,
+            start: on.then(std::time::Instant::now),
+            ..Default::default()
+        }
+    }
+
+    fn now(&self) -> Option<std::time::Instant> {
+        self.on.then(std::time::Instant::now)
+    }
+
+    fn report(&self) {
+        if let Some(start) = self.start {
+            eprintln!(
+                "crabpot: profile: total {:?}; reflect pre-pass {} lowering(s) {:?}; {} pass(es), {} replan(s), {} lowering(s) {:?}; emit {:?}",
+                start.elapsed(),
+                self.prepass.0,
+                self.prepass.1,
+                self.passes,
+                self.replans,
+                self.lowerings.0,
+                self.lowerings.1,
+                self.emit
+            );
+        }
+    }
 }
 
 /// The Python module a TypeScript path compiles to: its file stem.
