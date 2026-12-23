@@ -472,7 +472,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   | `len({x})` | `array` | `value` | none | |
   | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})` | `array` | `statement` | 1 | the receiver is a pure read (it is written more than once), and the items keep JS's order (below) |
   | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend({*})` | `array` | `statement` | 2 or more | as for one item |
-  | `{0} in {x}` | `array` | `call` | a string | the receiver or the argument is a pure read (Python evaluates the argument first) |
+  | `{0} in {x}` | `array` | `call` | a string | the receiver or the argument is a pure read, and neither changes the other (below: Python evaluates the argument first) |
   | `{x}.startswith({0})`, `{x}.endswith({0})` | `string` | `call` | a string | the argument is an ASCII literal (then a code point is a code unit) |
   | `{x}.{strip}({chars})` | `string` | `call` | any, the literal `""` | the first argument is a regex literal that takes a run of listed ASCII characters off an end: `/^[C]+/` is `lstrip`, `/[C]+$/` is `rstrip`, `/^[C]+\|[C]+$/g` is `strip` |
   | `_js_b_format({x}, "b")`, `"o"`, `"d"`, `"x"` | `index` | `call` | the literal `2`, `8`, `10`, `16` | |
@@ -488,6 +488,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
     fixed the items are bound first (`_js_v1 = f()`, or the tuple of them, on the line before), else the row
     does not hold and `method.push.array` writes the site. The guarded store of a loop (`hot_stmt`) does the
     same.
+  - `{0} in {x}` is written where both operands are quiet or one of them is fixed.
 
   A new template that writes an operand twice, or in another order than JS, needs the same test, and a hand
   case whose other operand mutates, freezes or reassigns it.

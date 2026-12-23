@@ -26,6 +26,15 @@ fn a_push_evaluates_its_items_before_it_tests_the_array() {
     );
 }
 
+#[test]
+fn an_includes_evaluates_the_array_before_the_argument() {
+    answers_as_node(
+        "lm_order_includes",
+        include_str!("fixtures/lm_order/includes.ts"),
+        include_str!("fixtures/lm_order/includes.node.txt"),
+    );
+}
+
 /// The Python of `stmt` in a function of an unproven `r` and a function `g`.
 fn body(stmt: &str) -> String {
     let src = format!(
@@ -78,5 +87,18 @@ fn an_item_that_runs_code_is_bound_first() {
     ] {
         let code = body(stmt);
         assert!(code.contains(&words), "{stmt}: no {words} in {code}");
+    }
+}
+
+#[test]
+fn an_includes_is_in_where_neither_side_changes_the_other() {
+    for (stmt, words) in [
+        ("return xs.includes(s);", "s in xs"),
+        ("return ys.includes(s);", "s in ys"),
+        ("return xs.includes(`${g()}`);", " in xs"),
+        ("return ys.includes(`${g()}`);", "_js_m_includes(ys, "),
+    ] {
+        let code = body(stmt);
+        assert!(code.contains(words), "{stmt}: no {words} in {code}");
     }
 }

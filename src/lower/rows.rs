@@ -423,7 +423,15 @@ impl Lowerer<'_> {
                             && call.receiver.is_some_and(|e| self.fixed(e, r)))
             }
             Need::NamedReceiver => super::is_name(&r.code),
-            Need::EitherPure => r.pure || args.first().is_some_and(|a| a.pure),
+            // J105-LMF2: Python evaluates the argument first. Both are quiet, or one reads the same
+            // whatever the other runs.
+            Need::EitherPure => args.first().is_some_and(|a| {
+                let fixed = |e: Option<&Expression<'_>>, py| e.is_some_and(|e| self.fixed(e, py));
+                (r.pure || a.pure)
+                    && (quiet(r) && quiet(a)
+                        || fixed(call.receiver, r)
+                        || fixed(call.args.first().and_then(|a| a.as_expression()), a))
+            }),
             Need::AsciiLiteral => matches!(
                 call.args.first().and_then(|a| a.as_expression()).and_then(literal),
                 Some((LitKind::String, Some(LitValue::Str(s)))) if s.is_ascii()

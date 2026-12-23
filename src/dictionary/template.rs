@@ -28,7 +28,8 @@ pub enum Need {
     PureReceiver,
     /// The receiver is written more than once and must be a name.
     NamedReceiver,
-    /// The operands are written in the other order: evaluating one of them has no effect.
+    /// The operands are written in the other order: neither has an effect the other can see
+    /// (J105-LMF2: both are quiet, or one is a literal or a name nothing assigns).
     EitherPure,
     /// Argument 0 is written as an ASCII string literal.
     AsciiLiteral,
