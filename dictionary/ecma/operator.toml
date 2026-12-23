@@ -112,6 +112,18 @@ why     = "two proven booleans compare by value in both languages"
 # ---- unary + (ToNumber) and void ---------------------------------------------------------------
 
 [[meaning]]
+id      = "op.loose-ne.null"
+js      = "op:!="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+emit    = "not"
+py      = "_js_is_nullish"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.null.jsonl"
+status  = "verified"
+why     = "not of IsLooselyEqual against null or undefined: false of the two themselves, true of every other value (0, '', false, NaN, [])"
+
+[[meaning]]
 id      = "op.unary-plus"
 js      = "op:unary+"
 py      = "_js_pos"
@@ -147,6 +159,17 @@ node    = "26.13.0"
 proof   = "proofs/op.truthy.jsonl"
 status  = "verified"
 why     = "ToBoolean: false, 0, -0, NaN, '', null and undefined are falsy; every object ([] and {} too) truthy, a BigInt falsy only as 0n"
+
+[[meaning]]
+id      = "op.not"
+js      = "op:!"
+emit    = "not"
+py      = "_js_truthy"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.not.jsonl"
+status  = "verified"
+why     = "not of ToBoolean: true of false, 0, -0, NaN, '', null, undefined and 0n only; an object is never falsy; the site is not of what the op:truthy row says there"
 
 # ---- ** (Number::exponentiate, BigInt::exponentiate) ---------------------------------------------
 
@@ -532,7 +555,8 @@ why     = "BigInt::bitwiseNOT: -x - 1n, exact at any size"
 
 # ---- strict equality: === and !== (IsStrictlyEqual) --------------------------------------------
 # J105-LM5b (M22). `null` and `undefined` written as such are asked for on the right (`null === x` is the site
-# `x === null`: reading the literal has no effect). `a !== b` with no `op:!==` row is `not` of the `op:===` row.
+# `x === null`: reading the literal has no effect). `a !== b` is `not` of the `op:===` row (`op.strict-ne`,
+# `emit = "not"`), but for the guarded `op:!==` rows.
 # One proven string is enough for Python's `==` here (J105-LM5d), never for `op:==` (`"1" == 1`); the row is asked
 # with the string on the right, whichever side it stands on. The lowering writes the general row itself as Python
 # `==` where both are booleans.
@@ -606,6 +630,17 @@ node    = "26.13.0"
 proof   = "proofs/op.strict-eq.same-number.jsonl"
 status  = "verified"
 why     = "two proven numbers: JS === is IEEE equality (NaN unequal to itself, -0 equal to 0), as Python == of two doubles"
+
+[[meaning]]
+id      = "op.strict-ne"
+js      = "op:!=="
+emit    = "not"
+py      = "_js_strict_eq"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.jsonl"
+status  = "verified"
+why     = "not of IsStrictlyEqual, as JS defines !==: NaN !== NaN, -0 not !== 0, no conversion; the site is not of what the op:=== row says there"
 
 [[meaning]]
 id      = "op.strict-ne.null"

@@ -82,7 +82,7 @@ pub const OPERATORS: &[(&str, usize, bool)] = &[
     ("delete", 1, true),
     ("unary-", 1, true),
     ("~", 1, true),
-    ("!", 1, false),
+    ("!", 1, true),
     ("<", 2, true),
     ("<=", 2, true),
     (">", 2, true),
@@ -372,6 +372,8 @@ pub enum Emit {
     Call,
     Value,
     Binop,
+    /// J105-LM5d: `not py(operands)`, an operator row only.
+    Not,
     /// J105-LM7 (T): `py` is a text of the fixed list `template::TEMPLATES`.
     Template,
 }
@@ -1590,6 +1592,15 @@ fn check_meaning(
                 return Err(row(BINOP_OPERANDS.to_string()));
             }
         }
+        Emit::Not => {
+            let helper = raw.py.as_deref().is_none_or(|py| py.starts_with("_js_"));
+            if !op || !helper || verified && returns != Some(Returns::Boolean) {
+                return Err(row(
+                    "emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+                        .to_string(),
+                ));
+            }
+        }
         Emit::Value => {
             let (_, row_max) = arity.unwrap_or((0, 0));
             let max = row_max.min(guard.arity.1);
@@ -2627,6 +2638,17 @@ mod tests {
         binop_without_types,
         "binop-without-types.toml",
         "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    // J105-LM5d: `not` writes `not helper(...)`, a boolean, at an operator's site.
+    bad!(
+        not_of_a_method,
+        "not-of-a-method.toml",
+        "crabpot: dictionary: not-of-a-method.toml: row method.includes: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+    );
+    bad!(
+        not_of_a_value,
+        "not-of-a-value.toml",
+        "crabpot: dictionary: not-of-a-value.toml: row op.not: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
     );
     // J105-LM5d: one proven string is enough for `===` only: `"1" == 1` holds in JS.
     bad!(

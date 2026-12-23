@@ -97,7 +97,8 @@ impl<'s> Lowerer<'s> {
                     };
                     match self.pick_op(op, &operands, b.span) {
                         rows::OpPick::None | rows::OpPick::Base(_) => {}
-                        rows::OpPick::Row(row) if !negate && row.id == "op.loose-eq.null" => {}
+                        rows::OpPick::Row(row)
+                            if matches!(&*row.id, "op.loose-eq.null" | "op.loose-ne.null") => {}
                         rows::OpPick::Row(row) => {
                             let lit = self.expr(literal);
                             let both = if left_first {
@@ -108,7 +109,21 @@ impl<'s> Lowerer<'s> {
                             return self.write_op(row, both, b.span);
                         }
                     }
-                    return match self.pick_nullish(&value, other, b.span) {
+                    // `x != null` is `not` of the `op:==` row, unless a row of `op:!=` says something else.
+                    let own = match negate.then(|| self.pick_nullish("!=", &value, other, b.span)) {
+                        Some(rows::OpPick::Row(row))
+                            if !rows::negation_of(row, "_js_is_nullish") =>
+                        {
+                            Some(row)
+                        }
+                        _ => None,
+                    };
+                    let negate = negate && own.is_none();
+                    let pick = match own {
+                        Some(row) => rows::OpPick::Row(row),
+                        None => self.pick_nullish("==", &value, other, b.span),
+                    };
+                    return match pick {
                         rows::OpPick::None => {
                             self.refuse(b.span, "loose equality other than == null")
                         }
@@ -454,7 +469,7 @@ impl<'s> Lowerer<'s> {
     }
 
     /// The row of `===` / `!==` for two lowered operands (J105-LM5b, M22), and whether its answer is to be
-    /// negated: `a !== b` is `!(a === b)`, so where no `op:!==` row holds the `op:===` one answers.
+    /// negated: `a !== b` is `!(a === b)`, so where only `op:!==`'s own `not` row holds the `op:===` one answers.
     fn pick_strict(
         &mut self,
         operands: &[(&Py, Option<&Expression<'_>>)],
@@ -464,6 +479,7 @@ impl<'s> Lowerer<'s> {
         if negate {
             match self.pick_strict_op("!==", operands, span) {
                 rows::OpPick::None => {}
+                rows::OpPick::Base(row) if rows::negation_of(row, "_js_strict_eq") => {}
                 row => return (row, false),
             }
         }
@@ -536,9 +552,17 @@ impl<'s> Lowerer<'s> {
             // double, and two bools (J87), compare by value in both languages, through `_js_num`.
             rows::OpPick::Base(row)
                 if row.helper() == "_js_strict_eq"
-                    && ((l.is_num && r.is_num) || (l.is_bool && r.is_bool)) =>
+                    && (l.is_str
+                        || r.is_str
+                        || (l.is_num && r.is_num)
+                        || (l.is_bool && r.is_bool)) =>
             {
-                let (l, r) = (js_num(l), js_num(r));
+                // A string still optimistic (`never() === x`) proves nothing to a row (dictionary.md 3).
+                let (l, r) = if l.is_str || r.is_str {
+                    (l, r)
+                } else {
+                    (js_num(l), js_num(r))
+                };
                 let op = if negate { "!=" } else { "==" };
                 return Py::boolean(format!("{} {op} {}", l.at(CMP + 1), r.at(CMP + 1)), CMP);
             }
@@ -723,8 +747,20 @@ impl<'s> Lowerer<'s> {
             UnaryOperator::LogicalNot => {
                 self.allow_async_read(&u.argument);
                 let value = self.peek(&u.argument);
-                let value = self.truthy(value, &u.argument);
-                Py::boolean(format!("not {}", value.at(NOT)), NOT)
+                // J105-LM5d: `!x` is `not` of the tested value (the `op:truthy` row's say), unless a row of `op:!`
+                // says something else.
+                match self.pick_op("!", &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => self.refuse(u.span, "operator !"),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row)
+                        if !rows::negation_of(row, "_js_truthy") =>
+                    {
+                        self.write_op(row, vec![value], u.span)
+                    }
+                    _ => {
+                        let value = self.truthy(value, &u.argument);
+                        Py::boolean(format!("not {}", value.at(NOT)), NOT)
+                    }
+                }
             }
             UnaryOperator::UnaryNegation => {
                 // J86: only a non-zero literal is negated in place; anything else may be 0 (whose

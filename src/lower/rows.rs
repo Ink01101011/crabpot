@@ -21,7 +21,7 @@ use oxc_ast::ast::*;
 use oxc_span::Span;
 
 use super::{
-    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of, returned,
+    ADD, ATOM, CMP, Lowerer, MUL, NOT, Py, js_num, len_idx, py_str, receiver_ret, ret_of, returned,
     row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
@@ -588,6 +588,7 @@ impl Lowerer<'_> {
                 }
                 None => py.to_string(),
             },
+            Emit::Not => unreachable!("the loader allows not on op: rows only"),
             Emit::Call | Emit::Binop => {
                 let mut all: Vec<String> = Vec::new();
                 // J105-RFX (TF2R m1, merge of TF2 #94): `null_proto_text_arg` keeps RF's original
@@ -940,6 +941,13 @@ pub(super) enum OpPick {
     Row(&'static Meaning),
 }
 
+/// J105-LM5d: `row` says `not <helper>(operands)`, `helper` the core's word of the operator that JS defines this one
+/// as the negation of (`a !== b` is `!(a === b)`). The lowering then writes `not` of what THAT operator's row says at
+/// the site, so a host's row of `===`, of `== null` or of `truthy` also has its say in the negated form.
+pub(super) fn negation_of(row: &Meaning, helper: &str) -> bool {
+    row.status == Status::Verified && row.emit == Emit::Not && row.helper() == helper
+}
+
 impl Lowerer<'_> {
     /// J105-OP1: choose the row of `op:<op>` for an operator site whose operands are already lowered
     /// (left to right, as JS evaluates them). Each operand's proven fact and, when it is written as
@@ -967,14 +975,20 @@ impl Lowerer<'_> {
         self.pick_op_site(op, args.collect(), right, span)
     }
 
-    /// J105-LM5b (M22): the row of `==` that answers `value == null` (`value` lowered from `e`). `null` and
+    /// J105-LM5b (M22): the row of `==` (`op`, or `!=`) that answers `value == null` (`value` lowered from `e`). `null` and
     /// `undefined`, on either side, are the one site `x == null`: IsLooselyEqual tells neither apart.
-    pub(super) fn pick_nullish(&mut self, value: &Py, e: &Expression<'_>, span: Span) -> OpPick {
+    pub(super) fn pick_nullish(
+        &mut self,
+        op: &str,
+        value: &Py,
+        e: &Expression<'_>,
+        span: Span,
+    ) -> OpPick {
         let null = ArgSite {
             values: LitKind::Null.values(),
             literal: Some((LitKind::Null, None)),
         };
-        self.pick_op_site("==", vec![operand_site(value, Some(e)), null], None, span)
+        self.pick_op_site(op, vec![operand_site(value, Some(e)), null], None, span)
     }
 
     /// J105-LM5d: `pick_op` of `===` / `!==`, which mean the same with their operands exchanged: a row guarded by
@@ -1076,6 +1090,10 @@ impl Lowerer<'_> {
             Emit::Call => {
                 let all: Vec<String> = operands.into_iter().map(|o| o.code).collect();
                 (format!("{py}({})", all.join(", ")), ATOM)
+            }
+            Emit::Not => {
+                let all: Vec<String> = operands.into_iter().map(|o| o.code).collect();
+                (format!("not {py}({})", all.join(", ")), NOT)
             }
             Emit::Value => match operands.into_iter().next() {
                 Some(o) if !o.pure => (format!("({}, {py})[1]", o.code), ATOM),

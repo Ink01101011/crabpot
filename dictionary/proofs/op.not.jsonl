@@ -1,0 +1,18 @@
+{"id": "zero", "args": [0]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "empty", "args": [""]}
+{"id": "text", "args": ["0"]}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "array", "args": [[]]}
+{"id": "object", "args": [{}]}
+{"id": "zero-bigint", "args": [{"$": "bigint", "v": "0"}]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "2"}]}
+{"id": "true", "args": [true]}
+{"id": "every", "program": "const f = (x: any) => [!x, !!x, !!!x]; const out: any[] = []; for (const v of [undefined, null, 0, -0, NaN, \"\", \" \", false, true, [], {}, 0n, 1n, () => 0, new Map(), Symbol(\"s\")]) { const x: any = v; out.push(f(x)); } result = out;"}
+{"id": "typed", "program": "const s = [\"a\", \"b\"].join(\"\"); const e = s.slice(5); const n = s.length; const b = n > 1; result = [!s, !e, !n, !b, !(n - 2), !!e, !(s === \"ab\")];"}
+{"id": "missing", "program": "const o: any = { a: 0 }; const xs: any[] = [\"\"]; result = [!o.a, !o.b, !xs[0], !xs[4]];"}
+{"id": "effects", "program": "let k = 0; const g = (): any => { k += 1; return k > 1 ? \"\" : k; }; result = [!g(), !g(), k];"}
+{"id": "mixed", "program": "const f = (x: any, y: any) => [!x && !y, !x || !y, !(x && y), !x === !y, -(!x as any), !x + \"!\"]; result = [f(0, 1), f(\"\", null), f([], {})];"}
+{"id": "loop", "program": "let left: any = 3; let n = 0; while (!(left === 0)) { left -= 1; if (!left) { n += 10; } n += 1; } result = [n, left];"}

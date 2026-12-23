@@ -44,7 +44,7 @@ fn verify(tools: &Tools, id: &str, keys: &str, cases: &str) -> Outcome {
     out
 }
 
-/// The site of the row under test, `!(new Map(...))`, is the lowering's own code and chose no row; its
+/// The site of the row under test, `!(new Map(...))`, chose the core's own rows, no narrower than it; its
 /// operand `new Map(...)` is a row of its own, which says nothing of the site: the case fails, a generated one
 /// too.
 #[test]
@@ -55,12 +55,7 @@ fn a_case_answered_by_an_unrelated_row_fails() {
             format!("{{\"id\": \"h{i}\", \"args\": [{{\"$\": \"map\", \"v\": [[{i}, 1]]}}]}}\n")
         })
         .collect();
-    let out = verify(
-        &tools,
-        "op.not",
-        "js = \"op:!\"\npy = \"_js_truthy\"",
-        &hand,
-    );
+    let out = verify(&tools, "t.not", "js = \"op:!\"\npy = \"_js_truthy\"", &hand);
     let unselected: Vec<&str> = out
         .failures
         .iter()
