@@ -2173,8 +2173,8 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-LM2 (M15): the core row of `new <name>(...)` written with `args` arguments (a spread
-    /// counts as one: `args_py` refuses it). `None` when a host's row replaces it or reads what
-    /// only `pick` knows: `pick_new` chooses and writes that one.
+    /// counts as one: `args_py` refuses it), whatever its `arity` says of the count. `None` when a
+    /// host's row replaces it or reads what only `pick` knows: `pick_new` chooses and writes that one.
     pub(super) fn new_row(&self, name: &str, args: usize) -> Option<&'static Meaning> {
         let d = dictionary::active();
         let unknown = ArgSite {
@@ -2192,14 +2192,21 @@ impl<'s> Lowerer<'s> {
             .filter(|row| !row.override_ && !d.typed(name))
     }
 
-    /// J105-LM2 (M15): `n` refused with the text of the `refuse` row that holds at `new <name>(...)`,
-    /// before its arguments are lowered.
+    /// J105-LM2 (M15): `n` refused before its arguments are lowered: with the text of the `refuse` row that
+    /// holds at `new <name>(...)`, or (J105-LMF3) for a count outside the `arity` of the row that does.
     fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
-        let row = self
-            .new_row(name, n.arguments.len())
-            .filter(|row| row.status == Status::Refuse)?;
+        let count = n.arguments.len();
+        let row = self.new_row(name, count)?;
+        let (min, max) = row.min_max();
+        let why = if row.status == Status::Refuse {
+            row.why.clone()
+        } else if count < min || count > max {
+            format!("argument count for new {name}")
+        } else {
+            return None;
+        };
         self.rows.selected.push((n.span, row.id.clone()));
-        Some(self.refuse(n.span, row.why.clone()))
+        Some(self.refuse(n.span, why))
     }
 
     pub(super) fn new_expr(&mut self, n: &NewExpression<'_>) -> Py {

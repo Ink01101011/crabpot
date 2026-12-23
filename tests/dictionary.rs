@@ -273,8 +273,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 id == "global.eval.value"
                     || id == "global.Float64Array.new"
                     || LM_STATICS.contains(&id.as_str())
-                    || id.starts_with("object.prototype.__")
-                    || (id.starts_with("global.") && id.ends_with(".new.many")),
+                    || id.starts_with("object.prototype.__"),
                 "{id}"
             );
             continue;
