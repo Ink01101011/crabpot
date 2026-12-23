@@ -302,7 +302,7 @@ key"). They are lists:
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"` | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
+| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
 | `proto` | string | for `builtin-methods` | The prototype the names belong to (`String`, `Array`, `Map/Set`, `RegExp`, `Number`, `Function`, `Object`, `Buffer`) |
 | `names` | array of strings | always | The names, in today's order |
 | `node` | string | always | The Node version the list was checked against (5.6) |
@@ -315,6 +315,18 @@ names = ["__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__"
          "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
          "toString", "valueOf"]
 ```
+
+**N — the names kinds of job LM** (J105-LM0c), in `dictionary/ecma/names.toml`. Each holds one list of
+the lowering's Rust code; `Dictionary::is_listed(kind, name)` reads it. A list may be empty: its Rust list
+has not moved yet (J105-LM6). None takes `proto`. Their Node checks are in 5.6.
+
+| `kind` | A name is written | Meaning |
+|---|---|---|
+| `node-globals` | an identifier | every identifier-named property of `globalThis` and its prototype chain, in an ES module: a reference to one always resolves |
+| `scoped-globals` | an identifier | a mapped global a block binding of the same name may still shadow (J105-NGX) |
+| `this-arg-callbacks` | an identifier | an `Array.prototype` method whose second argument is the callback's `this` |
+| `legacy-html` | an identifier | an HTML method of `String.prototype` (Annex B), a name no other listed prototype has |
+| `pure-builtins` | `Ns.name`, a constant, or `Ns.name()`, a call; `Ns` one of `Array`, `Math`, `Number`, `Object`, `String` | reading the constant, or calling the function on any value, has no effect and does not throw. The two forms are apart: `Number.isInteger()` says nothing of a read of `Number.isInteger` |
 
 ### 2.7 The row forms of job LM (J105-LM0a)
 
@@ -1113,6 +1125,17 @@ the base `_js_in` and `_js_delete` test for:
 `__proto__`, and checks `object-prototype` equals the runtime's `_JS_OBJECT_PROTO_NAMES`. A difference is
 reported (exit 1). Adding a name to `builtin-methods` only adds refusals of method reads; removing one
 needs a reason in the row file.
+
+J105-LM0c (N): the script runs as an ES module file, because `node -e` adds the builtin modules (`fs`,
+`path`, ...) to `globalThis`. A `node-globals`, `this-arg-callbacks` or `legacy-html` list that has names
+must be exactly Node's set, both ways (`missing: <name>` names what it leaves out): the identifier-named
+properties of `globalThis`'s prototype chain; the `Array.prototype` functions that call a callback with
+their second argument as `this`; the `String.prototype` functions that answer `<tag>x</tag>`, and no other
+listed prototype has the name. Each `scoped-globals` name must be one a strict block may bind and the `js`
+of a core global row (whose proof holds Node's answer: `self` is such a row, and no global of Node). A
+`pure-builtins` constant must be an own, non-writable, non-configurable primitive; a call must take an
+argument and answer the same primitive twice for each of seven probe values, two of them Proxies none
+of whose traps may run (a revoked Proxy is not probed: `Array.isArray` throws on one).
 
 ---
 

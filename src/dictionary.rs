@@ -88,6 +88,10 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         include_str!("../dictionary/ecma/math.toml"),
     ),
     (
+        "ecma/names.toml",
+        include_str!("../dictionary/ecma/names.toml"),
+    ),
+    (
         "ecma/number.toml",
         include_str!("../dictionary/ecma/number.toml"),
     ),
@@ -428,12 +432,50 @@ struct RawMeaning {
     bind: Option<Vec<String>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum NamesKind {
     BuiltinMethods,
     ObjectPrototype,
     ReservedGlobals,
+    /// J105-LM0c (N): every identifier-named property of `globalThis` and its prototype chain.
+    NodeGlobals,
+    /// J105-LM0c (N): globals a kept block binding may shadow (J105-NGX).
+    ScopedGlobals,
+    /// J105-LM0c (N): the array methods whose second argument is the callback's `this`.
+    ThisArgCallbacks,
+    /// J105-LM0c (N): `String.prototype`'s HTML methods (Annex B).
+    LegacyHtml,
+    /// J105-LM0c (N): builtin constants (`Math.PI`) and calls (`Array.isArray()`) with no effect.
+    PureBuiltins,
+}
+
+impl NamesKind {
+    /// The `kind` value as written in a list.
+    pub fn name(self) -> &'static str {
+        match self {
+            NamesKind::BuiltinMethods => "builtin-methods",
+            NamesKind::ObjectPrototype => "object-prototype",
+            NamesKind::ReservedGlobals => "reserved-globals",
+            NamesKind::NodeGlobals => "node-globals",
+            NamesKind::ScopedGlobals => "scoped-globals",
+            NamesKind::ThisArgCallbacks => "this-arg-callbacks",
+            NamesKind::LegacyHtml => "legacy-html",
+            NamesKind::PureBuiltins => "pure-builtins",
+        }
+    }
+}
+
+/// J105-LM0c (N): the namespaces a `pure-builtins` name may stand in (`dict verify` reads and calls
+/// the names, so none may reach the host).
+const PURE_NAMESPACES: &[&str] = &["Array", "Math", "Number", "Object", "String"];
+
+/// J105-LM0c (N): a `pure-builtins` name: `Ns.name` (a constant) or `Ns.name()` (a call).
+fn pure_builtin_name(name: &str) -> bool {
+    name.strip_suffix("()")
+        .unwrap_or(name)
+        .split_once('.')
+        .is_some_and(|(ns, member)| PURE_NAMESPACES.contains(&ns) && is_ident(member))
 }
 
 #[derive(Deserialize)]
@@ -568,6 +610,8 @@ pub struct Dictionary {
     builtin_methods: HashSet<String>,
     object_proto: HashSet<String>,
     reserved_globals: HashSet<String>,
+    /// J105-LM0c (N): the names of each list kind job LM added (`is_listed`).
+    listed: HashMap<NamesKind, HashSet<String>>,
     /// J105-GE1: every row of a phrase (its `js` text), guarded or not, verified or `refuse`.
     by_js: HashMap<String, Vec<usize>>,
     /// J105-MO1: every module a `node:` row group holds rows of (`node/<module>.toml`).
@@ -671,6 +715,13 @@ impl Dictionary {
     /// `name` is in a `reserved-globals` list (`is_mapped_global`'s literal names).
     pub fn is_reserved_global(&self, name: &str) -> bool {
         self.reserved_globals.contains(name)
+    }
+
+    /// J105-LM0c (N): `name` is in a list of `kind`, one of the kinds job LM added (`node-globals`,
+    /// `scoped-globals`, `this-arg-callbacks`, `legacy-html`, `pure-builtins`; the three older
+    /// kinds have their own readers above).
+    pub fn is_listed(&self, kind: NamesKind, name: &str) -> bool {
+        self.listed.get(&kind).is_some_and(|set| set.contains(name))
     }
 }
 
@@ -1423,10 +1474,10 @@ fn check_names(raw: RawNames, file: &str) -> Result<Names, String> {
                 PROTOS.join(", ")
             ));
         }
-        (NamesKind::ObjectPrototype | NamesKind::ReservedGlobals, Some(_)) => {
+        (NamesKind::BuiltinMethods, Some(_)) | (_, None) => {}
+        (_, Some(_)) => {
             return Err("names: proto is for builtin-methods lists only".to_string());
         }
-        _ => {}
     }
     if raw.node != NODE {
         return Err(format!(
@@ -1436,6 +1487,26 @@ fn check_names(raw: RawNames, file: &str) -> Result<Names, String> {
     }
     if let Some(name) = raw.names.iter().find(|n| n.is_empty()) {
         return Err(format!("names: {name:?} is not a name"));
+    }
+    // J105-LM0c (N): how a list of the newer kinds writes its names.
+    let (written, how): (fn(&str) -> bool, String) = match raw.kind {
+        NamesKind::BuiltinMethods | NamesKind::ObjectPrototype | NamesKind::ReservedGlobals => {
+            (|_| true, String::new())
+        }
+        NamesKind::PureBuiltins => (
+            pure_builtin_name,
+            format!(
+                "Ns.name (a constant) or Ns.name() (a call), Ns one of {}",
+                PURE_NAMESPACES.join(", ")
+            ),
+        ),
+        _ => (is_ident, "an identifier".to_string()),
+    };
+    if let Some(name) = raw.names.iter().find(|n| !written(n)) {
+        return Err(format!(
+            "names: {name:?}: a {} name is {how}",
+            raw.kind.name()
+        ));
     }
     Ok(Names {
         kind: raw.kind,
@@ -1589,6 +1660,7 @@ impl Dictionary {
                 NamesKind::BuiltinMethods => &mut self.builtin_methods,
                 NamesKind::ObjectPrototype => &mut self.object_proto,
                 NamesKind::ReservedGlobals => &mut self.reserved_globals,
+                newer => self.listed.entry(newer).or_default(),
             };
             set.extend(list.names.iter().cloned());
         }
@@ -2341,7 +2413,7 @@ mod tests {
     bad!(
         names_unknown_kind,
         "names-unknown-kind.toml",
-        "crabpot: dictionary: names-unknown-kind.toml: names: unknown variant `globals`, expected one of `builtin-methods`, `object-prototype`, `reserved-globals` in `kind`"
+        "crabpot: dictionary: names-unknown-kind.toml: names: unknown variant `globals`, expected one of `builtin-methods`, `object-prototype`, `reserved-globals`, `node-globals`, `scoped-globals`, `this-arg-callbacks`, `legacy-html`, `pure-builtins` in `kind`"
     );
     bad!(
         names_no_proto,

@@ -1988,13 +1988,19 @@ pub fn check_checkout(dir: &Path) -> Result<(), String> {
 
 // ---- the `[[names]]` lists (spec 5.6) ---------------------------------------------------------
 
-/// Node's side of 5.6, run once for every list: the problems of each list, one tab-separated line
+/// Node's side of 5.6, run once for every list, as an ES module file (`node -e` adds the builtin
+/// modules, `fs` and the rest, to `globalThis`; a module of a program does not see them): the problems of each list, one tab-separated line
 /// per list (`index`, the problems joined with `,`, how many of Node's own names the list leaves out).
 /// A `builtin-methods` name must be an own function of its prototype (`constructor` counts); an
 /// `object-prototype` list must be `Object.prototype`'s own names plus `__proto__`; a
-/// `reserved-globals` name must be a property of `globalThis`.
+/// `reserved-globals` name must be a property of `globalThis`. J105-LM0c (N): a
+/// `scoped-globals` name must be one a strict block may bind (and a global row's, checked below:
+/// `self` is mapped though Node has no such global); a `node-globals`, `this-arg-callbacks` or `legacy-html` list that has names
+/// must be exactly what Node answers (an empty one is not filled yet); a `pure-builtins` constant must
+/// be a primitive no program can change, and a call must answer without running any code of its
+/// argument (every trap of a Proxy is watched), twice the same.
 const NAMES_SCRIPT: &str = r#"
-const lists = JSON.parse(process.argv[1]);
+const lists = JSON.parse(process.argv[2]);
 const protos = {
   String: [String.prototype], Array: [Array.prototype], 'Map/Set': [Map.prototype, Set.prototype],
   RegExp: [RegExp.prototype], Number: [Number.prototype], Function: [Function.prototype],
@@ -2004,6 +2010,47 @@ const functions = (o) => Object.getOwnPropertyNames(o).filter((n) => {
   const d = Object.getOwnPropertyDescriptor(o, n);
   return d !== undefined && typeof d.value === 'function';
 });
+const nodeGlobals = () => {
+  const names = new Set();
+  for (let o = globalThis; o; o = Object.getPrototypeOf(o)) {
+    for (const n of Object.getOwnPropertyNames(o)) if (/^[A-Za-z_$][\w$]*$/.test(n)) names.add(n);
+  }
+  return names;
+};
+const takesThis = (n) => {
+  const mark = {};
+  let got;
+  try { [1, 2][n](function () { got = this; return true; }, mark); } catch { return false; }
+  return got === mark;
+};
+const answersHtml = (n) => {
+  try { return /^<([a-z]+)(?: [a-z]+="")?>x<\/\1>$/.test('x'[n]('')); } catch { return false; }
+};
+const impure = (path) => {
+  const call = path.endsWith('()');
+  const [ns, member] = path.replace('()', '').split('.');
+  const d = Object.getOwnPropertyDescriptor(globalThis[ns], member);
+  if (d === undefined) return 'no own property';
+  const primitive = (v) => v === null || (typeof v !== 'object' && typeof v !== 'function');
+  if (!call) {
+    if (!('value' in d) || d.writable || d.configurable) return 'not a constant';
+    return primitive(d.value) ? '' : 'not a primitive';
+  }
+  if (typeof d.value !== 'function') return 'not a function';
+  if (d.value.length === 0) return 'takes no argument';
+  let touched = false;
+  const watch = new Proxy({}, { get() { touched = true; return undefined; } });
+  try {
+    for (const v of [new Proxy(function () {}, watch), new Proxy({}, watch), 1, 'a', undefined, null, [1]]) {
+      const [a, b] = [globalThis[ns][member](v), globalThis[ns][member](v)];
+      if (!primitive(a) || !Object.is(a, b)) return 'not one primitive answer';
+    }
+  } catch { return 'throws'; }
+  return touched ? 'runs code of its argument' : '';
+};
+const exactly = (names, have, what) => names.length === 0 ? [] : [
+  ...names.filter((n) => !have.has(n)).map((n) => what + ': ' + n),
+  ...[...have].filter((n) => !names.includes(n)).map((n) => 'missing: ' + n)];
 lists.forEach((l, i) => {
   let bad = [];
   let left = 0;
@@ -2016,6 +2063,21 @@ lists.forEach((l, i) => {
     const have = new Set([...Object.getOwnPropertyNames(Object.prototype), '__proto__']);
     bad = [...l.names.filter((n) => !have.has(n)).map((n) => 'not on Object.prototype: ' + n),
            ...[...have].filter((n) => !l.names.includes(n)).map((n) => 'missing: ' + n)];
+  } else if (l.kind === 'node-globals') {
+    bad = exactly(l.names, nodeGlobals(), 'not a global');
+  } else if (l.kind === 'this-arg-callbacks') {
+    bad = exactly(l.names, new Set(functions(Array.prototype).filter(takesThis)), 'takes no callback this');
+  } else if (l.kind === 'legacy-html') {
+    bad = exactly(l.names, new Set(functions(String.prototype).filter(answersHtml)), 'answers no HTML');
+    const others = Object.entries(protos).filter(([p]) => p !== 'String').flatMap(([, o]) => o);
+    bad.push(...l.names.filter((n) => others.some((o) => n in o)).map((n) => 'on another prototype: ' + n));
+  } else if (l.kind === 'scoped-globals') {
+    const binds = (n) => {
+      try { new Function(`"use strict"; { let ${n}; }`); return true; } catch { return false; }
+    };
+    bad = l.names.filter((n) => !binds(n)).map((n) => 'no block may bind: ' + n);
+  } else if (l.kind === 'pure-builtins') {
+    bad = l.names.filter((n) => impure(n) !== '').map((n) => impure(n) + ': ' + n);
   } else {
     bad = l.names.filter((n) => !(n in globalThis)).map((n) => 'not a global: ' + n);
   }
@@ -2041,11 +2103,7 @@ fn runtime_object_proto_names() -> Result<Vec<String>, String> {
 }
 
 fn names_id(list: &dictionary::Names) -> String {
-    let kind = match list.kind {
-        NamesKind::BuiltinMethods => "builtin-methods",
-        NamesKind::ObjectPrototype => "object-prototype",
-        NamesKind::ReservedGlobals => "reserved-globals",
-    };
+    let kind = list.kind.name();
     match &list.proto {
         Some(p) => format!("names:{kind}:{p}"),
         None => format!("names:{kind}"),
@@ -2055,28 +2113,37 @@ fn names_id(list: &dictionary::Names) -> String {
 /// Check every core `[[names]]` list against Node (spec 5.6). One outcome per list: `cases` is the
 /// list's length, `matched` the names found.
 pub fn verify_names(tools: &Tools) -> Result<Vec<Outcome>, String> {
-    let lists = &dictionary::core().names;
+    verify_names_lists(&dictionary::core().names, tools)
+}
+
+/// J105-LM0c: `verify_names` over `lists`.
+pub fn verify_names_lists(
+    lists: &[dictionary::Names],
+    tools: &Tools,
+) -> Result<Vec<Outcome>, String> {
     let mut spec = Vec::new();
     for l in lists {
-        let kind = match l.kind {
-            NamesKind::BuiltinMethods => "builtin-methods",
-            NamesKind::ObjectPrototype => "object-prototype",
-            NamesKind::ReservedGlobals => "reserved-globals",
-        };
         let names: Vec<String> = l.names.iter().map(|n| json_str(n)).collect();
         spec.push(format!(
             "{{\"kind\": {}, \"proto\": {}, \"names\": [{}]}}",
-            json_str(kind),
+            json_str(l.kind.name()),
             json_str(l.proto.as_deref().unwrap_or("")),
             names.join(", ")
         ));
     }
-    let out = base_command(&tools.node)
-        .arg("-e")
-        .arg(NAMES_SCRIPT)
+    let script = std::env::temp_dir().join(format!(
+        "crabpot-dict-names-{}-{}.mjs",
+        std::process::id(),
+        WORK.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&script, NAMES_SCRIPT)
+        .map_err(|e| format!("cannot write {}: {e}", script.display()))?;
+    let run = base_command(&tools.node)
+        .arg(&script)
         .arg(format!("[{}]", spec.join(", ")))
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", tools.node))?;
+        .output();
+    let _ = std::fs::remove_file(&script);
+    let out = run.map_err(|e| format!("cannot run {}: {e}", tools.node))?;
     if !out.status.success() {
         return Err(format!(
             "node failed on the names lists: {}",
@@ -2114,6 +2181,17 @@ pub fn verify_names(tools: &Tools) -> Result<Vec<Outcome>, String> {
                 node: None,
                 python: None,
             });
+        }
+        if l.kind == NamesKind::ScopedGlobals {
+            let core = dictionary::core();
+            for name in l.names.iter().filter(|n| !core.is_global_row(n)) {
+                outcome.failures.push(Failure {
+                    case: format!("no global row: {name}"),
+                    reason: "the list names a global no row means".to_string(),
+                    node: None,
+                    python: None,
+                });
+            }
         }
         if l.kind == NamesKind::ObjectPrototype {
             let runtime = runtime_object_proto_names()?;
