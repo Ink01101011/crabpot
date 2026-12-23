@@ -1,0 +1,109 @@
+//! J105-G1C: the loud stops lodash-es and events reached once J105-G1B made them compile. Each probe under
+//! `tests/fixtures/g1c/` answers as Node v26.13.0 does: the `.node.txt` beside it was recorded once by running Node
+//! on the fixture as written (the unit's `fx.sh node`), and is never edited. A probe whose Node answer crabpot cannot
+//! reproduce exactly is listed in `loud` and must stop with crabpot's `outside the subset` error, never answer
+//! differently. At the start SHA (39b82ad8) every fixture listed in `agree` but those the row's doc names as
+//! neighbours stopped loudly (the red proof, `J105-G1C-scripts/red-proof.txt`).
+mod b3_support;
+
+macro_rules! fixture {
+    ($name:literal, $ext:literal) => {
+        (
+            $name,
+            $ext,
+            include_str!(concat!("fixtures/g1c/", $name, ".", $ext)),
+            include_str!(concat!("fixtures/g1c/", $name, ".node.txt")),
+        )
+    };
+}
+
+/// Runs `probe` of each one-module fixture in the single-file runtime and in the shipped split layout (each lazy
+/// submodule beside the core, as `--emit-runtime` writes them) and compares it with Node's answer.
+fn agree(fixtures: &[(&str, &str, &str, &str)]) {
+    for (name, ext, src, node) in fixtures {
+        let path = format!("src/{name}.{ext}");
+        match b3_support::try_run_entry(&format!("g1c-{name}"), &[(&path, src)], name, "probe") {
+            Ok(got) => assert_eq!(&got, node, "{name}: crabpot is not Node"),
+            Err(stderr) => panic!("{name} raised where Node answers {node:?}:\n{stderr}"),
+        }
+        match b3_support::try_run_split(&format!("g1c-{name}"), &[(&path, src)], name) {
+            Ok(got) => assert_eq!(&got, node, "{name} (split layout): crabpot is not Node"),
+            Err(stderr) => {
+                panic!("{name} (split layout) raised where Node answers {node:?}:\n{stderr}")
+            }
+        }
+    }
+}
+
+/// Each fixture compiles, and its `probe` stops loudly (crabpot's `outside the subset` TypeError) where Node
+/// answers what the `.node.txt` says: a form whose Node answer the subset does not reproduce.
+fn loud(fixtures: &[(&str, &str, &str, &str)]) {
+    for (name, ext, src, node) in fixtures {
+        let path = format!("src/{name}.{ext}");
+        match b3_support::try_run_entry(&format!("g1c-{name}"), &[(&path, src)], name, "probe") {
+            Ok(got) => {
+                panic!("{name}: answered {got:?} where crabpot should stop (Node: {node:?})")
+            }
+            Err(stderr) => assert!(
+                stderr.contains("is outside the subset"),
+                "{name}: not crabpot's loud stop:\n{stderr}"
+            ),
+        }
+    }
+}
+
+/// The emitted module text of a one-module unit.
+fn emitted(name: &str, src: &str) -> String {
+    let path = format!("src/{name}.js");
+    let out = crabpot::compile_modules(&[(&path, src)], &b3_support::options())
+        .unwrap_or_else(|lines| panic!("{name}: refused:\n{}", lines.join("\n")));
+    out.into_iter()
+        .map(|c| c.code)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Row 1: `Object` or `Reflect` read as a value that goes somewhere (rule P.3, `src/lower/reflect_values.rs`):
+/// every object literal of the unit is a `_JsObj`, so a reflective write reached through the value (lodash's
+/// `getNative(Object, 'defineProperty')`) on one of them answers as Node; the ordinary reads of a promoted literal
+/// answer as before; an object the unit did not allocate keeps rule R's loud stop.
+#[test]
+fn reflective_builtin_through_a_value() {
+    agree(&[
+        fixture!("r1_reflect_param_define", "js"),
+        fixture!("r1_empty_descriptor_temp", "js"),
+        fixture!("r1_promoted_literals_answer_alike", "js"),
+        fixture!("r1_object_value_statics", "js"),
+        fixture!("r1_default_descriptor_dict", "js"),
+        fixture!("r1_define_on_array_function", "js"),
+        fixture!("r1_frozen_literal_type_error", "js"),
+    ]);
+    loud(&[
+        fixture!("r1_json_parse_stays_loud", "js"),
+        fixture!("r1_reflect_set_proto_loud", "js"),
+    ]);
+}
+
+/// Row 1: an `Object` / `Reflect` read that is only compared (`global.Object === Object`) or never a value
+/// (`typeof`, `instanceof`, a static call) promotes nothing: the unit's literals stay `dict`s.
+#[test]
+fn a_compared_builtin_promotes_nothing() {
+    let compared = emitted(
+        "r1_compared",
+        "var same = typeof globalThis == 'object' && globalThis.Object === Object;\n\
+         var other = Reflect !== null;\n\
+         export function probe(x) { var o = { a: 1 }; return [same, other, o, typeof Object, x instanceof Object, Object.keys(o)]; }\n",
+    );
+    assert!(
+        !compared.contains("_JsObj("),
+        "a compared read promoted:\n{compared}"
+    );
+    let passed = emitted(
+        "r1_passed",
+        "function f(O) { return O; }\nvar o = { a: 1 };\nexport var g = f(Object);\nexport { o };\n",
+    );
+    assert!(
+        passed.contains("_JsObj("),
+        "a passed `Object` did not promote:\n{passed}"
+    );
+}

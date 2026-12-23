@@ -30,6 +30,7 @@ mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
 mod fn_arguments;
 mod patterns;
+mod reflect_values;
 mod rows;
 mod temps;
 
@@ -12794,6 +12795,8 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-GE1: a `position = "value"` row of the global (`rows.rs`).
                 if let Some(py) = self.pick_global_value(name, id.span) {
+                    // J105-G1C (row 1): `Object` / `Reflect` as a value (`reflect_values.rs`).
+                    self.note_reflective_value(name, id.span);
                     return py;
                 }
                 self.resolve(name, id.span)
@@ -13767,6 +13770,7 @@ impl<'s> Lowerer<'s> {
 
     fn binary(&mut self, b: &BinaryExpression<'_>) -> Py {
         use BinaryOperator as Op;
+        self.note_compared_builtins(b); // J105-G1C (row 1, `reflect_values.rs`)
         // J103-CX: a Promise-callable name or member compared with `null` / `undefined`.
         if b.operator.is_equality() {
             if is_nullish_literal(&b.right) {
@@ -14324,6 +14328,7 @@ impl<'s> Lowerer<'s> {
     }
 
     fn unary(&mut self, u: &UnaryExpression<'_>) -> Py {
+        self.note_typeof_builtin(u); // J105-G1C (row 1, `reflect_values.rs`)
         match u.operator {
             UnaryOperator::LogicalNot => {
                 self.allow_async_read(&u.argument);
