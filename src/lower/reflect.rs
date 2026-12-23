@@ -30,13 +30,13 @@ impl<'s> Lowerer<'s> {
         // J105-LM7c: `o.toString = f`, `o['toString'] = f`.
         match &a.left {
             AssignmentTarget::StaticMemberExpression(m) => {
-                self.note_object_name(m.property.name.as_str(), Some(&a.right));
+                self.note_object_name(m.property.name.as_str());
             }
             AssignmentTarget::ComputedMemberExpression(m) => {
                 if let Expression::StringLiteral(key) = strip(&m.expression)
                     && let Some(key) = key.value.as_str()
                 {
-                    self.note_object_name(key, Some(&a.right));
+                    self.note_object_name(key);
                 }
             }
             _ => {}

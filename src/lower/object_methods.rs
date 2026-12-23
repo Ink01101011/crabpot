@@ -31,24 +31,6 @@ fn loses(method: &str, count: i64, (min, max): (usize, usize)) -> bool {
     }
 }
 
-/// Whether `e` is written as something that is never a function.
-fn never_function(e: &Expression<'_>) -> bool {
-    matches!(
-        strip(e),
-        Expression::NullLiteral(_)
-            | Expression::BooleanLiteral(_)
-            | Expression::NumericLiteral(_)
-            | Expression::StringLiteral(_)
-            | Expression::TemplateLiteral(_)
-            | Expression::ArrayExpression(_)
-            | Expression::ObjectExpression(_)
-            | Expression::RegExpLiteral(_)
-            | Expression::BinaryExpression(_)
-            | Expression::UnaryExpression(_)
-            | Expression::NewExpression(_)
-    )
-}
-
 /// `_js_dispatch(receiver, method, helper, args)` where the receiver may be an object without a prototype, whose
 /// TypeError names the callee (`text`, `null_proto_text_arg`): the builtin is given the text, which `_js_dispatch` cannot
 /// pass on.
@@ -67,10 +49,10 @@ pub(super) fn dispatch_with_text(
 }
 
 impl Lowerer<'_> {
-    /// An object of this module has its own `name`, holding `value` (`None`: not known).
-    pub(super) fn note_object_name(&mut self, name: &str, value: Option<&Expression<'_>>) {
+    /// An object of this module has its own `name`, whatever it holds: a call of a value that is no
+    /// function is Node's TypeError, never the builtin's answer.
+    pub(super) fn note_object_name(&mut self, name: &str) {
         if (is_method_row(name) || matches!(name, "call" | "apply" | "bind"))
-            && !value.is_some_and(never_function)
             && !self.object_names.contains(name)
         {
             self.object_names.insert(name.to_string());
@@ -86,7 +68,7 @@ impl Lowerer<'_> {
             .map(strip)
             && let Some(key) = key.value.as_str()
         {
-            self.note_object_name(key, None);
+            self.note_object_name(key);
         }
     }
 

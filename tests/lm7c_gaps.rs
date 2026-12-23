@@ -75,7 +75,7 @@ fn an_objects_own_method_gets_the_calls_arguments() {
 }
 
 /// The object that declares the name and the call may stand in two modules, in either order; where
-/// no object of the compile declares it, the builtin's own lowering stays.
+/// no object of the compile declares it (whatever it holds), the builtin's own lowering stays.
 #[test]
 fn an_objects_own_method_is_known_in_every_module() {
     let hex = "export function hex(r: any): any { return r.toString(16); }\n";
@@ -91,7 +91,7 @@ fn an_objects_own_method_is_known_in_every_module() {
     }
     for other in [
         "",
-        "export const kinds: any = { toString: 5, call: [1], apply: 'x' };\n",
+        "export const kinds: any = { size: 5, tostring: [1] };\n",
         "export class K { toString(k: any): any { return 'K' + k; } }\n",
     ] {
         let src = format!("{hex}{other}");

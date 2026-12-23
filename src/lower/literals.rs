@@ -203,12 +203,12 @@ impl<'s> Lowerer<'s> {
                     match p.key.as_expression().map(strip) {
                         Some(Expression::StringLiteral(s)) => {
                             if let Some(key) = s.value.as_str() {
-                                self.note_object_name(key, Some(&p.value));
+                                self.note_object_name(key);
                             }
                         }
                         _ => {
                             if let PropertyKey::StaticIdentifier(id) = &p.key {
-                                self.note_object_name(id.name.as_str(), Some(&p.value));
+                                self.note_object_name(id.name.as_str());
                             }
                         }
                     }
