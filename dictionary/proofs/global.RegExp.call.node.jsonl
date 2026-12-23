@@ -1,0 +1,47 @@
+{"node": "26.13.0", "flags": []}
+{"id": "test", "canon": "[true,false]"}
+{"id": "flags", "canon": "[\"gi\",\"A\",\"xxx\"]"}
+{"id": "same-object", "canon": "[true,false,\"i\"]"}
+{"id": "fresh", "canon": "false"}
+{"id": "empty", "canon": "[\"(?:)\",\"/(?:)/\"]"}
+{"id": "no-argument", "canon": "\"/(?:)/\""}
+{"id": "bad-pattern", "canon": "[\"SyntaxError\",\"Invalid regular expression: /(/: Unterminated group\"]"}
+{"id": "bad-flag", "canon": "[\"SyntaxError\",\"Invalid flags supplied to RegExp constructor 'zz'\"]"}
+{"id": "last-index", "canon": "[1,3]"}
+{"id": "loop", "canon": "[true,false]"}
+{"id": "off-new", "canon": "true"}
+{"id": "off-spread", "canon": "\"g\""}
+{"id": "off-shadowed-name", "canon": "\"a!\""}
+{"id": "gen.arg0.0", "canon": "RegExp(\"/1/\")"}
+{"id": "gen.arg0.1", "canon": "RegExp(\"/0/\")"}
+{"id": "gen.arg0.2", "canon": "RegExp(\"/abc/\")"}
+{"id": "gen.arg0.3", "canon": "RegExp(\"/(?:)/\")"}
+{"id": "gen.arg0.4", "canon": "RegExp(\"/true/\")"}
+{"id": "gen.arg0.5", "canon": "RegExp(\"/false/\")"}
+{"id": "gen.arg0.6", "canon": "RegExp(\"/1,2,3/\")"}
+{"id": "gen.arg0.7", "canon": "RegExp(\"/(?:)/\")"}
+{"id": "gen.arg0.8", "canon": "RegExp(\"/[object Object]/\")"}
+{"id": "gen.arg0.9", "canon": "RegExp(\"/[object Object]/\")"}
+{"id": "gen.arg0.10", "canon": "RegExp(\"/1/\")"}
+{"id": "gen.arg0.11", "canon": "RegExp(\"/0/\")"}
+{"id": "gen.arg0.12", "canon": "RegExp(\"/[object Map]/\")"}
+{"id": "gen.arg0.13", "canon": "RegExp(\"/[object Map]/\")"}
+{"id": "gen.arg0.14", "canon": "RegExp(\"/(?:)/\")"}
+{"id": "gen.arg0.15", "canon": "RegExp(\"/null/\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '1'\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '0'\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor 'abc'\")"}
+{"id": "gen.arg1.3", "canon": "RegExp(\"/1/\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor 'true'\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor 'false'\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '1,2,3'\")"}
+{"id": "gen.arg1.7", "canon": "RegExp(\"/1/\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '[object Object]'\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '[object Object]'\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '1'\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '0'\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '[object Map]'\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor '[object Map]'\")"}
+{"id": "gen.arg1.14", "canon": "RegExp(\"/1/\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"SyntaxError\",\"Invalid flags supplied to RegExp constructor 'null'\")"}
+{"id": "gen.min-arity", "canon": "RegExp(\"/(?:)/\")"}

@@ -1,0 +1,126 @@
+//! J105-LM2 (M12, M15): the builtin constructors called without `new` and `new X(...)` are rows of the meaning
+//! dictionary. The compiled text is the same as before the move, so what is proven here is that the ROW decides:
+//! each site records its row, and a row whose `py` or `why` is changed changes the output.
+
+use std::sync::Arc;
+
+use crabpot::dictionary::{self, CORE_FILES, HostLayer};
+
+fn options(edits: &[(&str, &str, &str)]) -> crabpot::Options {
+    let mut host = crabpot::Host::default();
+    if !edits.is_empty() {
+        let mut files: Vec<(&str, String)> = CORE_FILES
+            .iter()
+            .map(|(f, t)| (*f, t.to_string()))
+            .collect();
+        for (id, from, to) in edits {
+            let head = format!("id      = \"{id}\"\n");
+            let (_, text) = files
+                .iter_mut()
+                .find(|(_, t)| t.contains(&head))
+                .unwrap_or_else(|| panic!("no row {id}"));
+            let at = text.find(&head).unwrap();
+            let end = text[at..].find("\n[[").map_or(text.len(), |n| at + n);
+            let row = text[at..end].to_string();
+            assert!(row.contains(from), "{id}: no {from} in {row}");
+            text.replace_range(at..end, &row.replacen(from, to, 1));
+        }
+        let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
+        let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
+        host.dictionary = Some(HostLayer {
+            dictionary: Box::leak(Box::new(loaded)),
+            rows: Vec::new(),
+        });
+    }
+    crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        host: Arc::new(host),
+        ..crabpot::Options::default()
+    }
+}
+
+fn compile(body: &str, edits: &[(&str, &str, &str)]) -> Result<(String, Vec<String>), String> {
+    let src = format!("export function f(x: any, y: any): unknown {{\n  return {body};\n}}\n");
+    match crabpot::compile_modules(&[("src/a.ts", &src)], &options(edits)) {
+        Ok(modules) => {
+            let ids = modules[0].selected_rows.iter().map(|r| r.2.clone());
+            Ok((modules[0].code.clone(), ids.collect()))
+        }
+        Err(lines) => Err(lines.join("\n")),
+    }
+}
+
+/// `body` selects the row `id` and writes `py`; with the row's `from` changed to `to`, it writes `changed`.
+fn row_decides(body: &str, id: &str, py: &str, from: &str, to: &str, changed: &str) {
+    let (code, ids) = compile(body, &[]).unwrap_or_else(|e| panic!("{body}: {e}"));
+    assert!(code.contains(py), "{body}: no {py} in {code}");
+    assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
+    let (code, _) = compile(body, &[(id, from, to)]).unwrap_or_else(|e| panic!("{body}: {e}"));
+    assert!(code.contains(changed), "{body}: no {changed} in {code}");
+}
+
+fn refused(body: &str, edits: &[(&str, &str, &str)]) -> String {
+    compile(body, edits)
+        .err()
+        .unwrap_or_else(|| panic!("{body}: compiled"))
+}
+
+#[test]
+fn a_builtin_called_without_new_is_its_call_row() {
+    for (body, id, py, value) in [
+        (
+            "Array(x, y)",
+            "global.Array.call",
+            "_JS_V_ARRAY(x, y)",
+            "_JS_V_ARRAY",
+        ),
+        (
+            "Array()",
+            "global.Array.call.empty",
+            "_JS_V_ARRAY()",
+            "_JS_V_ARRAY",
+        ),
+        (
+            "RegExp(x, y)",
+            "global.RegExp.call",
+            "_JS_V_REGEXP(x, y)",
+            "_JS_V_REGEXP",
+        ),
+        (
+            "(Map as any)(x)",
+            "global.Map.call",
+            "_JS_V_MAP(x)",
+            "_JS_V_MAP",
+        ),
+        (
+            "(Set as any)()",
+            "global.Set.call",
+            "_JS_V_SET()",
+            "_JS_V_SET",
+        ),
+    ] {
+        let changed = py.replace(value, "_JS_V_DATE");
+        row_decides(body, id, py, value, "_JS_V_DATE", &changed);
+    }
+}
+
+/// A spread argument keeps its refusal: the row holds, the argument is what is refused.
+#[test]
+fn a_spread_into_a_constructor_call_is_refused_as_the_argument() {
+    for name in ["Object", "Array", "RegExp", "Map", "Set"] {
+        let text = refused(&format!("({name} as any)(...x)"), &[]);
+        assert!(
+            text.ends_with("unsupported spread argument: ...x"),
+            "{text}"
+        );
+    }
+}
+
+/// A binding of the name is the program's own value, not the row's.
+#[test]
+fn a_shadowed_constructor_name_selects_no_row() {
+    let src = "export function f(Array: any, Map: any): unknown {\n  return [Array(1, 2), Map(), new Map(3)];\n}\n";
+    let modules = crabpot::compile_modules(&[("src/a.ts", src)], &options(&[])).unwrap();
+    let rows = &modules[0].selected_rows;
+    assert!(rows.iter().all(|r| !r.2.starts_with("global.")), "{rows:?}");
+}

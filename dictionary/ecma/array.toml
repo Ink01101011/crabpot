@@ -371,3 +371,30 @@ node    = "26.13.0"
 proof   = "proofs/array.isArray.value.jsonl"
 status  = "verified"
 why     = "the Array.isArray row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+# J105-LM2 (M12): `Array(...)` called without `new`: the builtin's value called with JS's arguments. One
+# argument is a length or an element (`_js_array_holey`, the lowering's own), so the general row starts at two;
+# no row says `spread = false`: a spread argument selects it and is refused as an argument.
+[[meaning]]
+id      = "global.Array.call"
+js      = "Array"
+when    = { position = "call" }
+py      = "_JS_V_ARRAY"
+arity   = [2, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Array.call.jsonl"
+status  = "verified"
+why     = "Array(a, b, ...): a new array of its arguments in order, undefined and holes of an argument kept as values, as new Array(a, b, ...) answers"
+
+[[meaning]]
+id      = "global.Array.call.empty"
+js      = "Array"
+when    = { position = "call", arity = [0, 0] }
+py      = "_JS_V_ARRAY"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Array.call.empty.jsonl"
+status  = "verified"
+why     = "Array(): a new empty array each time, as new Array() answers"

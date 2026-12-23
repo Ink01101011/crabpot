@@ -1,0 +1,13 @@
+{"id": "two", "args": [1, 2]}
+{"id": "mixed", "args": ["a", null, {"$": "undefined"}, true]}
+{"id": "nested", "args": [[1], {"a": 1}]}
+{"id": "negative-zero-nan", "args": [{"$": "-0"}, {"$": "NaN"}]}
+{"id": "fresh", "program": "result = [Array(1, 2) === Array(1, 2), Array(1, 2).length, Array.isArray(Array(1, 2))];"}
+{"id": "order", "program": "const log: number[] = []; const t = (n: number): number => { log.push(n); return n; }; const a = Array(t(3), t(1), t(2)); result = [a, log];"}
+{"id": "alias-kept", "program": "const o = { n: 1 }; const a = Array(o, o); o.n = 2; result = [a[0] === a[1], a[0].n];"}
+{"id": "loop", "program": "const out: unknown[] = []; for (const i of [1, 2, 3]) { const a = Array(i, i * 2); a.push(0); out.push(a); } result = out;"}
+{"id": "statement", "program": "let n = 0; const t = (): number => { n += 1; return n; }; Array(t(), t()); result = n;"}
+{"id": "new-form", "program": "result = [new Array(1, 2), Array(1, 2)];"}
+{"id": "off-one-argument", "program": "result = [Array(2).length, Array('x' as unknown as number)];", "guard": false, "note": "one argument is a length or an element: the lowering's own _js_array_holey"}
+{"id": "off-spread", "program": "const a = [1, 2]; result = Array(...a);", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "const Array = (a: number, b: number) => a + b; result = Array(1, 2);", "guard": false, "note": "a local Array is the local function"}

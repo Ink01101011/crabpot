@@ -1,0 +1,7 @@
+{"id": "empty", "args": []}
+{"id": "length", "program": "result = [Array().length, Array.isArray(Array())];"}
+{"id": "fresh", "program": "result = Array() === Array();"}
+{"id": "push", "program": "const a: number[] = Array(); a.push(1); a.push(2); result = [a, Array()];"}
+{"id": "loop", "program": "const out: unknown[] = []; for (const i of [1, 2]) { const a: number[] = Array(); a.push(i); out.push(a); } result = out;"}
+{"id": "json", "program": "result = JSON.stringify({ a: Array() });"}
+{"id": "off-two-arguments", "program": "result = Array(1, 2);", "guard": false, "note": "two arguments are global.Array.call's"}

@@ -144,3 +144,29 @@ node    = "26.13.0"
 proof   = "proofs/global.Set.value.jsonl"
 status  = "verified"
 why     = "new Set(items) through the value; called without new it is V8's TypeError"
+
+# J105-LM2 (M12): `Map(...)` and `Set(...)` called without `new`: the builtin's value called, V8's TypeError
+# after the arguments are evaluated.
+[[meaning]]
+id      = "global.Map.call"
+js      = "Map"
+when    = { position = "call" }
+py      = "_JS_V_MAP"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Map.call.jsonl"
+status  = "verified"
+why     = "Map(...) without new: the arguments are evaluated, then V8's TypeError (Constructor Map requires 'new')"
+
+[[meaning]]
+id      = "global.Set.call"
+js      = "Set"
+when    = { position = "call" }
+py      = "_JS_V_SET"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Set.call.jsonl"
+status  = "verified"
+why     = "Set(...) without new: the arguments are evaluated, then V8's TypeError (Constructor Set requires 'new')"

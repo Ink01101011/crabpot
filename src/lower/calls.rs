@@ -977,19 +977,6 @@ impl<'s> Lowerer<'s> {
                 {
                     return self.refuse(c.span, "calling a class without new");
                 }
-                // J105-FM4 (FM1 spec 7.1): `Object(v)`, `Array(a, b)`, `RegExp(p)`, `Map()`, `Set()`
-                // (no call row): the builtin's value, called with JS's arguments (`Map()` is V8's
-                // TypeError). The binary constructors keep their refusal (VR3's proofs).
-                if matches!(name, "Object" | "Array" | "RegExp" | "Map" | "Set")
-                    && self.is_host_global(name)
-                    && self.builtin_value(name)
-                    && let Some(value) = self.pick_global_value(name, id.span)
-                {
-                    let Some(args) = self.args(&c.arguments, None, false) else {
-                        return Py::atom("None");
-                    };
-                    return Py::atom(format!("{}({})", value.code, args.join(", ")));
-                }
                 if !self.is_scoped(name)
                     && let Some(sig) = self.sigs.get(name).cloned()
                 {
