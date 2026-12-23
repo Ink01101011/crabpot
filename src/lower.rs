@@ -960,6 +960,9 @@ pub struct Lowerer<'s> {
     /// itself, and those a call here would answer differently for such an object.
     pub object_names: HashSet<String>,
     pub object_asks: HashSet<String>,
+    /// J105-LM7c: the parameters whose defaults are being lowered: their UTF-16 views are not
+    /// written yet (`param_defaults`, `units_of`).
+    viewless: Vec<Binding>,
     /// J105-MA3: each module-level `let` of another compiled module this one imports: (the
     /// declaring module's path, its source name, the import's span).
     pub let_imports: Vec<(String, String, Span)>,

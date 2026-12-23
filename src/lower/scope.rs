@@ -719,6 +719,9 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         let binding = self.binding_at(id.name.as_str(), id.span.start)?;
+        if self.viewless.contains(&binding) {
+            return None;
+        }
         self.observed.unit_reads.insert(binding.0.clone());
         self.assume
             .hoist

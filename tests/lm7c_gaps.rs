@@ -92,3 +92,8 @@ fn an_objects_own_method_is_known_in_every_module() {
         assert!(!code.contains("_js_call_member("), "{code}");
     }
 }
+
+#[test]
+fn a_parameter_default_reads_no_view_before_it_is_written() {
+    agree("default_views");
+}
