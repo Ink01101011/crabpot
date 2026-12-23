@@ -2217,9 +2217,12 @@ def _js_ob_reflect_apply(fn=_JS_UNDEFINED, this=_JS_UNDEFINED, args=_JS_UNDEFINE
     """`Reflect.apply(fn, this, args)`."""
     if isinstance(fn, _JsProxyBase) and callable(fn):
         return fn._px_call(this, _js_ob_array_like(args))
-    if not _js_ob_callable(fn) or isinstance(fn, type):
-        if isinstance(fn, type):
-            raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
+    if isinstance(fn, type):
+        # A builtin Error class (`_JsTypeError` of `TypeError`) makes its error without `new` too.
+        if fn.__name__.lower() == f"_js{fn._js_name}".lower():
+            return fn(*_js_ob_array_like(args))
+        raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
+    if not _js_ob_callable(fn):
         raise _JsTypeError(
             f"Function.prototype.apply was called on {_js_ob_text(fn)}, which is {_js_ob_a_type(fn)} and not a function"
         )

@@ -58,3 +58,9 @@ fn a_descriptor_inherits_fields() {
 fn object_rest_runs_each_getter_once() {
     agree(&[fixture!("r5_rest"), fixture!("r5_proxy")]);
 }
+
+/// `Reflect.apply(Error, null, ['m'])` makes the error; a class of the program still throws.
+#[test]
+fn reflect_apply_of_an_error_class() {
+    agree(&[fixture!("r1_apply_error")]);
+}
