@@ -84,6 +84,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `why` | string, one line | always | `verified`: what the helper preserves, in plain words. `refuse`: the refusal text printed as `unsupported <why>`. | the comments; for refusals, code strings |
 | `warn` | string | no | A compile-time warning printed for every site the row translates: `<path>:<line>:<col>: warning: <warn>` on stderr. The exit status is unchanged. | none (new: the eval-class ruling) |
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
+| `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row. | none (code) |
 
 ### 2.2 The `js` grammar
 
@@ -348,6 +349,16 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `new WeakSet(xs)` is `_JsWeakSet(xs)`), as a helper row calls its helper. The runtime must define
   the class (the "every py is defined" rule of 2.1 covers it); at any other position or `emit`, a class
   is a load error.
+- **B — bound leading argument.** `bind = ["<python literal>", …]`: literals written before the
+  call's arguments, after a method's receiver (`_js_node_stream_write(1, chunk)`,
+  `_js_date_method(d, "getTime")`). Literals only: a numeric literal (`1`, `-2.5`), a double-quoted
+  string exactly as the compiler writes one (`'"getTime"'` in TOML), `None`, `True`, `False`; they
+  have no effect, so JS's left-to-right evaluation of the receiver and the arguments is kept, and
+  they do not count toward `arity`. `bind` is allowed only on an `emit = "call"` row of a method, a
+  static, a global or a `node:` export, and only with a `when` guard: an unguarded verified row hands
+  its site to the lowering's own code for the phrase (`Pick::Base`, GE1), which writes the arguments
+  only, so a bound row is always written by the dictionary (`lower/rows.rs` `write`). Any other use is
+  a load error.
 
 ---
 

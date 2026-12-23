@@ -393,6 +393,8 @@ impl Lowerer<'_> {
                     all.insert(1, py_str(m));
                     all.insert(2, py.to_string());
                 }
+                // J105-LM0a (B): the row's bound literals, before the call's arguments.
+                all.extend(row.bind.iter().cloned());
                 all.extend(args.into_iter().map(|a| a.code));
                 all.extend(text);
                 if dispatch {
@@ -742,6 +744,10 @@ fn has_spread(args: &[Argument<'_>]) -> bool {
 /// code writes `_js_m_<name>` whatever the row says, so a method row with another `py` (a host
 /// override, a host-only method) is written by `write`, with its own helper.
 fn base_writes(call: &RowCall<'_, '_>, row: &Meaning) -> bool {
+    // J105-LM0a (B): the lowering's own code writes no bound literal.
+    if !row.bind.is_empty() {
+        return false;
+    }
     match call.phrase {
         Phrase::Method(m, _) => row.helper().strip_prefix("_js_m_") == Some(m),
         Phrase::Static(..) | Phrase::Global(_) => true,

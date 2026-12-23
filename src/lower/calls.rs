@@ -189,6 +189,8 @@ impl<'s> Lowerer<'s> {
                                         row.guard.position(),
                                         None | Some(dictionary::Position::Call)
                                     ) && !row.guard.typed()
+                                        // J105-LM0a (B): the lambda passes the arguments only.
+                                        && row.bind.is_empty()
                                 })
                             && row.min_max().1 >= 1 =>
                     {

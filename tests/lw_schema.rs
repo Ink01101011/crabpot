@@ -414,3 +414,89 @@ fn c_load_rules() {
         "{err}"
     );
 }
+
+// ---- B: bound leading literals -------------------------------------------------------------------
+
+#[test]
+fn b_bound_literal_rows_pass_their_proofs() {
+    rows_pass("b", 2);
+}
+
+/// The bound literals stand after a method's receiver and before the call's arguments: the
+/// `.getTime` row writes the lowering's own bytes for `d.getTime()` (`_js_date_method(d, "getTime")`).
+#[test]
+fn b_the_literals_stand_before_the_arguments() {
+    let dir = copy("b", "b-bytes");
+    let host = stamped_host(&dir);
+    let source = "export function t(d: Date) {\n  return [d.getTime(), d.toISOString()];\n}\n";
+    let py = compile(source, host).unwrap();
+    assert!(
+        py.contains(
+            "return [_js_date_method(d, \"getTime\"), _js_date_method(d, \"toISOString\")]"
+        ),
+        "{py}"
+    );
+    let core = compile(source, Arc::default()).unwrap();
+    assert!(
+        core.contains(
+            "return [_js_date_method(d, \"getTime\"), _js_date_method(d, \"toISOString\")]"
+        ),
+        "{core}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+    // The order with arguments, on a static row (a writer test: the row is no meaning of Node's).
+    let host = one_row(
+        "js = \"Math.lwPair\"\nwhen = { arity = [1, 1] }\npy = \"_js_round\"\nbind = [\"1\", '\"k\"', \"None\", \"True\", \"-2.5\"]\narity = [1, 1]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n",
+    )
+    .unwrap();
+    let py = compile("export const a = Math.lwPair(7);\n", Arc::new(host)).unwrap();
+    assert!(
+        py.contains("a: _JsAny = _js_round(1, \"k\", None, True, -2.5, 7)"),
+        "{py}"
+    );
+}
+
+/// The load rules of `bind` (spec 2.7 B).
+#[test]
+fn b_load_rules() {
+    let row = |when: &str, emit: &str, bind: &str| {
+        one_row(&format!(
+            "js = \"Math.lwPair\"\n{when}emit = \"{emit}\"\npy = \"_js_round\"\nbind = {bind}\narity = [1, 1]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    let guarded = "when = { arity = [1, 1] }\n";
+    row(guarded, "call", "[\"1\"]").unwrap();
+    let want = |when: &str, emit: &str, bind: &str, why: &str| {
+        let err = row(when, emit, bind).unwrap_err();
+        assert!(err.ends_with(&format!("row lw.t: {why}")), "{bind}: {err}");
+    };
+    want(
+        "when = { arity = [1, 1], literal = [{ arg = 0, kind = \"number\" }] }\n",
+        "value",
+        "[\"1\"]",
+        "bind is for emit = \"call\" rows of a method, a static, a global or a node: export",
+    );
+    want(
+        "",
+        "call",
+        "[\"1\"]",
+        "bind needs a when guard (an unguarded row is written by the lowering's own code)",
+    );
+    want(guarded, "call", "[]", "bind names at least one literal");
+    for bad in ["'x'", "x", "\"a\\\\\"b\"", "1x", "none", "[1]"] {
+        let list = format!("[{}]", toml_str(bad));
+        want(
+            guarded,
+            "call",
+            &list,
+            &format!(
+                "bind {bad:?} is not a Python literal (a number, a double-quoted string, None, True, False)"
+            ),
+        );
+    }
+}
+
+/// `s` as a TOML basic string (ASCII: Rust's `"` and `\\` escapes are TOML's).
+fn toml_str(s: &str) -> String {
+    format!("{s:?}")
+}

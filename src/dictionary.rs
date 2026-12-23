@@ -424,6 +424,8 @@ struct RawMeaning {
     warn: Option<String>,
     #[serde(rename = "override")]
     override_: Option<bool>,
+    /// J105-LM0a (B): Python literals written before the call's arguments.
+    bind: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -509,6 +511,9 @@ pub struct Meaning {
     pub warn: Option<String>,
     /// `override = true` (spec 2.1; host rows only, J105-DX4).
     pub override_: bool,
+    /// J105-LM0a (B, spec 2.7): the Python literals written before the call's arguments (after a
+    /// method's receiver), as the row writes them.
+    pub bind: Vec<String>,
     /// The file the row was read from (below `dictionary/` for core rows).
     pub file: String,
 }
@@ -721,6 +726,18 @@ fn helper_name(s: &str) -> bool {
                 .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
     }
     false
+}
+
+/// J105-LM0a (B): a Python literal a row may bind: a numeric literal (`1`, `-2.5`), a
+/// double-quoted string as the compiler writes one (`"getTime"`), `None`, `True` or `False`.
+fn python_literal(s: &str) -> bool {
+    if matches!(s, "None" | "True" | "False") || is_numeric_literal(s) {
+        return true;
+    }
+    s.len() >= 2
+        && s.starts_with('"')
+        && s.ends_with('"')
+        && crate::pyfmt::py_str(&s[1..s.len() - 1]) == s
 }
 
 /// J105-LM0a (C): `_Js[A-Z][A-Za-z0-9]*`, a runtime class's name (spec 2.7).
@@ -1290,6 +1307,32 @@ fn check_meaning(
             "node_flags {flag:?}: only {CODEGEN_FLAG:?} is allowed"
         )));
     }
+    // J105-LM0a (B): bound leading literals, on a call row the dictionary writes (`when` keeps it
+    // from the lowering's own code for the phrase, which writes the arguments only).
+    let bound = raw.bind.is_some();
+    let bind = raw.bind.unwrap_or_default();
+    if bound {
+        if emit != Emit::Call || op || raw.py.is_none() {
+            return Err(row(
+                "bind is for emit = \"call\" rows of a method, a static, a global or a node: export"
+                    .to_string(),
+            ));
+        }
+        if raw.when.is_none() {
+            return Err(row(
+                "bind needs a when guard (an unguarded row is written by the lowering's own code)"
+                    .to_string(),
+            ));
+        }
+        if bind.is_empty() {
+            return Err(row("bind names at least one literal".to_string()));
+        }
+        if let Some(bad) = bind.iter().find(|b| !python_literal(b)) {
+            return Err(row(format!(
+                "bind {bad:?} is not a Python literal (a number, a double-quoted string, None, True, False)"
+            )));
+        }
+    }
     let callback = match raw.callback {
         None => None,
         Some(n) => Some(
@@ -1316,6 +1359,7 @@ fn check_meaning(
         why: raw.why,
         warn: raw.warn,
         override_: raw.override_.unwrap_or(false),
+        bind,
         file: file.to_string(),
     })
 }
@@ -1765,6 +1809,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         why: String::new(),
         warn: None,
         override_: false,
+        bind: Vec::new(),
         file: file.to_string(),
     })
 }
