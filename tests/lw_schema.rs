@@ -356,6 +356,33 @@ fn x1_load_rules() {
     );
 }
 
+/// J105-LM1b (X2): a negated loanword is a number constant only, in parentheses.
+#[test]
+fn x2_negated_loanword() {
+    let row = |emit: &str, returns: &str, py: &str| {
+        one_row(&format!(
+            "js = \"LwConst\"\nwhen = {{ position = \"value\" }}\nemit = \"{emit}\"\npy = \"{py}\"\narity = [0, 0]\nreturns = \"{returns}\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    let host = row("value", "number", "-_JS_INFINITY").unwrap();
+    let py = compile("export const x = LwConst + 1;\n", Arc::new(host)).unwrap();
+    assert!(py.contains("(-_JS_INFINITY)"), "{py}");
+    let rule = "a negated loanword is for emit = \"value\" rows with returns = \"number\"";
+    for (emit, returns) in [("call", "number"), ("value", "any")] {
+        let err = row(emit, returns, "-_JS_INFINITY").unwrap_err();
+        assert!(err.ends_with(rule), "{err}");
+    }
+    let err = row("value", "number", "-_JS_NO_SUCH").unwrap_err();
+    assert!(
+        err.ends_with("py \"_JS_NO_SUCH\" is not defined by the runtime"),
+        "{err}"
+    );
+    for py in ["-_js_round", "--_JS_INFINITY", "+_JS_INFINITY"] {
+        let err = row("value", "number", py).unwrap_err();
+        assert!(err.contains("is not a runtime helper"), "{err}");
+    }
+}
+
 // ---- C: a runtime class `_Js<Name>` as `py` ------------------------------------------------------
 
 #[test]

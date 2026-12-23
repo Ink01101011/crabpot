@@ -65,6 +65,7 @@ fn m01_number_constants_are_rows() {
         "MAX_SAFE_INTEGER",
         "MIN_SAFE_INTEGER",
         "POSITIVE_INFINITY",
+        "NEGATIVE_INFINITY",
         "NaN",
         "EPSILON",
         "MAX_VALUE",
@@ -81,6 +82,13 @@ fn m01_number_constants_are_rows() {
         "export const x = Number.MAX_SAFE_INTEGER;",
     );
     assert!(code.contains("= 9007199254740990"), "{code}");
+    let source = "export const x = Number.NEGATIVE_INFINITY ** 2;";
+    let code = with_row(
+        "py      = \"-_JS_INFINITY\"",
+        "py      = \"-_JS_NAN\"",
+        source,
+    );
+    assert!(code.contains("(-_JS_NAN)"), "{code}");
 }
 
 #[test]

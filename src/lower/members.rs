@@ -192,13 +192,6 @@ impl<'s> Lowerer<'s> {
             && !self.is_local("Number")
         {
             let name = m.property.name.as_str();
-            // No row's `py` says a negated loanword.
-            if name == "NEGATIVE_INFINITY" {
-                return Py {
-                    pure: true,
-                    ..returned(Ret::Num, "(-_JS_INFINITY)".to_string())
-                };
-            }
             if is_number_constant(name)
                 && let Some(py) = self.member_row("Number", name, m.span)
             {

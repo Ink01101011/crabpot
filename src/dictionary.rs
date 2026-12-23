@@ -1021,6 +1021,12 @@ pub fn is_numeric_literal(s: &str) -> bool {
     digits(int) && frac.is_none_or(digits) && exponent.is_none_or(digits)
 }
 
+/// J105-LM1b (X2): the loanword of `py` written negated (`-_JS_INFINITY`).
+pub fn negated_loanword(py: &str) -> Option<&str> {
+    py.strip_prefix('-')
+        .filter(|name| name.starts_with("_JS_") && helper_name(name))
+}
+
 /// J105-LM0a (X1): a numeric literal Python reads as the double JS holds: an integer within
 /// +-2^53 (exact in both), no leading zero, not `-0` (Python's `-0` is the int 0, JS's `-0` is not
 /// `0`); a float finite and, when integral within +-2^53, written as the integer (Python prints
@@ -1547,6 +1553,19 @@ fn check_meaning(
                 )));
             }
             check_numeric_literal(py).map_err(|e| row(format!("py {py:?}: {e}")))?;
+        }
+        // J105-LM1b (X2): a number loanword negated, the constant itself (`-_JS_INFINITY`).
+        Some(py) if let Some(loanword) = negated_loanword(py) => {
+            if emit != Emit::Value || returns != Some(Returns::Number) {
+                return Err(row(format!(
+                    "py {py:?}: a negated loanword is for emit = \"value\" rows with returns = \"number\""
+                )));
+            }
+            if !defined.contains(loanword) {
+                return Err(row(format!(
+                    "py {loanword:?} is not defined by the runtime"
+                )));
+            }
         }
         // J105-LM0a (C): a runtime class (`_JsMap`, `_JsBigInt`), called or constructed with the
         // site's arguments.
