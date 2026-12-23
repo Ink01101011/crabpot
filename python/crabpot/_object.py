@@ -1977,7 +1977,7 @@ def _js_ob_m_member(receiver, key, builtin, args, text=None):
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
     kind = type(receiver)
-    if kind is dict or kind is list or kind is str or _js_is_primitive(receiver):
+    if kind is dict and key not in receiver or kind is list or kind is str or _js_is_primitive(receiver):
         return builtin(*args[:1], _js_this=receiver)
     fn = _js_get(receiver, key)
     if fn is builtin:

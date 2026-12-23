@@ -1754,7 +1754,7 @@ def _js_chain_method(receiver, name, args):
     return _js_ob_chain_method(receiver, name, args)
 
 
-def _js_m_has(receiver, key, value=_JS_UNDEFINED):
+def _js_m_has(receiver, key, *more):
     # J90-P: a `str` key is its own `_js_key`, so the lookup is the dict's. J90-PF: so is a plain
     # int a double holds exactly (`_js_key` returns it as it is).
     if type(key) is str or (type(key) is int and _JS_SAFE_MIN <= key <= _JS_SAFE_MAX):
@@ -1767,18 +1767,18 @@ def _js_m_has(receiver, key, value=_JS_UNDEFINED):
         return receiver.has(key)
     if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `has`.
-        return receiver._js_method("has")(key, value)
-    return _js_chain_method(receiver, "has", (key,))
+        return receiver._js_method("has")(key, *more[:1])
+    return _js_chain_method(receiver, "has", (key, *more) if more else (key,))
 
 
-def _js_m_delete(receiver, key, value=_JS_UNDEFINED):
+def _js_m_delete(receiver, key, *more):
     """J90-2: `m.delete(k)` on a Map or a Set (a second argument ignored, as JS does)."""
     if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
         return receiver.delete(key)
     if isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) answers its own `delete`.
-        return receiver._js_method("delete")(key, value)
-    return _js_chain_method(receiver, "delete", (key,))
+        return receiver._js_method("delete")(key, *more[:1])
+    return _js_chain_method(receiver, "delete", (key, *more))
 
 
 def _js_m_get(receiver, key):
@@ -4022,31 +4022,31 @@ def _js_double_to_radix(value, radix):
     return text
 
 
-def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest, _js_text=None):
+def _js_m_toString(receiver, *args, _js_text=None):
     """`x.toString(radix?)`: a class instance's own `toString`, `Error.prototype.toString`, a number
     or BigInt in a radix 2..36, a string as itself. J105-FX1 (GEX i2): an instance's own
     `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
     argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]]."""
     if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
-        return _js_call_member(receiver, "toString", _js_text)(*([] if radix is _JS_UNDEFINED else [radix]), *rest)
+        return _js_call_member(receiver, "toString", _js_text)(*args)
+    radix = args[0] if args else _JS_UNDEFINED
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
         if method is None:
             return _js_object_to_string(receiver)
-        args = () if radix is _JS_UNDEFINED and not rest else (radix, *rest)
         return _js_call_this(method, receiver, args)
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
     if isinstance(receiver, _JS_BYTES):
-        if rest:
+        if args[1:]:
             # J105-BYX (BYR B4): a host's Buffer with `start` / `end`: lib/buffer.js's range rules,
             # the helper a `_binary` Buffer uses.
-            return _js_module_getattr("_js_bin_range_to_string")(receiver, radix, rest)
+            return _js_module_getattr("_js_bin_range_to_string")(receiver, radix, args[1:])
         return _js_buffer_to_string(receiver, radix)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a typed array's `toString` is Array's join and takes no radix (`_binary`).
         # J105-BY1: a Buffer's takes an encoding and a range.
-        return receiver._js_to_string(radix, rest)
+        return receiver._js_to_string(radix, args[1:])
     if callable(receiver):
         return _js_function_source(receiver)
     if type(receiver) is _JsSymbol:
@@ -4075,6 +4075,9 @@ def _js_m_toString(receiver, radix=_JS_UNDEFINED, *rest, _js_text=None):
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
+        if args and type(receiver) is dict and callable(own := receiver.get("toString")):
+            # J105-G6E
+            return _js_call_this(own, receiver, args)
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 
@@ -4797,45 +4800,31 @@ def _js_invoke(receiver, name, *args):
 
 
 _JS_DISPATCH_ARITY: dict = {}
-
-
-def _js_builtin_arity(builtin):
-    """J105-FX1 (GEX i5): how many arguments after the receiver the helper `builtin` takes; a
-    helper with a rest parameter, or one whose parameters Python does not show, takes them all."""
-    code = getattr(builtin, "__code__", None)
-    if code is not None:
-        return 1 << 30 if code.co_flags & 4 else max(code.co_argcount - 1, 0)
-    try:
-        import inspect
-
-        params = list(inspect.signature(builtin).parameters.values())
-    except (TypeError, ValueError):
-        return 1 << 30
-    if any(p.kind is p.VAR_POSITIONAL for p in params):
-        return 1 << 30
-    positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
-    return max(_js_b_sum(1 for p in params if p.kind in positional) - 1, 0)
-
+# J105-G6E: receivers with no member of the program's own.
+_JS_DISPATCH_KINDS: _Final = frozenset((list, str, int, float, bool, _JsMap, _JsSet, _JsRegExp, _JsBigInt))
 
 def _js_dispatch(receiver, name, builtin, *args):
     """`receiver.name(...args)` where a compiled class and a builtin both declare `name`: an
     instance of such a class runs its own method, anything else the builtin, as JS's lookup
     would. J105-FX1 (GEX i5): the builtin gets only the arguments its method declares; JS ignores
     the rest (`["x", "y"].join(1, 2)` is `x1y`), where the helper would raise."""
-    # J86-5: a list is never a `_JsObject`, so it always takes the builtin.
-    if type(receiver) is not list and (
-        isinstance(receiver, _JS_OBJECT_CLASS)
-        and name in _js_class_names(type(receiver), "_js_own_methods")
-    ):
-        # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
-        # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
-        if name in receiver.__dict__:
-            return _js_call_loose(_js_shadowing(receiver, name), args)
-        return _js_call_loose(getattr(receiver, name), args)
+    # J86-5: a list, a Map, ... is never a `_JsObject`, so it always takes the builtin.
+    if type(receiver) not in _JS_DISPATCH_KINDS:
+        if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(type(receiver), "_js_own_methods"):
+            # J105-FX1: the method sees `undefined` for a parameter the call did not pass and loses an
+            # argument it did not declare, as JS calls it (`x.toString(8)` of a `toString()`).
+            if name in receiver.__dict__:
+                return _js_call_loose(_js_shadowing(receiver, name), args)
+            return _js_call_loose(getattr(receiver, name), args)
+        if not isinstance(receiver, _JsViewBase):
+            # J105-G6E: a method of the program's own object takes every argument passed.
+            own = _js_helper("_js_member_user")(receiver, name)
+            if own is not None:
+                return _js_call_this(own, receiver, args)
     if args:
         size = _JS_DISPATCH_ARITY.get(builtin)
         if size is None:
-            size = _JS_DISPATCH_ARITY[builtin] = _js_builtin_arity(builtin)
+            size = _JS_DISPATCH_ARITY[builtin] = _js_helper("_js_member_arity")(builtin)
         if len(args) > size:
             args = args[:size]
     return builtin(receiver, *args)
@@ -5118,12 +5107,12 @@ def _js_opt_ref(receiver, key, read=_js_get):
     return _js_with_this(fn, receiver)
 
 
-def _js_fn_call(fn, text, this=_JS_UNDEFINED, *args):
+def _js_fn_call(fn, text, this=_JS_ABSENT, *args):
     """J105-FM3 (FM1 spec 3.2): `fn.call(this, ...args)`. A value that is no function reads its own
     `call` (`_js_call_member`: V8's read error for a nullish one, `<text> is not a function`)."""
     if _js_typeof(fn) == "function":
-        return _js_call_this(fn, this, args)
-    return _js_call_member(fn, "call", text)(this, *args)
+        return _js_call_this(fn, _JS_UNDEFINED if this is _JS_ABSENT else this, args)
+    return _js_call_member(fn, "call", text)(*(() if this is _JS_ABSENT else (this, *args)))
 
 
 def _js_to_length(value):
@@ -9112,7 +9101,7 @@ def _js_m_match(receiver, pattern):
 _JS_EXACT: _Final = _js_decimal.Context(prec=1200, Emax=2000, Emin=-2000)
 
 
-def _js_m_toFixed(receiver, digits=_JS_UNDEFINED):
+def _js_m_toFixed(receiver, *args):
     """`x.toFixed(f)` (Number.prototype.toFixed): the integer `n` nearest to `x * 10**f` on the
     EXACT binary value of `x`, the LARGER of two on a tie (so a tie rounds away from zero, where
     Python's `format(x, '.9f')` rounds it to even), written with `f` fraction digits; `-0` is
@@ -9121,8 +9110,8 @@ def _js_m_toFixed(receiver, digits=_JS_UNDEFINED):
         # J105-BIX (m1): a receiver that is not a number calls its own `toFixed`, as Node does;
         # none (a BigInt, a string) is Node's `<source text> is not a function`, which the
         # runtime cannot word, so it is outside the subset.
-        return _js_own_method_call(receiver, "toFixed", [] if digits is _JS_UNDEFINED else [digits])
-    f = _js_to_integer(digits)
+        return _js_own_method_call(receiver, "toFixed", args)
+    f = _js_to_integer(args[0] if args else _JS_UNDEFINED)
     if f in (_js_math.inf, -_js_math.inf) or not 0 <= f <= 100:
         raise _JsRangeError("toFixed() digits argument must be between 0 and 100")
     x = _js_num(receiver)

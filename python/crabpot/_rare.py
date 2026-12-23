@@ -5,11 +5,12 @@
 # unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads this file only when one of
 # these helpers runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _JS_ABSENT,
     _JsBuiltin,
-    _js_helper,
     _Final,
     _JS_ARRAY_METHODS,
     _JS_ARRAY_PROPS,
+    _JS_FN_PROPS,
     _JS_FROZEN,
     _JS_GENERATOR_TYPE,
     _JS_HOLEY_CLASS,
@@ -37,6 +38,7 @@ from .runtime import (  # noqa: F401
     _JsObj,
     _JsProtoMethod,
     _JsPrototype,
+    _JsProxyBase,
     _JsRegExp,
     _JsSet,
     _JsSymbol,
@@ -47,6 +49,7 @@ from .runtime import (  # noqa: F401
     _JsWeakSet,
     _js_array,
     _js_b_bytearray,
+    _js_b_sum,
     _js_base64,
     _js_builtin_kind,
     _js_call_loose,
@@ -138,6 +141,8 @@ __all__ = [
     "_js_member_object_tag",
     "_js_member_stand_in",
     "_js_member_extra",
+    "_js_member_arity",
+    "_js_member_user",
     "_js_typeof_opt_get",
     "_js_m_fill",
     "_js_m_trimStart",
@@ -203,7 +208,9 @@ def _js_m_set1(receiver, key):
     (`_url`) throws Node's ERR_MISSING_ARGS; anything else is `x.set(key, undefined)`."""
     if isinstance(receiver, _JsViewBase) and receiver._js_params:
         return receiver._js_method("set")(key)
-    return _js_m_set(receiver, key, _JS_UNDEFINED)
+    if isinstance(receiver, (_JsMap, _JsWeakMap, _JsViewBase)):
+        return _js_m_set(receiver, key, _JS_UNDEFINED)
+    return _js_chain_method(receiver, "set", (key,))
 
 
 def _js_clamp_index(value, length):
@@ -331,12 +338,17 @@ def _js_sloppy_this(this):
     return this
 
 
-def _js_fn_apply(fn, text, this=_JS_UNDEFINED, items=_JS_UNDEFINED, *_rest):
+def _js_fn_apply(fn, text, this=_JS_ABSENT, items=_JS_ABSENT, *rest):
     """J105-FM3 (FM1 spec 3.2, 9.4): `fn.apply(this, items)`, the arguments
     CreateListFromArrayLike(items) (none for nullish, a hole `undefined`, an array-like's indices
     below `length`); a primitive is V8's TypeError."""
     if _js_typeof(fn) != "function":
-        return _js_call_member(fn, "apply", text)(this, items)
+        # J105-G6E: the program's own `apply` takes the arguments passed and no other.
+        return _js_call_member(fn, "apply", text)(*[arg for arg in (this, items, *rest) if arg is not _JS_ABSENT])
+    if items is _JS_ABSENT:
+        items = _JS_UNDEFINED
+        if this is _JS_ABSENT:
+            this = _JS_UNDEFINED
     return _js_call_this(fn, this, _js_list_from_array_like(items))
 
 
@@ -357,14 +369,14 @@ def _js_list_from_array_like(items):
     raise TypeError("crabpot: .apply with arguments that are not an array is outside the subset")
 
 
-def _js_fn_bind(fn, text, this=_JS_UNDEFINED, *partials):
+def _js_fn_bind(fn, text, *args):
     """J105-FM3 (FM1 spec 3.2, 5.1): `fn.bind(this, ...partials)`: a new bound function (`bound <name>`,
     `length` less the partial arguments); its `this` wins over any later one."""
     if _js_typeof(fn) != "function":
-        return _js_call_member(fn, "bind", text)(this, *partials)
+        return _js_call_member(fn, "bind", text)(*args)
     if isinstance(fn, type):
         raise TypeError("crabpot: binding a class is outside the subset")
-    return _JsBound(fn, this, partials)
+    return _JsBound(fn, args[0] if args else _JS_UNDEFINED, args[1:])
 
 
 def _js_instanceof_builtin(value, name) -> bool:
@@ -656,6 +668,51 @@ def _js_member_extra(receiver, key, text, count, most):
         method = _js_helper("_js_m_" + key)
         return lambda *args: method(receiver, *args[:most])
     return _js_call_member(receiver, key, text, count)
+
+
+def _js_member_arity(builtin):
+    """J105-FX1 (GEX i5): how many arguments after the receiver the helper `builtin` takes; a
+    helper with a rest parameter, or one whose parameters Python does not show, takes them all."""
+    code = getattr(builtin, "__code__", None)
+    if code is not None:
+        return 1 << 30 if code.co_flags & 4 else max(code.co_argcount - 1, 0)
+    try:
+        import inspect
+
+        params = list(inspect.signature(builtin).parameters.values())
+    except (TypeError, ValueError):
+        return 1 << 30
+    if any(p.kind is p.VAR_POSITIONAL for p in params):
+        return 1 << 30
+    positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+    return max(_js_b_sum(1 for p in params if p.kind in positional) - 1, 0)
+
+
+def _js_member_user(receiver, name):
+    """J105-G6E: the function `receiver.name` is when the program itself put it there: on a plain object, on a class
+    instance whose class has no method of the name, along a prototype chain, on a function or behind a proxy; else
+    `None` (a builtin of the name, `Object.prototype`'s, or no function)."""
+    if isinstance(receiver, dict) or isinstance(receiver, _JS_OBJECT_CLASS):
+        if name in _JS_OBJECT_PROTO_NAMES:
+            if type(receiver) is _JsObj:
+                found = _js_helper("_js_ob_own")(receiver, name)
+                if found is None and _js_helper("_js_ob_chain_find")(receiver._js_proto, name) is None:
+                    return None
+            elif name not in (receiver if isinstance(receiver, dict) else receiver.__dict__):
+                return None
+        fn = _js_get(receiver, name)
+    elif _js_typeof(receiver) == "function" and receiver in _JS_FN_PROPS:
+        if _js_helper("_js_ob_own")(receiver, name) is None:
+            return None
+        fn = _js_get(receiver, name)
+    elif isinstance(receiver, _JsProxyBase) and not (
+        name in ("push", "pop") and isinstance(_js_helper("_js_px_base")(receiver), list)
+    ):
+        # A proxied array's `push` and `pop` are builtins (`_js_px_array_method`).
+        fn = _js_get(receiver, name)
+    else:
+        return None
+    return fn if callable(fn) and not isinstance(fn, type) else None
 
 
 def _js_typeof_opt_get(obj, key):

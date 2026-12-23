@@ -153,6 +153,68 @@ fn create_with_an_empty_property_list() {
     agree(&[fixture!("t02", "mjs"), fixture!("t03", "mjs")]);
 }
 
+/// Rows 5 and 6: `mine.has(a, b)`, `R.apply(f, null, xs)`: a method of the program's own object, named like a builtin's, takes every argument passed and no other: on an object literal, along a prototype chain, on a constructor's instance, a function and a proxy.
+#[test]
+fn a_builtin_named_method_of_the_programs_own() {
+    agree(&[
+        fixture!("q_reflect", "mjs"),
+        fixture!("l_lit_has", "mjs"),
+        fixture!("l_lit_delete", "mjs"),
+        fixture!("l_lit_set", "mjs"),
+        fixture!("l_lit_apply", "mjs"),
+        fixture!("l_lit_call", "mjs"),
+        fixture!("l_lit_bind", "mjs"),
+        fixture!("l_lit_hasOwnProperty", "mjs"),
+        fixture!("l_lit_toString", "mjs"),
+        fixture!("l_pror_apply", "mjs"),
+        fixture!("l_proq_has", "mjs"),
+        fixture!("l_proq_call", "mjs"),
+        fixture!("l_twor_delete", "mjs"),
+        fixture!("l_twoq_hasOwnProperty", "mjs"),
+        fixture!("l_twow_set", "mjs"),
+        fixture!("l_fn_has", "mjs"),
+        fixture!("l_px_push", "mjs"),
+        fixture!("l_px_apply", "mjs"),
+        fixture!("l_px_pop", "mjs"),
+        fixture!("u_r_has", "mjs"),
+        fixture!("u_r_set", "mjs"),
+        fixture!("u_q_toFixed", "mjs"),
+    ]);
+}
+
+/// Rows 5 and 6 where a class of the program declares the name too (`_js_dispatch`): the class's own instances and every other object that has the method, with fewer and more arguments than the builtin takes.
+#[test]
+fn a_builtin_name_a_class_also_declares() {
+    agree(&[
+        fixture!("m_has", "mjs"),
+        fixture!("m_get", "mjs"),
+        fixture!("m_set", "mjs"),
+        fixture!("m_delete", "mjs"),
+        fixture!("m_add", "mjs"),
+        fixture!("m_keys", "mjs"),
+        fixture!("m_entries", "mjs"),
+        fixture!("m_clear", "mjs"),
+        fixture!("m_includes", "mjs"),
+        fixture!("m_replace", "mjs"),
+        fixture!("m_splice", "mjs"),
+        fixture!("m_split", "mjs"),
+        fixture!("m_test", "mjs"),
+        fixture!("m_toString", "mjs"),
+        fixture!("m_hasOwnProperty", "mjs"),
+        fixture!("m_valueOf", "mjs"),
+        fixture!("k_has", "mjs"),
+        fixture!("k_pop", "mjs"),
+        fixture!("v_keys", "mjs"),
+        fixture!("v_toFixed", "mjs"),
+    ]);
+}
+
+/// A guard: the builtins themselves still ignore what they do not read (right at 35d26c8b too).
+#[test]
+fn builtins_keep_their_own_arguments() {
+    agree(&[fixture!("q_builtin2", "mjs")]);
+}
+
 /// Row 1: `probe` as a Python host sees it: subclasses of a compiled Error whose `message` getter raises
 /// AttributeError (`host.py`), which `_JsObject.__getattr__` answered `undefined`; a member of the attribute bag
 /// not assigned yet still reads `undefined`.
