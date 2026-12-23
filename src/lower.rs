@@ -19,7 +19,10 @@ use crate::pyfmt::{
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
+pub(crate) mod cjs_names;
 pub(crate) mod kwattr;
+mod local_class;
+use local_class::local_class_binding;
 mod patterns;
 mod rows;
 mod temps;
@@ -861,6 +864,9 @@ pub struct ModuleExports {
     pub live: HashSet<String>,
     /// J105-MS2 (C01): the module is CommonJS: its `default` is its `module.exports`.
     pub cjs: bool,
+    /// J105-G1A (row 3): a CommonJS module's export names as Node's lexer finds them
+    /// (`cjs_names`), its re-exports resolved to the modules of the call (`None`: not compiled).
+    pub cjs_names: Option<(cjs_names::CjsNames, Vec<Option<String>>)>,
 }
 
 impl ModuleExports {
@@ -1345,6 +1351,15 @@ pub struct Lowerer<'s> {
     /// J105-FM2 (FM1 spec 8.1): where each nested function declaration this lowering hoists
     /// starts (one at the top level of a function body, collected by `collect_stmt`).
     hoisted_fns: HashSet<u32>,
+    /// J105-G1A (row 1): the function-local class declarations `collect_stmt` declared (by span
+    /// start), and the one being lowered (`local_class`).
+    local_classes: HashSet<u32>,
+    local_class: Option<u32>,
+    /// J105-G1A (row 2): the bindings an annotation types (but `any` / `unknown`), by scope owner.
+    annotated: HashSet<(u32, String)>,
+    /// J105-G1A (row 1): each function-local class nothing reassigns, by its binding's scope
+    /// owner and Python name, with its static methods (`local_ctor`, `local_static`).
+    local_statics: HashMap<(u32, String), BTreeSet<String>>,
     /// J105-FM2 (FM1 spec 8.2): the function about to be made is a callback a builtin method
     /// calls before it returns and does not keep (`args_py`'s callback slot).
     sync_slot: bool,
@@ -1377,6 +1392,12 @@ pub struct Lowerer<'s> {
     /// line of its own where its first import stands. Imports no slot names (the adapter
     /// module's) follow, sorted.
     pub import_order: Vec<(String, Option<String>)>,
+    /// J105-G1A (row 3): an ES import of a CommonJS module whose names Node's lexer finds:
+    /// `(module, entry, lines)`, the lines written right after the `from <module>` line holding
+    /// `entry` (the snapshot of the names, `_js_ob_cjs_ns`, and each named import's binding).
+    pub cjs_after: Vec<(String, String, Vec<String>)>,
+    /// J105-G1A (row 3): the snapshot variable of each CommonJS module this one imports, by path.
+    cjs_ns: BTreeMap<String, String>,
     /// J105-MSX: each module object imported here (`module_object`) -> its alias.
     module_aliases: HashMap<String, String>,
     /// J90-2: the same, from a module of an import cycle (`ModuleCtx::cyclic_imports`): written
@@ -2251,6 +2272,10 @@ impl<'s> Lowerer<'s> {
             renames: Vec::new(),
             self_names: Vec::new(),
             hoisted_fns: HashSet::new(),
+            local_classes: HashSet::new(),
+            local_class: None,
+            annotated: HashSet::new(),
+            local_statics: HashMap::new(),
             sync_slot: false,
             slot_sync: false,
             rename_count: 0,
@@ -2268,6 +2293,8 @@ impl<'s> Lowerer<'s> {
             classes: HashMap::new(),
             imports: BTreeMap::new(),
             import_order: Vec::new(),
+            cjs_after: Vec::new(),
+            cjs_ns: BTreeMap::new(),
             module_aliases: HashMap::new(),
             late_imports: BTreeMap::new(),
             cyclic_py: HashSet::new(),
@@ -3612,6 +3639,13 @@ impl<'s> Lowerer<'s> {
             Some(i) => self.scope_owner[i],
             None => MODULE,
         };
+        // J105-G1A (row 2): a binding TypeScript types (`receiver_unproven`).
+        if !matches!(
+            annotation.type_annotation,
+            TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_)
+        ) {
+            self.annotated.insert((owner, name.to_string()));
+        }
         if let Some(props) = self.types.annotation_sync_fns(&annotation.type_annotation) {
             self.declared_sync.insert((owner, name.to_string()), props);
         }
@@ -4149,7 +4183,7 @@ impl<'s> Lowerer<'s> {
                         }
                         // J105-FM3: one that names `this` has one body, untyped (its `def` takes
                         // `_js_this`), and is called through its value where a receiver is passed.
-                        if names_this(&self.code_text(f.span))
+                        if names_this(&self.text_outside_local_classes(f))
                             && let Some(sig) = self.sigs.get_mut(id.name.as_str())
                         {
                             sig.params.iter_mut().for_each(|p| *p = None);
@@ -4169,7 +4203,7 @@ impl<'s> Lowerer<'s> {
                         }
                         // J105-FM3: one that names `this` has one body, untyped (its `def` takes
                         // `_js_this`), and is called through its value where a receiver is passed.
-                        if names_this(&self.code_text(f.span))
+                        if names_this(&self.text_outside_local_classes(f))
                             && let Some(sig) = self.sigs.get_mut(id.name.as_str())
                         {
                             sig.params.iter_mut().for_each(|p| *p = None);
@@ -4483,7 +4517,17 @@ impl<'s> Lowerer<'s> {
         if cjs.as_ref().is_some_and(|c| c.dynamic) {
             let me = self.globals["module$exports"].clone();
             let ex = self.globals["exports"].clone();
-            items.insert(0, vec![format!("{me} = {{}}"), format!("{ex} = {me}")]);
+            // J105-G1A (row 3): promoted when a reflective write meets it (`reflect.rs`).
+            let fresh = if self
+                .ctx
+                .reflect
+                .promotes(&self.ctx.path, crate::reflect::EXPORTS_OBJECT)
+            {
+                "_JsObj({})"
+            } else {
+                "{}"
+            };
+            items.insert(0, vec![format!("{me} = {fresh}"), format!("{ex} = {me}")]);
             items.push(vec![format!("{ESM_DEFAULT_PY} = {me}")]);
             self.exports.push(ESM_DEFAULT_PY.to_string());
         }
@@ -5251,7 +5295,7 @@ impl<'s> Lowerer<'s> {
             }
             Declaration::ClassDeclaration(c) => {
                 let start = out.len();
-                self.class_decl(c, out);
+                self.class_decl(c, None, out);
                 // J105-MSX (MSR B3): the line that binds it is its `class` statement.
                 if let Some(id) = &c.id
                     && let Some(py) = self.classes.get(id.name.as_str()).cloned()
@@ -6403,6 +6447,13 @@ impl<'s> Lowerer<'s> {
             }
             Statement::VariableDeclaration(v) => {
                 self.collect_decl_end = v.span.end;
+                if !self.collect_module_stmt
+                    && stack.len() >= 2
+                    && let Some((_, c)) = local_class_binding(v)
+                {
+                    self.local_classes.insert(c.span.start);
+                    self.note_local_class_methods(c);
+                }
                 for d in &v.declarations {
                     self.declare_pattern(
                         &d.id,
@@ -6505,6 +6556,18 @@ impl<'s> Lowerer<'s> {
                 self.collect_ranges.pop();
             }
             Statement::LabeledStatement(l) => self.collect_nested(&l.body, stack, all),
+            // J105-G1A (row 1): a class declared in a function body is a block-scoped binding of
+            // it, as a `const` is (`local_class`).
+            Statement::ClassDeclaration(c)
+                if !self.collect_module_stmt && stack.len() >= 2 && !c.declare =>
+            {
+                if let Some(id) = &c.id {
+                    self.local_classes.insert(c.span.start);
+                    self.note_local_class_methods(c);
+                    self.collect_decl_end = c.span.end;
+                    self.declare_ident(id, true, stack, all);
+                }
+            }
             // J105-FM2 (FM1 spec 8.1): a function declaration at the top level of a function
             // body is a binding of the body, made before its first statement (`block`).
             Statement::FunctionDeclaration(f)
@@ -6708,92 +6771,7 @@ impl<'s> Lowerer<'s> {
         all: &mut HashSet<String>,
     ) {
         match pattern {
-            BindingPattern::BindingIdentifier(id) => {
-                let name = id.name.to_string();
-                // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
-                if stack.len() > 2
-                    && is_mapped_global(&name)
-                    && self.refuse_block_shadow(&name, id.span, false)
-                {
-                    return;
-                }
-                let (start, _, in_switch, block) =
-                    self.collect_ranges
-                        .last()
-                        .copied()
-                        .unwrap_or((0, u32::MAX, false, false));
-                let own =
-                    stack.iter().any(|b| b.contains(&name)) || self.collect_catches.contains(&name);
-                // J105-SCX (SCR B1): over an enclosing function's binding; like a module-level
-                // name's, the local is in scope only over its block (`enter_renames`).
-                let enclosing = !own && self.enclosing_shadow(&name, id.span, start);
-                let outer = own || enclosing;
-                let module = !outer
-                    && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));
-                // J105-SC1: a binding of its own (`rename_shadows`), except in module-level code
-                // (J105-SCX, SCR M3: a `switch` body's too, its clauses' reads checked).
-                if outer || module {
-                    if self.collect_module_stmt || stack.len() < 2 {
-                        let what = if outer {
-                            "shadowed binding"
-                        } else {
-                            "local binding that shadows a module-level name"
-                        };
-                        self.refuse(id.span, what);
-                        return;
-                    }
-                    let before = self
-                        .src
-                        .get(start as usize..id.span.start as usize)
-                        .unwrap_or("");
-                    let cell = in_switch
-                        || (before.contains("=>") || before.contains("function"))
-                            && reads_ident(before, &name);
-                    self.shadow_sites.push(ShadowSite {
-                        name: name.clone(),
-                        at: id.span.start,
-                        start,
-                        block,
-                        decl_end: self.collect_decl_end,
-                        module,
-                        cell,
-                        clause: in_switch.then_some(self.collect_clause).flatten(),
-                    });
-                } else {
-                    self.claim_local(&name, id.span);
-                }
-                let tally = self.decl_tally.entry(name.clone()).or_default();
-                tally.0 += 1;
-                tally.1 |= stack.len() > 2 && self.collect_loops == 0;
-                let (start, end, in_switch, block) = self
-                    .collect_ranges
-                    .last()
-                    .copied()
-                    .unwrap_or((0, u32::MAX, false, false));
-                self.decl_sites
-                    .entry(name.clone())
-                    .or_default()
-                    .push(DeclSite {
-                        start,
-                        end,
-                        depth: stack.len(),
-                        konst,
-                        decl_end: self.collect_decl_end,
-                        in_switch,
-                        block,
-                        in_loop: self.collect_loops > 0,
-                        at: id.span.start,
-                    });
-                stack
-                    .last_mut()
-                    .expect("a block is open")
-                    .insert(name.clone());
-                // J105-SC1: a local of a module-level name is in scope only over its block
-                // (`enter_renames`); elsewhere in the function the name is the module's.
-                if !module && !enclosing {
-                    all.insert(name);
-                }
-            }
+            BindingPattern::BindingIdentifier(id) => self.declare_ident(id, konst, stack, all),
             BindingPattern::ArrayPattern(a) => {
                 for element in a.elements.iter().flatten() {
                     self.declare_pattern(element, konst, stack, all);
@@ -6817,6 +6795,99 @@ impl<'s> Lowerer<'s> {
             BindingPattern::AssignmentPattern(a) => {
                 self.declare_pattern(&a.left, konst, stack, all)
             }
+        }
+    }
+
+    /// One name `declare_pattern` declares (J105-G1A: a function-local class's name too).
+    fn declare_ident(
+        &mut self,
+        id: &BindingIdentifier<'_>,
+        konst: bool,
+        stack: &mut [HashSet<String>],
+        all: &mut HashSet<String>,
+    ) {
+        let name = id.name.to_string();
+        // ADLC B3 (#27), F1: the parameters and the body's own level are `stack[..2]`.
+        if stack.len() > 2
+            && is_mapped_global(&name)
+            && self.refuse_block_shadow(&name, id.span, false)
+        {
+            return;
+        }
+        let (start, _, in_switch, block) =
+            self.collect_ranges
+                .last()
+                .copied()
+                .unwrap_or((0, u32::MAX, false, false));
+        let own = stack.iter().any(|b| b.contains(&name)) || self.collect_catches.contains(&name);
+        // J105-SCX (SCR B1): over an enclosing function's binding; like a module-level
+        // name's, the local is in scope only over its block (`enter_renames`).
+        let enclosing = !own && self.enclosing_shadow(&name, id.span, start);
+        let outer = own || enclosing;
+        let module =
+            !outer && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));
+        // J105-SC1: a binding of its own (`rename_shadows`), except in module-level code
+        // (J105-SCX, SCR M3: a `switch` body's too, its clauses' reads checked).
+        if outer || module {
+            if self.collect_module_stmt || stack.len() < 2 {
+                let what = if outer {
+                    "shadowed binding"
+                } else {
+                    "local binding that shadows a module-level name"
+                };
+                self.refuse(id.span, what);
+                return;
+            }
+            let before = self
+                .src
+                .get(start as usize..id.span.start as usize)
+                .unwrap_or("");
+            let cell = in_switch
+                || (before.contains("=>") || before.contains("function"))
+                    && reads_ident(before, &name);
+            self.shadow_sites.push(ShadowSite {
+                name: name.clone(),
+                at: id.span.start,
+                start,
+                block,
+                decl_end: self.collect_decl_end,
+                module,
+                cell,
+                clause: in_switch.then_some(self.collect_clause).flatten(),
+            });
+        } else {
+            self.claim_local(&name, id.span);
+        }
+        let tally = self.decl_tally.entry(name.clone()).or_default();
+        tally.0 += 1;
+        tally.1 |= stack.len() > 2 && self.collect_loops == 0;
+        let (start, end, in_switch, block) =
+            self.collect_ranges
+                .last()
+                .copied()
+                .unwrap_or((0, u32::MAX, false, false));
+        self.decl_sites
+            .entry(name.clone())
+            .or_default()
+            .push(DeclSite {
+                start,
+                end,
+                depth: stack.len(),
+                konst,
+                decl_end: self.collect_decl_end,
+                in_switch,
+                block,
+                in_loop: self.collect_loops > 0,
+                at: id.span.start,
+            });
+        stack
+            .last_mut()
+            .expect("a block is open")
+            .insert(name.clone());
+        // J105-SC1: a local of a module-level name is in scope only over its block
+        // (`enter_renames`); elsewhere in the function the name is the module's.
+        if !module && !enclosing {
+            all.insert(name);
         }
     }
 
@@ -7873,6 +7944,15 @@ impl<'s> Lowerer<'s> {
         let p = pad(indent);
         match s {
             Statement::ExpressionStatement(e) => self.expr_statement(&e.expression, indent, out),
+            // J105-G1A (row 1): `const C = class { ... }` in a function (`local_class`).
+            Statement::VariableDeclaration(v)
+                if local_class_binding(v)
+                    .is_some_and(|(_, c)| self.local_classes.contains(&c.span.start)) =>
+            {
+                let (id, c) = local_class_binding(v).expect("matched above");
+                let reassignable = v.kind != VariableDeclarationKind::Const;
+                self.local_class(c, Some(id), reassignable, indent, out);
+            }
             Statement::VariableDeclaration(v) => self.var_decl(v, indent, out),
             // J89-4a: in a generator, `return;` ends it; a value it would return is refused (no
             // compiled consumer reads it).
@@ -8157,6 +8237,9 @@ impl<'s> Lowerer<'s> {
                 self.refuse(f.span, "nested function declaration");
             }
             Statement::LabeledStatement(l) => self.labelled(l, indent, out),
+            Statement::ClassDeclaration(c) if self.local_classes.contains(&c.span.start) => {
+                self.local_class(c, None, false, indent, out);
+            }
             other => {
                 self.refuse(other.span(), statement_kind(other));
             }
@@ -17083,6 +17166,18 @@ impl<'s> Lowerer<'s> {
                     }
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
+                // J105-G1A (row 1): `C.m(...)`, a static method of a function-local class `C`.
+                if let Expression::Identifier(object) = strip(&m.object)
+                    && !is_cast(&c.callee)
+                    && let Some(py) =
+                        self.local_static(object.name.as_str(), object.span.start, method)
+                {
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    return Py::atom(format!("{py}.{method}({})", args.join(", ")));
+                }
                 // J105-PM1 (object model 6.7): `f.k(...)` of a module function is its expando
                 // `k` (`picomatch.test = ...`), never a builtin row of the same name; the
                 // `Function.prototype` / `Object.prototype` names stay where they are.
@@ -17248,6 +17343,29 @@ impl<'s> Lowerer<'s> {
                 });
                 let call_args = &c.arguments[..c.arguments.len() - usize::from(this_arg.is_some())];
                 if !class_method && (call_args.len() < min || call_args.len() > max) {
+                    // J105-G1A (row 2): no builtin of the name takes this many arguments, so on a
+                    // receiver nothing proves a builtin's (a name bound to anything, as an
+                    // imported function with properties: `picomatch.test(s, re)`) the call is
+                    // JS's: the property's value, called with JS's arity rule (FM,
+                    // `_js_call_member`); a builtin's method read so stops loudly at run time.
+                    if this_arg.is_none()
+                        && self.receiver_unproven(&m.object)
+                        && let Some(text) = callee_text(&c.callee)
+                    {
+                        let receiver = self.expr(&m.object);
+                        self.spread_call = true;
+                        let Some(args) = self.args(&c.arguments, None, false) else {
+                            return Py::atom("None");
+                        };
+                        return Py::atom(format!(
+                            "_js_call_member({}, {}, {}, {})({})",
+                            receiver.code,
+                            py_str(method),
+                            py_str(&text),
+                            arg_count(&c.arguments),
+                            args.join(", ")
+                        ));
+                    }
                     let construct = format!("argument count for .{method}");
                     return self.refuse(c.span, construct);
                 }
@@ -18983,6 +19101,15 @@ impl<'s> Lowerer<'s> {
             }
         };
         let Some(class) = class else {
+            // J105-G1A (row 1): `new C(...)` of a function-local class nothing reassigns: the
+            // class itself, as a module class's `new` is.
+            if let Some(py) = self.local_ctor(id.name.as_str(), id.span.start) {
+                self.spread_call = true;
+                let Some(args) = self.args(&n.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                return Py::atom(format!("{py}({})", args.join(", ")));
+            }
             // J105-PM1 (object model 6.1): a name of the program (a function constructor, a
             // parameter, an import): `new` of its value.
             if shadowed || !self.is_host_global(name) {
@@ -19616,14 +19743,16 @@ impl<'s> Lowerer<'s> {
         // J105-MS2: an ES import of a CommonJS module imports its `module.exports` as `default`;
         // a named import (Node's names are the ones cjs-module-lexer finds) and one in a cycle
         // are refused.
+        // J105-G1A (row 3): Node's `module.exports` export is the default; any other name is
+        // one Node's CommonJS export lexer finds, read off `module.exports` once (`cjs_names`).
+        let imported = if module.cjs && inplace.is_none() && imported == "module.exports" {
+            "default"
+        } else {
+            imported
+        };
         if module.cjs && inplace.is_none() {
-            if imported != "default" {
-                self.refuse(
-                    span,
-                    format!(
-                        "global module (an import of {imported} from the CommonJS module {spec}: Node exports the names cjs-module-lexer finds, which the subset does not compile)"
-                    ),
-                );
+            if imported != "default" && !cyclic_target {
+                self.import_cjs_name(spec, resolved, &module, imported, local, span);
                 return;
             }
             if cyclic_target {
@@ -19799,6 +19928,17 @@ impl<'s> Lowerer<'s> {
             .or_default()
             .insert(entry);
         self.globals.insert(local.to_string(), py.clone());
+        // J105-G1A (row 3): Node reads a CommonJS module's names off `module.exports` when the
+        // first ES import of it evaluates, whatever that import names.
+        if module.cjs
+            && inplace.is_none()
+            && !cyclic
+            && let Some(path) = &resolved
+            && let Ok(names) = self.cjs_export_names(path)
+            && !names.is_empty()
+        {
+            self.cjs_snapshot(path, &module, &names);
+        }
         if let Some(fact) = origin_module.rets.get(declared) {
             self.imported_rets.insert(local.to_string(), fact.clone());
         }
@@ -19817,6 +19957,135 @@ impl<'s> Lowerer<'s> {
         }
         if is_class {
             self.classes.insert(local.to_string(), py);
+        }
+    }
+
+    /// J105-G1A (row 3): the names Node offers to a named ES import of the CommonJS module
+    /// `path`: those its lexer finds in the module (`cjs_names`) and, through each re-export of a
+    /// compiled CommonJS module, in that one. `Err`: why Node's lexer may read one of them otherwise.
+    fn cjs_export_names(&self, path: &str) -> Result<BTreeSet<String>, String> {
+        let mut names = BTreeSet::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut todo = vec![path.to_string()];
+        while let Some(at) = todo.pop() {
+            if !seen.insert(at.clone()) {
+                continue;
+            }
+            let Some((found, targets)) = self
+                .ctx
+                .modules
+                .get(&at)
+                .and_then(|m| m.cjs_names.as_ref().filter(|_| m.cjs))
+            else {
+                continue;
+            };
+            if let Some(why) = &found.doubt {
+                return Err(format!("{at}: {why}"));
+            }
+            names.extend(found.names.iter().cloned());
+            todo.extend(targets.iter().flatten().cloned());
+        }
+        names.remove("default");
+        Ok(names)
+    }
+
+    /// J105-G1A (row 3): the snapshot of the CommonJS module `path`'s names (`names`), bound once
+    /// per importing module right after the `from` line that imports its `module.exports`
+    /// (`cjs_after`): `_js_ob_cjs_ns` reads them off `module.exports` the first time any module
+    /// imports it so, as Node's ES wrapper of a CommonJS module does when it evaluates. Returns
+    /// the snapshot's variable.
+    fn cjs_snapshot(
+        &mut self,
+        path: &str,
+        module: &ModuleExports,
+        names: &BTreeSet<String>,
+    ) -> Option<String> {
+        if let Some(ns) = self.cjs_ns.get(path) {
+            return Some(ns.clone());
+        }
+        let exports_py = match module.names.get("default") {
+            Some((py, _)) if py == MODULE_EXPORTS_PY => ESM_DEFAULT_PY.to_string(),
+            Some((py, _)) => py.clone(),
+            None => return None,
+        };
+        let n = self.cjs_ns.len();
+        let alias = format!("_jsc{n}_exports");
+        let ns = format!("_jsc{n}_ns");
+        let target = module_ref(&self.ctx, module);
+        let entry = format!("{exports_py} as {alias}");
+        note_order(&mut self.import_order, &target, None);
+        self.imports
+            .entry(target.clone())
+            .or_default()
+            .insert(entry.clone());
+        let listed: Vec<String> = names.iter().map(|n| py_str(n)).collect();
+        let line = format!(
+            "{ns} = _js_ob_cjs_ns({alias}, {}, __package__, ({},))",
+            py_str(&target),
+            listed.join(", ")
+        );
+        self.cjs_after.push((target, entry, vec![line]));
+        self.cjs_ns.insert(path.to_string(), ns.clone());
+        Some(ns)
+    }
+
+    /// J105-G1A (row 3): `import { name as local } from '<CommonJS module>'`. A name Node's lexer
+    /// finds is bound to its value in the snapshot; any other is Node's link-time SyntaxError,
+    /// refused.
+    fn import_cjs_name(
+        &mut self,
+        spec: &str,
+        resolved: &Option<String>,
+        module: &ModuleExports,
+        imported: &str,
+        local: &str,
+        span: Span,
+    ) {
+        let found = resolved
+            .as_deref()
+            .ok_or_else(|| "a module the call does not compile".to_string())
+            .and_then(|path| self.cjs_export_names(path));
+        let names = match found {
+            Ok(names) => names,
+            Err(why) => {
+                self.refuse(
+                    span,
+                    format!(
+                        "global module (an import of {imported} from the CommonJS module {spec}, whose export names Node's CommonJS lexer may read otherwise: {why})"
+                    ),
+                );
+                return;
+            }
+        };
+        if !names.contains(imported) {
+            self.refuse(
+                span,
+                format!(
+                    "global module (an import of {imported} from the CommonJS module {spec}: Node's CommonJS export lexer does not find that name, and Node throws SyntaxError: Named export '{imported}' not found)"
+                ),
+            );
+            return;
+        }
+        let path = resolved.as_deref().unwrap_or_default();
+        let Some(ns) = self.cjs_snapshot(path, module, &names) else {
+            self.refuse(
+                span,
+                format!(
+                    "global module (an import of {imported} from the CommonJS module {spec}, which exports no module.exports)"
+                ),
+            );
+            return;
+        };
+        let py = py_name(local, true, false);
+        self.claim(local, &py, span);
+        self.globals.insert(local.to_string(), py.clone());
+        let line = format!("{py} = {ns}[{}]", py_str(imported));
+        if let Some((_, _, lines)) = self
+            .cjs_after
+            .iter_mut()
+            .find(|(_, _, lines)| lines[0].starts_with(&format!("{ns} = ")))
+        {
+            lines.push(line);
         }
     }
 
@@ -20352,12 +20621,19 @@ impl<'s> Lowerer<'s> {
     /// A class: a Python class over `_JsObject` (or `_JsError` for `extends Error`). Fields are
     /// initialised in declaration order at the start of `__init__` (after the base's, as JS does
     /// for a derived class), then the constructor body runs.
-    fn class_decl(&mut self, c: &Class<'_>, out: &mut Vec<String>) {
+    /// J105-G1A (row 1): `named` is the binding a function-local class expression is declared to
+    /// (`const C = class { ... }`, NamedEvaluation: its name), else the class's own.
+    fn class_decl<'a>(
+        &mut self,
+        c: &Class<'a>,
+        named: Option<&BindingIdentifier<'a>>,
+        out: &mut Vec<String>,
+    ) {
         if self.refuse_decorators(c) {
             return;
         }
         let start = out.len();
-        self.class_decl_body(c, out);
+        self.class_decl_body(c, named, out);
         let lines = out.split_off(start);
         out.extend(hoist_closure_methods(lines));
         let statics = std::mem::take(&mut self.static_lines);
@@ -20413,8 +20689,13 @@ impl<'s> Lowerer<'s> {
         !found.is_empty()
     }
 
-    fn class_decl_body(&mut self, c: &Class<'_>, out: &mut Vec<String>) {
-        let Some(id) = &c.id else {
+    fn class_decl_body<'a>(
+        &mut self,
+        c: &Class<'a>,
+        named: Option<&BindingIdentifier<'a>>,
+        out: &mut Vec<String>,
+    ) {
+        let Some(id) = named.or(c.id.as_ref()) else {
             self.refuse(c.span, "anonymous class");
             return;
         };
@@ -20935,7 +21216,11 @@ impl<'s> Lowerer<'s> {
         // J105-FM3: no `this` of an enclosing function reaches the class body.
         self.this_frames.push(None);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
-        let class_key = format!("{}#{}", self.ctx.path, id.name);
+        let class_key = match self.local_class.take() {
+            // J105-G1A (row 1): a function-local class is no module class of its name.
+            Some(at) => format!("{}#{}@{at}", self.ctx.path, id.name),
+            None => format!("{}#{}", self.ctx.path, id.name),
+        };
         // J105-SYX (B3): the names this class's fields must DEFINE (an accessor of that name
         // somewhere in the chain of an instance of it) and its accessors an own property of
         // that name may shadow (a field of that name in such a chain).
@@ -22184,6 +22469,37 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-FM3: whether `e` is a name proven a string.
+    /// J105-G1A (row 2): `e` is a name, not annotated (but `any` / `unknown`), nothing proves to
+    /// be a string, number, boolean, array,
+    /// `Map`, match or BigInt here (so a builtin method row's arity says nothing of its call; a
+    /// plain object has no such method of its own).
+    fn receiver_unproven(&mut self, e: &Expression<'_>) -> bool {
+        // Not a cast, nor a binding TypeScript types (it checked the call's arity there).
+        let Expression::Identifier(id) = strip_parens(e) else {
+            return false;
+        };
+        if self
+            .declared_key(e)
+            .is_some_and(|key| self.annotated.contains(&key))
+        {
+            return false;
+        }
+        let Some(key) = self.var_key(id.name.as_str()) else {
+            return true;
+        };
+        self.current(&key).is_none_or(|f| {
+            f.top
+                || !(f.str_
+                    || f.num
+                    || f.bool_
+                    || f.list
+                    || f.map
+                    || f.match_
+                    || f.bigint
+                    || f.tuple.is_some())
+        })
+    }
+
     fn py_of_proven_string(&mut self, e: &Expression<'_>) -> bool {
         if matches!(
             strip(e),

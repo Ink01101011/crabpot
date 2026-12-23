@@ -291,14 +291,12 @@ fn p19_an_import_default_of_commonjs_is_module_exports() {
     answers_as_node("p19_import_default_fn");
 }
 
-/// A named import from CommonJS (cjs-module-lexer's names): refused.
+/// A named import from CommonJS: J105-G1A (row 3) reads the names Node's CommonJS export lexer
+/// finds (`lower::cjs_names`; `tests/g1a_case_programs.rs`).
 #[test]
-fn p20_a_named_import_from_commonjs_is_refused() {
+fn p20_a_named_import_from_commonjs_reads_the_lexer_names() {
     assert_eq!(node("p20_import_named_from_cjs"), "1\n");
-    refused(
-        "p20_import_named_from_cjs",
-        "unsupported global module (an import of x from the CommonJS module ./m.js",
-    );
+    answers_as_node("p20_import_named_from_cjs");
 }
 
 /// A namespace import of CommonJS: refused.

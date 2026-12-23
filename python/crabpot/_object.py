@@ -313,6 +313,9 @@ __all__ = [
     "_js_ob_get_prototype_of",
     "_js_ob_constructor_of",
     "_js_ob_chain_method",
+    "_JS_OB_CJS_NS",
+    "_js_ob_cjs_has_own",
+    "_js_ob_cjs_ns",
 ]
 
 
@@ -3288,7 +3291,13 @@ def _js_ob_chain_method(receiver, name, args):
     method row (`this.set(k, v)` in a constructor's prototype method), on an object the row does
     not take (a plain object, one made by `new F` or `Object.create(p)`, a class instance): the
     function found on it or along its prototype chain, called with `this` = `receiver`, as JS's
-    lookup would; anything else stops loudly as the row did."""
+    lookup would; anything else stops loudly as the row did. J105-G1A (row 2): a function's own
+    property too (`picomatch.test(s)`, an expando the row's name shares)."""
+    if type(receiver) is _js_types.FunctionType and receiver in _JS_FN_PROPS:
+        fn = _js_ob_fn_get(receiver, name)
+        if fn is not _JS_OB_MISSING and callable(fn) and not isinstance(fn, type):
+            return _js_call_this(fn, receiver, args)
+        raise _js_outside(name, receiver)
     if isinstance(receiver, dict) or isinstance(receiver, _JS_OBJECT_CLASS):
         if type(receiver) is dict and name not in receiver:
             raise _js_outside(name, receiver)
@@ -3296,3 +3305,38 @@ def _js_ob_chain_method(receiver, name, args):
         if callable(fn) and not isinstance(fn, type):
             return _js_call_this(fn, receiver, args)
     raise _js_outside(name, receiver)
+
+
+# J105-G1A (row 3): an ES import of a CommonJS module. Node's ES wrapper of a CommonJS module, when it
+# evaluates (the first ES import of the module, in evaluation order), reads each name its CommonJS
+# export lexer found off `module.exports` ONCE: an own property's value through [[Get]] (a getter
+# runs; one that throws leaves the name `undefined`), any other name `undefined`. Every ES importer
+# reads that same snapshot; a later write to `module.exports.x` is not seen by a named import.
+_JS_OB_CJS_NS: dict = {}
+
+
+def _js_ob_cjs_has_own(exports, name):
+    """HasOwnProperty(`exports`, `name`): a function's own properties too (its `name`, `length`, a
+    constructor's `prototype` and its expandos), which `Object.hasOwn` does not model."""
+    if type(exports) is _js_types.FunctionType:
+        return name in ("name", "length") or _js_ob_fn_get(exports, name) is not _JS_OB_MISSING
+    return _js_object_has_own(exports, name)
+
+
+def _js_ob_cjs_ns(exports, module, package, names):
+    """The snapshot of the CommonJS module `module` (relative to `package`) whose `module.exports` is
+    `exports`, made the first time one is asked for: `name -> value` for each of `names`."""
+    key = _js_importlib.import_module("importlib.util").resolve_name(module, package) if module[:1] == "." else module
+    ns = _JS_OB_CJS_NS.get(key)
+    if ns is None:
+        ns = {}
+        for name in names:
+            value = _JS_UNDEFINED
+            if _js_ob_cjs_has_own(exports, name):
+                try:
+                    value = _js_get(exports, name)
+                except Exception:  # noqa: BLE001 - Node's wrapper: `try { value = exports[name] } catch {}`
+                    value = _JS_UNDEFINED
+            ns[name] = value
+        _JS_OB_CJS_NS[key] = ns
+    return ns

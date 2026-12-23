@@ -10,4 +10,4 @@
 {"id": "null", "args": [null], "note": "TypeError"}
 {"id": "array-global", "program": "result = Object.getPrototypeOf([]) === Array.prototype;", "note": "J105-FM4: Array.prototype compared by identity is the stand-in getPrototypeOf answers"}
 {"id": "null-proto", "program": "result = Object.getPrototypeOf(Object.create(null));", "note": "Object.create(null) has no prototype (J105-RF2 row 4)"}
-{"id": "class-instance", "program": "class K { x = 1; } result = Object.getPrototypeOf(new K()) === K.prototype;", "expect": "refused", "note": "a class declared inside a case is refused at compile time"}
+{"id": "class-instance", "program": "class K { x = 1; } result = Object.getPrototypeOf(new K()) === K.prototype;", "note": "a class declared inside a case (J105-G1A: a function-local class, lowered where it stands)"}

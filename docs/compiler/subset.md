@@ -719,6 +719,7 @@ seeded inputs, malformed ones included.
 | getter `get g() { ... }` | `@property def g(self):` | |
 | `class E extends Error {}` (J87-3: or `extends` an adapter Error class such as `BantamError`, or a class declared above that extends one) | `class E(_JsError):` (`class E(BantamError):`) | `e.message` is the argument (as `String()`), `e.name` is `"Error"` (inherited, as JS gives every subclass that does not set its own), `String(e)` is `name: message`; `e.name = "X"` makes an own `name`, and so does a class field `override name = 'X'` (J89-5a: set after the base constructor, as JS defines a field once `super` returns); a `_JsError` is a Python exception, `_JsTypeError` also a Python `TypeError` |
 | `Object.freeze(this)` | `_js_freeze(self)` | a later write raises JS's TypeError (`Cannot assign to read only property 'v' of object '#<C>'`; on an Error subclass the object is named as V8's no-side-effect ErrorToString names it, `'Error: msg'`, J105-CMX) |
+| a class declared in a function body (a block of it, a loop body), or `const C = class { ... }` there (no name of its own, or `C`) (J105-G1A, row 1) | the same `class` statement inside the `def`, under a class key of its own (`path#C@offset`): it runs where the declaration stands, so each call (each iteration) makes a new class; `C` is a block-scoped `const` read as a value (`new C()` and `C.s()` of its static method are the class's own, as for a module class, where nothing reassigns `C` (a `let C = class` goes through `_js_ob_construct`); `x instanceof C` is the run-time check, `x.m()` of its method `_js_invoke`; a class's `this` is its own, so the enclosing module function keeps its typed body); in a loop, a class that reads a binding of its loop is made by `def _js_class_C(*, w=w)` (the iteration's value, as a function made in the loop binds it) | methods close over the function's bindings, read live (a later assignment is seen); `a.constructor !== b.constructor` for two runs; a local class shadows a module class of its name only in its block. Refused (LOUD): a write from a method, field initialiser or static block to a binding of the enclosing code (`assignment to ... from a method of the function-local class C`: it would need `nonlocal` per method), a class whose name a closure of its loop iteration reads (a per-iteration cell), a use before the declaration (FM2b's TDZ refusal), a class statement in module-level code that is not a declaration of the module. Another module's `x.m()` of an instance it was handed stays `_js_call_member`'s loud stop (J89-5a). a use in its dead zone stops loudly (Python's unbound local, as for a function-local `const`). Fixtures `g1a/cls01`-`cls29` |
 
 Refused in a class (the class syntax J105-SY1 / J105-SYX lowers is in *Class syntax* below, with
 what it still refuses): a computed key that is not a string literal, an `accessor` property,
@@ -967,7 +968,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `scripts/corpus/run.py` compiles a vendored package's `[[dependency]]` closure in the same call this way): an import of its `module.exports`
     written where the statement stands, so the module runs there, once (Python's module cache), and
     `X` is `module.exports` as it is then. Known loud difference (J105-MSX, MSR m3): `X` is an import, not a `var` or `let`, so a function that module-time code runs before the statement and that reads `X` gets Python's `NameError` (a JS `catch` does not see it) where Node gives `undefined` (`var`) or a `ReferenceError` (`let`) (MSR probes t13, t14). `const { a, b: c } = require(...)` and
-    `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name.
+    `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name;
+    J105-G1A: also `module.exports = require(...)` and a spread `...require(...)` in that literal
+    (Node's lexer reads both as re-exports; fixtures `g1a/cjs13`-`cjs16`).
     J105-MOX (MOR, qs closure `gopd`): a `var` or `let` such a require initializes that the module
     writes again (an assignment or `++`/`--` of the name, outside a member access, anywhere in the
     module: `$gOPD = null` in a `catch`) is bound through a fresh name as well (`var X = _rq0`), so
@@ -984,6 +987,22 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   - **An ES import of a CommonJS module**: `import X from` is its `module.exports` (J105-MSX: as the
     module's body left it, `_js_esm_default`, which Node's ES wrapper holds: a later
     `module.exports = ...` changes what a `require` returns, not the import; fixture `ms2/x21`).
+    **A named import** `import { x } from` (J105-G1A row 3) offers the names Node's CommonJS export
+    lexer (cjs-module-lexer's rules) finds in the module's text, ported over oxc's tokens in
+    `lower/cjs_names.rs`: `exports.x` / `module.exports.x` / `exports['x']` followed by `=` (one
+    character: `==` and `===` count, `+=` does not), `module.exports = { a, b: c, 'd': e, ...f }`
+    up to its first property of another shape, `Object.defineProperty(exports, 'x', { [enumerable:
+    true,] value: ... })` and its two getter shapes, and the names of a re-exported compiled
+    CommonJS module (`module.exports = require('m')`, `...require('m')`; a later
+    `module.exports =` forgets them); `"module.exports"` is the default. The values are read off
+    `module.exports` ONCE, when the first ES import of the module evaluates (`_js_ob_cjs_ns` in
+    `_object.py`, written after that `from` line): an own property through [[Get]] (a getter
+    runs; one that throws reads `undefined`), a name found but not own `undefined`, a later write
+    unseen. Refused (LOUD): a name the port does not find (Node's link-time `SyntaxError: Named
+    export 'x' not found`, or a lexer form the port does not take, such as TypeScript's
+    `__exportStar`: the port finds a subset of the lexer's names, never more), and every named
+    import of a module whose text a character lexer may read otherwise (a regular expression or a
+    division in a spot it may misjudge). Fixtures `g1a/cjs01`-`cjs27`.
   - **Sloppy mode** (J105-MOX, owner ruling Q-MOR-1 (A), 2026-12-22): a CommonJS module without a
     `'use strict'` directive compiles (until J105-MOX it was refused whole, `global module (a CommonJS
     module without a 'use strict' directive runs in sloppy mode, ...)`). In it, outside every class
@@ -1010,9 +1029,12 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   - Refused (C01 sentences): a module that binds `require`, `module` or `exports` itself; a require of a module in an import
     cycle before a `module.exports = <declared name>` (`global require (a require of a module in an
     import cycle before this module assigns module.exports, where Node hands the cycle a partial
-    exports object)`); a named or namespace import of a CommonJS module (`global module (an import of
-    <x> from the CommonJS module <spec>: ...)`, `global module (a namespace import of the CommonJS
-    module <spec>: ...)`) or one in an import cycle; a CommonJS module that does not parse as a
+    exports object)`); a named import Node's lexer does not offer (`global module (an import of <x>
+    from the CommonJS module <spec>: Node's CommonJS export lexer does not find that name, ...)`,
+    `global module (an import of <x> from the CommonJS module <spec>, whose export names Node's
+    CommonJS lexer may read otherwise: ...)`, J105-G1A), a namespace import of a CommonJS module
+    (`global module (a namespace import of the CommonJS module <spec>: ...)`) or one in an import
+    cycle; a CommonJS module that does not parse as a
     module (`global module (a CommonJS module the compiler cannot read as a module: ...)`); a `.ts`
     file under `"type": "commonjs"` (`global module (a .ts file under "type": "commonjs" ...)`, above).
     `require(expr)`, `require` read as a value, a require inside a function, inside another

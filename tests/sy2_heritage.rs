@@ -371,10 +371,12 @@ fn q19_extends_expr_once() {
     answers_as_node("q19_extends_expr_once");
 }
 
-/// J105-SY2 (refused): extends not ctor.
+/// J105-SY2 (refused): extends not ctor. J105-G1A (row 1): a class declared in a function is
+/// lowered where it stands; its heritage is checked as the class statement runs (`_js_cls_heritage`),
+/// Node's TypeError.
 #[test]
 fn q20_extends_not_ctor() {
-    refused("q20_extends_not_ctor", "class");
+    answers_as_node("q20_extends_not_ctor");
 }
 
 /// J105-SY2 (loud): extends null. J105-PMX (merge of PM, object model 5.3): `N.prototype` is

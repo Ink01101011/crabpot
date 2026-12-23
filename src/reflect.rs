@@ -94,6 +94,10 @@ impl Plan {
     }
 }
 
+/// J105-G1A (row 3): the "span" standing for a CommonJS module's fresh `module.exports` object
+/// (the dynamic form, `cjs.rs`), which no source literal spells.
+pub const EXPORTS_OBJECT: u32 = u32::MAX;
+
 /// The unit's plan from each module's notes (path, sites, binds).
 pub fn plan<'a>(modules: impl IntoIterator<Item = (&'a str, &'a [Site], &'a Binds)>) -> Plan {
     let mut out = Plan::default();
@@ -103,6 +107,23 @@ pub fn plan<'a>(modules: impl IntoIterator<Item = (&'a str, &'a [Site], &'a Bind
                 Recv::Instance => {}
                 Recv::Literal(at) => {
                     out.literals.insert((path.to_string(), *at));
+                }
+                // J105-G1A (row 3): a CommonJS module's `exports` / `module.exports` start as
+                // one fresh object the lowering makes (`EXPORTS_OBJECT`), followed as a literal.
+                Recv::Name(name) if name == "exports" || name == "module$exports" => {
+                    out.literals.insert((path.to_string(), EXPORTS_OBJECT));
+                    match binds.literals.get(name) {
+                        Some(spans) if !binds.other.contains(name) => {
+                            for at in spans {
+                                out.literals.insert((path.to_string(), *at));
+                            }
+                        }
+                        None if !binds.other.contains(name) => {}
+                        _ => {
+                            out.promote_all = true;
+                            out.causes.push(format!("{path}:{}: {name}", site.at));
+                        }
+                    }
                 }
                 Recv::Name(name) => match binds.literals.get(name) {
                     Some(spans) if !binds.other.contains(name) => {

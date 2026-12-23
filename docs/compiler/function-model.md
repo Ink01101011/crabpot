@@ -417,6 +417,17 @@ function; in a class constructor today's `new.target.name` rule stays. Today the
 a G1 candidate (`expandos-dd41886.txt`). FM2 adds the compile-time C06b sentence where the target
 is proven a function.
 
+J105-G1A (row 2): a call of a function's expando whose name a builtin method row shares
+(`picomatch.test(s, re)`, the `test` of a function value) with a number of arguments no row of the
+name takes, on a receiver name nothing proves a string, number, boolean, array, `Map`, match or
+BigInt (an imported function, a local bound to a call result, a plain object), is the property's
+call with JS's arity rule (`_js_call_member`, 3.2): missing parameters `undefined` (a destructured
+one with a default takes it; without one it is V8's TypeError), extras dropped, `this` the
+receiver; a builtin's method reached so (a RegExp nothing proved) stops loudly at run time
+(`reading the method 'test' as a value is outside the subset`). A count a row takes still goes
+to the row; its fallback `_js_chain_method` calls a function's own expando of the name (`tool.has(k)`).
+A proven builtin receiver keeps the refusal (`argument count for .split`). Fixtures `g1a/fn01`-`fn13`.
+
 ---
 
 ## 6. Methods read as values
