@@ -212,20 +212,30 @@ def _js_cls_obj_build(*pairs):
     order defined as PropertyDefinitionEvaluation does: a data property by CreateDataPropertyOrThrow,
     an accessor half (`_JsClsGet` / `_JsClsSet`) by DefinePropertyOrThrow of `{get | set, enumerable:
     true, configurable: true}`, which keeps the other half of an accessor already there; a
-    `__proto__: v` sets the prototype (an object or `null`)."""
-    _js_submodule("_object")
-    names = _js_submodule.__globals__
-    desc_type = names["_JsObDesc"]
-    define = names["_js_ob_define"]
-    to_key = names["_js_ob_key"]
-    obj = names["_js_ob_build"]()
+    `__proto__: v` sets the prototype (an object or `null`). A data property of a string key no
+    accessor holds is stored as `_js_ob_build` stores it (the define's answer, without its checks)."""
+    names = _JS_CLS_OB
+    if not names:
+        _js_submodule("_object")
+        core = _js_submodule.__globals__
+        names.extend(core[n] for n in ("_JsObDesc", "_js_ob_define", "_js_ob_key", "_js_ob_build", "_JS_OB_PROTO_KEY", "_js_ob_is_object"))
+    desc_type, define, to_key, build, proto_key, is_object = names
+    obj = build()
     for key, value in pairs:
-        if key is names["_JS_OB_PROTO_KEY"]:
-            if value is None or names["_js_ob_is_object"](value):
+        if key is proto_key:
+            if value is None or is_object(value):
                 obj._js_proto = value
             continue
-        desc = desc_type()
         kind = type(value)
+        if kind is not _JsClsGet and kind is not _JsClsSet:
+            key = to_key(key)
+            side = obj._js_side
+            if type(key) is str and (side is None or key not in side.props):
+                if side is not None and key not in obj:
+                    side.order.append(key)
+                dict.__setitem__(obj, key, value)
+                continue
+        desc = desc_type()
         if kind is _JsClsGet:
             desc.get = value.fn
         elif kind is _JsClsSet:
@@ -236,3 +246,7 @@ def _js_cls_obj_build(*pairs):
         desc.enumerable = desc.configurable = True
         define(obj, to_key(key), desc, True)
     return obj
+
+
+# The `_object` names `_js_cls_obj_build` uses, read once.
+_JS_CLS_OB: list = []
