@@ -12,13 +12,13 @@ from .runtime import (  # noqa: F401
     _js_b_bytes,
     _js_b_memoryview,
     _js_code_units,
-    _js_console_debug,
     _js_console_dir,
-    _js_console_error,
-    _js_console_info,
-    _js_console_log,
+    _js_console_raw_debug,
+    _js_console_raw_error,
+    _js_console_raw_info,
+    _js_console_raw_log,
+    _js_console_raw_warn,
     _js_console_tty,
-    _js_console_warn,
     _JS_CONSOLE_OWN,
     _js_freeze,
     _js_from_units,
@@ -785,12 +785,14 @@ def _js_node_languages():
         _js_freeze(_JS_NODE_LANGUAGES)
     return _JS_NODE_LANGUAGES
 
+# J105-G1CY (G1CR B3): the original methods (`_console`'s `_js_console_raw_*`), not the static calls' entries, which
+# call an assignment first: a method saved before `console.<method> = fn` and called from `fn` must not re-enter it.
 _JS_NODE_CONSOLE_METHODS: _Final = {
-    "log": _js_console_log,
-    "info": _js_console_info,
-    "debug": _js_console_debug,
-    "error": _js_console_error,
-    "warn": _js_console_warn,
+    "log": _js_console_raw_log,
+    "info": _js_console_raw_info,
+    "debug": _js_console_raw_debug,
+    "error": _js_console_raw_error,
+    "warn": _js_console_raw_warn,
     "dir": _js_console_dir,
 }
 

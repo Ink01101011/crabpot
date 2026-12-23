@@ -4,6 +4,7 @@
 # unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads this file only when one of
 # these helpers runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _JsBuiltin,
     _js_helper,
     _Final,
     _JS_ARRAY_METHODS,
@@ -120,6 +121,9 @@ __all__ = [
     "_js_arguments_at",
     "_js_typeof_get",
     "_js_member_stand_in_methods",
+    "_js_member_object_statics",
+    "_js_member_object_values",
+    "_js_member_object_static",
     "_js_member_stand_in",
     "_js_member_extra",
     "_js_typeof_opt_get",
@@ -511,6 +515,37 @@ _js_member_stand_in_methods: _Final = {
     "Set.prototype": _JS_SET_METHODS,
     "RegExp.prototype": _JS_REGEXP_METHODS,
 }
+
+
+# J105-G1CY (G1CR m1): `Object`'s statics a value read reaches past the core's table (`var O = pass(Object);
+# O.seal(o)`, lodash-es style): (Node v26.13.0's `name` and `length`, the static call row's helper, the most arguments
+# it reads). `Object.groupBy` has no row: it stays loud.
+_js_member_object_statics: _Final = {
+    "getOwnPropertyNames": (1, "_js_ob_get_own_property_names", 1),
+    "getOwnPropertyDescriptor": (2, "_js_ob_get_own_property_descriptor", 2),
+    "getOwnPropertyDescriptors": (1, "_js_ob_get_own_property_descriptors", 1),
+    "setPrototypeOf": (2, "_js_ob_set_prototype_of", 2),
+    "defineProperties": (2, "_js_ob_define_properties", 2),
+    "seal": (1, "_js_ob_seal", 1),
+    "isSealed": (1, "_js_ob_is_sealed", 1),
+    "isExtensible": (1, "_js_ob_is_extensible", 1),
+    "preventExtensions": (1, "_js_ob_prevent_extensions", 1),
+}
+# Each static's one value object (`===` holds between every route that reads it), made at its first read.
+_js_member_object_values: _Final = {}
+
+
+def _js_member_object_static(key):
+    """`Object.<key>` read through the `Object` value for a static the core's `_JS_BUILTIN_TABLE` does not list: the
+    static as a `_JsBuiltin` that runs its call row's helper (one object per static); any other key stops loudly."""
+    value = _js_member_object_values.get(key) if type(key) is str else None
+    if value is None:
+        entry = _js_member_object_statics.get(key) if type(key) is str else None
+        if entry is None:
+            raise TypeError(f"crabpot: reading {_js_str(key)!r} of the builtin Object is outside the subset")
+        length, helper, most = entry
+        value = _js_member_object_values[key] = _JsBuiltin(key, length, helper, most, most)
+    return value
 
 
 def _js_member_stand_in(proto, key):

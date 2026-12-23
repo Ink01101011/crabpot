@@ -70,11 +70,14 @@ __all__ = [
     "_js_insp_number",
     "_js_insp_value",
     "_js_insp_as_dict",
+    "_js_insp_side_object",
     "_js_insp_raw",
     "_js_insp_array",
     "_js_insp_holes",
     "_js_insp_more",
     "_js_insp_property",
+    "_js_insp_side_property",
+    "_js_insp_key",
     "_JS_INSP_WIDTHS",
     "_js_insp_width",
     "_js_insp_group",
@@ -452,6 +455,15 @@ def _js_insp_as_dict(value):
     return type(value) is _JsObj and value._js_side is None and value._js_proto is _JS_OBJECT_PROTOTYPE
 
 
+def _js_insp_side_object(value):
+    """J105-G1CY (G1CR M2): a promoted plain object (rule P, `_JsObj`) with its first prototype and a side record
+    (frozen, sealed, not extensible, or a property defined non-enumerable, read-only or as an accessor). Node prints
+    it as any plain object: its enumerable own string keys in `Object.keys` order, an accessor as `[Getter]`,
+    `[Setter]` or `[Getter/Setter]` (`formatProperty`, `getters` off); a non-enumerable property is not shown. An
+    enumerable symbol key keeps the loud stop (`_js_insp_raw`)."""
+    return type(value) is _JsObj and value._js_side is not None and value._js_proto is _JS_OBJECT_PROTOTYPE
+
+
 def _js_insp_raw(ctx, value, recurse):
     """`formatRaw` for the values of the subset."""
     base = ""
@@ -484,6 +496,15 @@ def _js_insp_raw(ctx, value, recurse):
         open_, close = "{", "}"
         style = "Object "
         kind = "object"
+    elif _js_insp_side_object(value):
+        props = value._js_side.props
+        keys = _js_object_keys(value)
+        keys = keys + [k for k in value._js_side.order if type(k) is _JsSymbol and k in props and props[k].enumerable]
+        if not keys:
+            return "{}"
+        open_, close = "{", "}"
+        style = "Object "
+        kind = "side"
     elif type(value) is _JsNullProto:
         keys = _js_own_keys(value)
         style = "[Object: null prototype] "
@@ -554,6 +575,9 @@ def _js_insp_raw(ctx, value, recurse):
     else:
         output = []
     for key in keys:
+        if kind == "side":
+            output.append(_js_insp_side_property(ctx, value._js_side.props.get(key), value, recurse, key))
+            continue
         output.append(_js_insp_property(ctx, _js_get(value, key), recurse, key))
     for known, index in ctx.circular:
         if known is value:
@@ -619,11 +643,36 @@ def _js_insp_property(ctx, item, recurse, key):
     ctx.indent += 2
     text = _js_insp_value(ctx, item, recurse)
     ctx.indent -= 2
-    if _JS_INSP_KEY.match(key):
-        name = "['__proto__']" if key == "__proto__" else key
+    return f"{_js_insp_key(ctx, key)}: {text}"
+
+
+def _js_insp_side_property(ctx, prop, value, recurse, key):
+    """J105-G1CY (G1CR M2): `formatProperty` of an own enumerable property of a `_js_insp_side_object`: an accessor
+    is `[Getter]`, `[Setter]` or `[Getter/Setter]` (its getter not run); a symbol key is its `Symbol(description)`
+    text in the symbol style, which a description Node would escape (a control character, `'`, `\\`) stops loudly."""
+    if type(key) is _JsSymbol:
+        text = _js_symbol_text(key)
+        if any(c < " " or c == "'" or c == "\\" or "\x7f" <= c <= "\x9f" for c in text):
+            raise _js_insp_outside("a symbol key whose description Node escapes")
+        name = _js_insp_style(ctx, text, "symbol")
     else:
-        name = _js_insp_style(ctx, _js_insp_quote(key), "string")
+        name = _js_insp_key(ctx, key)
+    if prop is not None and prop.accessor:
+        both = prop.get is not _JS_UNDEFINED and prop.set is not _JS_UNDEFINED
+        label = "Getter/Setter" if both else "Getter" if prop.get is not _JS_UNDEFINED else "Setter"
+        return f"{name}: {_js_insp_style(ctx, f'[{label}]', 'special')}"
+    item = prop.value if prop is not None else _js_get(value, key)
+    ctx.indent += 2
+    text = _js_insp_value(ctx, item, recurse)
+    ctx.indent -= 2
     return f"{name}: {text}"
+
+
+def _js_insp_key(ctx, key):
+    """`formatProperty`'s name of a string key: bare when it is an identifier, else quoted."""
+    if _JS_INSP_KEY.match(key):
+        return "['__proto__']" if key == "__proto__" else key
+    return _js_insp_style(ctx, _js_insp_quote(key), "string")
 
 
 _JS_INSP_WIDTHS: _Final = []
@@ -759,7 +808,7 @@ def _js_insp_builtin_to_string(value):
     if type(value) is dict or type(value) is _JsNullProto or _js_insp_as_dict(value):
         method = value.get("toString", _JS_UNDEFINED)
         return not callable(method)
-    if isinstance(value, _JS_OBJECT_CLASS):
+    if isinstance(value, _JS_OBJECT_CLASS) or _js_insp_side_object(value):
         return _js_own_callable(value, "toString") is None
     return True
 
@@ -767,12 +816,19 @@ def _js_insp_builtin_to_string(value):
 def _js_insp_circular(value, path=None):
     """Whether `JSON.stringify(value)` would meet `value` inside itself (`%j` prints `[Circular]` then)."""
     path = path or []
-    if type(value) not in (dict, list, _JsNullProto) and not _js_insp_as_dict(value):
+    side = _js_insp_side_object(value)
+    if type(value) not in (dict, list, _JsNullProto) and not _js_insp_as_dict(value) and not side:
         return False
     if any(seen is value for seen in path):
         return True
     path.append(value)
-    items = value.values() if isinstance(value, dict) else value
+    # J105-G1CY: a side record's enumerable string-keyed data properties too, the ones JSON.stringify reads (an
+    # accessor's value is its getter's, not run here, as for a class instance).
+    items = (
+        [*value.values(), *(p.value for k, p in value._js_side.props.items() if type(k) is str and p.enumerable and not p.accessor)]
+        if side
+        else value.values() if isinstance(value, dict) else value
+    )
     found = any(_js_insp_circular(item, path) for item in items)
     path.pop()
     return found

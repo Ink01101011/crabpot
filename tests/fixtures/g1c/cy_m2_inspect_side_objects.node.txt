@@ -1,0 +1,9 @@
+{ a: 1, get: [Getter], set: [Setter], both: [Getter/Setter] }
+{} { '1': 'one', '2': 'two', 'a-b': 1, z: [ 1, 2 ] }
+[ { deep: { deeper: [Object] } } ]
+{ k: 'v', ro: 'r' } { p: null, u: undefined }
+custom|{ q: 1 }
+[Circular]
+<ref *1> { name: 'c', self: [Circular *1] }
+{ wrap: { w: 1 }, list: [ { w: 1 }, { w: 1 } ] }
+done

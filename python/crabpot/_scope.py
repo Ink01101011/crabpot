@@ -8,12 +8,14 @@ from .runtime import (  # noqa: F401
     _JS_FROZEN,
     _JS_GLOBAL_THIS,
     _JS_OBJECT_CLASS,
+    _JS_OBJECT_PROTOTYPE,
     _JS_UNDEFINED,
     _JsBigInt,
     _JsError,
     _JsEvalError,
     _JsMap,
     _JsModuleNs,
+    _JsObj,
     _JsRangeError,
     _JsSet,
     _JsSymbol,
@@ -31,6 +33,7 @@ from .runtime import (  # noqa: F401
     _js_prop_update,
     _js_put,
     _js_str,
+    _js_submodule,
     _js_symbol_text,
     _js_tdz,
     _js_to_numeric,
@@ -39,6 +42,9 @@ from .runtime import (  # noqa: F401
 
 __all__ = [
     "_js_write_fails",
+    "_js_write_ob_cache",
+    "_js_write_ob_names",
+    "_js_write_fails_ob",
     "_js_put_sloppy",
     "_js_set_sloppy",
     "_js_prop_update_sloppy",
@@ -76,7 +82,14 @@ def _js_write_fails(obj, key):
     throws Node's TypeError for and sloppy code ignores: a primitive receiver (a string, number,
     boolean or BigInt), a `Map` / `Set`'s `size`, a frozen object or array, a module namespace
     object, a getter-only accessor of a class instance. A `null` / `undefined` receiver throws in
-    both modes, and a write outside the subset stays outside it: `False` for those."""
+    both modes, and a write outside the subset stays outside it: `False` for those. J105-G1CY
+    (G1CR B1): a `_JsObj` or a class instance keeps its level (frozen, sealed, not extensible) and
+    its non-plain properties in its side record, which `_js_write_fails_ob` reads."""
+    if type(obj) is _JsObj:
+        # First, so a promoted literal pays no other test; `Object.freeze` records none in `_JS_FROZEN`.
+        if obj._js_side is None and obj._js_proto is _JS_OBJECT_PROTOTYPE:
+            return False
+        return _js_write_fails_ob(obj, key if type(key) is str or type(key) is _JsSymbol else _js_str(key))
     if isinstance(obj, (str, int, float, _JsBigInt)):
         return True
     if isinstance(obj, (_JsMap, _JsSet)):
@@ -84,12 +97,52 @@ def _js_write_fails(obj, key):
     if isinstance(obj, (dict, list)):
         return bool(_JS_FROZEN) and id(obj) in _JS_FROZEN or isinstance(obj, _JsModuleNs)
     if isinstance(obj, _JS_OBJECT_CLASS):
-        key = key if isinstance(key, str) else _js_str(key)
-        accessor = _js_b_next(
-            (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
-        )
-        return type(accessor) is _js_b_property and accessor.fset is None
+        key = key if type(key) is str or type(key) is _JsSymbol else _js_str(key)
+        if type(key) is str:
+            accessor = _js_b_next(
+                (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
+            )
+            if type(accessor) is _js_b_property:
+                return accessor.fset is None
+        if obj._js_side is not None:
+            return _js_write_fails_ob(obj, key)
+        # J105-G1CY: a class instance `Object.freeze` flagged (no side record) takes no write.
+        return obj._js_frozen is True
     return False
+
+
+# J105-G1CY: the `_object` names `_js_write_fails_ob` and `_js_delete_sloppy` read, taken at their first use
+# (an object with a side record or a prototype of its own exists only once `_object` is loaded).
+_js_write_ob_cache: list = []
+
+
+def _js_write_ob_names():
+    names = _js_write_ob_cache
+    if not names:
+        _js_submodule("_object")
+        core = _js_submodule.__globals__
+        names.extend(core[n] for n in ("_JsObClassSide", "_JS_ARGUMENTS_OBJECTS", "_js_ob_own", "_js_ob_chain_find"))
+    return names
+
+
+def _js_write_fails_ob(obj, key):
+    """J105-G1CY (G1CR B1): whether OrdinarySet answers `false` (object model 5.1) for a `_JsObj` or a
+    class instance with a side record or a prototype of its own: an own read-only data property, an own
+    or inherited accessor without a setter, an inherited read-only property, or a new key on an object
+    that is not extensible. `__proto__` (its setter throws in both modes), a compiled class's prototype
+    object and an arguments object (changes the model cannot carry) answer `False`: `_js_put` decides."""
+    class_side, arguments, own, chain_find = _js_write_ob_names()
+    side = obj._js_side
+    if key == "__proto__" or type(side) is class_side or arguments.get(id(obj)) is obj:
+        return False
+    prop = own(obj, key)
+    if prop is None and type(obj) is _JsObj and obj._js_proto is not _JS_OBJECT_PROTOTYPE and obj._js_proto is not None:
+        found = chain_find(obj._js_proto, key)
+        if found is not None and (found[1].accessor or not found[1].writable):
+            prop = found[1]
+    if prop is not None:
+        return prop.set is _JS_UNDEFINED if prop.accessor else not prop.writable
+    return side is not None and not side.extensible
 
 
 def _js_put_sloppy(obj, key, value):
@@ -137,7 +190,14 @@ def _js_update_at_sloppy(obj, key, delta, prefix):
 def _js_delete_sloppy(obj, key):
     """J105-MOX (Q-MOR-1 (A)): `delete obj[key]` in sloppy code: `false` where strict code throws
     Node's TypeError (an own key of a frozen object, an export of a module namespace object),
-    else `_js_delete`."""
+    else `_js_delete`. J105-G1CY (G1CR B1): a non-configurable own property of a `_JsObj` or a class
+    instance with a side record (frozen, sealed, or defined so) is `false` too."""
+    if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
+        class_side, arguments, own, _find = _js_write_ob_names()
+        if type(obj._js_side) is not class_side and arguments.get(id(obj)) is not obj:
+            prop = own(obj, key if type(key) is str or type(key) is _JsSymbol else _js_str(key))
+            if prop is not None and not prop.configurable:
+                return False
     if isinstance(obj, dict):
         name = key if isinstance(key, str) else _js_str(key)
         if name in obj and (
