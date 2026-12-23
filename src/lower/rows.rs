@@ -177,6 +177,13 @@ pub(super) fn general_word<'d>(d: &'d Dictionary, js: &str) -> Option<&'d str> {
     d.rows_of(js).find(|row| !row.guarded).map(Meaning::helper)
 }
 
+/// J105-LM5d: every row of `op:<op>` is the core's own.
+pub(super) fn all_core(op: &str) -> bool {
+    dictionary::active()
+        .rows_of(&format!("op:{op}"))
+        .all(core_row)
+}
+
 /// The site of an operator (spec 3): its operands, and the global the right one of `instanceof` names.
 fn op_site(args: Vec<ArgSite>, right: Option<&str>) -> Site {
     Site {

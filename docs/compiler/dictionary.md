@@ -1200,8 +1200,11 @@ the base `_js_in` and `_js_delete` test for:
   row, and `op:truthy` is the lowering's `truthy`: a proven boolean as it is, a proven string `s != ""`, a proven number
   named once `n != 0 and n == n`, else `_js_truthy`. Section 2.3 has no emit form for these (a
   comparison with a constant), so they stay code; a more specific (host) row is written
-  by the dictionary. The `&&` / `||` helpers (`_js_and`, `_js_or`, the walrus forms) test with
-  `_js_truthy` directly and do not consult the row.
+  by the dictionary. Every site of the lowering that tests a value
+  asks the row (J105-LM5d, `truth_row`): a condition, `?:`, `!`, the left operand of `&&` / `||`, the answer of an
+  inlined `filter`, `some` or `every` callback. The core's `_js_and` / `_js_or` test with `_js_truthy` themselves, so with
+  another row the operator is written inline (`(b if <row>(t := a) else t)`), and refused where Python allows no walrus.
+  Out of a row's reach: a runtime helper that tests what a callback it was given answers (`xs.filter(f)`, `find`).
 - **Core rows** (`dictionary/ecma/operator.toml`, 11): `op.loose-eq` / `op.loose-ne` (`_js_loose_eq`,
   `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`
   (`_js_pos`); `op.void` (`emit = "value"`, `_JS_UNDEFINED`); `op.truthy` (`_js_truthy`).

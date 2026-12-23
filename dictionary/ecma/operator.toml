@@ -147,8 +147,8 @@ why     = "the operand is evaluated (its effects kept), then the answer is undef
 # ---- truthiness (ToBoolean) --------------------------------------------------------------------
 # The lowering writes this row's meaning itself (`lower.rs` `truthy`): a proven boolean as it is, a
 # proven string as `s != ""`, a proven number named once as `n != 0 and n == n` (both languages
-# agree there; spec 2.3 has no emit form for them), and `_js_truthy` for anything else. A more
-# specific row (a host override) is written by the dictionary.
+# agree there; spec 2.3 has no emit form for them), and `_js_truthy` for anything else. Any other
+# row (a host's) is written by the dictionary, at every site that tests a value (`truth_row`).
 
 [[meaning]]
 id      = "op.truthy"

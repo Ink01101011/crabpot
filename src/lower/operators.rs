@@ -613,7 +613,20 @@ impl<'s> Lowerer<'s> {
         // the thunk it always was (a member write there needs no walrus, a name's refuses).
         // J105-AS1: a right side that awaits in a package-mode async body stays inline too (a
         // `yield` in a lambda would make the lambda a generator).
-        let inline = (has_assign(&l.right) && self.walrus_ok())
+        let core = match l.operator {
+            LogicalOperator::And => "_js_and",
+            LogicalOperator::Or => "_js_or",
+            LogicalOperator::Coalesce => "_js_coalesce",
+        };
+        let js = l.operator.as_str();
+        // J105-LM5d: `&&` and `||` test their left operand: the core's helpers do so with `_js_truthy`, so any other
+        // `op:truthy` row is written inline (and refused below where no walrus can hold the value).
+        let truth = (l.operator != LogicalOperator::Coalesce)
+            .then(|| self.truth_row(&left, Some(&l.left), l.left.span()))
+            .flatten()
+            .filter(|_| rows::all_core(js));
+        let inline = (truth.is_some() && self.walrus_ok())
+            || (has_assign(&l.right) && self.walrus_ok())
             || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
                 && word_count(&self.code_text(l.right.span()), "await") > 0);
         if !inline {
@@ -637,12 +650,6 @@ impl<'s> Lowerer<'s> {
         // J105-LM5b (M22): the operator's row. The forms below (Python's `and` / `or`, a test kept inline, the
         // helper's `_value` twin for a right side with no effect) are the lowering's own text for the core's
         // row; any other row is written as itself, its right operand a function of no arguments.
-        let core = match l.operator {
-            LogicalOperator::And => "_js_and",
-            LogicalOperator::Or => "_js_or",
-            LogicalOperator::Coalesce => "_js_coalesce",
-        };
-        let js = l.operator.as_str();
         let operands = [(&left, Some(&l.left)), (&right, Some(&l.right))];
         let helper = match self.pick_op(js, &operands, l.span) {
             rows::OpPick::None => return self.refuse(l.span, format!("operator {js}")),
@@ -662,18 +669,33 @@ impl<'s> Lowerer<'s> {
         // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side
         // only where JS does, so a write there stays inline too).
         let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
-        if inline && self.walrus_ok() && !both_bool {
+        if let Some(row) = truth
+            && !(inline && self.walrus_ok())
+        {
+            let construct = format!(
+                "operator {js} (its test is the row {}, which needs an assignment expression here)",
+                row.id
+            );
+            return self.refuse(l.span, construct);
+        }
+        if inline && self.walrus_ok() && (!both_bool || truth.is_some()) {
             self.hot_tmp += 1;
             let holder = format!("_js_u{}", self.hot_tmp);
+            let held = Py {
+                code: format!("{holder} := {}", left.code),
+                ..left.clone()
+            };
+            let test = match truth {
+                Some(row) => self.write_op(row, vec![held], l.left.span()).at(OR),
+                None => format!("_js_truthy({})", held.code),
+            };
             let code = match l.operator {
-                LogicalOperator::And => format!(
-                    "({} if _js_truthy({holder} := {}) else {holder})",
-                    right.code, left.code
-                ),
-                LogicalOperator::Or => format!(
-                    "({holder} if _js_truthy({holder} := {}) else {})",
-                    left.code, right.code
-                ),
+                LogicalOperator::And => {
+                    format!("({} if {test} else {holder})", right.code)
+                }
+                LogicalOperator::Or => {
+                    format!("({holder} if {test} else {})", right.code)
+                }
                 LogicalOperator::Coalesce => format!(
                     "({holder} if not _js_is_nullish({holder} := {}) else {})",
                     left.code, right.code
@@ -730,14 +752,28 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// J105-OP1: ToBoolean of a tested value (`op:truthy`). The operator's unguarded row is the
-    /// lowering's own code (`truthy`: a proven boolean, string or number named once natively, else
-    /// `_js_truthy`), so today's text stays; a more specific row (a host override) is written by
-    /// the dictionary, and a `refuse` row refuses the test.
+    /// J105-LM5d: the one reader of the `op:truthy` row (ToBoolean), for every site that tests `value`. `None`:
+    /// the core's own row holds, and the site keeps its text for it (`_js_truthy`, or a native test). Any other row
+    /// (another helper, a host's guarded one, a `refuse`) is for the site to write with `write_op`.
+    pub(super) fn truth_row(
+        &mut self,
+        value: &Py,
+        e: Option<&Expression<'_>>,
+        span: Span,
+    ) -> Option<&'static Meaning> {
+        match self.pick_op("truthy", &[(value, e)], span) {
+            rows::OpPick::None => None,
+            rows::OpPick::Base(row) => (row.helper() != "_js_truthy").then_some(row),
+            rows::OpPick::Row(row) => Some(row),
+        }
+    }
+
+    /// J105-OP1: ToBoolean of a tested value as a Python bool: `truth_row`'s row, or the core's (`truthy`: a
+    /// proven boolean, string or number named once natively, else `_js_truthy`).
     pub(super) fn truthy(&mut self, value: Py, e: &Expression<'_>) -> Py {
-        match self.pick_op("truthy", &[(&value, Some(e))], e.span()) {
-            rows::OpPick::None | rows::OpPick::Base(_) => truthy(value),
-            rows::OpPick::Row(row) => self.write_op(row, vec![value], e.span()),
+        match self.truth_row(&value, Some(e), e.span()) {
+            None => truthy(value),
+            Some(row) => self.write_op(row, vec![value], e.span()),
         }
     }
 

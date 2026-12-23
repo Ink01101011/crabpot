@@ -75,6 +75,7 @@ fn a_negated_operator_is_its_row() {
 #[test]
 fn a_negation_follows_the_row_it_negates() {
     for (body, id, from, line) in [
+        ("!x", "op.truthy", "_js_truthy", "not _js_boolean(x)"),
         (
             "x !== y",
             "op.strict-eq",
@@ -120,6 +121,112 @@ fn a_host_row_of_a_negated_operator_takes_the_site() {
     );
     assert!(
         code.contains("return [not _js_truthy(x), not _js_boolean(_js_strict_eq(x, y))]"),
+        "{code}"
+    );
+}
+
+/// Every site that tests a value asks the `op:truthy` row: the body, the core's text, the text with another helper.
+const TESTS: &[(&str, &str, &str)] = &[
+    (
+        "x ? 1 : 2",
+        "1 if _js_truthy(x) else 2",
+        "1 if _js_boolean(x) else 2",
+    ),
+    (
+        "x && y",
+        "_js_and_value(x, y)",
+        "(y if _js_boolean(_js_u1 := x) else _js_u1)",
+    ),
+    (
+        "x || y.k",
+        "_js_or(x, lambda: _js_get(y, \"k\"))",
+        "(_js_u1 if _js_boolean(_js_u1 := x) else _js_get(y, \"k\"))",
+    ),
+    (
+        "x && (y = 1)",
+        "((y := 1) if _js_truthy(_js_u1 := x) else _js_u1)",
+        "((y := 1) if _js_boolean(_js_u1 := x) else _js_u1)",
+    ),
+    (
+        "(x === null) && (y === null)",
+        "x is None and y is None",
+        "(y is None if _js_boolean(_js_u1 := x is None) else _js_u1)",
+    ),
+    (
+        "[1].filter((v) => x)",
+        "if _js_truthy(x)]",
+        "if _js_boolean(x)]",
+    ),
+    (
+        "[1].some((v) => x)",
+        "any(_js_truthy(x) for",
+        "any(_js_boolean(x) for",
+    ),
+    (
+        "[1].every((v) => !x)",
+        "all(not _js_truthy(x) for",
+        "all(_js_boolean(not _js_boolean(x)) for",
+    ),
+];
+
+#[test]
+fn every_tested_value_asks_the_truth_row() {
+    for (body, core, other) in TESTS {
+        row_decides(
+            body,
+            "op.truthy",
+            core,
+            "\"_js_truthy\"",
+            "\"_js_boolean\"",
+            other,
+        );
+        refused_by(body, "op.truthy");
+    }
+    // The statements that test.
+    for test in [
+        "if (x) { return 1; }",
+        "while (x) { x = 0; }",
+        "for (; x; ) { x = 0; }",
+        "do { x = 0; } while (x);",
+    ] {
+        let src = format!("export function f(x: any): unknown {{\n  {test}\n  return 2;\n}}\n");
+        let edit = ("op.truthy", "\"_js_truthy\"", "\"_js_boolean\"");
+        let modules = crabpot::compile_modules(
+            &[("src/a.ts", &src)],
+            &options(crabpot::Host::default(), &[edit]),
+        )
+        .unwrap_or_else(|e| panic!("{test}: {e:?}"));
+        let code = &modules[0].code;
+        assert!(
+            code.contains("_js_boolean(x)") && !code.contains("_js_truthy"),
+            "{test}: {code}"
+        );
+    }
+}
+
+/// A host row for one type holds where the operand is proven it, and only there; a host's `&&` row tests its left
+/// operand itself.
+#[test]
+fn a_host_truth_row_for_one_type_holds_for_that_type() {
+    let boolean = "js = \"op:truthy\"\nwhen = { operand = \"boolean\" }\npy = \"_js_boolean\"";
+    let code = hosted(
+        "[(x === y) && y, x && y]",
+        &row("h.truthy.boolean", boolean),
+    );
+    assert!(
+        code.contains(
+            "(y if _js_boolean(_js_u1 := _js_strict_eq(x, y)) else _js_u1), _js_and_value(x, y)]"
+        ),
+        "{code}"
+    );
+    let rows = [
+        row("op.truthy", "js = \"op:truthy\"\npy = \"_js_boolean\""),
+        row("op.and", "js = \"op:&&\"\npy = \"_js_loose_eq\"")
+            .replace("returns = \"boolean\"", "returns = \"any\""),
+    ];
+    let code = hosted("x && y", &rows.concat());
+    assert!(
+        code.contains("return _js_loose_eq(x, lambda: y)\n"),
         "{code}"
     );
 }
