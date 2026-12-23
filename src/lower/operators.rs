@@ -659,14 +659,19 @@ impl<'s> Lowerer<'s> {
         // helper's `_value` twin for a right side with no effect) are the lowering's own text for the core's
         // row; any other row is written as itself, its right operand a function of no arguments.
         let helper = match l.operator {
-            LogicalOperator::Coalesce => {
+            LogicalOperator::Coalesce | LogicalOperator::And => {
+                let core = if l.operator == LogicalOperator::And {
+                    "_js_and"
+                } else {
+                    "_js_coalesce"
+                };
                 let operands = [(&left, Some(&l.left)), (&right, Some(&l.right))];
                 match self.pick_op(l.operator.as_str(), &operands, l.span) {
                     rows::OpPick::None => {
                         let construct = format!("operator {}", l.operator.as_str());
                         return self.refuse(l.span, construct);
                     }
-                    rows::OpPick::Base(row) if row.helper() == "_js_coalesce" => row.helper(),
+                    rows::OpPick::Base(row) if row.helper() == core => core,
                     rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
                         if inline && row.status == dictionary::Status::Verified {
                             let construct = format!(
@@ -681,7 +686,6 @@ impl<'s> Lowerer<'s> {
                     }
                 }
             }
-            LogicalOperator::And => "_js_and",
             LogicalOperator::Or => "_js_or",
         };
         // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side

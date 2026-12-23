@@ -633,3 +633,13 @@ node    = "26.13.0"
 proof   = "proofs/op.coalesce.jsonl"
 status  = "verified"
 why     = "the right operand, evaluated only then, where the left is null or undefined; 0, '', NaN and false stay"
+
+[[meaning]]
+id      = "op.and"
+js      = "op:&&"
+py      = "_js_and"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.and.jsonl"
+status  = "verified"
+why     = "the left operand where it is falsy (0, -0, NaN, '', null, undefined, 0n, false), else the right one, evaluated only then"

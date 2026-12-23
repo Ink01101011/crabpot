@@ -537,13 +537,22 @@ fn loose_equality_with_null_is_its_row() {
 
 /// The core rows of the logical operators: the operator, its row, its helper, the text of two
 /// booleans, and the text of a right side that assigns.
-const LOGICAL: &[(&str, &str, &str, &str, &str)] = &[(
-    "??",
-    "op.coalesce",
-    "_js_coalesce",
-    "_js_coalesce(x is None, lambda: y is None)",
-    "(_js_u1 if not _js_is_nullish(_js_u1 := x) else (y := 3))",
-)];
+const LOGICAL: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "&&",
+        "op.and",
+        "_js_and",
+        "x is None and y is None",
+        "((y := 3) if _js_truthy(_js_u1 := x) else _js_u1)",
+    ),
+    (
+        "??",
+        "op.coalesce",
+        "_js_coalesce",
+        "_js_coalesce(x is None, lambda: y is None)",
+        "(_js_u1 if not _js_is_nullish(_js_u1 := x) else (y := 3))",
+    ),
+];
 
 /// J105-LM5b: the row decides every form the lowering has for it. Another helper is given the right operand as a
 /// function; where that operand assigns, no function can be written, so the site is refused, not kept.
