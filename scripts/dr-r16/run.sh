@@ -54,7 +54,8 @@ for seed in 0 4242; do
 done
 # J105-RTS (RFR m2): the runtime files are what this compiler's `--emit-runtime` writes, not a list kept by hand.
 rm -rf "$S/scan" "$S/rtfiles"; cp -R "$S/pkg/ex_workflow" "$S/scan"; mkdir "$S/rtfiles"; "$C" --emit-runtime "$S/rtfiles/_crabpot_runtime.py"
-for f in "$S/rtfiles"/*.py; do rm -f "$S/scan/$(basename "$f")"; done; rm -rf "$S/rtfiles"
+# One `rm` for them all: a `basename` and an `rm` per file cost ~10 ms a file (J105-RTS perf).
+RTF=("$S/rtfiles"/*.py); RTF=("${RTF[@]##*/}"); rm -f "${RTF[@]/#/$S/scan/}"; rm -rf "$S/rtfiles"
 "$PY" -I "$HERE/import_scan.py" "$S/scan" ${SCAN_ALLOW[@]+"${SCAN_ALLOW[@]}"} | tee "$S/scan.txt"
 grep FINGERPRINT "$S/node.err" "$S/py0.err" || true
 "$PY" -I - "$S" <<'P'
