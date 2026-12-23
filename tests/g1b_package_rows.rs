@@ -4,8 +4,10 @@
 //! (row 4) and `node:crypto` `createHash` (row 5). Each probe under `tests/fixtures/g1b/` answers as Node v26.13.0
 //! does: the `.node.txt` beside it was recorded once by running Node on the fixture as written (the unit's
 //! `fx.sh node`), and is never edited. A probe whose Node answer crabpot cannot reproduce exactly is listed in
-//! `LOUD` and must stop with crabpot's `outside the subset` error, never answer differently. At the start SHA
-//! (8b5117ce) every fixture here was refused at compile time.
+//! `loud` and must stop with crabpot's `outside the subset` error, never answer differently; one listed in
+//! `refused` is refused at compile time with the named reason. At the start SHA
+//! (8b5117ce) every fixture here but `r2_inner_name_recursion` (a neighbour: FM2's named function expression,
+//! which matched already) was refused at compile time.
 mod b3_support;
 
 macro_rules! fixture {
