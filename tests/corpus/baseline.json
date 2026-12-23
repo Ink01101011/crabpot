@@ -12,10 +12,11 @@
   "G7b": "B3 61/61, R16 72/72, methodologies all match"
  },
  "limits": {
-  "runtime": 560000,
-  "shipped": 380000,
+  "runtime": 455000,
+  "shipped": 309000,
   "submodule_max": 150000,
-  "total": 1500000
+  "total": 1500000,
+  "shipped_total": 1000000
  },
  "sizes": {
   "runtime": 559029,
