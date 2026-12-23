@@ -1,0 +1,82 @@
+//! J105-LMF2: a fast form evaluates its operands in JS's order, once each, and reads every form of a
+//! parameter (`src/lower/order.rs`). Each fixture's `probe()` answers one line per program; the
+//! pinned lines are Node 26.13.0's. What is written is asserted beside it: the fast words stay where
+//! the operands are harmless.
+
+mod b3_support;
+#[allow(dead_code)]
+mod lm_support;
+
+/// The two answers, line by line, so a failure names its program.
+fn answers_as_node(name: &str, source: &str, node: &str) {
+    let out = b3_support::try_run(name, &[("src/t.ts", source)], "t").unwrap();
+    let (python, node): (Vec<&str>, Vec<&str>) = (out.lines().collect(), node.lines().collect());
+    for (p, n) in python.iter().zip(&node) {
+        assert_eq!(p, n);
+    }
+    assert_eq!(python.len(), node.len());
+}
+
+#[test]
+fn a_push_evaluates_its_items_before_it_tests_the_array() {
+    answers_as_node(
+        "lm_order_push",
+        include_str!("fixtures/lm_order/push.ts"),
+        include_str!("fixtures/lm_order/push.node.txt"),
+    );
+}
+
+/// The Python of `stmt` in a function of an unproven `r` and a function `g`.
+fn body(stmt: &str) -> String {
+    let src = format!(
+        "export function f(r: any, g: any): unknown {{\n  const xs = [`${{r}}`];\n  let ys = [`${{r}}`];\n  const s = `${{r}}!`;\n  {stmt}\n  return [xs, ys, s, () => {{ ys = xs; }}];\n}}\n"
+    );
+    let options = lm_support::options(crabpot::Host::default(), &[]);
+    let modules = crabpot::compile_modules(&[("src/a.ts", &src)], &options)
+        .unwrap_or_else(|e| panic!("{stmt}: {e:?}"));
+    modules[0].code.clone()
+}
+
+const TEST: &str = "_JS_FROZEN and _js_frozen_write(xs, len(xs))\n    xs.";
+
+/// Literals, names, displays of them and pure arithmetic: the words with nothing bound.
+#[test]
+fn a_harmless_item_keeps_the_plain_words() {
+    for (stmt, words) in [
+        ("xs.push(s);", "append(s)"),
+        ("xs.push('q); z');", "append(\"q); z\")"),
+        ("(xs as any).push([r, 1]);", "append([r, 1])"),
+        ("(xs as any).push(xs.length + 1);", "append("),
+        ("xs.push(s, 'b');", "extend((s, \"b\",))"),
+    ] {
+        let code = body(stmt);
+        assert!(code.contains(&format!("{TEST}{words}")), "{stmt}: {code}");
+    }
+    let code = body("for (let i = 0; i < 2; i++) { r.push(s); }");
+    assert!(code.contains("r.append(s)"), "{code}");
+    assert!(!code.contains("_js_v"), "{code}");
+}
+
+/// Any other item is bound first, where nothing assigns the receiver; else the helper takes both.
+#[test]
+fn an_item_that_runs_code_is_bound_first() {
+    for (stmt, words) in [
+        (
+            "xs.push(g());",
+            format!("_js_v1 = g()\n    {TEST}append(_js_v1)"),
+        ),
+        (
+            "xs.push(g(), s);",
+            format!("_js_v1 = (g(), s,)\n    {TEST}extend(_js_v1)"),
+        ),
+        ("ys.push(g());", "_js_m_push(ys, g())".to_string()),
+        ("ys.push(g(), s);", "_js_m_push(ys, g(), s)".to_string()),
+        (
+            "for (let i = 0; i < 2; i++) { r.push(g()); }",
+            "_js_v1 = g()\n        if type(r) is list and".to_string(),
+        ),
+    ] {
+        let code = body(stmt);
+        assert!(code.contains(&words), "{stmt}: no {words} in {code}");
+    }
+}

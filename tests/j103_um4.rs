@@ -389,7 +389,7 @@ fn kept_method_emission() {
         "        answer = (await _js_await(_js_started(self.sampler(system, user))))",
         "        answer = (await _js_await(_js_start(_js_invoke(self.client, \"complete\", system, user))))",
         "            answer = (await _js_await(_js_start(_js_invoke(d, \"askNow\", _SYSTEM, text))))",
-        "        chain.append(_SamplingLink(sampler))",
+        "        _js_v8 = _SamplingLink(sampler)",
         "    def level(self):",
         "    async def level(self):",
         "    level = (await _js_await(_js_start(_js_invoke(p, \"level\"))))",

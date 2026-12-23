@@ -143,15 +143,16 @@ for i in list(range(5000)) + [2**52, 2**52 - 1]:
 print("checked", checked, "bad", bad)
 "#;
 
+/// J105-LMF2: a `push` item that runs code is bound on the line before.
 #[test]
 fn j94_4p_fast_forms_are_written_where_their_facts_hold() {
     let code = compiled().code;
     for taken in [
         // 5: a plain module object by a for-of code point (no prototype test), by a proven key.
-        "out.append(_js_coalesce(_TABLE.get(ch, _JS_UNDEFINED), lambda: \"-\" + ch))",
+        " = _js_coalesce(_TABLE.get(ch, _JS_UNDEFINED), lambda: \"-\" + ch)\n",
         "_TABLE.get(k, _JS_UNDEFINED) if k not in _JS_OBJECT_PROTO_NAMES else _js_get(_TABLE, k)",
         // 1 and 3: the split's elements are `str`s.
-        "out.extend((_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), line.lstrip(\" \\t.\"), line.rstrip(\" \\t\"),))",
+        " = (_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), line.lstrip(\" \\t.\"), line.rstrip(\" \\t\"),)\n",
         // 2.
         "    return _js_split_len(s, sep)\n",
         // 4: the guarded append (a code point, a name) and the plain one (a safe end).
@@ -168,7 +169,7 @@ fn j94_4p_fast_forms_are_written_where_their_facts_hold() {
     for general in [
         // The opaque twins and the guarded entries keep the general forms.
         "_js_coalesce_value(_js_get(_TABLE, _opaque(k)), \"none\")",
-        "out.extend((_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_1), \"\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"\"),))",
+        " = (_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_1), \"\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"\"),)\n",
         "    return _js_len(_opaque(_js_m_split(s, sep)))\n",
         "joined = _opaque(_js_add(joined, tail))",
         "    return _js_len(_opaque([*_js_spread_list(s, \"s\", False)]))\n",

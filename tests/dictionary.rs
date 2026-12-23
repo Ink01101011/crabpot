@@ -178,7 +178,7 @@ fn appendix_a_counts() {
 const FAST_FORMS: &[(&str, &str)] = &[
     ("method.push.array", "_js_m_push"),
     ("method.push.append", "{x}.append({0})"),
-    ("method.push.extend", "{x}.extend(({*},))"),
+    ("method.push.extend", "{x}.extend({*})"),
     ("method.includes.array", "{0} in {x}"),
     ("method.includes.string", "_js_str_includes"),
     ("method.indexOf.string", "_js_str_index_of"),

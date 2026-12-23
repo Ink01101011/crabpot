@@ -8,6 +8,11 @@
 {"id": "sibling-blocks", "canon": "[[\"a\",\"b\"],[1,2]]"}
 {"id": "off-literal-receiver", "canon": "1"}
 {"id": "off-any", "canon": "[1,2]"}
+{"id": "item-freezes", "canon": "[\"TypeErrorCannot add property 1, object is not extensible\",[1]]"}
+{"id": "item-effect-on-frozen", "canon": "[\"TypeError\",[1],1]"}
+{"id": "item-throws-on-frozen", "canon": "[\"RangeError\",[1]]"}
+{"id": "item-in-display", "canon": "[\"TypeError\",[1]]"}
+{"id": "off-item-reassigns", "canon": "[[9],[1,2]]"}
 {"id": "gen.recv.0", "canon": "undefined"}
 {"id": "gen.recv.1", "canon": "undefined"}
 {"id": "gen.recv.2", "canon": "undefined"}

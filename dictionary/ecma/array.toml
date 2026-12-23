@@ -456,7 +456,7 @@ id      = "method.push.extend"
 js      = ".push"
 when    = { receiver = "array", position = "statement", arity = [2, "inf"] }
 emit    = "template"
-py      = "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend(({*},))"
+py      = "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend({*})"
 arity   = [2, "inf"]
 returns = "any"
 node    = "26.13.0"

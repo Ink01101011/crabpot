@@ -459,7 +459,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
 
 - **T — templates** (J105-LM7; owner ruling Q-LP-1). `emit = "template"`: `py` is one text of the fixed
   list below (`src/dictionary/template.rs`; a new text is a compiler change, never data), written with
-  the receiver at `{x}`, the first argument at `{0}` and every argument at `{*}`, in parentheses where
+  the receiver at `{x}`, the first argument at `{0}` and the tuple of every argument at `{*}`, in parentheses where
   Python's precedence needs them. A row says in Python's own words (`len`, `in`, `.append`) what a
   helper says for any receiver, so it must be guarded by the receiver's type: a method row (`js = ".k"`)
   whose `when.receiver` lies within the template's type. **A guard of `when.args` types alone is a load
@@ -470,14 +470,27 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   | Template | `receiver` | position | arguments | also needed at the site |
   |---|---|---|---|---|
   | `len({x})` | `array` | `value` | none | |
-  | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})` | `array` | `statement` | 1 | the receiver is a pure read (it is written more than once) |
-  | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend(({*},))` | `array` | `statement` | 2 or more | the receiver is a pure read |
+  | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})` | `array` | `statement` | 1 | the receiver is a pure read (it is written more than once), and the items keep JS's order (below) |
+  | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend({*})` | `array` | `statement` | 2 or more | as for one item |
   | `{0} in {x}` | `array` | `call` | a string | the receiver or the argument is a pure read (Python evaluates the argument first) |
   | `{x}.startswith({0})`, `{x}.endswith({0})` | `string` | `call` | a string | the argument is an ASCII literal (then a code point is a code unit) |
   | `{x}.{strip}({chars})` | `string` | `call` | any, the literal `""` | the first argument is a regex literal that takes a run of listed ASCII characters off an end: `/^[C]+/` is `lstrip`, `/[C]+$/` is `rstrip`, `/^[C]+\|[C]+$/g` is `strip` |
   | `_js_b_format({x}, "b")`, `"o"`, `"d"`, `"x"` | `index` | `call` | the literal `2`, `8`, `10`, `16` | |
   | `ord({x})` | `string` | `call` | the literal `0` | the receiver is the `const` of a for-of over a proven string (one code point) |
   | `(ord({x}) if len({x}) == 1 else _js_m_codePointAt({x}, 0))` | `string` | `call` | the literal `0` | the receiver is a name |
+
+  **A template keeps JS's evaluation order** (J105-LMF2, `src/lower/order.rs`): JS evaluates the receiver,
+  then each argument, once, and only then does the method's work. An operand is *quiet* where evaluating it
+  runs no code and cannot throw (a pure read, literals, names, arrays and plain objects written of them), and
+  *fixed* where it is a literal or a binding nothing assigns after its declaration.
+  - `push` tests the array before the items stand in its text. Quiet items are written there. Any other
+    item may freeze the array, throw, or have an effect a frozen array must not lose: where the receiver is
+    fixed the items are bound first (`_js_v1 = f()`, or the tuple of them, on the line before), else the row
+    does not hold and `method.push.array` writes the site. The guarded store of a loop (`hot_stmt`) does the
+    same.
+
+  A new template that writes an operand twice, or in another order than JS, needs the same test, and a hand
+  case whose other operand mutates, freezes or reassigns it.
 
   "Also needed at the site" is recognition, not a guard key: it reads the shape of the operands, which
   `when` cannot say. Where it does not hold, the row does not hold, and the next less specific row (at
