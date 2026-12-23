@@ -308,3 +308,18 @@ fn console_original_read_before_an_override() {
         fixture!("cy_b3_console_wrap_each", "mjs"),
     ]);
 }
+
+/// J105-G1CY (G1CR M2): `console.log` of a promoted plain object with a side record (frozen, sealed, not extensible,
+/// a property defined non-enumerable, read-only or as an accessor) prints as Node prints any plain object (`_inspect`'s
+/// `_js_insp_side_object`): its enumerable own string keys, then its enumerable symbol keys as `Symbol(description)`,
+/// an accessor as `[Getter]` / `[Setter]` / `[Getter/Setter]`; `%s` calls an own `toString`, `%j` sees a cycle through
+/// an enumerable data property only. At c7b9b33a each stopped loudly. A symbol description Node escapes stays loud.
+#[test]
+fn inspect_of_side_record_objects() {
+    agree(&[
+        fixture!("cy_m2_inspect_frozen_and_hidden", "cjs"),
+        fixture!("cy_m2_inspect_side_objects", "cjs"),
+        fixture!("cy_m2_inspect_symbol_keys", "cjs"),
+    ]);
+    loud(&[fixture!("cy_m2_inspect_symbol_escape_loud", "cjs")]);
+}
