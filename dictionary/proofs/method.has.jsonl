@@ -11,3 +11,6 @@
 {"id": "map-second-argument", "program": "const m = new Map([['a', 1]]) as unknown as { has(k: string, v: string): boolean }; result = [m.has('a', 'zz'), m.has('b', 'a')];", "note": "J105-NG2: a Map ignores a second argument"}
 {"id": "set-second-argument", "program": "const s = new Set(['a']) as unknown as { has(k: string, v: string): boolean }; result = s.has('a', 'q');"}
 {"id": "url-params-pair", "program": "const u = new URL('http://h/?x=1&y=2'); result = [u.searchParams.has('x', '1'), u.searchParams.has('x', '2')];"}
+{"id": "own-method-object", "program": "const o: any = { has: () => ({ length: 'mine' }) }; result = o.has('a');", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { has: () => 1 }; result = o.has('a');"}
+{"id": "own-method-used", "program": "const o: any = { has: () => ({ length: 'mine' }) }; const one: any = { has: () => 1 }; const r = o.has('a'); result = [r.length, o.has('a').length, one.has('a') === true, !one.has('a'), typeof one.has('a'), one.has('a') + 1];"}

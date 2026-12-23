@@ -15,3 +15,6 @@
 {"id": "negative-digits", "receiver": 1, "args": [-1], "note": "RangeError"}
 {"id": "ten-two-three-five", "receiver": 10.235, "args": [2]}
 {"id": "integer-receiver", "receiver": 5, "args": [2]}
+{"id": "own-method-object", "program": "const o: any = { toFixed: () => ({ length: 'mine' }) }; result = o.toFixed(2);", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { toFixed: () => true }; result = o.toFixed(2);"}
+{"id": "own-method-used", "program": "const o: any = { toFixed: () => ({ length: 'mine' }) }; const one: any = { toFixed: () => true }; const r = o.toFixed(2); result = [r.length, o.toFixed(2).length, one.toFixed(2) === true, !one.toFixed(2), typeof one.toFixed(2), one.toFixed(2) + 1];"}

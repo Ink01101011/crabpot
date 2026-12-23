@@ -21,6 +21,7 @@ fn the_answers_and_the_narrowed_bindings_are_nodes() {
         "answers",
         "classes",
         "narrowed",
+        "own_methods",
         "shadow_class",
         "shadow_local",
     ] {
@@ -277,6 +278,26 @@ fn a_claim_the_lowering_cannot_read_is_a_load_error() {
     type Edit = Box<dyn Fn(&mut toml::Table)>;
     let cases: Vec<(&str, Edit, &str)> = vec![
         (
+            "method.has",
+            Box::new(set("own_method", "false")),
+            "own_method is true or absent",
+        ),
+        (
+            "method.slice",
+            Box::new(set("own_method", "true")),
+            "own_method is for emit = \"call\" rows of a method's call",
+        ),
+        (
+            "object.keys",
+            Box::new(set("own_method", "true")),
+            "own_method is for emit = \"call\" rows of a method's call",
+        ),
+        (
+            "method.slice.string",
+            Box::new(set("own_method", "true")),
+            "own_method needs a receiver that may be \"object\"",
+        ),
+        (
             "object.keys",
             Box::new(returns("\"same-as-receiver\"")),
             "returns = \"same-as-receiver\" is for emit = \"call\" rows of a method's call",
@@ -360,6 +381,85 @@ fn a_claim_the_lowering_cannot_read_is_a_load_error() {
     }
 }
 
+// ---- an object's own method -----------------------------------------------------------------------
+
+/// Calls each helper on an object that holds its own function under the name: `1` where the answer is
+/// that function's, `0` where the helper refuses.
+const OWN: &str = r#"
+import sys
+sys.path.insert(0, sys.argv[1])
+import rt
+mine = object()
+for line in sys.stdin.read().split():
+    name, helper, count = line.split(",")
+    first = (lambda *a: True) if name in ("every", "some", "map", "filter", "flatMap", "findIndex") else "a"
+    try:
+        print(int(getattr(rt, helper)({name: lambda *a: mine}, *[first, "b"][: int(count)]) is mine))
+    except Exception:
+        print(0)
+"#;
+
+/// A row's helper refuses an object that holds its own method of the name, or passes on what that method answers; then
+/// the row says so (`own_method`), and its `returns` is claimed only of a receiver proven a builtin's.
+#[test]
+fn a_row_whose_helper_passes_an_own_methods_answer_on_says_so() {
+    use dictionary::{Emit, Status};
+    let rows: Vec<_> = (dictionary::core().meanings.iter())
+        .filter(|row| {
+            row.js_text.starts_with('.')
+                && row.emit == Emit::Call
+                && row.status == Status::Verified
+                && row.returns_name() != "any"
+                && !row.is_read()
+                // A guard's receiver is no object; a Date row claims nothing (DTX), `.get` only of a Map.
+                && core_row(&row.id).get("when").is_none_or(|w| w.get("receiver").is_none())
+                && row.protos != ["Date"]
+                && row.returns_name() != "element-of-receiver"
+        })
+        .collect();
+    let dir = std::env::temp_dir().join(format!("crabpot-lmfacts-own-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("rt.py"), crabpot::runtime_single()).unwrap();
+    std::fs::write(dir.join("own.py"), OWN).unwrap();
+    let asked: String = (rows.iter())
+        .map(|row| {
+            let (min, max) = row.min_max();
+            format!(
+                "{},{},{}\n",
+                &row.js_text[1..],
+                row.helper(),
+                min.max(max.min(1))
+            )
+        })
+        .collect();
+    std::fs::write(dir.join("asked"), &asked).unwrap();
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let out = Command::new(python)
+        .arg(dir.join("own.py"))
+        .arg(&dir)
+        .stdin(std::fs::File::open(dir.join("asked")).unwrap())
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let told = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        told.lines().count(),
+        rows.len(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let mut wrong = Vec::new();
+    for (row, told) in rows.iter().zip(told.lines()) {
+        // `toString` of a plain object makes the answer a string (J105-LMR3 m3), of an object with a prototype of its
+        // own it does not: its proof has those.
+        if (told == "1") != row.own_method && row.id != "method.toString" {
+            wrong.push(format!("{}: {told}", row.id));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(rows.iter().filter(|row| row.own_method).count() > 9);
+}
+
 // ---- dict verify -----------------------------------------------------------------------------------
 
 /// The core row `id` with `from` changed to `to`, verified with its own proof on live Node; `None`: skipped.
@@ -438,6 +538,43 @@ fn dict_verify_fails_a_wrong_claim() {
         // `fresh`: whose array it is
         ("method.sort", same, fresh, false_claim),
         ("method.reverse", "\"array\"", fresh, false_claim),
+        // `own_method`: whose answer it is
+        (
+            "method.split",
+            "\"array\"\nown_method = true",
+            "\"array\"",
+            "returns = \"array\", but Node's answer",
+        ),
+        (
+            "method.split.limit",
+            "\"array\"\nown_method = true",
+            "\"array\"",
+            "returns = \"array\", but Node's answer",
+        ),
+        (
+            "method.includes",
+            "\"boolean\"\nown_method = true",
+            "\"boolean\"",
+            "returns = \"boolean\", but Node's answer",
+        ),
+        (
+            "method.keys",
+            "\"array\"\nown_method = true",
+            "\"array\"",
+            "returns = \"array\", but Node's answer",
+        ),
+        (
+            "method.toString",
+            "\"string\"\nown_method = true",
+            "\"string\"",
+            "returns = \"string\", but Node's answer",
+        ),
+        (
+            "method.trim",
+            "\"string\"",
+            "\"string\"\nown_method = true",
+            "no program ends in the phrase on an object whose own method",
+        ),
         // `narrows`: what the argument is
         (
             "array.isArray",

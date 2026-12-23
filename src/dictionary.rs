@@ -569,6 +569,7 @@ struct RawMeaning {
     as_callback: Option<String>,
     /// J105-LM8 (R): the answer is an array nothing else holds.
     fresh: Option<bool>,
+    own_method: Option<bool>,
     /// J105-LM8 (R3): what the predicate proves of an argument where it holds.
     narrows: Option<facts::Narrows>,
 }
@@ -709,6 +710,9 @@ pub struct Meaning {
     pub as_callback: Option<String>,
     /// J105-LM8 (R, spec 2.7): the answer is a new array, which only the site holds.
     pub fresh: bool,
+    /// J105-LM8 (R): the helper calls an object's own method of the name and passes its answer on, so
+    /// `returns` is claimed only of a receiver proven a builtin's.
+    pub own_method: bool,
     /// J105-LM8 (R3, spec 2.7): what the answer `true` (of `op:typeof`, a word) proves of an argument.
     pub narrows: Option<facts::Narrows>,
     /// J105-LM7: a fast form of the core (`FAST_METHODS`).
@@ -1713,6 +1717,7 @@ fn check_meaning(
     let said = facts::Declared {
         returns,
         fresh: raw.fresh,
+        own_method: raw.own_method,
         narrows: raw.narrows,
         protos: raw.protos.as_deref().unwrap_or_default(),
     };
@@ -1851,6 +1856,7 @@ fn check_meaning(
         bind,
         as_callback: raw.as_callback,
         fresh: raw.fresh.unwrap_or(false),
+        own_method: raw.own_method.unwrap_or(false),
         narrows: raw.narrows,
         fast,
         file: file.to_string(),
@@ -2347,6 +2353,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         bind: Vec::new(),
         as_callback: None,
         fresh: false,
+        own_method: false,
         narrows: None,
         fast: false,
         file: file.to_string(),
@@ -2672,7 +2679,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `fresh`, `narrows`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `fresh`, `own_method`, `narrows`"
     );
     bad!(
         unknown_guard_key,

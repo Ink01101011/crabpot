@@ -691,7 +691,7 @@ impl Lowerer<'_> {
                 None => Py::atom(code),
             },
             _ => match (call.phrase, &claim) {
-                (Phrase::Method(m, _), Some(r)) => answered(row, m, r, code),
+                (Phrase::Method(..), Some(r)) => answered(row, r, code),
                 _ => returned(row_ret(row), code),
             },
         };

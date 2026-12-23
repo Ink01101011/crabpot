@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 
-use super::{Emit, Guard, Js, Meaning, Position, Returns, Status, V_ARRAY, V_MAP, V_STR};
+use super::{Emit, Guard, Js, Meaning, Position, Returns, Status, V_ARRAY, V_MAP, V_OBJECT, V_STR};
 
 /// What the argument is where the predicate answered `true`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -38,10 +38,11 @@ pub struct Narrows {
     pub to: NarrowTo,
 }
 
-/// The two keys of a row as the loader read them.
+/// The keys of a row as the loader read them.
 pub(super) struct Declared<'r> {
     pub returns: Option<Returns>,
     pub fresh: Option<bool>,
+    pub own_method: Option<bool>,
     pub narrows: Option<Narrows>,
     pub protos: &'r [String],
 }
@@ -95,6 +96,24 @@ pub(super) fn check(
             if said.returns.is_none_or(|kind| !whole.contains(&kind)) {
                 return Err(
                     "fresh is for returns = \"same-as-receiver\" or \"array-of-string\""
+                        .to_string(),
+                );
+            }
+        }
+    }
+    match said.own_method {
+        None => {}
+        Some(false) => return Err("own_method is true or absent".to_string()),
+        Some(true) => {
+            if !method || !called || said.returns.is_none_or(|kind| kind == Returns::Any) {
+                return Err(
+                    "own_method is for emit = \"call\" rows of a method's call (js = \".name\") whose returns claims something"
+                        .to_string(),
+                );
+            }
+            if guard.receiver_values() & V_OBJECT == 0 {
+                return Err(
+                    "own_method needs a receiver that may be \"object\": no other holds its own method"
                         .to_string(),
                 );
             }

@@ -86,6 +86,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
 | `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row; J105-LM5c: also on an `op:instanceof` row with `when.right`, one word: the right operand (2.7, O). | none (code) |
 | `fresh` | `true` | no | J105-LM8 (2.7, R): the answer is a new array nothing else holds. Only with `returns` `"same-as-receiver"` or `"array-of-string"`. | none (code) |
+| `own_method` | `true` | no | J105-LM8 (2.7, R): the helper calls an object's own method of the name and passes its answer on, so `returns` is claimed only of a receiver proven a builtin's. | none (code) |
 | `narrows` | `{ arg = i, to = "array" \| "finite-number" \| "typeof" }` | no | J105-LM8 (2.7, R3): what argument `i` is where the predicate answers `true`. | none (code) |
 | `as_callback` | string, a runtime helper (`_js_[a-z0-9_]+`) | no | J105-LM1b (2.7, K): the helper a callback slot calls when the row's global is named there (`xs.map(String)`). Only on a verified `emit = "call"` row of a global's call. | `String`'s `_js_fx_string` and a list of seven names in `args_py` |
 
@@ -486,6 +487,13 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   - `fresh = true` (with the first or the last form): the answer is a new array that only the site holds: not the
     receiver, no part of it, not what another call answered. It is what lets a binding keep the facts of the
     elements (`Fact::own`), so `.sort`, which answers the receiver itself, must not say it.
+  - `own_method = true`: whose answer it is (reviews J105-LMR3 B1, B2 and J105-LMR4 B2). In
+    `{ split: () => ({ length: 'mine' }) }.split(',')` the object's own method answers, and what it likes. A helper
+    either refuses such a receiver (its `returns` then holds of every answer it gives), or passes the answer on, and then
+    the row says so: `.split`, `.includes` (each with its two-argument row), `.has`, `.delete`, `.toFixed`, `.toString`,
+    `.keys`, `.values`, `.entries`. The site claims the `returns` only where the receiver is proven a string, number,
+    boolean, BigInt, array or Map, or `own`; elsewhere the answer is `any`. For `emit = "call"` rows of a method's call
+    whose `returns` claims something and whose guard lets an object through; anything else is a load error.
 
   A form names a receiver its row's `when.receiver` (and `protos`, where given) allows, or the row does not load.
   The facts are of the site a row writes, and of the lowering's own code for a row (`answered`,
@@ -493,8 +501,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   method of the name may answer (`_js_dispatch`): there the site claims nothing, whatever `returns` says.
   Not said by a row: that `x.push(v)`, `x.set(k, v)` and `x.add(v)` put `v` into `x` (`fill_fact`) is a fact of the
   receiver's **binding** after the call, met with what it held (it can only take facts away), and it needs the
-  arguments' own facts; `returns` is about the answer. `.delete`'s `boolean` is claimed only of a Map or an `own`
-  value (`receiver_ret`): `own` is no guard fact (section 3), and no type names a Set. What `.map` gives is what
+  arguments' own facts; `returns` is about the answer. What `.map` gives is what
   its callback answers, which the row cannot know.
 - **R3 — `narrows`** (J105-LM8). `narrows = { arg = 0, to = "array" }` on a predicate: where the call answers
   `true`, argument `arg` is of that type, and a binding tested by it is so in the branch. `to` is one of:
@@ -882,7 +889,10 @@ nor what the same call answers again). Node must answer `true` or throw (a throw
 or refuse, and at least one must be `true` on both sides. A callback gets answers that are no element of a receiver, so
 `.map` is told from `.sort`. A row with `narrows` gets `gen.narrow.<k>`: the predicate of every hard value of every
 type, a function, a Uint8Array, a Set. Where Node answers `true` (of `op:typeof`, a word), the value's own class must be the
-declared one; hand cases with `args` are held to it too, and some case must show it. A mismatch fails the row:
+declared one; hand cases with `args` are held to it too, and some case must show it. A row with `own_method` must have a
+program that ends in the phrase on an object whose own method answers another type; without the key that case fails
+the row's `returns`, and a test (`tests/lm_facts.rs`) asks each method row's helper whether it passes such an answer on.
+A mismatch fails the row:
 `returns = "same-as-receiver", fresh = true, but Node answers false where the claim holds with true`,
 `narrows to "array", but Node's answer true is of an argument that is not an array`.
 
@@ -1102,7 +1112,7 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
   `arity_spread_guard`), so a spread argument is still a builtin call (C12).
 - **`method.sort` / `method.delete`** keep `returns = "array"` / `"boolean"`, but a site claims that type only on a
   receiver proven a list (sort; J105-LM8: `returns = "same-as-receiver"`, 2.7 R) or a list, Map or Set (delete)
-  (`src/lower/answers.rs` `receiver_ret`, the DTX precedent): a
+  (J105-LM8: `own_method = true`, 2.7 R; the DTX precedent): a
   URLSearchParams answers `undefined` to both. This replaces 5.4b7's "every boolean use the probes tried reads as Node
   does", which held for the boolean uses but not for `(p.sort() as string[]).length` (J105-NG2R B1).
 - **`method.sort`** ignores a comparator on a URLSearchParams (case `params-compare-ignored`); **`global.URL.new`**'s
@@ -1397,7 +1407,7 @@ no part of `cargo test` or of the gate. A file takes about a minute with `--jobs
 |---|---|
 | `helper` | `py` is that of another row of the file written the same way (`emit`, position, `right`): the 12 nearest |
 | `returns` | every other kind |
-| `fact` | `fresh` put on or taken off, `narrows` put on or changed (J105-LM8) |
+| `fact` | `fresh` or `own_method` put on or taken off, `narrows` put on or changed (J105-LM8) |
 | `arity` | one argument more or fewer at either end; `when.arity` follows |
 | `guard` | one key of `when` left out, or one type one step wider |
 | `bind` | another literal |

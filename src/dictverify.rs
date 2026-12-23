@@ -2000,6 +2000,7 @@ pub fn verify_row_with(
         }
         let wall = now_ms();
         let mut kinds_checked = 0usize;
+        let mut own_answers = false;
         let mut callbacks_matched = 0usize;
         let mut shown = facts::Shown::default();
         let mut kinds_seen: BTreeSet<&str> = BTreeSet::new();
@@ -2097,7 +2098,10 @@ pub fn verify_row_with(
                 } else {
                     node_text
                 });
-                if !ok {
+                // J105-LM8: an object's own method answers what it likes (a program holds the object; a
+                // case with a receiver of its own is a builtin's).
+                own_answers |= !ok && row.own_method && matches!(c.body, Body::Program(_));
+                if !ok && !(row.own_method && matches!(c.body, Body::Program(_))) {
                     let what = if row.index {
                         "no integer from 0 to 2^52".to_string()
                     } else {
@@ -2277,6 +2281,10 @@ pub fn verify_row_with(
             && !(kinds_seen.contains("null") && kinds_seen.contains("["))
         {
             let reason = "returns = \"match\": no case answers null, or none a match".to_string();
+            fail(&mut outcome, "-", reason);
+        }
+        if row.own_method && !own_answers {
+            let reason = "own_method = true: no program ends in the phrase on an object whose own method answers another type".to_string();
             fail(&mut outcome, "-", reason);
         }
         // A statement's answer is discarded, so its row has nothing to claim but `any`.

@@ -14,6 +14,7 @@ fn in_place_of(raw: &toml::Table, refuse: bool) -> toml::Value {
         "protos",
         "warn",
         "fresh",
+        "own_method",
         "narrows",
     ] {
         row.remove(key);

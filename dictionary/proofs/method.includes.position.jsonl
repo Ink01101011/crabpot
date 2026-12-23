@@ -12,3 +12,6 @@
 {"id": "array-empty-position-object", "program": "let n = 0; const p = { valueOf() { n++; return 0; } }; const r = ([] as number[]).includes(1, p as any); result = [r, n];", "note": "an empty array answers before the position is converted"}
 {"id": "regex-needle", "program": "result = 'a/a/'.includes(/a/ as any, 0);", "note": "TypeError"}
 {"id": "off-one-argument", "guard": false, "program": "result = 'abc'.includes('b');", "note": "one argument takes method.includes"}
+{"id": "own-method-object", "program": "const o: any = { includes: () => ({ length: 'mine' }) }; result = o.includes('a', 1);", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { includes: () => 1 }; result = o.includes('a', 1);"}
+{"id": "own-method-used", "program": "const o: any = { includes: () => ({ length: 'mine' }) }; const one: any = { includes: () => 1 }; const r = o.includes('a', 1); result = [r.length, o.includes('a', 1).length, one.includes('a', 1) === true, !one.includes('a', 1), typeof one.includes('a', 1), one.includes('a', 1) + 1];"}

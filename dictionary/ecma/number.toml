@@ -8,6 +8,7 @@ js      = ".toFixed"
 py      = "_js_m_toFixed"
 arity   = [0, 1]
 returns = "string"
+own_method = true
 protos  = ["Number"]
 node    = "26.13.0"
 proof   = "proofs/method.toFixed.jsonl"

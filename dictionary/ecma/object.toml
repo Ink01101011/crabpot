@@ -8,6 +8,7 @@ js      = ".toString"
 py      = "_js_m_toString"
 arity   = [0, 3]
 returns = "string"
+own_method = true
 node    = "26.13.0"
 proof   = "proofs/method.toString.jsonl"
 status  = "verified"

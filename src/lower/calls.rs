@@ -1749,7 +1749,7 @@ impl<'s> Lowerer<'s> {
                         if descending { "True" } else { "False" },
                         args[0].code
                     );
-                    let result = answered(row, method, &receiver, code);
+                    let result = answered(row, &receiver, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1777,7 +1777,7 @@ impl<'s> Lowerer<'s> {
                             receiver.code, key, flag, args[0].code
                         )
                     };
-                    let result = answered(row, method, &receiver, code);
+                    let result = answered(row, &receiver, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1799,7 +1799,7 @@ impl<'s> Lowerer<'s> {
                         parts.join(", "),
                         args[0].code
                     );
-                    let result = answered(row, method, &receiver, code);
+                    let result = answered(row, &receiver, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1912,7 +1912,7 @@ impl<'s> Lowerer<'s> {
                     // An iterator that is not walked at once (`keys`, `matchAll`).
                     Py::atom(code)
                 } else {
-                    answered(row, method, &claim, code)
+                    answered(row, &claim, code)
                 };
                 if optimistic {
                     return result.with_fact(None);

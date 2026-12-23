@@ -10,3 +10,6 @@
 {"id": "params-undefined-value", "program": "const s = new URLSearchParams('a=1&a=2&b=3'); s.delete('a', undefined as unknown as string); result = s.toString();"}
 {"id": "map-second-argument", "program": "const m = new Map([['a', 1]]) as unknown as { delete(k: string, v: string): boolean; size: number }; result = [m.delete('a', 'zz'), m.size];", "note": "J105-NG2: a Map ignores a second argument"}
 {"id": "url-params-link", "program": "const u = new URL('http://h/?x=1&x=2'); u.searchParams.delete('x', '1'); result = u.href;"}
+{"id": "own-method-object", "program": "const o: any = { delete: () => ({ length: 'mine' }) }; result = o.delete('a');", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { delete: () => 1 }; result = o.delete('a');"}
+{"id": "own-method-used", "program": "const o: any = { delete: () => ({ length: 'mine' }) }; const one: any = { delete: () => 1 }; const r = o.delete('a'); result = [r.length, o.delete('a').length, one.delete('a') === true, !one.delete('a'), typeof one.delete('a'), one.delete('a') + 1];"}

@@ -16,6 +16,9 @@
 {"id": "negative-digits", "canon": "throw(\"RangeError\",\"toFixed() digits argument must be between 0 and 100\")"}
 {"id": "ten-two-three-five", "canon": "\"10.23\""}
 {"id": "integer-receiver", "canon": "\"5.00\""}
+{"id": "own-method-object", "canon": "{\"length\":\"mine\"}"}
+{"id": "own-method-primitive", "canon": "true"}
+{"id": "own-method-used", "canon": "[\"mine\",\"mine\",true,false,\"boolean\",2]"}
 {"id": "gen.recv.0", "canon": "\"1\""}
 {"id": "gen.recv.1", "canon": "\"0\""}
 {"id": "gen.recv.2", "canon": "\"0\""}

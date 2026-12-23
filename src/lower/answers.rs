@@ -1,6 +1,6 @@
 //! J105-LM8 (M28): what a dictionary row says of its answer (`returns`, `fresh`) as the facts the site's
 //! value carries (dictionary.md 2.7, R). A row says it, `dict verify` holds Node to it, and nothing here
-//! reads a method's name but `receiver_ret`, which says why.
+//! reads a method's name.
 
 use super::{Fact, Py, Ret, returned};
 use crate::dictionary::{Meaning, Returns};
@@ -19,15 +19,17 @@ pub(super) fn row_ret(row: &Meaning) -> Ret {
     }
 }
 
-/// J105-NG2X (NG2R B1): what a method row's site claims, given its receiver: `.delete` answers a boolean
-/// only for a Map or a Set (a URLSearchParams' answers `undefined`), so on any other receiver the site
-/// claims no type, as a `protos = ["Date"]` row's does (DTX). A name, not a row: a Set is proven only by
-/// `own`, which no guard says (dictionary.md section 3).
-fn receiver_ret(method: &str, receiver: &Py, ret: Ret) -> Ret {
-    match method {
-        "delete" if !(receiver.is_map || receiver.own) => Ret::Any,
-        _ => ret,
-    }
+/// J105-LM8: whether no object's own method can answer a call on `receiver`: a primitive, or an array,
+/// Map or Set the lowering proved (`own` is one of these that nothing else reaches; no property is
+/// written on it).
+fn is_builtins(receiver: &Py) -> bool {
+    receiver.is_str
+        || receiver.is_num
+        || receiver.is_bool
+        || receiver.is_big
+        || receiver.is_list
+        || receiver.is_map
+        || receiver.own
 }
 
 pub(super) fn ret_of(returns: Option<Returns>) -> Ret {
@@ -54,10 +56,14 @@ pub(super) fn ret_of(returns: Option<Returns>) -> Ret {
     }
 }
 
-/// The value of `receiver.method(...)` written as `code` by `row`: what `row` says of its answer on
+/// The value of `receiver.name(...)` written as `code` by `row`: what `row` says of its answer on
 /// this receiver.
-pub(super) fn answered(row: &Meaning, method: &str, receiver: &Py, code: String) -> Py {
-    let result = returned(receiver_ret(method, receiver, row_ret(row)), code);
+pub(super) fn answered(row: &Meaning, receiver: &Py, code: String) -> Py {
+    // The helper passes on what an object's own method answers (`{ split: () => 1 }.split(',')`).
+    if row.own_method && !is_builtins(receiver) {
+        return Py::atom(code);
+    }
+    let result = returned(row_ret(row), code);
     match made_of(row, receiver) {
         Some(fact) => result.with_fact(Some(&fact)),
         None => result,
