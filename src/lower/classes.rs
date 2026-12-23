@@ -691,6 +691,7 @@ impl<'s> Lowerer<'s> {
         // J105-FM3: no `this` of an enclosing function reaches the class body.
         self.this_frames.push(None);
         // J103-UM4: the class's key, for its kept methods, its held fields and its dispatch.
+        let local = self.local_class.is_some();
         let class_key = match self.local_class.take() {
             // J105-G1A (row 1): a function-local class is no module class of its name.
             Some(at) => format!("{}#{}@{at}", self.ctx.path, id.name),
@@ -765,13 +766,18 @@ impl<'s> Lowerer<'s> {
         // known from here on, so the class's own methods read and write them directly.
         // J105-SYX (m1): `C.length` is the constructor's parameters before a default or a rest;
         // the runtime reads it off the lowered `__init__`, where a TS-optional `x?` has a default
-        // too: `_js_length` says it only when the two differ.
+        // too: `_js_length` says it only when the two differ. J105-G1CXd: every parameter JS may be
+        // called without has one in a JavaScript class and in a padded one.
+        // A constructor something may call with a required argument missing (`lib.rs`,
+        // `short_constructors`; a local class is only ever constructed as a value).
+        let padded = local || self.ctx.short_ctors.contains(&class_key);
         if let Some(k) = constructor {
             let items = &k.value.params.items;
             let js = items.iter().take_while(|p| p.initializer.is_none()).count();
+            let source = self.js_source();
             let py = items
                 .iter()
-                .take_while(|p| p.initializer.is_none() && !p.optional)
+                .take_while(|p| !padded && !param_defaulted(p, source, false))
                 .count();
             if js != py {
                 out.push(format!("    _js_length: _ClassVar[int] = {js}"));
@@ -835,7 +841,10 @@ impl<'s> Lowerer<'s> {
             let (params, locals, body): (Vec<(String, String)>, HashSet<String>, &[Statement<'_>]) =
                 match constructor {
                     Some(ctor) => {
-                        let names = self.params(&ctor.value.params);
+                        let mut names = self.params(&ctor.value.params);
+                        if padded {
+                            default_all(&mut names);
+                        }
                         let mut locals = self.param_locals(&ctor.value.params, &names);
                         let statements: &[Statement<'_>] = ctor
                             .value
@@ -2462,6 +2471,43 @@ pub fn class_keys(
         {
             out.insert(id.name.to_string(), format!("{path}#{}", id.name));
         }
+    }
+    out
+}
+
+/// J105-G1CXd: per top-level class of a module: how many leading arguments its own constructor's
+/// `def` needs (`None`: it has no constructor of its own), and the name it extends.
+pub fn constructors(
+    program: &Program<'_>,
+    path: &str,
+) -> BTreeMap<String, (Option<usize>, Option<String>)> {
+    let js = js_path(path);
+    let mut out = BTreeMap::new();
+    for stmt in &program.body {
+        let decl = match stmt {
+            Statement::ExportDeclaration(e) => Some(&e.declaration),
+            _ => stmt.as_declaration(),
+        };
+        let Some(Declaration::ClassDeclaration(c)) = decl else {
+            continue;
+        };
+        let Some(id) = &c.id else { continue };
+        let own = c.body.body.iter().find_map(|element| match element {
+            ClassElement::MethodDefinition(m)
+                if m.kind == MethodDefinitionKind::Constructor && m.value.body.is_some() =>
+            {
+                Some(required_params(&m.value.params, js))
+            }
+            _ => None,
+        });
+        let base = c
+            .heritage
+            .as_ref()
+            .and_then(|h| match strip(&h.expression) {
+                Expression::Identifier(id) => Some(id.name.to_string()),
+                _ => None,
+            });
+        out.insert(id.name.to_string(), (own, base));
     }
     out
 }

@@ -31,14 +31,7 @@ impl<'s> Lowerer<'s> {
             })
             .collect();
         let js = self.js_source();
-        let mut after_default = false;
-        let mut required = 0;
-        for (i, p) in params.items.iter().enumerate() {
-            if !param_defaulted(p, js, after_default) {
-                required = i + 1;
-            }
-            after_default |= p.initializer.is_some();
-        }
+        let required = required_params(params, js);
         let sig = Sig {
             typed_py: format!("_{}__typed", py.trim_start_matches('_')),
             py,
@@ -186,9 +179,8 @@ impl<'s> Lowerer<'s> {
 
     /// J105-FM2: the module is JavaScript (`.js`, `.mjs`, `.cjs`): no type checker held its calls
     /// to its functions' parameter counts.
-    fn js_source(&self) -> bool {
-        let path = self.ctx.path.as_str();
-        path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs")
+    pub(super) fn js_source(&self) -> bool {
+        js_path(&self.ctx.path)
     }
 
     /// J105-FM2 (CM1's arity finding): a JavaScript function's parameters and `*_js_extra`, which
@@ -2164,19 +2156,36 @@ pub(super) fn nested_fn_ok(f: &Function<'_>) -> bool {
     f.id.is_some() && !f.r#async && !f.generator && f.body.is_some()
 }
 
+pub(super) fn js_path(path: &str) -> bool {
+    path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs")
+}
+
+/// How many leading parameters a `def` of `params` cannot be called without (`param_defaulted`).
+pub(super) fn required_params(params: &FormalParameters<'_>, js: bool) -> usize {
+    let mut after_default = false;
+    let mut required = 0;
+    for (i, p) in params.items.iter().enumerate() {
+        if !param_defaulted(p, js, after_default) {
+            required = i + 1;
+        }
+        after_default |= p.initializer.is_some();
+    }
+    required
+}
+
 /// J105-FM2: whether parameter `p` is spelled with `=_JS_UNDEFINED`: JS passes `undefined` for a
 /// missing argument, so every parameter may be missing. A JavaScript source (`js`, no type
 /// checker) and an unannotated TypeScript parameter get the default; an annotated TypeScript one
 /// keeps today's spelling (its callers are checked to pass it; a direct call that does not pads
 /// the call, `module_call`), as do the optional (`x?`), defaulted and after-a-default ones, which
 /// always had it.
-fn param_defaulted(p: &FormalParameter<'_>, js: bool, after_default: bool) -> bool {
+pub(super) fn param_defaulted(p: &FormalParameter<'_>, js: bool, after_default: bool) -> bool {
     p.optional || p.initializer.is_some() || after_default || js || p.type_annotation.is_none()
 }
 
 /// J105-FM4 (driver note 3): every parameter spelled with `=_JS_UNDEFINED` (a rest parameter is
 /// already the catch-all): JS passes `undefined` for each missing argument.
-fn default_all(names: &mut [(String, String)]) {
+pub(super) fn default_all(names: &mut [(String, String)]) {
     for (_, py) in names.iter_mut() {
         if !py.ends_with("=_JS_UNDEFINED") && !py.starts_with('*') && !py.contains('=') {
             py.push_str("=_JS_UNDEFINED");

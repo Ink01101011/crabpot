@@ -1465,7 +1465,7 @@ pub fn compile_modules(
     // a site only the settled facts reach (a branch the optimistic facts prove dead: yaml's
     // `addPairToJSMap`) is in the guess too. Once the notes so far promote every literal (rule P.3)
     // the guess is settled whatever the rest would add (two such plans lower alike), and the
-    // pre-pass stops. When the guess is the plan the pre-pass lowered under (the empty one), each
+    // pre-pass stops. When the guess is the plan the pre-pass lowered under (`reflect::expected`), each
     // module's last round is exactly the first pass's first lowering of it (the same context, the
     // same facts), so the first pass takes it from `prelowered` instead of lowering it again.
     // J105-G1CXa: where each module's literals and `Object` / `Reflect` values go (syntax only).
@@ -1485,7 +1485,10 @@ pub fn compile_modules(
             (*path, lower::reflect_flow::Flow::of(program, &exported))
         })
         .collect();
+    ctx.short_ctors = short_constructors(&ctx, &sources, &programs, &flows);
     let mut prelowered: HashMap<&str, (lower::Lowerer<'_>, String, usize)> = HashMap::new();
+    // The pass more a guess from unsettled notes may need.
+    let mut hasty = 0;
     {
         let mut notes: Vec<(&str, Vec<reflect::Site>, reflect::Binds)> = Vec::new();
         let guess = |notes: &[(&str, Vec<reflect::Site>, reflect::Binds)]| {
@@ -1496,8 +1499,12 @@ pub fn compile_modules(
                 &flows,
             )
         };
+        // J105-G1CXd: lowered under the plan the syntax expects (the empty one in most units); one
+        // that promotes every literal is settled as it is.
+        let expected = reflect::expected(&flows);
+        ctx.reflect = Arc::new(expected.clone());
         'modules: for ((display_path, source), program) in sources.iter().zip(&programs) {
-            if !reflective_text(source) {
+            if expected.promote_all || !reflective_text(source) {
                 continue;
             }
             let module_ctx = module_ctx_of(&ctx, display_path, &HashSet::new());
@@ -1520,8 +1527,17 @@ pub fn compile_modules(
                     lowerer.reflect_sites.clone(),
                     lowerer.reflect_binds.clone(),
                 ));
-                if guess(&notes).promote_all {
+                let plan = guess(&notes);
+                if plan.promote_all {
                     break 'modules;
+                }
+                // J105-G1CXd: once the guess is neither, no round of the pre-pass is the first
+                // pass's, so further rounds could only add a site the optimistic facts hide, at a
+                // whole lowering each. A guess that lacks one costs a pass more, as any wrong
+                // guess does.
+                if !done && plan != expected && plan != reflect::Plan::default() {
+                    hasty = 1;
+                    break;
                 }
                 if done {
                     prelowered.insert(display_path, (lowerer, body, rounds));
@@ -1531,10 +1547,11 @@ pub fn compile_modules(
                 assume = next;
             }
         }
-        ctx.reflect = Arc::new(guess(&notes));
-        if *ctx.reflect != reflect::Plan::default() {
+        let plan = guess(&notes);
+        if plan != expected {
             prelowered.clear();
         }
+        ctx.reflect = Arc::new(plan);
     }
     let mut settled: Vec<(lower::Lowerer<'_>, String, usize)> = Vec::new();
     // J105-MS1 (C03): a second pass when a module imports a `let`/`var` its module assigns: the
@@ -1550,7 +1567,7 @@ pub fn compile_modules(
     // module of its cycle; the passes run again until no new one is found.
     let mut ordered: HashSet<String> = HashSet::new();
     loop {
-        for _pass in 0..3 {
+        for _pass in 0..3 + hasty {
             profile.passes += 1;
             for _ in 0..MAX_COMPILE_ROUNDS {
                 settled.clear();
@@ -2203,6 +2220,71 @@ fn program_trailer(
 /// J103-U6 (B5): the imported name of an import entry (`a` of a renamed import's `a as b`).
 fn imported_name(entry: &str) -> &str {
     entry.split_once(" as ").map_or(entry, |(name, _)| name)
+}
+
+/// J105-G1CXd: the classes of the unit, by key, that some code of it may construct with fewer
+/// arguments than the constructor's `def` needs (`ModuleCtx::short_ctors`): each module says with how
+/// few it constructs a class it names (none, once the class is a value: `Flow::made`); a class with no
+/// constructor hands what it is given to its base's.
+fn short_constructors(
+    ctx: &lower::ModuleCtx,
+    sources: &[(&str, &str)],
+    programs: &[oxc_ast::ast::Program<'_>],
+    flows: &BTreeMap<&str, lower::reflect_flow::Flow>,
+) -> HashSet<String> {
+    let classes: Vec<_> = sources
+        .iter()
+        .zip(programs)
+        .map(|((path, _), program)| lower::constructors(program, path))
+        .collect();
+    let needs = |(own, _): &(Option<usize>, Option<String>)| own.is_some_and(|n| n > 0);
+    if !classes.iter().any(|m| m.values().any(needs)) {
+        return HashSet::new();
+    }
+    let any = flows.values().filter_map(|f| f.made_any).min();
+    let mut least: HashMap<String, usize> = HashMap::new();
+    let mut lower_to = |key: &str, args: usize| {
+        let known = least.entry(key.to_string()).or_insert(usize::MAX);
+        let less = args < *known;
+        *known = args.min(*known);
+        less
+    };
+    // Each class with no constructor of its own, and its base's key.
+    let mut hands_on: Vec<(String, String)> = Vec::new();
+    let mut required: HashMap<String, usize> = HashMap::new();
+    let mut work: Vec<(String, usize)> = Vec::new();
+    for (((path, _), program), classes) in sources.iter().zip(programs).zip(&classes) {
+        let keys = lower::class_keys(program, path, &ctx.modules, &ctx.packages, &ctx.adapters);
+        for (name, args) in flows.get(path).into_iter().flat_map(|f| &f.made) {
+            if let Some(key) = keys.get(name) {
+                work.push((key.clone(), *args));
+            }
+        }
+        for (name, (own, base)) in classes {
+            let key = format!("{path}#{name}");
+            if let Some(args) = any {
+                work.push((key.clone(), args));
+            }
+            match (own, base.as_ref().and_then(|b| keys.get(b))) {
+                (Some(n), _) => {
+                    required.insert(key, *n);
+                }
+                (None, Some(base)) => hands_on.push((key, base.clone())),
+                (None, None) => {}
+            }
+        }
+    }
+    while let Some((key, args)) = work.pop() {
+        if lower_to(&key, args) {
+            let bases = hands_on.iter().filter(|(class, _)| *class == key);
+            work.extend(bases.map(|(_, base)| (base.clone(), args)));
+        }
+    }
+    required
+        .into_iter()
+        .filter(|(key, n)| least.get(key).is_some_and(|args| args < n))
+        .map(|(key, _)| key)
+        .collect()
 }
 
 /// J105-CPU: where `compile_modules` spends its time, printed to stderr when

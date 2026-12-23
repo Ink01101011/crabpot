@@ -1030,7 +1030,12 @@ impl<'s> Lowerer<'s> {
                 let Some(lowered) = self.args_py(&c.arguments, None, false) else {
                     return Py::atom("None");
                 };
-                let args: Vec<String> = lowered.iter().map(|a| a.code.clone()).collect();
+                let mut args: Vec<String> = lowered.iter().map(|a| a.code.clone()).collect();
+                // J105-G1CXd: `objectCreate(proto)`, a promoted allocation site (rule P).
+                let site = (self.ctx.path.clone(), c.span.start);
+                if self.ctx.reflect.creates.contains(&site) {
+                    args.push("{}".to_string());
+                }
                 let called = Py::atom(format!("{}({})", callee.code, args.join(", ")));
                 // J91-3 (#341): an adapter whose row promises a `str` (`Contract::Str`): its answer.
                 if self.str_fns.contains(name) && !self.is_scoped(name) {

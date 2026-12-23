@@ -177,7 +177,9 @@ impl<'a> Walk<'a> {
             }
             Statement::ImportDeclaration(i) => {
                 for specifier in i.specifiers.iter().flatten() {
-                    let n = self.declare(specifier.local().name.as_str(), false);
+                    let name = specifier.local().name.as_str();
+                    let n = self.declare(name, false);
+                    self.classes.insert(n, name);
                     self.nodes[n].flags |= ESC;
                     self.make(Some(Made::Other), Use::node(n));
                 }
@@ -187,7 +189,7 @@ impl<'a> Walk<'a> {
                 ExportDefaultDeclarationKind::ClassDeclaration(c) => self.class(c, true),
                 ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => {}
                 kind => match kind.as_expression() {
-                    Some(e) => self.expr(e, Use::flag(ESC)),
+                    Some(e) => self.expr(e, Use::flag(ESC | direct(e))),
                     None => self.opaque = true,
                 },
             },
@@ -206,7 +208,8 @@ impl<'a> Walk<'a> {
                     _ => {}
                 }
                 for name in names {
-                    self.reads.push((name, self.scope, Use::flag(ESC), 0));
+                    self.reads
+                        .push((name, self.scope, Use::flag(ESC | DIRECT), 0));
                 }
             }
             Statement::ExportNamedDeclaration(e) => {
@@ -216,7 +219,8 @@ impl<'a> Walk<'a> {
                         ModuleExportName::IdentifierReference(id) => id.name.as_str(),
                         ModuleExportName::StringLiteral(_) => continue,
                     };
-                    self.reads.push((name, self.scope, Use::flag(ESC), 0));
+                    self.reads
+                        .push((name, self.scope, Use::flag(ESC | DIRECT), 0));
                 }
             }
             Statement::TSExportAssignment(a) => self.expr(&a.expression, Use::flag(ESC)),

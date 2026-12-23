@@ -45,6 +45,10 @@ impl<'a> Walk<'a> {
             | Expression::NumericLiteral(_)
             | Expression::BigIntLiteral(_)
             | Expression::StringLiteral(_) => self.value(Made::Primitive, to),
+            Expression::ThisExpression(_) if self.static_this && to.flags & DIRECT == 0 => {
+                let n = self.make(Some(Made::Other), to);
+                self.constructors.push(n);
+            }
             Expression::RegExpLiteral(_)
             | Expression::Super(_)
             | Expression::ThisExpression(_)
@@ -117,7 +121,11 @@ impl<'a> Walk<'a> {
                     _ => (COERCE, COERCE),
                 };
                 self.expr(&b.left, Use::flag(left));
-                self.expr(&b.right, Use::flag(right));
+                let hands = match b.operator {
+                    Op::Instanceof => direct(&b.right),
+                    _ => 0,
+                };
+                self.expr(&b.right, Use::flag(right | hands));
                 self.value(Made::Primitive, to);
             }
             Expression::PrivateInExpression(p) => {
@@ -157,7 +165,7 @@ impl<'a> Walk<'a> {
                     None => Made::Other,
                 };
                 if made == Made::Other {
-                    self.expr(&n.callee, Use::flag(READ));
+                    self.construct(n);
                 }
                 self.args(&n.arguments, Use::flag(ESC));
                 self.value(made, to);
@@ -230,6 +238,28 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// The callee of `new <callee>(...)`: what it constructs, with how many arguments.
+    fn construct(&mut self, n: &'a NewExpression<'a>) {
+        let spread = n.arguments.iter().any(|a| a.is_spread());
+        let args = if spread { 0 } else { n.arguments.len() };
+        match strip(&n.callee) {
+            Expression::Identifier(id) => self.news.push((id.name.as_str(), self.scope, args)),
+            Expression::ThisExpression(_) => self.any_made(args),
+            // Any other `.constructor` is a value (`static_read`).
+            Expression::StaticMemberExpression(m) if m.property.name == "constructor" => {
+                self.any_made(args);
+                self.expr(&m.object, Use::flag(READ | direct(&m.object)));
+                return;
+            }
+            _ => {}
+        }
+        self.expr(&n.callee, Use::flag(READ | direct(&n.callee)));
+    }
+
+    pub(super) fn any_made(&mut self, args: usize) {
+        self.made_any = Some(self.made_any.map_or(args, |least| least.min(args)));
+    }
+
     pub(super) fn assignment(&mut self, a: &'a AssignmentExpression<'a>, to: Use) {
         let span = Some((a.span.start, a.span.end));
         let hook = !inert(&a.right);
@@ -283,7 +313,7 @@ impl<'a> Walk<'a> {
                     self.static_read(&c.object, key, c.span, to, flags);
                     return;
                 }
-                self.expr(&c.object, Use::flag(flags | READ));
+                self.expr(&c.object, Use::flag(flags | READ | direct(&c.object)));
                 self.expr(&c.expression, Use::flag(COERCE));
                 self.value(Made::Other, to);
             }
@@ -312,12 +342,20 @@ impl<'a> Walk<'a> {
         };
         if !host {
             let read = if READING.contains(&name) { 0 } else { READ };
-            self.expr(object, Use::flag(flags | read));
+            self.expr(object, Use::flag(flags | read | direct(object)));
+        }
+        if name == "constructor" {
+            let n = self.make(Some(Made::Other), to);
+            self.constructors.push(n);
+            return;
         }
         match reflective_global(name) {
             // V3: `root.Object`, on whatever `root` is.
             Some(name) => {
                 self.make(Some(Made::Builtin(span.start, Some(name))), to);
+            }
+            None if host && name == "create" && global(object) == Some("Object") => {
+                self.value(Made::Create, to);
             }
             None => self.value(Made::Other, to),
         }

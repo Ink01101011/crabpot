@@ -1302,8 +1302,7 @@ impl<'s> Lowerer<'s> {
             }
             self.note_reflective_call(object, method, c);
             // J105-RF2 (object model 5.4): `Object.create(null)` is a null-prototype object, a
-            // `_JsObj` with no prototype when rule P promotes the site. Any other prototype is
-            // J105-PM1's (5.2) and stays the dictionary's refusal.
+            // `_JsObj` with no prototype when rule P promotes the site.
             if object == "Object" && method == "create" && self.is_object_create_null(c) {
                 // J105-PMX: the `object.create` row's meaning for a `null` literal, written as this
                 // allocation site (rule P); the row's proofs see it selected here.
@@ -1315,6 +1314,21 @@ impl<'s> Lowerer<'s> {
                 } else {
                     "_JsNullProto()".to_string()
                 });
+            }
+            // J105-G1CXd: `Object.create(p)` with any other prototype: its row's answer, which is a
+            // `dict` when `p` is `Object.prototype`; promoted, `Object.create(p, {})`, which means the
+            // same and always answers a `_JsObj` (or the class's instance).
+            if object == "Object" && method == "create" && c.arguments.len() == 1 {
+                let py = self.static_row_call(object, method, c);
+                let site = (self.ctx.path.clone(), c.span.start);
+                let promoted = self.ctx.reflect.creates.contains(&site);
+                return match py.code.strip_prefix("_js_ob_create(") {
+                    Some(args) if promoted && !args.starts_with('*') => {
+                        let args = args.strip_suffix(')').unwrap_or(args);
+                        Py::atom(format!("_js_ob_create({args}, {{}})"))
+                    }
+                    _ => py,
+                };
             }
             // J105-G1CXa (M3): so is `Object.fromEntries(...)`: its row's answer.
             if object == "Object" && method == "fromEntries" {
