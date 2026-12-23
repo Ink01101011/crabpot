@@ -497,7 +497,7 @@ impl Lowerer<'_> {
 
     /// The global `name` itself is meant here: nothing the module or an enclosing function binds
     /// (a catch parameter and an import included) shadows it.
-    fn names_global(&self, name: &str) -> bool {
+    pub(super) fn names_global(&self, name: &str) -> bool {
         !self.catch_params.iter().any(|(n, _)| n == name)
             // J105-BYX (merge of MO): an import from a `node:` module shadows the global of its
             // name (`import { btoa } from 'node:buffer'` reads node:buffer's row, not global.btoa's).
