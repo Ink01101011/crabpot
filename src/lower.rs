@@ -20059,6 +20059,31 @@ impl<'s> Lowerer<'s> {
         Ok(names)
     }
 
+    /// J105-G1X (G1R m2): the first re-export form the lexer port leaves out in the CommonJS
+    /// module `path` or a module it re-exports (`CjsNames::unported`).
+    fn cjs_unported(&self, path: &str) -> Option<&'static str> {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut todo = vec![path.to_string()];
+        while let Some(at) = todo.pop() {
+            if !seen.insert(at.clone()) {
+                continue;
+            }
+            let Some((found, targets)) = self
+                .ctx
+                .modules
+                .get(&at)
+                .and_then(|m| m.cjs_names.as_ref().filter(|_| m.cjs))
+            else {
+                continue;
+            };
+            if found.unported.is_some() {
+                return found.unported;
+            }
+            todo.extend(targets.iter().flatten().cloned());
+        }
+        None
+    }
+
     /// J105-G1A (row 3): the snapshot of the CommonJS module `path`'s names (`names`), bound once
     /// per importing module right after the `from` line that imports its `module.exports`
     /// (`cjs_after`): `_js_ob_cjs_ns` reads them off `module.exports` the first time any module
@@ -20128,10 +20153,20 @@ impl<'s> Lowerer<'s> {
             }
         };
         if !names.contains(imported) {
+            // J105-G1X (G1R m2): a re-export form the port does not read may hold the name.
+            let unported = resolved.as_deref().and_then(|path| self.cjs_unported(path));
+            let why = match unported {
+                Some(form) => format!(
+                    "{form} is a re-export form the subset does not port, and the name may come from it"
+                ),
+                None => format!(
+                    "Node's CommonJS export lexer does not find that name, and Node throws SyntaxError: Named export '{imported}' not found"
+                ),
+            };
             self.refuse(
                 span,
                 format!(
-                    "global module (an import of {imported} from the CommonJS module {spec}: Node's CommonJS export lexer does not find that name, and Node throws SyntaxError: Named export '{imported}' not found)"
+                    "global module (an import of {imported} from the CommonJS module {spec}: {why})"
                 ),
             );
             return;

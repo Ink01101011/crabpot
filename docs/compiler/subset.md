@@ -1002,7 +1002,11 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     export 'x' not found`, or a lexer form the port does not take, such as TypeScript's
     `__exportStar`: the port finds a subset of the lexer's names, never more), and every named
     import of a module whose text a character lexer may read otherwise (a regular expression or a
-    division in a spot it may misjudge). Fixtures `g1a/cjs01`-`cjs27`.
+    division in a spot it may misjudge). J105-G1X (G1R m2): where the module (or one it re-exports)
+    holds TypeScript's `__exportStar(...)` / `__export(...)` or Babel's `Object.keys(_m).forEach(...)`
+    loop, the refusal names that form (`... is a re-export form the subset does not port, and the name
+    may come from it`), not Node's SyntaxError, which Node may not throw. Fixtures
+    `g1a/cjs01`-`cjs28`.
   - **Sloppy mode** (J105-MOX, owner ruling Q-MOR-1 (A), 2026-12-22): a CommonJS module without a
     `'use strict'` directive compiles (until J105-MOX it was refused whole, `global module (a CommonJS
     module without a 'use strict' directive runs in sloppy mode, ...)`). In it, outside every class

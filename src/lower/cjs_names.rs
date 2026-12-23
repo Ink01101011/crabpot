@@ -37,6 +37,10 @@ pub struct CjsNames {
     pub reexports: Vec<Option<String>>,
     /// Why the lexer could read the file otherwise than the parser: named imports are refused.
     pub doubt: Option<String>,
+    /// J105-G1X (G1R m2): a re-export form Node's lexer reads and this port does not (TypeScript's
+    /// `__exportStar(require(m), exports)`, Babel's `Object.keys(_m).forEach(...)` loop): a name
+    /// the port does not find may still be one Node finds, so its refusal says so.
+    pub unported: Option<&'static str>,
 }
 
 /// The lexer's rules over `tokens` (`source`'s tokens, comments excluded).
@@ -62,6 +66,22 @@ pub fn detect(source: &str, tokens: &[Token]) -> CjsNames {
                             .to_string()
                     });
                 }
+            }
+            // J105-G1X (G1R m2): the re-export forms the port leaves out.
+            "__exportStar" | "__export" if start == Some(true) && scan.is(at + 1, Kind::LParen) => {
+                scan.out.unported = Some("TypeScript's __exportStar(require(...), exports)");
+            }
+            "Object"
+                if start == Some(true)
+                    && scan.is(at + 1, Kind::Dot)
+                    && scan.word(at + 2, "keys")
+                    && scan.is(at + 3, Kind::LParen)
+                    && scan.ident(at + 4)
+                    && scan.is(at + 5, Kind::RParen)
+                    && scan.is(at + 6, Kind::Dot)
+                    && scan.word(at + 7, "forEach") =>
+            {
+                scan.out.unported = Some("Babel's Object.keys(_m).forEach(...) re-export loop");
             }
             "Object" if start == Some(true) => scan.object_define(at),
             _ => {}
@@ -609,6 +629,15 @@ mod tests {
             found("var c; module.exports = { ...require(\"./z.js\"), c };"),
             ["c"]
         );
+    }
+
+    #[test]
+    fn unported_reexport_forms() {
+        let u = |s: &str| names(s).unported;
+        assert!(u("__exportStar(require('./n.cjs'), exports);").is_some());
+        assert!(u("var _n = require('./n'); Object.keys(_n).forEach(function (k) { exports[k] = _n[k]; });").is_some());
+        assert!(u("exports.a = 1; Object.keys(o).length;").is_none());
+        assert!(u("exports.a = 1;").is_none());
     }
 
     #[test]

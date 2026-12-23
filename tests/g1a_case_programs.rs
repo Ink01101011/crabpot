@@ -276,9 +276,21 @@ fn cjs19_a_name_not_found_is_refused() {
 #[test]
 fn cjs20_a_lexer_form_not_ported_is_refused() {
     assert_eq!(node("cjs20_ts_export_star"), "1\n");
+    // J105-G1X (G1R m2): the refusal names the form, not Node's SyntaxError (Node finds the name).
     refused(
         "cjs20_ts_export_star",
-        "import of zz from the CommonJS module ./m.cjs: Node's CommonJS export lexer does not find that name",
+        "import of zz from the CommonJS module ./m.cjs: TypeScript's __exportStar(require(...), exports) is a re-export form the subset does not port",
+    );
+}
+
+/// J105-G1X (G1R m2): Babel's `Object.keys(_n).forEach(...)` re-export loop, a lexer form the port
+/// does not take either: Node finds `b`, the import is refused naming the form.
+#[test]
+fn cjs28_babel_reexport_loop_is_refused() {
+    assert_eq!(node("cjs28_babel_reexport_loop"), "bee\n");
+    refused(
+        "cjs28_babel_reexport_loop",
+        "import of b from the CommonJS module ./m.cjs: Babel's Object.keys(_m).forEach(...) re-export loop is a re-export form the subset does not port",
     );
 }
 

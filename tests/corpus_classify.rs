@@ -278,6 +278,12 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
             "the arguments object of a sloppy function that assigns a parameter (mapped arguments): arguments",
             "C06",
         ),
+        // J105-G1X (G1R m2): a named import of a CommonJS module whose re-export form the lexer
+        // port does not read (C01, as the lexer's other refusals; research too).
+        (
+            "global module (an import of b from the CommonJS module ./m.cjs: TypeScript's __exportStar(require(...), exports) is a re-export form the subset does not port, and the name may come from it): b",
+            "C01",
+        ),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -299,7 +305,8 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     assert_eq!(research[17..23], ["C14", "C14", "C13", "C14", "C14", "C14"]);
     // J105-CFX's, J105-SC1's, J105-MOX's, J105-ASX's four, J105-PMX's one and J105-G1X's one: C14 under the
     // research rules.
-    assert_eq!(research[23..], ["C14"; 17]);
+    assert_eq!(research[23..40], ["C14"; 17]);
+    assert_eq!(research[40], "C01");
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its
