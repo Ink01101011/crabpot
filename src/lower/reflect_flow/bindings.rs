@@ -100,6 +100,30 @@ impl<'a> Walk<'a> {
         (nodes, params.rest.is_some())
     }
 
+    /// A function's body. With an expression among the parameters its bindings have a scope of their own
+    /// (J105-G1F): what the parameters read is never the body's; a `var` named like a parameter starts
+    /// with its value.
+    fn body(&mut self, params: &'a FormalParameters<'a>, stmts: &'a [Statement<'a>]) {
+        let plain = |p: &FormalParameter<'_>| {
+            p.initializer.is_none() && matches!(p.pattern, BindingPattern::BindingIdentifier(_))
+        };
+        if params.items.iter().all(plain) {
+            return self.stmts(stmts);
+        }
+        let outer = self.open(true);
+        self.stmts(stmts);
+        let own = self.scopes[self.scope].names.iter();
+        let params = &self.scopes[outer].names;
+        let mut both: Vec<(usize, usize)> = own
+            .filter_map(|(name, n)| Some((*params.get(name)?, *n)))
+            .collect();
+        both.sort_unstable();
+        for (param, n) in both {
+            self.edge(param, n);
+        }
+        self.scope = outer;
+    }
+
     pub(super) fn function(&mut self, f: &'a Function<'a>, to: Use) {
         let static_this = std::mem::take(&mut self.static_next);
         let Some(body) = &f.body else { return };
@@ -124,7 +148,7 @@ impl<'a> Walk<'a> {
         self.functions[id].params = params;
         self.note_params(id, &f.params);
         self.functions[id].rest = rest;
-        self.stmts(&body.statements);
+        self.body(&f.params, &body.statements);
         self.around.pop();
         self.static_this = static_this;
         self.scope = before;
@@ -145,7 +169,7 @@ impl<'a> Walk<'a> {
         self.note_params(id, &f.params);
         self.functions[id].rest = rest;
         match &f.body {
-            ArrowFunctionBody::FunctionBody(body) => self.stmts(&body.statements),
+            ArrowFunctionBody::FunctionBody(body) => self.body(&f.params, &body.statements),
             body => match body.as_expression() {
                 Some(e) => self.expr(e, Use::flag(ESC)),
                 None => self.opaque = true,

@@ -995,18 +995,30 @@ impl<'s> Lowerer<'s> {
                 std::mem::replace(&mut self.python_args_ctor, python_args.is_some());
             // J103-U4: where a forwarding constructor binds the parameters its body reads.
             let bind_at = out.len();
+            // J105-G1F: the body is lowered in parts, and what it binds in place of an enclosing name
+            // is in force over each of them, but not over the fields between.
+            let first = constructor
+                .and_then(|ctor| ctor.value.body.as_ref()?.statements.first())
+                .map(|s| s.span().start);
+            let renamed = first.and_then(|at| self.block_renames.remove(&at));
             if let Some(ctor) = constructor {
                 self.bind_params(&ctor.value.params, &[]);
                 if !forwards {
                     self.rest_param_line(&ctor.value.params, 2, out);
                     self.param_defaults(&ctor.value.params, &params, 2, out);
                     self.hoist_params(&ctor.value.params, 2, out);
+                }
+                let undo = renamed.clone().map(|r| self.open_block(r, 2, out));
+                if !forwards {
                     self.block(prologue, 2, out);
                     self.super_base = Some(base.to_string());
                     let super_at = out.len();
                     self.block(opening, 2, out);
                     super_lines = Some((super_at, out.len()));
                     self.super_base = None;
+                }
+                if let Some(undo) = undo {
+                    self.exit_renames(undo);
                 }
             }
             // J105-SY1 (row 4): the private methods' brand, before the fields, as JS adds it.
@@ -1071,7 +1083,14 @@ impl<'s> Lowerer<'s> {
                     out.push(format!("        self.{key} = {value}"));
                 }
             }
+            let undo = renamed.clone().map(|r| self.enter_renames(r));
             self.block(body, 2, out);
+            if let Some(undo) = undo {
+                self.exit_renames(undo);
+            }
+            if let (Some(at), Some(renamed)) = (first, renamed) {
+                self.block_renames.insert(at, renamed);
+            }
             // J105-SY3 (driver note after SY2X): a base constructor that returns an object makes it
             // `this` of every class whose `super()` reaches it (`_JsClsAnswer`, raised by
             // `_js_cls_ctor_return`): this class's fields are then defined on that object, and the

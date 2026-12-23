@@ -1,0 +1,15 @@
+a=in
+b=modin
+d=modin
+e0=in
+e1=in
+e2=["mod","modin"]
+e3=["mod","modinmod"]
+e4=["pre","modprein"]
+e5=modin
+e6=["pre","pre"]
+e7=modin
+loc=outerinnerginner
+locd=outerinnerin
+locl=["outerinner","outerinner"]
+fn=outerinner

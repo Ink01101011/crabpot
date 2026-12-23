@@ -1358,6 +1358,9 @@ pub struct Lowerer<'s> {
     /// enclosing functions bind where it is made, and its source range: a declaration of such a
     /// name the function also reads outside the declaration's reach is a shadowing one.
     collect_outer: HashSet<String>,
+    /// J105-G1F: the text of the parameter defaults of the function being collected (`default_texts`).
+    /// JS reads their names outside the body, so a binding the body makes of one is another.
+    collect_defaults: String,
     collect_fn: Option<Span>,
     /// J105-SCX (SCR M3): the shadowing locals that start as the TDZ mark (`ShadowSite::cell`),
     /// and, while a read is lowered, whether it is a closure's read of one before its

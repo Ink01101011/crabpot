@@ -31,3 +31,25 @@ fn a_local_class_is_not_called_without_new() {
         "l04_isnan_shadowed"
     );
 }
+
+/// What a parameter default reads is never a binding of the body (`var`, `let`, a loop's, a class, a function), in
+/// a function, an arrow, a method and a constructor.
+#[test]
+fn a_parameter_default_does_not_see_the_body() {
+    agree!("d01_defaults", "d02_constructors");
+}
+
+/// One that reads its own parameter or a later one is JS's ReferenceError: refused, not `undefined`. A function that
+/// is the default reads them when it is called.
+#[test]
+fn a_parameter_default_that_reads_a_later_parameter_is_refused() {
+    for source in [
+        "export function probe(a = b, b = 2) { return a; }",
+        "export function probe(a = a) { return a; }",
+    ] {
+        b3_support::refused(
+            &[("src/main.mjs", source)],
+            "parameter default that reads a later binding",
+        );
+    }
+}

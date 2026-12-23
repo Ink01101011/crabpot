@@ -6,8 +6,6 @@ impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- statements
 
     pub(super) fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
-        // J105-MS1: a function's `var`s are `undefined` from its body's start (JS hoists them).
-        let vars = self.scope_vars.last_mut().map(std::mem::take);
         // J105-MA2: the block declarations with their own Python local, in force inside. A block
         // is known by where its first statement starts (`collect_block`), which a lowering that
         // drops a trailing `break` (`case_body`) keeps.
@@ -16,6 +14,30 @@ impl<'s> Lowerer<'s> {
             .and_then(|first| self.block_renames.get(&first.span().start))
             .cloned()
             .unwrap_or_default();
+        let undo = self.open_block(renamed, indent, out);
+        // J105-FM2 (FM1 spec 8.1): the body's function declarations, before its first statement
+        // (callable before their line, reading the enclosing bindings live through the closure).
+        for s in stmts {
+            if let Statement::FunctionDeclaration(f) = s
+                && self.hoisted_fns.contains(&f.span.start)
+            {
+                self.tdz_hazard(stmts, f);
+                self.nested_fn_decl(f, indent, out);
+            }
+        }
+        self.block_scoped(stmts, indent, out);
+        self.exit_renames(undo);
+    }
+
+    /// The bindings of a block come in force: its renames, and, once, the function's `var`s.
+    pub(super) fn open_block(
+        &mut self,
+        renamed: Vec<(String, String)>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> RenameUndo {
+        // J105-MS1: a function's `var`s are `undefined` from its body's start (JS hoists them).
+        let vars = self.scope_vars.last_mut().map(std::mem::take);
         for (_, py) in &renamed {
             if self.tdz_cells.contains(py) {
                 out.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
@@ -29,18 +51,7 @@ impl<'s> Lowerer<'s> {
             self.bind(&name, Fact::default());
             out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
         }
-        // J105-FM2 (FM1 spec 8.1): the body's function declarations, before its first statement
-        // (callable before their line, reading the enclosing bindings live through the closure).
-        for s in stmts {
-            if let Statement::FunctionDeclaration(f) = s
-                && self.hoisted_fns.contains(&f.span.start)
-            {
-                self.tdz_hazard(stmts, f);
-                self.nested_fn_decl(f, indent, out);
-            }
-        }
-        self.block_scoped(stmts, indent, out);
-        self.exit_renames(undo);
+        undo
     }
 
     fn block_scoped(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
