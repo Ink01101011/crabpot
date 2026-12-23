@@ -5,11 +5,13 @@ use super::*;
 /// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
 /// function scope, so a binding of one of these names in a nested block would leak into every
 /// use of the global after the block; such a binding is refused where it is declared.
-/// J105-NGX (NGR M1): the globals J105-NG1 made mapped (rows `global.escape`, `global.unescape`,
-/// `global.self.value`, `global.global.value`, `global.navigator.value`); a block binding of one compiled
-/// before NG1 and compiles again, unless the module names the global outside the binding's scope.
-pub(super) const NG1_SCOPED_GLOBALS: [&str; 5] =
-    ["escape", "unescape", "self", "global", "navigator"];
+/// J105-NGX (NGR M1): `name` is a global J105-NG1 made mapped (the `scoped-globals` list: rows
+/// `global.escape`, `global.unescape`, `global.self.value`, `global.global.value`,
+/// `global.navigator.value`); a block binding of one compiled before NG1 and compiles again, unless the
+/// module names the global outside the binding's scope.
+pub(super) fn is_ng1_scoped_global(name: &str) -> bool {
+    dictionary::active().is_listed(dictionary::NamesKind::ScopedGlobals, name)
+}
 
 pub(super) fn is_mapped_global(name: &str) -> bool {
     // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list

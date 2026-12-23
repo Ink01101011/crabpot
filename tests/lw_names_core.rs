@@ -21,3 +21,8 @@ fn moved(kind: NamesKind) {
 fn node_globals() {
     moved(NamesKind::NodeGlobals);
 }
+
+#[test]
+fn scoped_globals() {
+    moved(NamesKind::ScopedGlobals);
+}

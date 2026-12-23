@@ -166,7 +166,13 @@ names = [
 [[names]]
 kind  = "scoped-globals"
 node  = "26.13.0"
-names = []
+names = [
+    "escape",
+    "unescape",
+    "self",
+    "global",
+    "navigator",
+]
 
 # The array methods whose second argument is the callback's `this`.
 [[names]]

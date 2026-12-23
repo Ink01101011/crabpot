@@ -1247,7 +1247,7 @@ impl<'s> Lowerer<'s> {
     }
 
     /// ADLC B3 (#27), F1: a block-scoped binding named like a mapped global (`is_mapped_global`).
-    /// J105-NGX (NGR M1): a kept block binding of an `NG1_SCOPED_GLOBALS` name is refused if the Python
+    /// J105-NGX (NGR M1): a kept block binding of an `scoped-globals` name is refused if the Python
     /// function it is a local of (the body, nested functions included) names the global outside the scopes of
     /// its bindings of that name: one Python local per name per function, so that read would answer the
     /// binding instead of the global. Another function's read of the global is unaffected.
@@ -1287,7 +1287,7 @@ impl<'s> Lowerer<'s> {
     fn refuse_block_shadow(&mut self, name: &str, span: Span, var: bool) -> bool {
         // J105-NGX (NGR M1): a binding of a global J105-NG1 mapped is ordinary scoping, as it was before NG1: it
         // is kept, and refused only if the module also names the global outside every such binding's scope.
-        if NG1_SCOPED_GLOBALS.contains(&name) {
+        if is_ng1_scoped_global(name) {
             // A `var` is the function's binding: its scope is the function's body (the first range).
             let range = if var {
                 self.collect_ranges.first()
@@ -1612,9 +1612,7 @@ impl<'s> Lowerer<'s> {
         }
         // J105-NGX (M1, after SC's scoping): a read of an NG1 global outside the block that binds its name is the
         // one refusal `block_shadow_reads` makes at the end of the module (C09, the cause); no second line here.
-        if NG1_SCOPED_GLOBALS.contains(&name)
-            && self.block_shadows.iter().any(|shadow| shadow.0 == name)
-        {
+        if is_ng1_scoped_global(name) && self.block_shadows.iter().any(|shadow| shadow.0 == name) {
             return Py::atom(name);
         }
         let construct = format!("global {name}");
