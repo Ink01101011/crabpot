@@ -7619,6 +7619,8 @@ def _js_json_parse(text):
     (`_js_json_parse_deep`, J88-2), as V8 reads it."""
     if not isinstance(text, str):
         raise TypeError("crabpot: JSON.parse of anything but a string is outside the subset")
+    if not text.isascii() and "\\u" in text and not _js_lacks_surrogate(text):
+        text = _js_helper("_js_ob_json_halves")(text)
     # J90-P: one decoder, made once (`json.loads` with hooks builds a new one, and its scanner,
     # per call: half the cost of a short line). `json.loads` refuses a leading BOM before it
     # decodes; so does this, with its error.
