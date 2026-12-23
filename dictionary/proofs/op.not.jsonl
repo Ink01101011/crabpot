@@ -15,4 +15,4 @@
 {"id": "missing", "program": "const o: any = { a: 0 }; const xs: any[] = [\"\"]; result = [!o.a, !o.b, !xs[0], !xs[4]];"}
 {"id": "effects", "program": "let k = 0; const g = (): any => { k += 1; return k > 1 ? \"\" : k; }; result = [!g(), !g(), k];"}
 {"id": "mixed", "program": "const f = (x: any, y: any) => [!x && !y, !x || !y, !(x && y), !x === !y, -(!x as any), !x + \"!\"]; result = [f(0, 1), f(\"\", null), f([], {})];"}
-{"id": "loop", "program": "let left: any = 3; let n = 0; while (!(left === 0)) { left -= 1; if (!left) { n += 10; } n += 1; } result = [n, left];"}
+{"id": "loop", "program": "let left: any = 3; let n = 0; while (n < 40 && !(left === 0)) { left -= 1; if (!left) { n += 10; } n += 1; } result = [n, left];"}
