@@ -1,6 +1,6 @@
 //! J105-G1RT2: forms the runtime answered silently wrong, or stopped on with a Python error: `instanceof` of a proxy,
-//! `.size` and the methods of a Map or Set through a proxy, `Reflect.apply` and
-//! `Reflect.construct` of a typed array or a builtin constructor, `JSON.parse` of half a surrogate pair written as an escape.
+//! `.size` and the methods of a Map or Set through a proxy, `Reflect.apply` and `Reflect.construct` of a typed array or a
+//! builtin constructor.
 //! Each probe under `tests/fixtures/g1rt2/` has beside it the `.node.txt` recorded once by running Node v26.13.0 on the
 //! fixture as written; it is never edited. `big_*` and `r4_*` are guards: they pass at a6dcef62 too.
 mod b3_support;

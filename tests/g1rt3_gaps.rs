@@ -35,6 +35,12 @@ macro_rules! fixture {
     };
 }
 
+/// `o.toString()` compared, added and in a template: the compiler takes the answer for a string (J105-G1R3 B1, a guard).
+#[test]
+fn to_string_is_used_as_a_string() {
+    agree(&[fixture!("to_string_used")]);
+}
+
 /// `instanceof` RegExp, a promise, Function, ... of a proxy whose `getPrototypeOf` trap answers; `Object.isExtensible` of each kind.
 #[test]
 fn a_get_prototype_of_trap_decides_for_every_kind() {
