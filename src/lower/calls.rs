@@ -1376,6 +1376,15 @@ impl<'s> Lowerer<'s> {
                         all.extend(args);
                         return Py::atom(format!("_js_call_value({})", all.join(", ")));
                     }
+                    if self.extends_function(object.name.as_str()) {
+                        return Py::atom(format!(
+                            "_js_call_member({py}, {}, {}, {})({})",
+                            py_str(method),
+                            py_str(&format!("{}.{method}", object.name)),
+                            arg_count(&c.arguments),
+                            args.join(", ")
+                        ));
+                    }
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
                 // J105-G1A (row 1): `C.m(...)`, a static method of a function-local class `C`.

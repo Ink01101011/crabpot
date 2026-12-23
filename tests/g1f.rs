@@ -68,3 +68,9 @@ fn an_update_and_a_pattern_target_write_a_symbol_key() {
         "s07_null_prototype"
     );
 }
+
+/// A class of the module that extends a function has the function's own properties as statics.
+#[test]
+fn a_static_of_a_function_base_is_inherited() {
+    agree!("b01_function_statics");
+}

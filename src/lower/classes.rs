@@ -1723,6 +1723,18 @@ impl<'s> Lowerer<'s> {
         chain
     }
 
+    /// J105-G1F: `name`, a class of this module, extends a function of the module (or a value that
+    /// is no class the compiler knows): the function's own properties are statics it inherits.
+    pub(super) fn extends_function(&self, name: &str) -> bool {
+        let key = format!("{}#{name}", self.ctx.path);
+        let base = self.ctx.class_infos.get(&key);
+        base.and_then(|info| info.base.as_deref()).is_some_and(|b| {
+            self.globals.contains_key(b)
+                && !self.classes.contains_key(b)
+                && !self.error_classes.contains(b)
+        })
+    }
+
     /// J105-SYX (B3): over every chain an instance of class `key` may have (its own and its
     /// subclasses'), the names of `key`'s fields some class there has an accessor for, and the
     /// names of `key`'s accessors some class there has a field for.
