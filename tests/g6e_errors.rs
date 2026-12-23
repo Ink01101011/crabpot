@@ -80,3 +80,58 @@ fn statics_in_for_in() {
         fixture!("r14_define", "mjs"),
     ]);
 }
+
+/// Row 1: `probe` as a Python host sees it: subclasses of a compiled Error whose `message` getter raises
+/// AttributeError (`host.py`), which `_JsObject.__getattr__` answered `undefined`; a member of the attribute bag
+/// not assigned yet still reads `undefined`.
+#[test]
+fn a_python_getter_that_raises_attribute_error() {
+    let dir = std::env::temp_dir().join(format!("crabpot-g6e-host-{}", std::process::id()));
+    let pkg = dir.join("pkg");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(pkg.join("__init__.py"), "").unwrap();
+    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/g6e/host");
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_crabpot"))
+            .args(args)
+            .current_dir(fixtures)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    let (out, runtime) = (pkg.display().to_string(), pkg.join("_crabpot_runtime.py"));
+    let module = ["--runtime-module", "._crabpot_runtime"];
+    run(&[
+        "host.mjs",
+        "--out-dir",
+        &out,
+        module[0],
+        module[1],
+        "--package-root",
+        ".",
+    ]);
+    run(&[
+        "--emit-runtime",
+        &runtime.display().to_string(),
+        module[0],
+        module[1],
+    ]);
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let got = std::process::Command::new(python)
+        .arg("-B")
+        .arg(format!("{fixtures}/host.py"))
+        .arg(&dir)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&got.stdout),
+        "M 'own:m'\nN AttributeError boom\nP AttributeError nowhere\ngetattr default: -\nunassigned: True True\n",
+        "{}",
+        String::from_utf8_lossy(&got.stderr)
+    );
+}
