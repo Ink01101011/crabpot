@@ -2082,7 +2082,10 @@ def _js_ob_reflect_get(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, receiver=_JS_UNDEFI
             return _js_get(receiver, key)
         flags = _js_helper("_JS_REGEXP_FLAG_PROPS")
         if key == "flags" and _js_ob_is_object(receiver):
-            return "".join(flags[name] for name in sorted(flags, key=flags.get) if _js_truthy(_js_get(receiver, name)))
+            text = ""  # no generator: `receiver` would be a cell
+            for name in sorted(flags, key=flags.get):
+                text += flags[name] if _js_truthy(_js_get(receiver, name)) else ""
+            return text
         if isinstance(receiver, _JsPrototype) or key == "flags":
             raise TypeError(f"crabpot: a RegExp's {key} read with this receiver is outside the subset")
         raise _JsTypeError(f"RegExp.prototype.{key} getter called on non-RegExp object")
