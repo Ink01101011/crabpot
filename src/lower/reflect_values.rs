@@ -9,7 +9,9 @@
 //! bound, stored, returned), any call of the unit may be `defineProperty`, `defineProperties`,
 //! `setPrototypeOf`, `seal` or `preventExtensions` on any object, which is exactly rule P.3's
 //! premise (a reflective write whose receiver is not followed): the unit promotes every object
-//! literal, noted as one `Recv::Unfollowed` site per read, named in `Plan::causes`.
+//! literal that can reach one, noted as one `Recv::Value` site per read, named in `Plan::causes`.
+//! J105-G1CXa: `reflect::plan` drops a site whose value goes nowhere (`var R = typeof Reflect ===
+//! 'object' ? Reflect : null`, then only `R.apply`), as `reflect_flow.rs` follows it.
 //!
 //! A read that is an operand of `==` / `===` / `!=` / `!==` (`global.Object === Object`,
 //! `x.constructor !== Object`) or of `typeof` hands the value to nothing and notes nothing;
@@ -21,7 +23,7 @@
 //! the lowering cannot prove a string or a number may be a symbol, which a `dict` cannot hold (rule
 //! R stops loudly). In a unit one of whose modules names `Symbol`, such a write is a site of rule P
 //! like `o[sym] = v` (`reflect::Binds::keyed`): its receiver's literals are promoted (P.2), or every
-//! literal of the unit when it is not followed (P.3). A unit that names no `Symbol` cannot make one,
+//! literal of the unit that can reach it when it is not followed (P.3). A unit that names no `Symbol` cannot make one,
 //! so its writes note nothing.
 
 use oxc_ast::ast::{
@@ -62,9 +64,10 @@ impl Lowerer<'_> {
     /// The identifier arm's hook, after the global's value row was picked: `name` read as a value
     /// at `span` puts the unit on rule P.3 unless it is only compared.
     pub(super) fn note_reflective_value(&mut self, name: &str, span: Span) {
-        if REFLECTIVE.contains(&name) && !self.reflect_binds.compared.contains(&span.start) {
-            let recv = crate::reflect::Recv::Unfollowed(format!("{name} read as a value"));
-            self.note_site(recv, span);
+        if let Some(name) = REFLECTIVE.iter().find(|r| **r == name)
+            && !self.reflect_binds.compared.contains(&span.start)
+        {
+            self.note_site(crate::reflect::Recv::Value(name), span);
         }
     }
 
@@ -93,6 +96,7 @@ impl Lowerer<'_> {
             let (line, col) = crate::line_col(self.src, span.start);
             self.reflect_binds.keyed.push(crate::reflect::Site {
                 recv,
+                span,
                 at: format!("{line}:{col}"),
             });
         }

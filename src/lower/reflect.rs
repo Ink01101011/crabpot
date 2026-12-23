@@ -129,6 +129,7 @@ impl<'s> Lowerer<'s> {
         let (line, col) = crate::line_col(self.src, span.start);
         self.reflect_sites.push(crate::reflect::Site {
             recv,
+            span,
             at: format!("{line}:{col}"),
         });
     }

@@ -1,0 +1,131 @@
+//! J105-G1CXa (docs/compiler/object-model.md 2.3, rule P.3): only an object literal that can reach a reflective write
+//! the lowering does not follow is a `_JsObj`; every other one stays a `dict`, per literal. Each probe under
+//! `tests/fixtures/g1cxa/` answers as Node v26.13.0 does: the `.node.txt` beside it was recorded once by running Node
+//! on the fixture as written and is never edited. The `q*` probes are the unit's spec examples.
+mod b3_support;
+
+macro_rules! fixture {
+    ($name:literal, $ext:literal) => {
+        fixture!($name, $ext, [])
+    };
+    ($name:literal, $ext:literal, [$($other:literal),*]) => {
+        (
+            $name,
+            vec![
+                (concat!("src/main.", $ext), include_str!(concat!("fixtures/g1cxa/", $name, ".", $ext))),
+                $((concat!("src/", $other), include_str!(concat!("fixtures/g1cxa/", $name, ".", $other))),)*
+            ],
+            include_str!(concat!("fixtures/g1cxa/", $name, ".node.txt")),
+        )
+    };
+}
+
+type Fixture = (
+    &'static str,
+    Vec<(&'static str, &'static str)>,
+    &'static str,
+);
+
+/// A CommonJS probe (its `exports.probe` is no module attribute) runs behind an ES entry.
+fn run(name: &str, mut sources: Vec<(&str, &str)>) -> Result<String, String> {
+    let mut entry = "main";
+    if sources[0].0.ends_with(".cjs") {
+        entry = "entry";
+        sources.push((
+            "src/entry.mjs",
+            "import m from './main.cjs';\nexport function probe() { return m.probe(); }\n",
+        ));
+    }
+    b3_support::try_run_entry(&format!("g1cxa-{name}"), &sources, entry, "probe")
+}
+
+fn agree(fixtures: Vec<Fixture>) {
+    for (name, sources, node) in fixtures {
+        match run(name, sources) {
+            Ok(got) => assert_eq!(got, node, "{name}: crabpot is not Node"),
+            Err(stderr) => panic!("{name} raised where Node answers {node:?}:\n{stderr}"),
+        }
+    }
+}
+
+fn emitted(sources: &[(&str, &str)]) -> Vec<String> {
+    crabpot::compile_modules(sources, &b3_support::options())
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")))
+        .into_iter()
+        .map(|c| c.code)
+        .collect()
+}
+
+fn promotes(code: &str) -> bool {
+    ["_JsObj(", "_js_ob_build(", "_js_ob_null_proto("]
+        .iter()
+        .any(|form| code.contains(form))
+}
+
+/// Row 1 (K1-K4): in a unit that makes symbols, a computed-key write is a site only when its key may be a symbol and
+/// its receiver a plain object.
+#[test]
+fn keyed_writes_that_are_no_symbol_write() {
+    agree(vec![fixture!("k_keys", "mjs")]);
+    let unit = |body: &str| {
+        let src = format!("const tag = Symbol('t');\nexport {{ tag }};\n{body}\n");
+        emitted(&[("src/m.mjs", &src)]).remove(0)
+    };
+    for body in [
+        // K1: a name bound only to strings, whatever the receiver.
+        "const a = 'x', b = a; export function f(o) { o[a] = 1; o[b] = 2; return { z: 1 }; }",
+        // K2: an array or typed array, also through a chained assignment.
+        "const re = tag.re = [], w = new Uint8Array(9); export function f(k) { re[k] = 1; w[k] = 1; return { z: 1 }; }",
+        // K3: a numeric key.
+        "export function f(o) { let i = 0; o[i++] = 1; o[i + 1] = 2; return { z: 1 }; }",
+        "export function f(o, p) { for (const k in p) o[k] = p[k]; return { z: 1 }; }",
+    ] {
+        let code = unit(body);
+        assert!(!promotes(&code), "{body}\n{code}");
+    }
+    // K4: followed through the chain: that literal alone.
+    let code = unit(
+        "const box = {}; const t = box.t = {}; export function f(k) { t[k] = 1; return { z: 1 }; }",
+    );
+    assert!(code.contains("return {\"z\": 1}"), "{code}");
+    assert_eq!(code.matches("_JsObj(").count(), 1, "{code}");
+    // Still sites: a key that is a symbol on some path, and a parameter.
+    for body in [
+        "let k = 'x'; export function g() { k = tag; } export function f(o) { o[k] = 1; return { z: 1 }; }",
+        "export function f(o, k) { o[k] = 1; return { z: 1 }; }",
+    ] {
+        let code = unit(body);
+        assert!(code.contains("return _JsObj({\"z\": 1})"), "{body}\n{code}");
+    }
+}
+
+/// Row 1 (V1, V3): an `Object` / `Reflect` value is a site only where it goes somewhere, also when it is read off
+/// another object.
+#[test]
+fn builtin_values_that_go_nowhere() {
+    agree(vec![
+        fixture!("v_reads", "mjs"),
+        fixture!("v_global_routes", "mjs"),
+        fixture!("v_global_destructured", "mjs"),
+        fixture!("q12_root_object_dp", "cjs"),
+        fixture!("q13_globalthis_object_dp", "mjs"),
+    ]);
+    let idle = "var R = typeof Reflect === 'object' ? Reflect : null;\n\
+                var apply = R && typeof R.apply === 'function' ? R.apply : null;\n\
+                export function f(o) { return [R.ownKeys(o), apply, globalThis.Object === Object, { z: 1 }]; }\n";
+    let code = emitted(&[("src/m.mjs", idle)]).remove(0);
+    assert!(!promotes(&code), "{code}");
+    for body in [
+        "export function f(k) { const R = Reflect; return [R[k], { z: 1 }]; }",
+        "export function f() { const R = Reflect; return [R.defineProperty, { z: 1 }]; }",
+        "export function f(g) { return [g.Object, { z: 1 }]; }",
+        "export function f(g) { const R = g.Reflect; return [R.set, { z: 1 }]; }",
+    ] {
+        let code = emitted(&[("src/m.mjs", body)]).remove(0);
+        assert!(code.contains("_JsObj({\"z\": 1})"), "{body}\n{code}");
+    }
+    // `globalThis.Reflect` is no member of the runtime's global object yet: loud.
+    let (name, sources, node) = fixture!("v_global_reflect_loud", "mjs");
+    let stderr = run(name, sources).expect_err(node);
+    assert!(stderr.contains("is outside the subset"), "{stderr}");
+}
