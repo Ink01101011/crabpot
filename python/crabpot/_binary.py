@@ -2022,7 +2022,8 @@ def _js_bin_textdecoder_new(label=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
 # always has; OpenSSL looks a name up without regard to case, so each name is the lower-cased one of Node's
 # `crypto.getHashes()` (MEASURED on v26.13.0) that means the same digest. A name Node knows but this table does not
 # (SHA-3, BLAKE2, SHAKE, RIPEMD, SM3, MD5-SHA1) is a loud stop; any other name is Node's `Digest method not supported`.
-import hashlib as _js_bin_hashlib  # noqa: E402
+# `hashlib` is imported by the first `createHash` (its OpenSSL load is about 1 ms; `_binary` loads for every Buffer or
+# typed array, most of which never hash).
 
 _JS_BIN_HASHES: _Final = {
     "md5": "md5", "rsa-md5": "md5", "md5withrsaencryption": "md5", "ssl3-md5": "md5",
@@ -2080,6 +2081,8 @@ class _JsBinHash(_JsViewBase):
     _js_kind = "Hash"
 
     def __init__(self, name):
+        import hashlib as _js_bin_hashlib
+
         self._js_hash = _js_bin_hashlib.new(name)
         self._js_done = False
 
