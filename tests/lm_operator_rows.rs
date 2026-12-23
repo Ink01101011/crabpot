@@ -1,5 +1,5 @@
 //! J105-LM5 (M21, M23): `instanceof`, `typeof`, `delete`, `-x` and `~x` are operator rows of the meaning
-//! dictionary. The compiled text is the same as before the move, so what is proven here is that the ROW
+//! dictionary; J105-LM5b (M22): so are equality and the logical operators. The compiled text is the same as before the move, so what is proven here is that the ROW
 //! decides: each site records its row, and a row whose `py` is changed changes the output.
 
 use std::sync::Arc;
@@ -287,17 +287,319 @@ fn a_refused_typeof_refuses_the_fused_forms_too() {
         "status  = \"verified\"\nwhy     = \"",
         "status  = \"refuse\"\nwhy     = \"the row's own words, ",
     );
-    for (body, fused) in [
-        ("typeof x === \"string\"", "isinstance(x, str)"),
-        ("\"number\" !== typeof x", "not _js_is_number(x)"),
-        ("typeof x.toString", "_js_typeof_get(x, \"toString\")"),
-        ("typeof x?.toString", "_js_typeof_opt_get(x, \"toString\")"),
-        ("typeof x", "_js_typeof(x)"),
+    // J105-LM5b: a comparison is also the row of `===` / `!==` on two strings.
+    let compared = |id| vec!["op.typeof", id];
+    for (body, fused, rows) in [
+        (
+            "typeof x === \"string\"",
+            "isinstance(x, str)",
+            compared("op.strict-eq.same-string"),
+        ),
+        (
+            "\"number\" !== typeof x",
+            "not _js_is_number(x)",
+            compared("op.strict-ne.same-string"),
+        ),
+        (
+            "typeof x.toString",
+            "_js_typeof_get(x, \"toString\")",
+            vec!["op.typeof"],
+        ),
+        (
+            "typeof x?.toString",
+            "_js_typeof_opt_get(x, \"toString\")",
+            vec!["op.typeof"],
+        ),
+        ("typeof x", "_js_typeof(x)", vec!["op.typeof"]),
     ] {
         let (code, ids) = compile(body, &[]).unwrap();
         assert!(code.contains(&format!("return {fused}")), "{body}: {code}");
-        assert_eq!(ids, ["op.typeof"], "{body}");
+        let mut ids = ids;
+        ids.sort_by_key(|id| id != "op.typeof");
+        assert_eq!(ids, rows, "{body}");
         let text = refused(body, &[refuse]);
         assert!(text.contains("unsupported the row's own words, "), "{text}");
+    }
+}
+
+/// The refusing copy of the core row `id`, whose `why` starts with `why`.
+fn refusing(id: &str) -> (&str, &str, &str) {
+    (
+        id,
+        "status  = \"verified\"\nwhy     = \"",
+        "status  = \"refuse\"\nwhy     = \"the row's own words, ",
+    )
+}
+
+/// J105-LM5b: `===` and `!==`: the row, its text, and the text with the row's `py` changed.
+#[test]
+fn strict_equality_is_its_row() {
+    for (body, id, line, from, to, changed) in [
+        (
+            "x === y",
+            "op.strict-eq",
+            "_js_strict_eq(x, y)",
+            "\"_js_strict_eq\"",
+            "\"_js_loose_eq\"",
+            "_js_loose_eq(x, y)",
+        ),
+        // `a !== b` is `!(a === b)`.
+        (
+            "x !== y",
+            "op.strict-eq",
+            "not _js_strict_eq(x, y)",
+            "\"_js_strict_eq\"",
+            "\"_js_loose_eq\"",
+            "not _js_loose_eq(x, y)",
+        ),
+        // One proven string: the lowering's own text for the core's general row, and for no other.
+        (
+            "\"a\" === x",
+            "op.strict-eq",
+            "\"a\" == x",
+            "\"_js_strict_eq\"",
+            "\"_js_loose_eq\"",
+            "_js_loose_eq(\"a\", x)",
+        ),
+        (
+            "x === null",
+            "op.strict-eq.null",
+            "x is None",
+            "\"is\"",
+            "\"is not\"",
+            "x is not None",
+        ),
+        (
+            "null === x",
+            "op.strict-eq.null",
+            "x is None",
+            "\"is\"",
+            "\"is not\"",
+            "x is not None",
+        ),
+        (
+            "undefined !== x",
+            "op.strict-ne.undefined",
+            "x is not _JS_UNDEFINED",
+            "\"is not\"",
+            "\"is\"",
+            "x is _JS_UNDEFINED",
+        ),
+        (
+            "x === undefined",
+            "op.strict-eq.undefined",
+            "x is _JS_UNDEFINED",
+            "\"is\"",
+            "\"is not\"",
+            "x is not _JS_UNDEFINED",
+        ),
+        (
+            "null === undefined",
+            "op.strict-eq.undefined",
+            "None is _JS_UNDEFINED",
+            "\"is\"",
+            "\"is not\"",
+            "None is not _JS_UNDEFINED",
+        ),
+        (
+            "x !== null",
+            "op.strict-ne.null",
+            "x is not None",
+            "\"is not\"",
+            "\"is\"",
+            "x is None",
+        ),
+        (
+            "typeof x === typeof y",
+            "op.strict-eq.same-string",
+            "_js_typeof(x) == _js_typeof(y)",
+            "\"==\"",
+            "\"<=\"",
+            "_js_typeof(x) <= _js_typeof(y)",
+        ),
+        (
+            "[x].length !== 1",
+            "op.strict-ne.same-number",
+            "len([x]) != 1",
+            "\"!=\"",
+            "\"<=\"",
+            "len([x]) <= 1",
+        ),
+    ] {
+        let (line, changed) = (format!("return {line}\n"), format!("return {changed}\n"));
+        row_decides(body, id, &line, from, to, &changed);
+    }
+}
+
+/// The literal decides, not the proof: a value only proven `undefined` or `null`, and a name `undefined` of
+/// the program's, are compared as any other.
+#[test]
+fn identity_is_for_the_written_null_and_undefined() {
+    for (src, line) in [
+        (
+            "export const f = (x: any) => { const u = void 0; return x === u; };\n",
+            "return _js_strict_eq(x, u)",
+        ),
+        (
+            "export const f = (x: any) => { const n = null; return n !== x; };\n",
+            "return not _js_strict_eq(n, x)",
+        ),
+        (
+            "export const f = (x: any, undefined: any) => x === undefined;\n",
+            "return _js_strict_eq(x, ",
+        ),
+    ] {
+        let modules = crabpot::compile_modules(&[("src/a.ts", src)], &options(&[])).unwrap();
+        assert!(modules[0].code.contains(line), "{}", modules[0].code);
+        let ids: Vec<&str> = modules[0]
+            .selected_rows
+            .iter()
+            .map(|r| r.2.as_str())
+            .collect();
+        assert!(ids.contains(&"op.strict-eq"), "{ids:?}");
+        assert!(!ids.iter().any(|id| id.contains("undefined")), "{ids:?}");
+    }
+}
+
+/// A `switch` compares its subject with the rows of `===`.
+#[test]
+fn a_switch_asks_the_rows_of_strict_equality() {
+    let src = "export function f(x: any, y: any): number {\n  switch (x) {\n    case null: return 1;\n    case undefined: return 2;\n    case y: return 3;\n    default: return 4;\n  }\n}\n";
+    let modules = crabpot::compile_modules(&[("src/a.ts", src)], &options(&[])).unwrap();
+    let ids: Vec<&str> = modules[0]
+        .selected_rows
+        .iter()
+        .map(|r| r.2.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "op.strict-eq.null",
+            "op.strict-eq.undefined",
+            "op.strict-eq"
+        ]
+    );
+}
+
+#[test]
+fn a_refused_strict_equality_refuses_its_sites() {
+    for (id, bodies) in [
+        ("op.strict-eq", &["x === y", "x !== y", "x === \"a\""][..]),
+        ("op.strict-eq.null", &["x === null", "null === x"]),
+        ("op.strict-ne.undefined", &["x !== undefined"]),
+        (
+            "op.strict-eq.same-string",
+            &["typeof x === \"string\"", "typeof x === typeof y"],
+        ),
+        ("op.strict-ne.same-string", &["\"number\" !== typeof x"]),
+    ] {
+        for body in bodies {
+            let text = refused(body, &[refusing(id)]);
+            assert!(
+                text.contains("unsupported the row's own words, "),
+                "{body}: {text}"
+            );
+        }
+    }
+}
+
+/// J105-LM5b: `== null` and `== undefined`, on either side, are one row; `!=` is its negation. Its helper takes
+/// the tested value, any other helper both.
+#[test]
+fn loose_equality_with_null_is_its_row() {
+    for (body, not) in [
+        ("x == null", ""),
+        ("null == x", ""),
+        ("x == undefined", ""),
+        ("undefined == x", ""),
+        ("x != null", "not "),
+        ("undefined != x", "not "),
+    ] {
+        row_decides(
+            body,
+            "op.loose-eq.null",
+            &format!("return {not}_js_is_nullish(x)\n"),
+            "\"_js_is_nullish\"",
+            "\"_js_strict_eq\"",
+            &format!("return {not}_js_strict_eq(x, None)\n"),
+        );
+        let text = refused(body, &[refusing("op.loose-eq.null")]);
+        assert!(
+            text.contains("unsupported the row's own words, "),
+            "{body}: {text}"
+        );
+    }
+    // A value that is `null` is no written `null`.
+    let (code, ids) = compile("x == (y ?? null)", &[]).unwrap();
+    assert!(code.contains("return _js_loose_eq(x, "), "{code}");
+    assert!(!ids.contains(&"op.loose-eq.null".to_string()), "{ids:?}");
+}
+
+/// The core rows of the logical operators: the operator, its row, its helper, the text of two
+/// booleans, and the text of a right side that assigns.
+const LOGICAL: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "||",
+        "op.or",
+        "_js_or",
+        "x is None or y is None",
+        "(_js_u1 if _js_truthy(_js_u1 := x) else (y := 3))",
+    ),
+    (
+        "&&",
+        "op.and",
+        "_js_and",
+        "x is None and y is None",
+        "((y := 3) if _js_truthy(_js_u1 := x) else _js_u1)",
+    ),
+    (
+        "??",
+        "op.coalesce",
+        "_js_coalesce",
+        "_js_coalesce(x is None, lambda: y is None)",
+        "(_js_u1 if not _js_is_nullish(_js_u1 := x) else (y := 3))",
+    ),
+];
+
+/// J105-LM5b: the row decides every form the lowering has for it. Another helper is given the right operand as a
+/// function; where that operand assigns, no function can be written, so the site is refused, not kept.
+#[test]
+fn a_logical_operator_is_its_row() {
+    for (op, id, py, booleans, assigns) in LOGICAL {
+        let (from, to) = (format!("\"{py}\""), "\"_js_strict_eq\"");
+        for (right, core, other) in [
+            ("y", format!("{py}_value(x, y)"), "lambda: y"),
+            (
+                "y.k",
+                format!("{py}(x, lambda: _js_get(y, \"k\"))"),
+                "lambda: _js_get(y, \"k\")",
+            ),
+        ] {
+            row_decides(
+                &format!("x {op} {right}"),
+                id,
+                &format!("return {core}\n"),
+                &from,
+                to,
+                &format!("return _js_strict_eq(x, {other})\n"),
+            );
+        }
+        for (body, text) in [
+            (format!("(x === null) {op} (y === null)"), booleans),
+            (format!("x {op} (y = 3)"), assigns),
+        ] {
+            let (code, ids) = compile(&body, &[]).unwrap();
+            assert!(code.contains(&format!("return {text}\n")), "{body}: {code}");
+            assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
+            let text = refused(&body, &[refusing(id)]);
+            assert!(text.contains("unsupported the row's own words, "), "{text}");
+        }
+        let text = refused(&format!("x {op} (y = 3)"), &[(id, &from, to)]);
+        assert!(
+            text.contains(&format!(
+                "unsupported operator {op} by row {id} (its right operand assigns or awaits, so it is no function)"
+            )),
+            "{text}"
+        );
     }
 }

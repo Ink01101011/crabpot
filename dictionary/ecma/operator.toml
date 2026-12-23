@@ -51,6 +51,18 @@ proof   = "proofs/op.loose-eq.same-boolean.jsonl"
 status  = "verified"
 why     = "two proven booleans compare by value in both languages"
 
+# J105-LM5b (M22): `x == null`, `x == undefined`, either side; its helper takes the tested value only.
+[[meaning]]
+id      = "op.loose-eq.null"
+js      = "op:=="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+py      = "_js_is_nullish"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.null.jsonl"
+status  = "verified"
+why     = "IsLooselyEqual against null or undefined: true of the two themselves and of nothing else (0, '', false, NaN, [] are not); != null is its negation"
+
 [[meaning]]
 id      = "op.loose-ne"
 js      = "op:!="
@@ -494,3 +506,150 @@ node    = "26.13.0"
 proof   = "proofs/op.bitwise-not.bigint.jsonl"
 status  = "verified"
 why     = "BigInt::bitwiseNOT: -x - 1n, exact at any size"
+
+# ---- strict equality: === and !== (IsStrictlyEqual) --------------------------------------------
+# J105-LM5b (M22). `null` and `undefined` written as such are asked for on the right (`null === x` is the site
+# `x === null`: reading the literal has no effect). `a !== b` with no `op:!==` row is `not` of the `op:===` row.
+# The lowering writes the general row itself as Python `==` where one operand is proven a string (a `binop`
+# row needs both) or both are booleans.
+
+[[meaning]]
+id      = "op.strict-eq"
+js      = "op:==="
+py      = "_js_strict_eq"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.jsonl"
+status  = "verified"
+why     = "IsStrictlyEqual: no conversion; NaN equals nothing, -0 equals 0, a BigInt no number, true not 1; strings by code unit, objects by identity"
+
+[[meaning]]
+id      = "op.strict-eq.null"
+js      = "op:==="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+emit    = "binop"
+py      = "is"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.null.jsonl"
+status  = "verified"
+why     = "null is the one None: true exactly of a value that is null; undefined, 0, '' and false are not null"
+
+[[meaning]]
+id      = "op.strict-eq.undefined"
+js      = "op:==="
+when    = { args = ["any", "undefined"] }
+emit    = "binop"
+py      = "is"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.undefined.jsonl"
+status  = "verified"
+why     = "undefined is the one _JS_UNDEFINED: true exactly of a value that is undefined; null is not undefined"
+
+[[meaning]]
+id      = "op.strict-eq.same-string"
+js      = "op:==="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS === is Python == on the same code units"
+
+[[meaning]]
+id      = "op.strict-eq.same-number"
+js      = "op:==="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS === is IEEE equality (NaN unequal to itself, -0 equal to 0), as Python == of two doubles"
+
+[[meaning]]
+id      = "op.strict-ne.null"
+js      = "op:!=="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+emit    = "binop"
+py      = "is not"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.null.jsonl"
+status  = "verified"
+why     = "null is the one None: true exactly of a value that is not null; undefined, 0, '' and false are not null"
+
+[[meaning]]
+id      = "op.strict-ne.undefined"
+js      = "op:!=="
+when    = { args = ["any", "undefined"] }
+emit    = "binop"
+py      = "is not"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.undefined.jsonl"
+status  = "verified"
+why     = "undefined is the one _JS_UNDEFINED: true exactly of a value that is not undefined; null is not undefined"
+
+[[meaning]]
+id      = "op.strict-ne.same-string"
+js      = "op:!=="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS !== is Python != on the same code units"
+
+[[meaning]]
+id      = "op.strict-ne.same-number"
+js      = "op:!=="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS !== is IEEE inequality (NaN unequal to itself, -0 equal to 0), as Python != of two doubles"
+
+# ---- ?? && || ----------------------------------------------------------------------------------
+# J105-LM5b (M22). The helper is given the left operand and a function of no arguments for the right one. For the
+# core's own rows the lowering also writes the same meaning without the function: `<helper>_value` where the right
+# side has no effect, a conditional expression where it assigns or awaits, Python's `and` / `or` of two booleans.
+
+[[meaning]]
+id      = "op.coalesce"
+js      = "op:??"
+py      = "_js_coalesce"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.coalesce.jsonl"
+status  = "verified"
+why     = "the right operand, evaluated only then, where the left is null or undefined; 0, '', NaN and false stay"
+
+[[meaning]]
+id      = "op.and"
+js      = "op:&&"
+py      = "_js_and"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.and.jsonl"
+status  = "verified"
+why     = "the left operand where it is falsy (0, -0, NaN, '', null, undefined, 0n, false), else the right one, evaluated only then"
+
+[[meaning]]
+id      = "op.or"
+js      = "op:||"
+py      = "_js_or"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.or.jsonl"
+status  = "verified"
+why     = "the left operand where it is truthy ([] and {} are), else the right one, evaluated only then"

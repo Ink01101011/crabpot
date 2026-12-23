@@ -191,7 +191,10 @@ fn m05_a_builtins_stand_in_is_an_operand_of_identity_only() {
             selected(&format!(
                 "export const f = (v: any): any => v === {name}.prototype;"
             )),
-            [format!("{}.prototype.value", name.to_lowercase())]
+            [
+                "op.strict-eq".to_string(),
+                format!("{}.prototype.value", name.to_lowercase())
+            ]
         );
         let text = refused(&format!("export const x = [{name}.prototype];"));
         assert!(text.contains(&format!("global {name}")), "{text}");
@@ -215,7 +218,7 @@ fn m05_an_alias_reads_as_before() {
     }
     assert_eq!(
         selected("const M = Map; export const f = (v: any): any => v === M.prototype;"),
-        ["global.Map.value", "map.prototype.value"]
+        ["global.Map.value", "op.strict-eq", "map.prototype.value"]
     );
 }
 

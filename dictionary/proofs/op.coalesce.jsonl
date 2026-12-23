@@ -1,0 +1,17 @@
+{"id": "both", "args": [1, 2]}
+{"id": "null", "args": [null, 2]}
+{"id": "undefined", "args": [{"$": "undefined"}, "b"]}
+{"id": "zero", "args": [0, 2]}
+{"id": "neg-zero", "args": [{"$": "-0"}, 1]}
+{"id": "nan", "args": [{"$": "NaN"}, "n"]}
+{"id": "empty", "args": ["", "x"]}
+{"id": "false", "args": [false, null]}
+{"id": "big-zero", "args": [{"$": "bigint", "v": "0"}, 1]}
+{"id": "itself", "program": "const o: any = { k: 1 }; const p: any = { k: 1 }; const f = (x: any, y: any) => x ?? y; const r = f(o, p); r.k = 2; result = [o, p, r === o, r === p];"}
+{"id": "every", "program": "const f = (x: any, y: any) => x ?? y; const out: any[] = []; for (const v of [undefined, null, 0, -0, NaN, \"\", false, [], {}, 0n, \"a\", 1, true]) { const x: any = v; out.push(f(x, \"r\")); } result = out;"}
+{"id": "short-circuit", "program": "const f = (x: any) => { const seen: any[] = []; const g = (v: any) => { seen.push(v); return v; }; const r = g(x) ?? g(\"r\"); return [r, seen]; }; result = [f(null), f(undefined), f(0), f(1), f(\"\"), f([])];"}
+{"id": "throws", "program": "const boom = (): any => { throw new Error(\"ran\"); }; const f = (x: any): any => { try { return x ?? boom(); } catch (e) { return (e as Error).message; } }; result = [f(null), f(0), f(1), f(undefined)];"}
+{"id": "assigns", "program": "const f = (x: any): any => { let n: any = 0; const r = x ?? (n = 5); return [r, n]; }; result = [f(null), f(0), f(1), f(\"\")];"}
+{"id": "chain", "program": "const f = (a: any, b: any, c: any) => a ?? b ?? c; result = [f(null, null, 1), f(null, 0, 1), f(2, 0, 1), f(2, 3, 1), f(undefined, \"\", false)];"}
+{"id": "loop", "program": "const out: any[] = []; const fs: any[] = []; for (const v of [0, null, 2]) { const x: any = v; const y = x ?? { v }; fs.push(() => y); } for (const g of fs) { out.push(g()); } result = out;"}
+{"id": "booleans", "program": "const f = (x: any, y: any) => (x === 1) ?? (y === 1); result = [f(1, 1), f(1, 2), f(2, 1), f(2, 2)];"}

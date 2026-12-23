@@ -1,0 +1,13 @@
+# Fixture of src/dictionary.rs: identity of two proven strings (two equal strings may be two Python objects)
+
+[[meaning]]
+id      = "op.strict-eq.same-string"
+js      = "op:==="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "is"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-string.jsonl"
+status  = "verified"
+why     = "both operands proven, neither the one value of its type"
