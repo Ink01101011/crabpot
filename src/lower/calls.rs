@@ -1411,12 +1411,16 @@ impl<'s> Lowerer<'s> {
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
+                        let kept =
+                            self.kept_by_private_name(method) && self.is_kept_callee(&c.callee);
+                        if !kept && !self.known_class_method(method) {
+                            let callee = self.later_class_callee(c, method, &receiver);
+                            return Py::atom(format!("{callee}({})", args.join(", ")));
+                        }
                         let mut all = vec![receiver.code, py_str(method)];
                         all.extend(args);
                         // J103-UM5: a kept call some class answers under its private name.
-                        let helper = if self.kept_by_private_name(method)
-                            && self.is_kept_callee(&c.callee)
-                        {
+                        let helper = if kept {
                             "_js_invoke_kept"
                         } else {
                             "_js_invoke"
@@ -1916,7 +1920,7 @@ impl<'s> Lowerer<'s> {
                     (&c.callee, &c.arguments),
                     method,
                     &receiver,
-                    max,
+                    (min, max),
                     |object| {
                         let helper = row.helper();
                         let name = py_str(method);
@@ -2443,7 +2447,36 @@ impl<'s> Lowerer<'s> {
     }
     /// A compiled class (or an adapter class) declares a method `name`, so the receiver decides.
     pub(super) fn class_method(&self, name: &str) -> bool {
+        self.known_class_method(name) || self.assume.local_methods.contains(name)
+    }
+
+    /// J105-LM7c: `class_method` but for a name only a function-local class further down declares.
+    fn known_class_method(&self, name: &str) -> bool {
         self.ctx.class_methods.contains(name) || self.imported_methods.contains(name)
+    }
+
+    /// J105-LM7c: the callee of `receiver.method(...)` where only a function-local class further
+    /// down declares `method` and no builtin row has it: an instance of such a class runs its method
+    /// (`_js_invoke`); any other receiver is what it was without the class, a Date's own method
+    /// or the property's value (`_js_call_member`).
+    fn later_class_callee(&self, c: &CallExpression<'_>, method: &str, receiver: &Py) -> String {
+        let name = py_str(method);
+        let other = if c.arguments.is_empty() && matches!(method, "getTime" | "toISOString") {
+            format!("lambda: _js_date_method(_js_o, {name})")
+        } else {
+            let text = callee_text(&c.callee)
+                .or_else(|| callee_text_opt(&c.callee))
+                .unwrap_or_else(|| format!("(intermediate value).{method}"));
+            format!(
+                "_js_call_member(_js_o, {name}, {}, {})",
+                py_str(&text),
+                arg_count(&c.arguments)
+            )
+        };
+        format!(
+            "(lambda _js_o: (lambda *_js_a: _js_invoke(_js_o, {name}, *_js_a)) if {name} in _js_class_names(type(_js_o), \"_js_own_methods\") else {other})({})",
+            receiver.code
+        )
     }
 
     /// J105-FM3: whether `e` is a name proven a string.

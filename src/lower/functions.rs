@@ -1216,7 +1216,7 @@ impl<'s> Lowerer<'s> {
                 (&c.callee, &c.arguments),
                 method,
                 &receiver,
-                0,
+                (0, 0),
                 |object| {
                     format!(
                         "lambda *_js_a: _js_fn_{method}({object}, {}, *_js_a)",

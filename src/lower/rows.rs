@@ -542,7 +542,7 @@ impl Lowerer<'_> {
                         (callee, call.args),
                         m,
                         r,
-                        row.min_max().1,
+                        row.min_max(),
                         |object| {
                             let mut all = vec![object.to_string()];
                             if dispatch {

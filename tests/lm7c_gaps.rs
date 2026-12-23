@@ -97,3 +97,8 @@ fn an_objects_own_method_is_known_in_every_module() {
 fn a_parameter_default_reads_no_view_before_it_is_written() {
     agree("default_views");
 }
+
+#[test]
+fn a_local_classs_method_is_one_in_a_function_above_it() {
+    agree("later_classes");
+}

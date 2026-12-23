@@ -19,15 +19,15 @@ use oxc_ast::ast::{Argument, CallExpression, Expression};
 
 use super::{Lowerer, Py, arg_count, callee_text, callee_text_opt, is_method_row, py_str, strip};
 
-/// Whether the builtin's lowering of `r.method(...)`, `count` arguments (`-1`: a spread) and at
-/// most `max` read by its row, answers a plain object's own `method` as JS does not.
-fn loses(method: &str, count: i64, max: usize) -> bool {
+/// Whether the builtin's lowering of `r.method(...)`, `count` arguments (`-1`: a spread) where its
+/// row takes `min` to `max`, answers a plain object's own `method` as JS does not.
+fn loses(method: &str, count: i64, (min, max): (usize, usize)) -> bool {
     match method {
         "hasOwnProperty" | "propertyIsEnumerable" | "call" | "apply" | "bind" => true,
         "toString" => count != 0,
         "set" => count != 2,
         "has" | "delete" => !(0..=1).contains(&count),
-        _ => count < 0 || count as usize > max,
+        _ => usize::try_from(count).map_or(true, |count| !(min..=max).contains(&count)),
     }
 }
 
@@ -81,7 +81,7 @@ impl Lowerer<'_> {
         (callee, args): (&Expression<'_>, &[Argument<'_>]),
         method: &str,
         receiver: &Py,
-        max: usize,
+        arity: (usize, usize),
         builtin: impl FnOnce(&str) -> String,
     ) -> Option<String> {
         let count = arg_count(args);
@@ -90,7 +90,7 @@ impl Lowerer<'_> {
         let function = matches!(strip(callee), Expression::StaticMemberExpression(m)
             if matches!(strip(&m.object), Expression::Identifier(id)
                 if !self.is_scoped(id.name.as_str()) && self.sigs.contains_key(id.name.as_str())));
-        if !loses(method, count, max)
+        if !loses(method, count, arity)
             || function
             || !fact.top
                 && (fact.str_
