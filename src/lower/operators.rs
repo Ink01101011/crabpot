@@ -1,0 +1,1254 @@
+//! operators and the number model's arithmetic (split out of `src/lower.rs` by J105-LS; no logic changed).
+
+use super::*;
+
+impl<'s> Lowerer<'s> {
+    /// J87-3: `a ** b` of two non-negative integer literals whose power is an integer a double
+    /// holds exactly (at most 2^53), folded to that integer: the one exponentiation whose JS
+    /// value is beyond doubt. Every other `**` is refused (V8's `**` and CPython's `pow` part in
+    /// the last bit for some operands, and a negative base or a fraction has JS-only rules).
+    fn exponent(&mut self, b: &BinaryExpression<'_>) -> Py {
+        let literal = |e: &Expression<'_>| match strip(e) {
+            Expression::NumericLiteral(n)
+                if n.value >= 0.0 && n.value.fract() == 0.0 && n.value <= 1e15 =>
+            {
+                Some(n.value as u128)
+            }
+            _ => None,
+        };
+        let folded = if let (Some(base), Some(power)) = (literal(&b.left), literal(&b.right))
+            && let Ok(power) = u32::try_from(power)
+            && let Some(value) = base.checked_pow(power)
+            && value <= 1u128 << 53
+        {
+            Some(Py {
+                is_num: true,
+                is_double: true,
+                pure: true,
+                ..Py::atom(value.to_string())
+            })
+        } else {
+            None
+        };
+        // J105-BI1: an operand proven a BigInt: `_js_pow`'s BigInt branch, exact for two BigInts
+        // (`Exponent must be positive`, `Maximum BigInt size exceeded`), JS's mixing TypeError
+        // for a BigInt and anything else, so the answer, if any, is a fresh `_JsBigInt`.
+        let left = self.expr(&b.left);
+        let right = self.expr(&b.right);
+        // J105-BIX (owner ruling 2026-12-22, lifts J87-3): every `**` is the row `op:**`; the core
+        // row (`op.pow`) is `_js_pow`, what `**=` writes (`combine`): V8's `math::pow` bit for bit
+        // (`x ** 2` is `x * x`, `x ** 0.5` is `sqrt(x + 0)`, else the host's `pow`, as Node's
+        // `std::pow`), proven on 1.8M pairs by bits (docs/compiler/bigint.md); two BigInts exactly,
+        // JS's mixing TypeError. Two integer literals with an exact answer still fold (J87-3).
+        let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
+        if let rows::OpPick::Row(row) = self.pick_op("**", &operands, b.span) {
+            return self.write_op(row, vec![left, right], b.span);
+        }
+        if let Some(value) = folded {
+            return value;
+        }
+        if let Some(big) = big_bitwise("_js_pow", &left, &right) {
+            return big;
+        }
+        combine(BinaryOperator::Exponential, left, right)
+    }
+
+    pub(super) fn binary(&mut self, b: &BinaryExpression<'_>) -> Py {
+        use BinaryOperator as Op;
+        self.note_compared_builtins(b); // J105-G1C (row 1, `reflect_values.rs`)
+        // J103-CX: a Promise-callable name or member compared with `null` / `undefined`.
+        if b.operator.is_equality() {
+            if is_nullish_literal(&b.right) {
+                self.allow_async_read(&b.left);
+            } else if is_nullish_literal(&b.left) {
+                self.allow_async_read(&b.right);
+            }
+        }
+        match b.operator {
+            Op::StrictEquality | Op::StrictInequality => {
+                let negate = b.operator == Op::StrictInequality;
+                self.strict_eq(&b.left, &b.right, negate)
+            }
+            Op::Equality | Op::Inequality => {
+                let negate = b.operator == Op::Inequality;
+                let op = if negate { "!=" } else { "==" };
+                // J105-OP1: `x == null` (`undefined`) keeps its own code, the `op:==` row's meaning
+                // written by the lowering (`_js_is_nullish`); the operand is only peeked (J87).
+                let nullish = if is_nullish_literal(&b.right) {
+                    Some((&b.left, &b.right, true))
+                } else if is_nullish_literal(&b.left) {
+                    Some((&b.right, &b.left, false))
+                } else {
+                    None
+                };
+                if let Some((other, literal, left_first)) = nullish {
+                    let value = self.peek(other);
+                    let lit = Py::atom("None");
+                    let operands = if left_first {
+                        [(&value, Some(other)), (&lit, Some(literal))]
+                    } else {
+                        [(&lit, Some(literal)), (&value, Some(other))]
+                    };
+                    match self.pick_op(op, &operands, b.span) {
+                        rows::OpPick::None | rows::OpPick::Base(_) => {}
+                        rows::OpPick::Row(row) => {
+                            let lit = self.expr(literal);
+                            let both = if left_first {
+                                vec![value, lit]
+                            } else {
+                                vec![lit, value]
+                            };
+                            return self.write_op(row, both, b.span);
+                        }
+                    }
+                    let test = format!("_js_is_nullish({})", value.code);
+                    return if negate {
+                        Py::boolean(format!("not {test}"), NOT)
+                    } else {
+                        Py::boolean(test, ATOM)
+                    };
+                }
+                // J105-OP1: any other `==` / `!=` is the dictionary's `op:==` / `op:!=` row: two
+                // proven operands of one primitive type compare natively (`emit = "binop"`), the
+                // rest through IsLooselyEqual (`_js_loose_eq`, `_js_loose_ne`).
+                let left = self.expr(&b.left);
+                let right = self.expr(&b.right);
+                let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
+                match self.pick_op(op, &operands, b.span) {
+                    rows::OpPick::None => self.refuse(b.span, "loose equality other than == null"),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                        self.write_op(row, vec![left, right], b.span)
+                    }
+                }
+            }
+            Op::LessThan | Op::LessEqualThan | Op::GreaterThan | Op::GreaterEqualThan => {
+                let (left, right) = (self.expr(&b.left), self.expr(&b.right));
+                if !(left.is_num && right.is_num) {
+                    // Not two known numbers: JS's Abstract Relational Comparison, in the runtime.
+                    // Two strings compare by UTF-16 code unit (Python's `<` is by code point),
+                    // and anything else goes through ToPrimitive and ToNumber (SUBSET.md).
+                    let helper = match b.operator {
+                        Op::LessThan => "_js_lt",
+                        Op::LessEqualThan => "_js_le",
+                        Op::GreaterThan => "_js_gt",
+                        _ => "_js_ge",
+                    };
+                    return Py::boolean(format!("{helper}({}, {})", left.code, right.code), ATOM);
+                }
+                let left = js_num(left);
+                let right = js_num(right);
+                Py::boolean(
+                    format!(
+                        "{} {} {}",
+                        left.at(CMP + 1),
+                        b.operator.as_str(),
+                        right.at(CMP + 1)
+                    ),
+                    CMP,
+                )
+            }
+            Op::Subtraction | Op::Addition | Op::Multiplication | Op::Division | Op::Remainder => {
+                let left = self.expr(&b.left);
+                let right = self.expr(&b.right);
+                arith(b.operator, left, right)
+            }
+
+            Op::Exponential => self.exponent(b),
+            // J88-2: `a << b`, folded when both are small non-negative integer literals.
+            Op::ShiftLeft => {
+                if let (Expression::NumericLiteral(l), Expression::NumericLiteral(r)) =
+                    (strip(&b.left), strip(&b.right))
+                    && l.value >= 0.0
+                    && l.value.fract() == 0.0
+                    && r.value >= 0.0
+                    && r.value.fract() == 0.0
+                    && r.value < 31.0
+                    && l.value < 2f64.powi(31 - r.value as i32)
+                {
+                    let folded = (l.value as i64) << (r.value as i64);
+                    return Py {
+                        is_num: true,
+                        is_double: true,
+                        pure: true,
+                        ..Py::atom(folded.to_string())
+                    };
+                }
+                let left = self.expr(&b.left);
+                let right = self.expr(&b.right);
+                // J103-U6 (B4): an operand proven a BigInt (never an optimistic one here: `<<`
+                // of anything else keeps its J88-2 lowering and fact).
+                if !left.top
+                    && !right.top
+                    && let Some(big) = big_bitwise("_js_big_shl", &left, &right)
+                {
+                    return big;
+                }
+                returned(Ret::Num, format!("_js_shl({}, {})", left.code, right.code))
+            }
+            // J89-4a: `a >> b`, the sign-propagating shift (`_js_sar`: ToInt32 of the left, the
+            // count mod 32; a Python `>>` of an int in Int32 range is the same arithmetic shift).
+            Op::ShiftRight => {
+                let left = self.expr(&b.left);
+                let right = self.expr(&b.right);
+                if !left.top
+                    && !right.top
+                    && let Some(big) = big_bitwise("_js_big_sar", &left, &right)
+                {
+                    return big;
+                }
+                returned(Ret::Num, format!("_js_sar({}, {})", left.code, right.code))
+            }
+            // J103-U6 (B4): `&`, `|`, `^` (ToInt32 of each operand, an int in Int32 range) and
+            // `>>>` (ToUint32 of the left, an int in [0, 2**32)); two whole literals in Int32 range
+            // folded. An operand proven a BigInt takes the BigInt helper (`big_bitwise`).
+            Op::BitwiseAnd | Op::BitwiseOR | Op::BitwiseXOR | Op::ShiftRightZeroFill => {
+                let (helper, big) = match b.operator {
+                    Op::BitwiseAnd => ("_js_band", "_js_big_and"),
+                    Op::BitwiseOR => ("_js_bor", "_js_big_or"),
+                    Op::BitwiseXOR => ("_js_bxor", "_js_big_xor"),
+                    _ => ("_js_ushr", "_js_big_ushr"),
+                };
+                if b.operator != Op::ShiftRightZeroFill
+                    && let (Expression::NumericLiteral(l), Expression::NumericLiteral(r)) =
+                        (strip(&b.left), strip(&b.right))
+                    && let (Some(l), Some(r)) = (int32_literal(l.value), int32_literal(r.value))
+                {
+                    let folded = match b.operator {
+                        Op::BitwiseAnd => l & r,
+                        Op::BitwiseOR => l | r,
+                        _ => l ^ r,
+                    };
+                    return Py {
+                        is_num: true,
+                        is_double: true,
+                        is_int: true,
+                        pure: true,
+                        ..Py::atom(folded.to_string())
+                    };
+                }
+                let left = self.expr(&b.left);
+                let right = self.expr(&b.right);
+                if let Some(big) = big_bitwise(big, &left, &right) {
+                    return big;
+                }
+                let value = Py {
+                    is_int: true,
+                    ..returned(Ret::Num, format!("{helper}({}, {})", left.code, right.code))
+                };
+                if b.operator == Op::ShiftRightZeroFill {
+                    len_idx(value)
+                } else {
+                    value
+                }
+            }
+            // J86: `key in obj`, own keys plus what Object.prototype supplies.
+            Op::In => {
+                let key = self.expr(&b.left);
+                let object = self.expr(&b.right);
+                Py::boolean(format!("_js_in({}, {})", key.code, object.code), ATOM)
+            }
+            // J86: `x instanceof C` for a compiled class or a built-in Error class.
+            Op::Instanceof => {
+                let value = self.expr(&b.left);
+                match self.class_ref(&b.right) {
+                    Some(class) => {
+                        // J90-P7: through `_js_instanceof`, which mypyc compiles as the builtin.
+                        Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM)
+                    }
+                    // G7-2 (J95-1C): `x instanceof Map`, the builtin (not a compiled class or a
+                    // local of that name): every Map the subset makes is a `_JsMap` (`new Map`,
+                    // J91-1) and nothing else is one, so the test is `isinstance(x, _JsMap)`. A
+                    // plain object (a `dict`), a Set and an adapter's Python value answer false.
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if id.name == "Map"
+                            && !self.is_local("Map")
+                            && !self.scopes.iter().any(|s| s.contains("Map"))
+                            && !self.classes.contains_key("Map")) =>
+                    {
+                        Py::boolean(format!("_js_instanceof({}, _JsMap)", value.code), ATOM)
+                    }
+                    // ADLC B3 (#27): `x instanceof Date`, the builtin. The subset holds a Date only
+                    // inside the fused forms (`new Date(ms).toISOString()`, `.getUTC<Field>()`),
+                    // never as a value, and no host value is lifted to one: false for every value
+                    // (`_js_is_date`, which still evaluates `x`).
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if id.name == "Date"
+                            && !self.is_local("Date")
+                            && !self.scopes.iter().any(|s| s.contains("Date"))
+                            && !self.classes.contains_key("Date")) =>
+                    {
+                        Py::boolean(format!("_js_is_date({})", value.code), ATOM)
+                    }
+                    // J105-AS1: `x instanceof AggregateError` in package mode (`Promise.any`'s).
+                    None if self.ctx.promise_model
+                        && matches!(strip(&b.right), Expression::Identifier(id)
+                            if id.name == "AggregateError"
+                                && !self.is_local("AggregateError")
+                                && !self.scopes.iter().any(|s| s.contains("AggregateError"))
+                                && !self.classes.contains_key("AggregateError")) =>
+                    {
+                        Py::boolean(
+                            format!("_js_instanceof({}, _JsAggregateError)", value.code),
+                            ATOM,
+                        )
+                    }
+                    // J105-AS1: `x instanceof Promise` in package mode: exactly a `_JsPromise`.
+                    None if self.ctx.promise_model
+                        && matches!(strip(&b.right), Expression::Identifier(id)
+                            if id.name == "Promise"
+                                && !self.is_local("Promise")
+                                && !self.scopes.iter().any(|s| s.contains("Promise"))
+                                && !self.classes.contains_key("Promise")) =>
+                    {
+                        self.pm_used = true;
+                        Py::boolean(format!("_js_p_is({})", value.code), ATOM)
+                    }
+                    // J105-NG2: `x instanceof URL` / `URLSearchParams`, the builtins (not a compiled class
+                    // or a local of that name): every one the subset makes is `_url`'s `_JsURL` /
+                    // `_JsURLSearchParams` and nothing else is one.
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if matches!(id.name.as_str(), "URL" | "URLSearchParams")
+                            && !self.is_local(id.name.as_str())
+                            && !self.scopes.iter().any(|s| s.contains(id.name.as_str()))
+                            && !self.classes.contains_key(id.name.as_str())) =>
+                    {
+                        let class = match strip(&b.right) {
+                            Expression::Identifier(id) if id.name == "URL" => "_JsURL",
+                            _ => "_JsURLSearchParams",
+                        };
+                        Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM)
+                    }
+                    // J105-FM4 (FM1 spec 7.3): a builtin constructor (or a `const` alias of one):
+                    // the runtime class test, a primitive never an instance.
+                    None if matches!(strip(&b.right), Expression::Identifier(id)
+                        if self.instanceof_builtin(id.name.as_str()).is_some()) =>
+                    {
+                        let Expression::Identifier(id) = strip(&b.right) else {
+                            unreachable!("matched above")
+                        };
+                        let name = self
+                            .instanceof_builtin(id.name.as_str())
+                            .expect("matched above");
+                        Py::boolean(
+                            format!("_js_instanceof_builtin({}, {})", value.code, py_str(&name)),
+                            ATOM,
+                        )
+                    }
+                    // J105-PM1 (object model 6.3): a value of the program (a function constructor,
+                    // a parameter, a member): InstanceofOperator at run time. A host global
+                    // (`Uint8Array`, `Buffer`, ...) keeps its owner's refusal.
+                    None if !matches!(strip(&b.right), Expression::Identifier(id)
+                        if self.is_host_global(id.name.as_str())
+                            && !self.scopes.iter().any(|s| s.contains(id.name.as_str()))) =>
+                    {
+                        let ctor = self.expr(&b.right);
+                        Py::boolean(
+                            format!("_js_ob_instance_of({}, {})", value.code, ctor.code),
+                            ATOM,
+                        )
+                    }
+                    None => {
+                        self.refuse(b.span, "instanceof anything but a compiled or Error class")
+                    }
+                }
+            }
+        }
+    }
+
+    fn strict_eq(&mut self, left: &Expression<'_>, right: &Expression<'_>, negate: bool) -> Py {
+        // J90-P: `typeof x === 'string'` (or 'number', 'boolean', 'undefined', either side, or
+        // `!==`): the one type test `_js_typeof` answers that name for, without the name.
+        for (side, other) in [(left, right), (right, left)] {
+            if let (Expression::UnaryExpression(u), Expression::StringLiteral(name)) =
+                (strip_parens(side), strip_parens(other))
+                && u.operator == UnaryOperator::Typeof
+                // J105-MO1: `typeof module` in an ES module is the string `"undefined"` (no read).
+                && !matches!(strip(&u.argument), Expression::Identifier(id)
+                    if self.free_cjs_global(id.name.as_str(), id.span.start)
+                        || self.undeclared_global(id.name.as_str(), id.span.start))
+            {
+                let test = match name.value.as_str() {
+                    Some("string") => Some("isinstance({}, str)"),
+                    Some("boolean") => Some("isinstance({}, bool)"),
+                    Some("number") => Some("_js_is_number({})"),
+                    Some("undefined") => Some("{} is _JS_UNDEFINED"),
+                    _ => None,
+                };
+                if let Some(test) = test {
+                    let value = self.expr(&u.argument);
+                    let operand = if test.starts_with('{') {
+                        value.at(CMP + 1)
+                    } else {
+                        value.code.clone()
+                    };
+                    if negate && test == "{} is _JS_UNDEFINED" {
+                        return Py::boolean(format!("{operand} is not _JS_UNDEFINED"), CMP);
+                    }
+                    let code = test.replace("{}", &operand);
+                    return if negate {
+                        Py::boolean(format!("not {code}"), NOT)
+                    } else if test.starts_with('{') {
+                        Py::boolean(code, CMP)
+                    } else {
+                        Py::boolean(code, ATOM)
+                    };
+                }
+            }
+        }
+        // J87: comparing a local with null or undefined does not let its value escape.
+        let l = if is_nullish_literal(right) {
+            self.peek(left)
+        } else {
+            self.eq_operand(left)
+        };
+        let r = if is_nullish_literal(left) {
+            self.peek(right)
+        } else {
+            self.eq_operand(right)
+        };
+        self.strict_eq_parts(l, Some(left), r, right, negate)
+    }
+
+    /// J105-FM4: an operand of `===` / `!==`; a `<Builtin>.prototype` there is its stand-in.
+    fn eq_operand(&mut self, e: &Expression<'_>) -> Py {
+        let proto = matches!(strip(e), Expression::StaticMemberExpression(m)
+            if m.property.name == "prototype" && !m.optional);
+        let saved = std::mem::replace(&mut self.proto_operand, proto);
+        let py = self.expr(e);
+        self.proto_operand = saved;
+        py
+    }
+
+    /// `subject === <test>` with the subject already lowered (a `switch` discriminant, J86).
+    pub(super) fn strict_eq_py(
+        &mut self,
+        l: Py,
+        r: Py,
+        right: &Expression<'_>,
+        negate: bool,
+    ) -> Py {
+        self.strict_eq_parts(l, None, r, right, negate)
+    }
+
+    fn strict_eq_parts(
+        &mut self,
+        l: Py,
+        left: Option<&Expression<'_>>,
+        r: Py,
+        right: &Expression<'_>,
+        negate: bool,
+    ) -> Py {
+        // `x === null` / `x === undefined`: identity against the one sentinel.
+        for (value, other) in [(&l, Some(right)), (&r, left)] {
+            let Some(other) = other else { continue };
+            let literal = match strip(other) {
+                Expression::NullLiteral(_) => Some("None"),
+                Expression::Identifier(id)
+                    if id.name == "undefined" && !self.is_local("undefined") =>
+                {
+                    Some("_JS_UNDEFINED")
+                }
+                _ => None,
+            };
+            if let Some(literal) = literal {
+                let op = if negate { "is not" } else { "is" };
+                return Py::boolean(format!("{} {op} {literal}", value.at(CMP + 1)), CMP);
+            }
+        }
+        // Against a string literal, Python `==` is already exact: it never equates a str with
+        // anything that is not a str. Two known numbers compare by value in both languages.
+        // J87: two proven bools compare by value in both languages too.
+        let exact = l.is_str || r.is_str || (l.is_num && r.is_num) || (l.is_bool && r.is_bool);
+        if exact {
+            let (l, r) = if l.is_str || r.is_str {
+                (l, r)
+            } else {
+                (js_num(l), js_num(r))
+            };
+            let op = if negate { "!=" } else { "==" };
+            return Py::boolean(format!("{} {op} {}", l.at(CMP + 1), r.at(CMP + 1)), CMP);
+        }
+        let test = format!("_js_strict_eq({}, {})", l.code, r.code);
+        if negate {
+            Py::boolean(format!("not {test}"), NOT)
+        } else {
+            Py::boolean(test, ATOM)
+        }
+    }
+
+    /// J105-FX4: a branch of a conditional, or an operand of a logical operator, whose value is
+    /// the whole expression's: an exit value's (`exit_expr`) is one itself.
+    pub(super) fn branch_out(&mut self, e: &Expression<'_>, exit: bool, typed_ret: bool) -> Py {
+        if exit {
+            self.exit_expr_at(e, typed_ret)
+        } else {
+            self.expr(e)
+        }
+    }
+
+    pub(super) fn logical(&mut self, l: &LogicalExpression<'_>) -> Py {
+        let exit = std::mem::take(&mut self.exit_now);
+        let typed = std::mem::take(&mut self.exit_typed_now);
+        let left = self.branch_out(&l.left, exit, typed);
+        // J90-P: the right side runs only where the left is truthy (`&&`) or falsy (`||`), so it
+        // is lowered under what that proves of `const` bindings, as an `if` narrows its branches.
+        let depth = self.narrow.len();
+        let length_ok = self.length_ok;
+        match l.operator {
+            LogicalOperator::And => {
+                self.length_ok = self.pure_test(&l.right);
+                self.narrow_on(&l.left, true);
+            }
+            LogicalOperator::Or => {
+                self.length_ok = false;
+                self.narrow_on(&l.left, false);
+            }
+            LogicalOperator::Coalesce => self.length_ok = false,
+        }
+        // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
+        // lambda binds the lambda's own scope. It stays inline, in a conditional expression
+        // (Python evaluates the test first, then only the branch taken).
+        // J105-EX1: only where a walrus binds this function's scope; elsewhere the right side is
+        // the thunk it always was (a member write there needs no walrus, a name's refuses).
+        // J105-AS1: a right side that awaits in a package-mode async body stays inline too (a
+        // `yield` in a lambda would make the lambda a generator).
+        let inline = (has_assign(&l.right) && self.walrus_ok())
+            || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
+                && word_count(&self.code_text(l.right.span()), "await") > 0);
+        if !inline {
+            self.open_thunk();
+        }
+        let right = self.branch_out(&l.right, exit, typed);
+        let binds = if inline {
+            Vec::new()
+        } else {
+            self.lambda_binds()
+        };
+        self.length_ok = length_ok;
+        self.narrow.truncate(depth);
+        // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side
+        // only where JS does, so a write there stays inline too).
+        let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
+        if inline && self.walrus_ok() && !both_bool {
+            self.hot_tmp += 1;
+            let holder = format!("_js_u{}", self.hot_tmp);
+            let code = match l.operator {
+                LogicalOperator::And => format!(
+                    "({} if _js_truthy({holder} := {}) else {holder})",
+                    right.code, left.code
+                ),
+                LogicalOperator::Or => format!(
+                    "({holder} if _js_truthy({holder} := {}) else {})",
+                    left.code, right.code
+                ),
+                LogicalOperator::Coalesce => format!(
+                    "({holder} if not _js_is_nullish({holder} := {}) else {})",
+                    left.code, right.code
+                ),
+            };
+            let both = if l.operator == LogicalOperator::Coalesce && !left.top {
+                let defined = left.fact().defined().unwrap_or_default();
+                Py::atom("")
+                    .with_fact(Some(&defined))
+                    .meet_into(&right, Py::atom(code))
+            } else {
+                left.meet_into(&right, Py::atom(code))
+            };
+            return Py {
+                is_bool: false,
+                pure: false,
+                ..both
+            };
+        }
+        match l.operator {
+            LogicalOperator::And | LogicalOperator::Or if left.is_bool && right.is_bool => {
+                let (op, prec) = if l.operator == LogicalOperator::And {
+                    ("and", AND)
+                } else {
+                    ("or", OR)
+                };
+                Py::boolean(
+                    format!("{} {op} {}", left.at(prec), right.at(prec + 1)),
+                    prec,
+                )
+            }
+            op => {
+                let helper = match op {
+                    LogicalOperator::And => "_js_and",
+                    LogicalOperator::Or => "_js_or",
+                    LogicalOperator::Coalesce => "_js_coalesce",
+                };
+                let code = if right.pure {
+                    format!("{helper}_value({}, {})", left.code, right.code)
+                } else {
+                    let lambda = if binds.is_empty() {
+                        "lambda".to_string()
+                    } else {
+                        format!("lambda {}", binds.join(", "))
+                    };
+                    format!("{helper}({}, {lambda}: {})", left.code, right.code)
+                };
+                // The value is one of the two operands (J87: so is what it proves). J91-3
+                // (#341): `a ?? b` is `a` only where `a` is neither `null` nor `undefined`, so
+                // what `a` is when defined, met with `b`.
+                let both = if op == LogicalOperator::Coalesce && !left.top {
+                    let defined = left.fact().defined().unwrap_or_default();
+                    Py::atom("")
+                        .with_fact(Some(&defined))
+                        .meet_into(&right, Py::atom(code))
+                } else {
+                    left.meet_into(&right, Py::atom(code))
+                };
+                Py {
+                    is_bool: false,
+                    ..both
+                }
+            }
+        }
+    }
+
+    /// J105-OP1: ToBoolean of a tested value (`op:truthy`). The operator's unguarded row is the
+    /// lowering's own code (`truthy`: a proven boolean, string or number named once natively, else
+    /// `_js_truthy`), so today's text stays; a more specific row (a host override) is written by
+    /// the dictionary, and a `refuse` row refuses the test.
+    pub(super) fn truthy(&mut self, value: Py, e: &Expression<'_>) -> Py {
+        match self.pick_op("truthy", &[(&value, Some(e))], e.span()) {
+            rows::OpPick::None | rows::OpPick::Base(_) => truthy(value),
+            rows::OpPick::Row(row) => self.write_op(row, vec![value], e.span()),
+        }
+    }
+
+    pub(super) fn unary(&mut self, u: &UnaryExpression<'_>) -> Py {
+        self.note_typeof_builtin(u); // J105-G1C (row 1, `reflect_values.rs`)
+        match u.operator {
+            UnaryOperator::LogicalNot => {
+                self.allow_async_read(&u.argument);
+                let value = self.peek(&u.argument);
+                let value = self.truthy(value, &u.argument);
+                Py::boolean(format!("not {}", value.at(NOT)), NOT)
+            }
+            UnaryOperator::UnaryNegation => {
+                // J86: only a non-zero literal is negated in place; anything else may be 0 (whose
+                // negation is -0, which only a float holds) or a BigInt, so `_js_neg`.
+                if !matches!(strip(&u.argument), Expression::NumericLiteral(n) if n.value != 0.0) {
+                    let value = self.expr(&u.argument);
+                    let optimistic = value.top;
+                    // J103-UX2 (e6): the negation of a proven BigInt is a fresh BigInt (`-1n`), so
+                    // a bitwise operator with it takes the BigInt helper (`big_bitwise`).
+                    if value.is_bigint && !optimistic {
+                        return Py {
+                            is_big: true,
+                            is_bigint: true,
+                            pure: value.pure,
+                            ..Py::atom(format!("_js_neg({})", value.code))
+                        };
+                    }
+                    let negated = Py {
+                        is_num: value.is_num,
+                        is_double: true,
+                        pure: value.pure,
+                        canon: true,
+                        ..Py::atom(format!("_js_neg({})", value.code))
+                    };
+                    return if optimistic {
+                        negated.with_fact(None)
+                    } else {
+                        negated
+                    };
+                }
+                // Negating a double is exact, so normalising the operand is enough.
+                let value = js_num(self.expr(&u.argument));
+                // J91-1: the negation of a non-zero int literal below 2**53 is a safe int.
+                let is_int = value.is_int;
+                // J105-FX1 row 3: and of a literal Python spells as a float (`0.5`, `1e+21`) a
+                // float (`-0.5`), as J89-3 proves the literal itself: `n * -0.5` is native as
+                // `n * 0.5` is.
+                Py {
+                    is_num: true,
+                    is_double: true,
+                    is_int,
+                    is_f64: value.is_f64,
+                    pure: value.pure,
+                    ..Py::new(format!("-{}", value.at(UNARY)), UNARY)
+                }
+            }
+            UnaryOperator::Typeof => {
+                // J105-NG1: `typeof self`, a global Node does not define: `'undefined'`, nothing read.
+                if let Expression::Identifier(id) = strip(&u.argument)
+                    && id.name == "self"
+                    && self.is_host_global("self")
+                {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("undefined"))
+                    };
+                }
+                // ADLC B3 (#27), R2.22: `typeof structuredClone` / `typeof globalThis.structuredClone`.
+                if self.is_structured_clone(&u.argument) {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("function"))
+                    };
+                }
+                // J105-SY1 (row 1): `typeof` of a name only an ambient namespace binds (an
+                // unbound name), which JS answers without reading it.
+                // J105-MO1 (C01): `typeof module` in an ES module, which has no `module`.
+                // J105-SCX (MOR f13): `typeof x` where every binding of `x` is a block's out of
+                // reach and Node has no global `x`: an unresolvable reference, `"undefined"`.
+                if let Expression::Identifier(id) = strip(&u.argument)
+                    && ((self.ambient.contains(id.name.as_str())
+                        && !self.is_scoped(id.name.as_str())
+                        && !self.globals.contains_key(id.name.as_str())
+                        && !self.classes.contains_key(id.name.as_str()))
+                        || self.free_cjs_global(id.name.as_str(), id.span.start)
+                        || self.undeclared_global(id.name.as_str(), id.span.start))
+                {
+                    return Py {
+                        is_str: true,
+                        pure: true,
+                        ..Py::atom(py_str("undefined"))
+                    };
+                }
+                let value = self.expr(&u.argument);
+                // J105-FM2b row 1: `typeof o.m` / `typeof o?.m`, `m` named like a method, read
+                // through `_js_get`: a method answers `function` without being read as a value
+                // (yaml's `typeof value?.toJSON === 'function'`).
+                if let Some(name) = member_name(&u.argument)
+                    && let Some(rest) = value
+                        .code
+                        .strip_prefix("_js_get(")
+                        .map(|r| ("_js_typeof_get(", r))
+                        .or_else(|| {
+                            value
+                                .code
+                                .strip_prefix("_js_opt_get(")
+                                .map(|r| ("_js_typeof_opt_get(", r))
+                        })
+                    && rest.1.ends_with(&format!(", {})", py_str(name)))
+                    && one_expression(&rest.1[..rest.1.len() - 1])
+                    && is_js_method_name(name)
+                        | is_method_row(name)
+                        | self.is_class_method_name(name)
+                {
+                    return Py {
+                        is_str: true,
+                        ..Py::atom(format!("{}{}", rest.0, rest.1))
+                    };
+                }
+                Py {
+                    is_str: true,
+                    ..Py::atom(format!("_js_typeof({})", value.code))
+                }
+            }
+            // J103-U6 (B4): `~x`, ToInt32 and its complement (`_js_bnot`); a proven BigInt's
+            // complement exactly (`_js_big_not`).
+            UnaryOperator::BitwiseNot => {
+                let value = self.expr(&u.argument);
+                if value.top {
+                    return Py::atom(format!("_js_bnot({})", value.code)).with_fact(None);
+                }
+                if value.is_bigint {
+                    return Py {
+                        is_big: true,
+                        is_bigint: true,
+                        ..Py::atom(format!("_js_big_not({})", value.code))
+                    };
+                }
+                Py {
+                    is_int: true,
+                    ..returned(Ret::Num, format!("_js_bnot({})", value.code))
+                }
+            }
+            // J94-8: `delete o[k]` / `delete o.k` (no optional chain): `_js_delete`, the own key of
+            // a plain object removed (true, there or not); anything else is outside the subset.
+            UnaryOperator::Delete => match strip(&u.argument) {
+                Expression::ComputedMemberExpression(m) if !m.optional => {
+                    let object = self.expr(&m.object);
+                    let key = self.expr(&m.expression);
+                    let helper = self.write_helper("_js_delete", u.span.start);
+                    Py::boolean(format!("{helper}({}, {})", object.code, key.code), ATOM)
+                }
+                Expression::StaticMemberExpression(m) if !m.optional => {
+                    let object = self.expr(&m.object);
+                    let key = py_str(m.property.name.as_str());
+                    let helper = self.write_helper("_js_delete", u.span.start);
+                    Py::boolean(format!("{helper}({}, {key})", object.code), ATOM)
+                }
+                _ => self.refuse(u.span, "delete of anything but a member"),
+            },
+            // J105-OP1: `+x` (ToNumber, `op:unary+`) and `void x` (`x` evaluated, then
+            // `undefined`, `op:void`) are the dictionary's operator rows; with none holding, the
+            // site is refused as before (`operator +`, `operator void`).
+            UnaryOperator::UnaryPlus | UnaryOperator::Void => {
+                let op = if u.operator == UnaryOperator::Void {
+                    "void"
+                } else {
+                    "unary+"
+                };
+                let value = self.expr(&u.argument);
+                match self.pick_op(op, &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => {
+                        let construct = format!("operator {}", u.operator.as_str());
+                        self.refuse(u.span, construct)
+                    }
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                        self.write_op(row, vec![value], u.span)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// `value` as a JS double holds it (SUBSET.md, Numbers): wrapped in `_js_num` unless it already is.
+pub(super) fn js_num(value: Py) -> Py {
+    if value.is_double || value.is_str {
+        value
+    } else {
+        Py {
+            is_num: value.is_num,
+            is_double: true,
+            pure: value.pure,
+            ..Py::atom(format!("_js_num({})", value.code))
+        }
+    }
+}
+
+/// `left <op> right` for `+ - * / %`, from lowered operands (shared by `a op b` and `a op= b`).
+/// J87: the result of an optimistic operand is optimistic (`types::Fact::top`).
+pub(super) fn arith(op: BinaryOperator, left: Py, right: Py) -> Py {
+    let optimistic = left.top || right.top;
+    let result = arith_of(op, left, right);
+    if optimistic {
+        result.with_fact(None)
+    } else {
+        result
+    }
+}
+
+fn arith_of(op: BinaryOperator, left: Py, right: Py) -> Py {
+    use BinaryOperator as Op;
+    if let Some(fast) = f64_arith(op, &left, &right) {
+        return fast;
+    }
+    // J91-1 (#341): two indices (each an int in `[0, 2**52]`) add to an int within 2**53 and
+    // subtract to one within 2**52 of zero: the exact result is a double's exact int, so it is
+    // JS's, and Python's int arithmetic is the whole lowering (no `_js_num`). Not for an
+    // optimistic operand (`arith` re-marks the result optimistic, as for any other).
+    if left.is_idx && right.is_idx && !left.top && !right.top {
+        let (sym, prec) = match op {
+            Op::Addition => ("+", ADD),
+            Op::Subtraction => ("-", ADD),
+            _ => ("", 0),
+        };
+        if !sym.is_empty() {
+            return Py {
+                is_num: true,
+                is_double: true,
+                is_int: true,
+                pure: left.pure && right.pure,
+                ..Py::new(
+                    format!("{} {sym} {}", left.at(prec), right.at(prec + 1)),
+                    prec,
+                )
+            };
+        }
+    }
+    match op {
+        // J105-FX3 row 4 (OPR M1, the general part): an operand not proven a number (a string,
+        // `null`, `undefined`, a Set member, an `any` local) goes through `_js_sub`: ToNumeric of
+        // each side, left first, two BigInts exactly, a BigInt and a number JS's catchable
+        // TypeError, else the difference of the two doubles int-when-exact. Python's own `-`
+        // raised a TypeError no JS `catch` meant (`"12" - 1`), or answered what JS does not
+        // (`True - 1`, a Set difference). An operand proven a number or a BigInt, or answered by an
+        // arithmetic helper (`_js_mul(...)`: a number or a BigInt), keeps Python's `-`, which
+        // `_JsBigInt`'s `__sub__` makes exact or JS's TypeError for a BigInt. The
+        // answer keeps the facts `_js_num(a - b)` had (a number), so nothing that reads it is
+        // lowered differently; two unproven BigInts subtract to a BigInt as they did before.
+        Op::Subtraction if !(numeric(&left) && numeric(&right)) => Py {
+            is_num: true,
+            is_double: true,
+            canon: true,
+            ..Py::atom(format!("_js_sub({}, {})", left.code, right.code))
+        },
+        Op::Subtraction => {
+            let (left, right) = (js_num(left), js_num(right));
+            rounded(format!("{} - {}", left.at(ADD), right.at(ADD + 1)))
+        }
+        // J103-U2: two BigInts (each `isinstance` of `_JsBigInt`): `_js_add` answers a fresh
+        // `_JsBigInt` itself (its J103-D7 branch for two exact ones, `_js_bigint_operands` for a
+        // subclass), so the sum is `big`. Two exact ones (`big`): that branch inline,
+        // `_JsBigInt(a.value + b.value)`, the operand of `_JsBigInt(<name or integer>)` read as
+        // itself (what `.value` of it is).
+        Op::Addition if left.is_bigint && right.is_bigint && !left.top && !right.top => {
+            let code = if left.is_big && right.is_big {
+                format!("_JsBigInt({} + {})", big_value(&left), big_value(&right))
+            } else {
+                format!("_js_add({}, {})", left.code, right.code)
+            };
+            Py {
+                is_big: true,
+                is_bigint: true,
+                pure: false,
+                ..Py::atom(code)
+            }
+        }
+        Op::Addition => {
+            if left.is_num && right.is_num {
+                let (left, right) = (js_num(left), js_num(right));
+                rounded(format!("{} + {}", left.at(ADD), right.at(ADD + 1)))
+            } else if left.is_str && right.is_str {
+                // J86: a lead surrogate ending `left` and a trail surrogate starting `right` form
+                // one character in JS; `_js_cat` joins them unless either end is known safe.
+                let code = if left.safe_end || right.safe_start {
+                    format!("{} + {}", left.at(ADD), right.at(ADD + 1))
+                } else {
+                    format!("_js_cat({}, {})", left.code, right.code)
+                };
+                let prec = if code.starts_with("_js_cat(") {
+                    ATOM
+                } else {
+                    ADD
+                };
+                Py {
+                    is_str: true,
+                    safe_start: left.safe_start,
+                    safe_end: right.safe_end,
+                    ..Py::new(code, prec)
+                }
+            } else {
+                // J105-TF2: one operand never a float, `_js_add` never takes its float+float fast
+                // path: every other branch answers through `_js_num`, a string or a BigInt.
+                let raw = may_float(&left) && may_float(&right);
+                Py {
+                    raw_add: raw,
+                    canon: !raw,
+                    ..Py::atom(format!("_js_add({}, {})", left.code, right.code))
+                }
+            }
+        }
+        other => {
+            // J86: `*`, `/`, `%` through the runtime: doubles (with -0, Infinity and NaN where JS
+            // has them) or two BigInts exactly; a mix is the TypeError JS raises.
+            let helper = match other {
+                Op::Multiplication => "_js_mul",
+                Op::Division => "_js_div",
+                _ => "_js_mod",
+            };
+            // J105-TF2: each answers int-when-exact (a fuzz over ints, floats, +-0, NaN, the
+            // infinities and 2^53 found no integral float, `J105-TF2-scripts/canon`).
+            Py {
+                is_num: left.is_num && right.is_num,
+                is_double: true,
+                canon: true,
+                ..Py::atom(format!("{helper}({}, {})", left.code, right.code))
+            }
+        }
+    }
+}
+
+/// J103-U2: the int a `big` value holds, as an operand of `+`: the `x` of `_JsBigInt(x)` when `x`
+/// is a name or an integer literal (the value `.value` would read), else `<value>.value`.
+fn big_value(p: &Py) -> String {
+    if let Some(inner) = p
+        .code
+        .strip_prefix("_JsBigInt(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let digits = inner.strip_prefix('-').unwrap_or(inner);
+        let name = !inner.is_empty()
+            && inner.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !inner.starts_with(|c: char| c.is_ascii_digit())
+            && !crate::pyfmt::is_py_keyword(inner);
+        let int = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit());
+        if name || int && !inner.starts_with('-') {
+            return inner.to_string();
+        }
+        // J103-U3: `_JsBigInt(int(y))`, `y` a name: its `.value` is that `int(y)`.
+        if let Some(arg) = inner.strip_prefix("int(").and_then(|r| r.strip_suffix(')'))
+            && is_name(arg)
+        {
+            return inner.to_string();
+        }
+    }
+    format!("{}.value", p.at(ATOM))
+}
+
+/// J89-3: `left <op> right` for `+ - * /` when both are proven numbers and at least one is a
+/// proven float. Python's float arithmetic is IEEE-754's, and an int within 2**53 (all a proven
+/// number can be) converts to the double it is exactly, so `+`, `-` and `*` are the native
+/// operators and the result is a float. Division is native too, except that a zero divisor
+/// (`0.0`, `-0.0`, or an int 0), where Python raises ZeroDivisionError, takes `_js_div`'s answer (a
+/// signed Infinity or NaN, a float either way): inline when the divisor is a name or a literal (read
+/// twice; both operands are side-effect free there), else through `_js_fdiv`. `%` keeps its helper.
+/// Where the general helpers spell an integral product or quotient as an int, this spells it as a
+/// float: the same JS value, which every runtime helper reads either way (`+` of two floats was
+/// already one, J89-2).
+fn f64_arith(op: BinaryOperator, left: &Py, right: &Py) -> Option<Py> {
+    use BinaryOperator as Op;
+    let num = |p: &Py| p.is_num && p.is_double && !p.top;
+    if !(num(left) && num(right) && (left.is_f64 || right.is_f64)) {
+        return None;
+    }
+    let simple = |p: &Py| {
+        let c = p.code.as_str();
+        p.pure
+            && !c.is_empty()
+            && (c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                && !c.starts_with(|ch: char| ch.is_ascii_digit())
+                || c.parse::<f64>().is_ok())
+    };
+    let (code, prec) = match op {
+        Op::Addition => (format!("{} + {}", left.at(ADD), right.at(ADD + 1)), ADD),
+        Op::Subtraction => (format!("{} - {}", left.at(ADD), right.at(ADD + 1)), ADD),
+        Op::Multiplication => (format!("{} * {}", left.at(MUL), right.at(MUL + 1)), MUL),
+        Op::Division => match right.code.parse::<f64>() {
+            Ok(divisor) if divisor != 0.0 => {
+                (format!("{} / {}", left.at(MUL), right.at(MUL + 1)), MUL)
+            }
+            _ if simple(right) && left.pure => (
+                format!(
+                    "{l} / {r} if {r} else _js_div({lc}, {r})",
+                    l = left.at(MUL),
+                    r = right.code,
+                    lc = left.code
+                ),
+                TERNARY,
+            ),
+            _ => (format!("_js_fdiv({}, {})", left.code, right.code), ATOM),
+        },
+        _ => return None,
+    };
+    Some(Py {
+        is_num: true,
+        is_double: true,
+        is_f64: true,
+        pure: left.pure && right.pure,
+        ..Py::new(code, prec)
+    })
+}
+
+/// J105-FX1 row 5: a value `f64_arith` proves a float, back in the number model's int-when-exact
+/// spelling where it leaves a function (`return`, an arrow's expression body). Inside a function
+/// the native float stands, so the fast arithmetic and its loops are unchanged; a caller (a Python
+/// host above all: `86400000 * y` was `31557600000.0` where Node answers `31557600000`) reads the
+/// value every general helper would have answered (`_js_double_out`: an integral finite value
+/// within 2^53 an `int`, -0 a float). A literal is spelled as it stands: one Python spells as a
+/// float is not integral (`0.75`), -0, or past 2^53 (`1e+21`), and `_js_double_out` keeps each.
+/// The answer is a proven number, no longer a proven float. J105-FX2 row 3: an element of an array
+/// literal and a value of an object literal too (`[z + 0.5]`, `{ v: a * 1.5 }`), which a Python
+/// caller reads as they stand.
+pub(super) fn f64_out(value: Py) -> Py {
+    if !value.is_f64 || value.top || value.code.parse::<f64>().is_ok() {
+        return value;
+    }
+    Py {
+        is_num: true,
+        is_double: true,
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        canon: true,
+        ..Py::atom(format!("_js_double_out({})", value.code))
+    }
+}
+
+/// J105-TF2X (TF2R M1): `f64_out` of a proven float (`type(v) is float`) where a walrus may bind
+/// (`exit_walrus`): `(_js_f if not (_js_f := v).is_integer() else _js_double_out(_js_f))`. A
+/// non-integral float, NaN or an infinity (`is_integer()` false) leaves as it is with no call;
+/// an integral one takes `_js_double_out`'s own test (the int, or -0 and a float past 2^53).
+pub(super) fn f64_walrus(value: Py) -> Py {
+    if value.code.parse::<f64>().is_ok() {
+        return value;
+    }
+    Py {
+        is_num: true,
+        is_double: true,
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        canon: true,
+        ..Py::atom(format!(
+            "(_js_f if not (_js_f := {}).is_integer() else _js_double_out(_js_f))",
+            value.code
+        ))
+    }
+}
+
+/// J105-FX3: a read of a binding that may hold a float (`Assume::maybe_float`), int-when-exact at
+/// the cost of one `type` test for an int: `s if type(s) is not float else _js_double_out(s)`.
+pub(super) fn name_out(value: Py) -> Py {
+    let c = value.code.clone();
+    Py {
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        is_num: value.is_num,
+        is_double: value.is_double,
+        canon: true,
+        ..Py::new(
+            format!("{c} if type({c}) is not float else _js_double_out({c})"),
+            TERNARY,
+        )
+    }
+}
+
+/// J105-FX3: a value that may be an integral float the number model spells as an int, not a
+/// proven float (`f64_out` handles those), int-when-exact where a Python caller reads it as it
+/// stands, through `_js_double_out(...)`: a `_js_add(l, r)` both of whose operands may be floats
+/// (`raw_add`: `(a: number, b: number) => a + b` in a nested arrow, whose float+float fast path
+/// answers the native sum `1.0`), `Math.max` / `Math.min` (`_js_max(...)`, which answer the
+/// argument itself) and a Float64Array element read (`_js_ta_get(...)`, J105-EXX). A string, or
+/// anything else `_js_double_out` does not change, passes through it as it is.
+pub(super) fn maybe_float_out(value: Py) -> Py {
+    // J105-TF2: an answer proven `canon` (a `Math.max` of canonical arguments) needs no wrap.
+    if value.top
+        || value.canon
+        || value.is_f64
+        || value.is_int
+        || value.is_str
+        || value.is_bool
+        || value.is_list
+        || value.is_map
+        || value.is_bigint
+        || value.is_dict
+    {
+        return value;
+    }
+    let c = value.code.as_str();
+    let extreme = (c.starts_with("_js_max(") || c.starts_with("_js_min(")) && balanced_call(c);
+    // J105-EXX (EXR M1): an element of a Float64Array (`_js_ta_get`, a float or `undefined`,
+    // which `_js_double_out` passes through): a Python caller reads `1` where Node answers 1.
+    let typed_read = c.starts_with("_js_ta_get(") && balanced_call(c);
+    if !(value.raw_add || extreme || typed_read) {
+        return value;
+    }
+    // J105-FX4: the inline guarded add (J90-P6, `hot`: `(a + b if type(a) is int and ... else
+    // _js_add(a, b))`) answers an exact int on its first arm (two ints within 2^52), so only its
+    // fallback is wrapped, and the common int case calls nothing more.
+    let code = match guarded_add_fallback(c) {
+        Some(at) => format!(
+            "{} else _js_double_out({}))",
+            &c[..at],
+            &c[at + " else ".len()..c.len() - 1]
+        ),
+        None => format!("_js_double_out({c})"),
+    };
+    Py {
+        is_num: value.is_num,
+        is_double: value.is_double,
+        is_finite: value.is_finite,
+        no_null: value.no_null,
+        no_undef: value.no_undef,
+        pure: value.pure,
+        canon: true,
+        ..Py::atom(code)
+    }
+}
+
+/// J105-FX3 row 4: `p` is a number or a BigInt: proven one, or the answer of an arithmetic helper
+/// (ToNumeric of its operands: `_js_mul(...)`, ...). Python's `-` on two such is JS's (`_js_num` of
+/// a number, `_JsBigInt.__sub__` for a BigInt, a mix its TypeError).
+pub(super) fn numeric(p: &Py) -> bool {
+    if p.top {
+        return false;
+    }
+    let c = p.code.as_str();
+    p.is_num
+        || p.is_bigint
+        || [
+            "_js_mul(", "_js_div(", "_js_mod(", "_js_sub(", "_js_pow(", "_js_neg(",
+        ]
+        .iter()
+        .any(|h| c.starts_with(h) && balanced_call(c))
+}
+
+/// J105-FX3: `p` may be a float at run time: it is proven nothing else (an int, a string, ...),
+/// and it is not an integer literal.
+pub(super) fn may_float(p: &Py) -> bool {
+    !(p.is_int
+        || p.is_str
+        || p.is_bool
+        || p.is_list
+        || p.is_map
+        || p.is_bigint
+        || p.is_dict
+        || p.is_null
+        || p.is_undef
+        || is_int_literal(&p.code))
+}
+
+pub(super) fn is_lead(unit: u16) -> bool {
+    (0xd800..=0xdbff).contains(&unit)
+}
+
+pub(super) fn is_trail(unit: u16) -> bool {
+    (0xdc00..=0xdfff).contains(&unit)
+}
+
+/// The result of `+` or `-` on two doubles, rounded to a double as JS does.
+/// J91-1 (#341): a length (of a proven list, `len`; of a proven `str`, its UTF-16 units) is an index
+/// (`types::IDX_MAX`, 2**52). A list of n items holds n pointers (8n bytes) and a `str` of n code
+/// points at least n bytes, so a list past 2**52 items would need 32 PiB and a `str` past 2**51
+/// code points (2**52 units) 2 PiB, in one object: the largest single-image machines address under
+/// 2**47 bytes of memory (and no CPython build runs where a process can hold 2**51 bytes).
+pub(super) fn len_idx(value: Py) -> Py {
+    Py {
+        is_int: true,
+        is_idx: true,
+        ..value
+    }
+}
+
+/// J103-U6 (B4): a whole numeric literal in Int32 range, which ToInt32 leaves as it is.
+fn int32_literal(value: f64) -> Option<i64> {
+    (value.fract() == 0.0 && (-2_147_483_648.0..2_147_483_648.0).contains(&value))
+        .then_some(value as i64)
+}
+
+/// J103-U6 (B4): a bitwise operator with an operand proven a BigInt (`types::Fact::bigint`): the
+/// BigInt helper, which answers a fresh `_JsBigInt` (two BigInts) or throws JS's TypeError (a BigInt
+/// and anything else; `>>>` always). An operand from a round that has not proven it yet
+/// (`top`) leaves the answer optimistic. None when neither operand is a proven BigInt.
+pub(super) fn big_bitwise(helper: &str, left: &Py, right: &Py) -> Option<Py> {
+    let code = format!("{helper}({}, {})", left.code, right.code);
+    if left.top || right.top {
+        return Some(Py::atom(code).with_fact(None));
+    }
+    (left.is_bigint || right.is_bigint).then(|| Py {
+        is_big: true,
+        is_bigint: true,
+        ..Py::atom(code)
+    })
+}
+
+fn rounded(code: String) -> Py {
+    Py {
+        is_num: true,
+        is_double: true,
+        canon: true,
+        ..Py::atom(format!("_js_num({code})"))
+    }
+}
+
+/// ToBoolean as the lowering writes it: the `op:truthy` row's meaning, with a proven boolean, string
+/// or number named once tested natively (both languages agree there) and `_js_truthy` otherwise.
+pub(super) fn truthy(value: Py) -> Py {
+    if value.is_bool {
+        value
+    } else if value.is_str {
+        // J87: a proven `str` is falsy exactly when empty, in both languages.
+        Py::boolean(format!("{} != \"\"", value.at(CMP + 1)), CMP)
+    } else if value.is_num && value.pure && !value.top && value.prec == ATOM {
+        // J90-P3: a proven number named once (a name, an element read): falsy exactly when it is
+        // `0`, `-0` or NaN (`x == x` is false only for NaN).
+        Py::boolean(format!("{c} != 0 and {c} == {c}", c = value.code), AND)
+    } else {
+        Py::boolean(format!("_js_truthy({})", value.code), ATOM)
+    }
+}
