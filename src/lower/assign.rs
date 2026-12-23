@@ -229,7 +229,7 @@ impl<'s> Lowerer<'s> {
                 self.note_float(name, &a.right, &right);
                 self.bind(name, right.fact().shallow());
                 let write = format!("({x} := {})", right.code);
-                return Py::atom(kept_or(a.operator, &x, &x, &write));
+                return Py::atom(self.kept_or(a, &target, &x, &x, &write));
             }
             _ => {
                 let right = self.expr(&a.right);

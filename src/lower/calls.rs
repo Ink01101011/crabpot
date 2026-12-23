@@ -1589,6 +1589,7 @@ impl<'s> Lowerer<'s> {
                 // runs the same per-element test as the general lowering otherwise.
                 if fused == "method.every"
                     && !class_method
+                    && self.other_truth(&Py::boolean("", ATOM), c.span).is_none()
                     && let Some(test) = c.arguments[0]
                         .as_expression()
                         .and_then(|e| self.every_test(e))
@@ -1699,6 +1700,10 @@ impl<'s> Lowerer<'s> {
                         }));
                     }
                     return result;
+                }
+                // J105-LMX1: from here the helper tests what the callback answers, by the core's `op:truthy` row.
+                if let Some(refused) = self.untested_callback(method, c.span) {
+                    return refused;
                 }
                 // J91-3 (#341): these read or change the receiver in place (`Seal::Use`).
                 // J103-U3: and `sort`, which reorders it in place (its comparator is handed

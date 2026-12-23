@@ -646,6 +646,12 @@ impl Lowerer<'_> {
             let construct = format!("argument count for {}", call.phrase.counted(call.position));
             return self.refuse(call.span, construct);
         }
+        // J105-LMX1
+        if let Some(name) = row.helper().strip_prefix("_js_m_")
+            && let Some(refused) = self.untested_callback(name, call.span)
+        {
+            return refused;
+        }
         if let Some(warn) = &row.warn {
             self.rows.warnings.push((call.span, warn.clone()));
         }

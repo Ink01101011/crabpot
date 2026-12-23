@@ -1346,7 +1346,9 @@ the base `_js_in` and `_js_delete` test for:
   asks the row (J105-LM5d, `truth_row`): a condition, `?:`, `!`, the left operand of `&&` / `||`, the answer of an
   inlined `filter`, `some` or `every` callback. The core's `_js_and` / `_js_or` test with `_js_truthy` themselves, so with
   another row the operator is written inline (`(b if <row>(t := a) else t)`), and refused where Python allows no walrus or the host also has a row of the operator that does not hold there.
-  Out of a row's reach: a runtime helper that tests what a callback it was given answers (`xs.filter(f)`, `find`).
+  J105-LMX1: so does the target of `||=` and `&&=`. A runtime helper that tests what a callback answers (`filter`,
+  `find`, `findIndex`, `some`, `every` of a callback not inlined) tests by the core's row: where a host's row holds for a
+  value of any type, the call is refused. A Proxy trap's answer and an iterator's `done` stay the runtime's own.
 - **Core rows** (`dictionary/ecma/operator.toml`, 11): `op.loose-eq` / `op.loose-ne` (`_js_loose_eq`,
   `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`
   (`_js_pos`); `op.void` (`emit = "value"`, `_JS_UNDEFINED`); `op.truthy` (`_js_truthy`).

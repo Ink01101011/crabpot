@@ -834,6 +834,30 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-LMX1: the refusal of a call of the array method `name` whose helper tests what the callback answers by
+    /// the core's row, where the host has another for such a value.
+    pub(super) fn untested_callback(&mut self, name: &str, span: Span) -> Option<Py> {
+        if !TESTS_CALLBACK.contains(&name) {
+            return None;
+        }
+        let row = self.other_truth(&Py::atom(""), span)?;
+        let construct = format!(
+            ".{name} (its helper tests what the callback answers, not by the row {})",
+            row.id
+        );
+        Some(self.refuse(span, construct))
+    }
+
+    /// J105-LMX1: `truth_row` for a value no expression of the source writes (what a callback answers).
+    pub(super) fn other_truth(&mut self, value: &Py, span: Span) -> Option<&'static Meaning> {
+        let is_core =
+            |row: &Meaning| row.status == Status::Verified && row.helper() == "_js_truthy";
+        if dictionary::active().rows_of("op:truthy").all(is_core) {
+            return None;
+        }
+        self.truth_row(value, None, span)
+    }
+
     /// J105-OP1: ToBoolean of a tested value as a Python bool: `truth_row`'s row, or the core's (`truthy`: a
     /// proven boolean, string or number named once natively, else `_js_truthy`).
     pub(super) fn truthy(&mut self, value: Py, e: &Expression<'_>) -> Py {
@@ -1030,6 +1054,9 @@ impl<'s> Lowerer<'s> {
         }
     }
 }
+
+/// J105-LMX1: the array methods whose runtime helper tests what the callback answers (`_js_truthy(callback(..))`).
+const TESTS_CALLBACK: [&str; 5] = ["every", "some", "find", "findIndex", "filter"];
 
 /// J105-LM5: an operand of an operator whose answer has one type whatever the operand is (`instanceof` a
 /// boolean, `typeof` a string): an operand still optimistic does not make the answer so (`write_op`).
@@ -1558,5 +1585,28 @@ pub(super) fn truthy(value: Py) -> Py {
         Py::boolean(format!("{c} != 0 and {c} == {c}", c = value.code), AND)
     } else {
         Py::boolean(format!("_js_truthy({})", value.code), ATOM)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TESTS_CALLBACK;
+
+    /// The premise of `TESTS_CALLBACK`, read from the runtime's text.
+    #[test]
+    fn the_helpers_that_test_a_callback_are_named() {
+        let mut found = Vec::new();
+        let mut def = "";
+        for line in crate::runtime_single().lines() {
+            if let Some(head) = line.strip_prefix("def ") {
+                def = head.split('(').next().unwrap();
+            } else if line.contains("_js_truthy(callback(") {
+                found.push(def.trim_start_matches("_js_m_"));
+            }
+        }
+        found.sort_unstable();
+        let mut named = TESTS_CALLBACK.to_vec();
+        named.sort_unstable();
+        assert_eq!(found, named);
     }
 }
