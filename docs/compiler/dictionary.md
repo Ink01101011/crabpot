@@ -71,7 +71,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `id` | string, `[A-Za-z0-9][A-Za-z0-9_.:-]*` | always | Stable name of the row. Unique in the effective dictionary (all layers). Convention: `<group>.<name>` (`math.round`, `method.split`, `global.parseInt`, `op.loose-eq.same-string`). | (none: the JS name was the key) |
 | `js` | string, grammar below | always | The JS phrase this row means. | the name columns |
 | `when` | inline table (section 3) | no | The guard: when this meaning applies. Omitted = always (for its `js`). | none (code) |
-| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1). | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
+| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
 | `emit` | `"call"` \| `"value"` \| `"binop"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
 | `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). The last four are J105-LM0a's (section 2.7, R1). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
@@ -342,6 +342,12 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   literal is a load error naming the rule. A negative literal is written in parentheses
   (`(-9007199254740991)`), as the lowering writes `Number.MIN_SAFE_INTEGER`, so `(-1) ** 2` stays
   `1`. That the value equals Node's is the row's proof: each case compares the answer.
+- **C — class loanword.** `py` may name a runtime class `_Js<Name>` (`_Js[A-Z][A-Za-z0-9]*`:
+  `_JsMap`, `_JsBigInt`) for an `emit = "call"` row at `position = "new"` or `"call"` (a statement
+  included): the site calls the class with its arguments (`BigInt(5)` is `_JsBigInt(5)`,
+  `new WeakSet(xs)` is `_JsWeakSet(xs)`), as a helper row calls its helper. The runtime must define
+  the class (the "every py is defined" rule of 2.1 covers it); at any other position or `emit`, a class
+  is a load error.
 
 ---
 

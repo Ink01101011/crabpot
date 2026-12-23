@@ -723,6 +723,14 @@ fn helper_name(s: &str) -> bool {
     false
 }
 
+/// J105-LM0a (C): `_Js[A-Z][A-Za-z0-9]*`, a runtime class's name (spec 2.7).
+fn class_name(s: &str) -> bool {
+    s.strip_prefix("_Js").is_some_and(|rest| {
+        rest.starts_with(|c: char| c.is_ascii_uppercase())
+            && rest.chars().all(|c| c.is_ascii_alphanumeric())
+    })
+}
+
 /// J105-LM0a (X1): `py` is written as a decimal or float literal: `-`? digits, then `.` digits
 /// and/or an exponent (`e`, a sign, digits) optional.
 pub fn is_numeric_literal(s: &str) -> bool {
@@ -1188,6 +1196,22 @@ fn check_meaning(
                 )));
             }
             check_numeric_literal(py).map_err(|e| row(format!("py {py:?}: {e}")))?;
+        }
+        // J105-LM0a (C): a runtime class (`_JsMap`, `_JsBigInt`), called or constructed with the
+        // site's arguments.
+        Some(py) if class_name(py) => {
+            let called = matches!(
+                guard.position,
+                Some(Position::Call | Position::Statement | Position::New)
+            );
+            if emit != Emit::Call || !called {
+                return Err(row(format!(
+                    "py {py:?}: a runtime class is for emit = \"call\" rows at position = \"call\" or \"new\""
+                )));
+            }
+            if !defined.contains(py.as_str()) {
+                return Err(row(format!("py {py:?} is not defined by the runtime")));
+            }
         }
         Some(py) => {
             if !helper_name(py) {

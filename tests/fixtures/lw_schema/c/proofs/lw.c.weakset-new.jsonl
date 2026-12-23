@@ -1,0 +1,7 @@
+{"id": "empty-list", "program": "const s = new WeakSet([]); result = typeof s;"}
+{"id": "holds", "program": "const k = {}; const s = new WeakSet([k]); result = [s.has(k), s.has({})];"}
+{"id": "null", "program": "const s = new WeakSet(null); result = s.has({});"}
+{"id": "undefined", "program": "const s = new WeakSet(undefined); result = s.has({});"}
+{"id": "primitive-item", "program": "let r: unknown = 'none'; try { new WeakSet([1]); } catch (e) { r = (e as Error).name; } result = r;"}
+{"id": "not-iterable", "program": "let r: unknown = 'none'; try { new WeakSet(5 as unknown as object[]); } catch (e) { r = (e as Error).name; } result = r;"}
+{"id": "off-no-argument", "program": "const s = new WeakSet(); result = s.has({});", "guard": false, "note": "no argument: the core row answers"}

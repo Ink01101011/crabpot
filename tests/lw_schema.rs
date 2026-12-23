@@ -345,3 +345,72 @@ fn x1_load_rules() {
         "{err}"
     );
 }
+
+// ---- C: a runtime class `_Js<Name>` as `py` ------------------------------------------------------
+
+#[test]
+fn c_class_loanword_rows_pass_their_proofs() {
+    rows_pass("c", 3);
+}
+
+/// The site calls the class with the site's arguments; the BigInt row writes the lowering's own
+/// bytes for `BigInt(<int>)` (`_JsBigInt(5)`), and its answer's facts let `+` add the values.
+#[test]
+fn c_the_site_calls_the_class() {
+    let dir = copy("c", "c-bytes");
+    let host = stamped_host(&dir);
+    let source = "export const a = BigInt(5);\nexport const b = new WeakSet([]);\nexport const c = new SyntaxError(\"x\");\nexport const d = a + BigInt(2);\n";
+    let py = compile(source, host).unwrap();
+    for line in [
+        "a: _JsAny = _JsBigInt(5)",
+        "b: _JsAny = _JsWeakSet([])",
+        "c: _JsAny = _JsSyntaxError(\"x\")",
+        "d: _JsAny = _JsBigInt(a.value + 2)",
+    ] {
+        assert!(py.contains(line), "{line}\n{py}");
+    }
+    let core = compile(source, Arc::default()).unwrap();
+    for line in [
+        "a: _JsAny = _JsBigInt(5)",
+        "b: _JsAny = _js_weak_set_new([])",
+        "c: _JsAny = _js_make_syntax_error(\"x\")",
+    ] {
+        assert!(core.contains(line), "{line}\n{core}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The load rules of a class `py` (spec 2.7 C).
+#[test]
+fn c_load_rules() {
+    let row = |js: &str, when: &str, emit: &str, py: &str| {
+        one_row(&format!(
+            "js = \"{js}\"\nwhen = {{ {when} }}\nemit = \"{emit}\"\npy = \"{py}\"\narity = [0, 1]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    row("LwThing", "position = \"new\"", "call", "_JsMap").unwrap();
+    row("LwThing", "position = \"call\"", "call", "_JsMap").unwrap();
+    row("LwThing", "position = \"statement\"", "call", "_JsMap").unwrap();
+    let rule = "py \"_JsMap\": a runtime class is for emit = \"call\" rows at position = \"call\" or \"new\"";
+    let err = row("LwThing", "position = \"value\"", "call", "_JsMap").unwrap_err();
+    assert!(err.ends_with(rule), "{err}");
+    let err = row(
+        "LwThing",
+        "position = \"call\", literal = [{ arg = 0, kind = \"number\" }], arity = [1, 1]",
+        "value",
+        "_JsMap",
+    )
+    .unwrap_err();
+    assert!(err.ends_with(rule), "{err}");
+    let err = row("LwThing", "position = \"new\"", "call", "_JsNoSuchClass").unwrap_err();
+    assert!(
+        err.ends_with("py \"_JsNoSuchClass\" is not defined by the runtime"),
+        "{err}"
+    );
+    // A lower-case name after `_Js` is no class name: the helper-name rule answers as before.
+    let err = row("LwThing", "position = \"new\"", "call", "_Jsmap").unwrap_err();
+    assert!(
+        err.ends_with("is not a runtime helper (_js_..., _js_m_...) or loanword (_JS_...)"),
+        "{err}"
+    );
+}
