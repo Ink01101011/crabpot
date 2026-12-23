@@ -1084,6 +1084,10 @@ impl Lowerer<'_> {
                     .into_iter()
                     .map(|o| if numbers { js_num(o) } else { o });
                 let (l, r) = (parts.next(), parts.next());
+                let py = match (py, &l, &r) {
+                    ("is" | "is not", Some(l), Some(r)) => identity(py, l, r),
+                    _ => py,
+                };
                 match (l, r) {
                     // Python chains comparisons (`a == b == c`), so a comparison's left operand
                     // is parenthesized as its right one is.
@@ -1129,6 +1133,45 @@ impl Lowerer<'_> {
             result
         }
     }
+}
+
+/// J105-LM5d: the operator of an identity test (`py`, `is` or `is not`). Python prints a SyntaxWarning for `is` beside a
+/// constant (`1 is _JS_UNDEFINED`), Node nothing: there `==` (`!=`) answers the same, as no constant equals `None` or
+/// `_JS_UNDEFINED` (which compare by identity).
+pub(super) fn identity(py: &'static str, l: &Py, r: &Py) -> &'static str {
+    match (py, constant_text(&l.code) || constant_text(&r.code)) {
+        ("is not", true) => "!=",
+        (_, true) => "==",
+        (py, false) => py,
+    }
+}
+
+/// The Python text `code` is made of number and string literals and operators only, so CPython may fold it to a
+/// constant (`1`, `-1`, `"a" + "b"`): no name, no keyword (`None` and `True` do not warn), no display.
+fn constant_text(code: &str) -> bool {
+    let mut chars = code.chars().peekable();
+    let mut number = false;
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' | '\'' => {
+                number = false;
+                while let Some(inner) = chars.next() {
+                    if inner == '\\' {
+                        chars.next();
+                    } else if inner == ch {
+                        break;
+                    }
+                }
+            }
+            '[' | '{' => return false,
+            c if c.is_ascii_digit() || c == '.' => number = true,
+            // `1e21`, `1e-7`: the exponent of a number.
+            'e' if number => {}
+            c if c.is_alphanumeric() || c == '_' => return false,
+            _ => number = false,
+        }
+    }
+    !code.is_empty()
 }
 
 /// J105-LM0a (R1): the answer of a row whose `returns` is `undefined`, `bigint` or `proto`, with the

@@ -230,3 +230,32 @@ fn a_host_truth_row_for_one_type_holds_for_that_type() {
         "{code}"
     );
 }
+
+/// Python warns (a SyntaxWarning on stderr) of `is` beside a constant, and Node prints nothing: a literal is
+/// compared with `null` and `undefined` by `==`, anything else by identity as before.
+#[test]
+fn a_literal_is_not_compared_by_identity() {
+    for (body, line) in [
+        ("1 === undefined", "1 == _JS_UNDEFINED"),
+        ("null !== -1", "-1 != None"),
+        ("1e21 === null", "1e21 == None"),
+        ("\"a\" === null", "\"a\" == None"),
+        ("null === \"a\"", "None == \"a\""),
+        (
+            "\"it's \\\" x\" !== undefined",
+            "\"it's \\\" x\" != _JS_UNDEFINED",
+        ),
+        ("typeof 1 === \"undefined\"", "1 == _JS_UNDEFINED"),
+        ("typeof \"a\" !== \"undefined\"", "\"a\" != _JS_UNDEFINED"),
+        // No constant of Python's that warns.
+        ("null === undefined", "None is _JS_UNDEFINED"),
+        ("true === null", "True is None"),
+        ("[1] === null", "[1] is None"),
+        ("`${x}` === null", " is None"),
+        ("x === undefined", "x is _JS_UNDEFINED"),
+        ("typeof x === \"undefined\"", "x is _JS_UNDEFINED"),
+    ] {
+        let (code, _) = compile(body, &[]).unwrap_or_else(|e| panic!("{body}: {e}"));
+        assert!(code.contains(&format!("{line}\n")), "{body}: {code}");
+    }
+}

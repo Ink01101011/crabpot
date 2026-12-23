@@ -114,7 +114,9 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
   `op:==` / `op:!=` it stays a load error: `"1" == 1` holds in JS.
   J105-LM5b (owner ruling Q-LP-3): also `is` and `is not`, Python's identity. Such a row must guard an
   operand as `null` (the type, or a literal of that kind) or `undefined`, the types with one value, which
-  the runtime holds as one object (`None`, `_JS_UNDEFINED`); the other operand may be anything. Without
+  the runtime holds as one object (`None`, `_JS_UNDEFINED`); the other operand may be anything. Beside a
+  number or string literal the site is written `==` / `!=` (J105-LM5d: `1 == _JS_UNDEFINED`): the same answer, without
+  the SyntaxWarning Python prints for `1 is ...`. Without
   that guard it is a load error whatever else is proven: two equal strings or numbers may be two Python
   objects, and `NaN` is the same object as itself.
 - `"not"` (J105-LM5d): the site becomes `not py(operands...)`. For `op:` rows with a helper and

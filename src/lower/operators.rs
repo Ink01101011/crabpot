@@ -419,8 +419,11 @@ impl<'s> Lowerer<'s> {
                     } else {
                         value.code.clone()
                     };
-                    if negate && test == "{} is _JS_UNDEFINED" {
-                        return Py::boolean(format!("{operand} is not _JS_UNDEFINED"), CMP);
+                    if test == "{} is _JS_UNDEFINED" {
+                        let sentinel = Py::atom("_JS_UNDEFINED");
+                        let py = if negate { "is not" } else { "is" };
+                        let py = rows::identity(py, &value, &sentinel);
+                        return Py::boolean(format!("{operand} {py} _JS_UNDEFINED"), CMP);
                     }
                     let code = test.replace("{}", &operand);
                     return if negate {
