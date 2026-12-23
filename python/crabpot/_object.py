@@ -568,7 +568,7 @@ def _js_ob_own(obj, key):
         side = obj._js_side
         if side is not None and key in side.props:
             prop = side.props[key]
-            if not prop.accessor:
+            if not prop.accessor and type(key) is str:
                 prop.value = obj.__dict__.get(key, _JS_UNDEFINED)
             return prop
         if type(key) is str and key in obj.__dict__:
@@ -856,7 +856,7 @@ def _js_ob_get(obj, key, receiver):
             if prop is not None:
                 if prop.accessor:
                     return _JS_UNDEFINED if prop.get is _JS_UNDEFINED else _js_ob_call(prop.get, receiver, ())
-                if kind is _JsObj:
+                if kind is _JsObj or type(key) is _JsSymbol:
                     return prop.value
                 return obj.__dict__.get(key, _JS_UNDEFINED)
         if kind is _JsObj:

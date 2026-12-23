@@ -141,6 +141,12 @@ fn an_errors_other_own_properties() {
     ]);
 }
 
+/// Row 8: a symbol-keyed data property of a compiled class instance keeps its value through a read, a descriptor, freezing and `Object.assign`.
+#[test]
+fn a_symbol_key_on_a_class_instance() {
+    agree(&[fixture!("s01", "mjs"), fixture!("s05", "mjs")]);
+}
+
 /// Row 1: `probe` as a Python host sees it: subclasses of a compiled Error whose `message` getter raises
 /// AttributeError (`host.py`), which `_JsObject.__getattr__` answered `undefined`; a member of the attribute bag
 /// not assigned yet still reads `undefined`.
