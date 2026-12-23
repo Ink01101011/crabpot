@@ -28,23 +28,72 @@ const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
 /// The operators an `emit = "binop"` row may write (spec 2.3).
 const BINOPS: &[&str] = &["==", "!=", "<", "<=", ">", ">=", "+", "-", "*"];
 
-/// J105-OP1: the operators the lowering consults (`op:<operator>`, spec 2.2) and how many operands
-/// each takes. `unary+` is the prefix `+x` (spec 3: a unary operator's operand is `args[0]`),
-/// `truthy` is ToBoolean wherever a value is tested (`if`, `!`, `?:`, a loop's test).
-pub const OPERATORS: &[(&str, usize)] = &[
-    ("==", 2),
-    ("!=", 2),
-    ("unary+", 1),
-    ("void", 1),
-    ("truthy", 1),
+/// J105-OP1: the operators an `op:<operator>` row may name (spec 2.2), how many operands each takes,
+/// and whether the lowering consults its rows. `unary+` is the prefix `+x` (spec 3: a unary
+/// operator's operand is `args[0]`), `truthy` is ToBoolean wherever a value is tested (`if`, `!`,
+/// `?:`, a loop's test). J105-LM0c (O): an operator not consulted yet has no site that asks
+/// `pick_op`; the unit that adds one (LM5, LM10) sets its flag.
+pub const OPERATORS: &[(&str, usize, bool)] = &[
+    ("==", 2, true),
+    ("!=", 2, true),
+    ("unary+", 1, true),
+    ("void", 1, true),
+    ("truthy", 1, true),
     // J105-BIX: `**` (row `op.pow`).
-    ("**", 2),
+    ("**", 2, true),
+    ("instanceof", 2, false),
+    ("===", 2, false),
+    ("!==", 2, false),
+    ("??", 2, false),
+    ("&&", 2, false),
+    ("||", 2, false),
+    ("typeof", 1, false),
+    ("delete", 1, false),
+    ("unary-", 1, false),
+    ("~", 1, false),
+    ("!", 1, false),
+    ("<", 2, false),
+    ("<=", 2, false),
+    (">", 2, false),
+    (">=", 2, false),
+    ("+", 2, false),
+    ("-", 2, false),
+    ("*", 2, false),
+    ("/", 2, false),
+    ("%", 2, false),
+    ("&", 2, false),
+    ("|", 2, false),
+    ("^", 2, false),
+    ("<<", 2, false),
+    (">>", 2, false),
+    (">>>", 2, false),
 ];
 
-/// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one the lowering
-/// does not consult.
+/// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one no row may
+/// name.
 pub fn operands_of(op: &str) -> Option<usize> {
-    OPERATORS.iter().find(|(o, _)| *o == op).map(|(_, n)| *n)
+    OPERATORS
+        .iter()
+        .find(|(o, _, _)| *o == op)
+        .map(|(_, n, _)| *n)
+}
+
+/// J105-LM0c (O): the lowering asks for the rows of the operator `op` (without `op:`).
+pub fn consulted(op: &str) -> bool {
+    OPERATORS.iter().any(|(o, _, asked)| *o == op && *asked)
+}
+
+/// J105-OP1: a row of an operator the lowering does not consult would load and be ignored.
+fn not_consulted(js: &str) -> String {
+    let known: Vec<&str> = OPERATORS
+        .iter()
+        .filter(|(_, _, asked)| *asked)
+        .map(|(o, _, _)| *o)
+        .collect();
+    format!(
+        "js {js:?}: the lowering consults only the operators {}",
+        known.join(" ")
+    )
 }
 
 /// The prototypes a `builtin-methods` list may name (spec 2.6).
@@ -86,6 +135,10 @@ pub const CORE_FILES: &[(&str, &str)] = &[
     (
         "ecma/math.toml",
         include_str!("../dictionary/ecma/math.toml"),
+    ),
+    (
+        "ecma/names.toml",
+        include_str!("../dictionary/ecma/names.toml"),
     ),
     (
         "ecma/number.toml",
@@ -143,6 +196,31 @@ pub enum Returns {
     Proto,
     /// J105-LM0a (R1): of the receiver's JS type (`typeof`), on method rows only.
     Same,
+}
+
+/// J105-LM0c (I): `returns` as a row writes it: a kind, or `"index"`, which is the kind `number`
+/// with one more fact (an integer 0..=2^52), so the rest of the compiler reads it as a number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RawReturns {
+    kind: Returns,
+    index: bool,
+}
+
+impl<'de> Deserialize<'de> for RawReturns {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, IntoDeserializer, value};
+        let text = String::deserialize(d)?;
+        if text == "index" {
+            return Ok(RawReturns {
+                kind: Returns::Number,
+                index: true,
+            });
+        }
+        let kind: Result<Returns, value::Error> =
+            Returns::deserialize(text.as_str().into_deserializer());
+        kind.map(|kind| RawReturns { kind, index: false })
+            .map_err(|e| D::Error::custom(format!("{e}, `index`")))
+    }
 }
 
 impl Returns {
@@ -217,6 +295,14 @@ pub fn typeof_canon(canon: &str) -> Option<&'static str> {
         t if number(t) => "number",
         _ => "object",
     })
+}
+
+/// J105-LM0c (I): the harness printed `canon` for an integer 0..=2^52 (`-0` is none).
+fn is_index(canon: &str) -> bool {
+    canon.bytes().all(|b| b.is_ascii_digit())
+        && canon
+            .parse::<u64>()
+            .is_ok_and(|n| n <= crate::types::IDX_MAX)
 }
 
 /// J105-LM0a (R1): JS's `typeof` of every value of the value classes `class` (`V_*`), if they share
@@ -402,6 +488,11 @@ struct RawWhen {
     literal: Option<Vec<RawLiteral>>,
     position: Option<Position>,
     spread: Option<bool>,
+    /// J105-LM0c (O): `op:` rows only: the left operand's type (a binary operator), the operand's
+    /// (a unary one), and the global `x instanceof <right>` names.
+    left: Option<Type>,
+    operand: Option<Type>,
+    right: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -413,7 +504,7 @@ struct RawMeaning {
     py: Option<String>,
     emit: Option<Emit>,
     arity: Option<Vec<toml::Value>>,
-    returns: Option<Returns>,
+    returns: Option<RawReturns>,
     callback: Option<i64>,
     protos: Option<Vec<String>>,
     node: Option<String>,
@@ -428,12 +519,50 @@ struct RawMeaning {
     bind: Option<Vec<String>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum NamesKind {
     BuiltinMethods,
     ObjectPrototype,
     ReservedGlobals,
+    /// J105-LM0c (N): every identifier-named property of `globalThis` and its prototype chain.
+    NodeGlobals,
+    /// J105-LM0c (N): globals a kept block binding may shadow (J105-NGX).
+    ScopedGlobals,
+    /// J105-LM0c (N): the array methods whose second argument is the callback's `this`.
+    ThisArgCallbacks,
+    /// J105-LM0c (N): `String.prototype`'s HTML methods (Annex B).
+    LegacyHtml,
+    /// J105-LM0c (N): builtin constants (`Math.PI`) and calls (`Array.isArray()`) with no effect.
+    PureBuiltins,
+}
+
+impl NamesKind {
+    /// The `kind` value as written in a list.
+    pub fn name(self) -> &'static str {
+        match self {
+            NamesKind::BuiltinMethods => "builtin-methods",
+            NamesKind::ObjectPrototype => "object-prototype",
+            NamesKind::ReservedGlobals => "reserved-globals",
+            NamesKind::NodeGlobals => "node-globals",
+            NamesKind::ScopedGlobals => "scoped-globals",
+            NamesKind::ThisArgCallbacks => "this-arg-callbacks",
+            NamesKind::LegacyHtml => "legacy-html",
+            NamesKind::PureBuiltins => "pure-builtins",
+        }
+    }
+}
+
+/// J105-LM0c (N): the namespaces a `pure-builtins` name may stand in (`dict verify` reads and calls
+/// the names, so none may reach the host).
+const PURE_NAMESPACES: &[&str] = &["Array", "Math", "Number", "Object", "String"];
+
+/// J105-LM0c (N): a `pure-builtins` name: `Ns.name` (a constant) or `Ns.name()` (a call).
+fn pure_builtin_name(name: &str) -> bool {
+    name.strip_suffix("()")
+        .unwrap_or(name)
+        .split_once('.')
+        .is_some_and(|(ns, member)| PURE_NAMESPACES.contains(&ns) && is_ident(member))
 }
 
 #[derive(Deserialize)]
@@ -480,6 +609,8 @@ pub struct Guard {
     position: Option<Position>,
     /// `spread = false`.
     no_spread: bool,
+    /// J105-LM0c (O): the global the right operand of `op:instanceof` names (`when.right`).
+    right: Option<String>,
     /// J105-GE1: the guard has a `receiver` or `args` key, so it reads type facts the lowering knows
     /// only once the receiver and the arguments are lowered.
     typed: bool,
@@ -501,6 +632,9 @@ pub struct Meaning {
     /// `[min, max]`, `max` `usize::MAX` for `"inf"`; `None` on `op:` rows.
     pub arity: Option<(usize, usize)>,
     pub returns: Option<Returns>,
+    /// J105-LM0c (I): `returns = "index"`: the number (`returns` is then `Number`) is an integer
+    /// 0..=2^52 (`types::IDX_MAX`).
+    pub index: bool,
     pub callback: Option<usize>,
     pub protos: Vec<String>,
     pub node: Option<String>,
@@ -533,6 +667,30 @@ impl Meaning {
     /// J105-LM0b (P): a read of the property (`js = ".k"` at `position = "value"`), not a call of it.
     pub fn is_read(&self) -> bool {
         matches!(self.js, Js::Method(_)) && self.guard.position == Some(Position::Value)
+    }
+
+    /// J105-LM0c (I): the `returns` value as the row writes it.
+    pub fn returns_name(&self) -> &'static str {
+        match self.returns {
+            _ if self.index => "index",
+            Some(r) => r.name(),
+            None => "",
+        }
+    }
+
+    /// J105-LM0a (R1), J105-LM0c (I): `dict verify` checks Node's answers against `returns`.
+    pub fn returns_checked(&self) -> bool {
+        self.index || self.returns.is_some_and(Returns::checked)
+    }
+
+    /// J105-LM0c (I): whether Node's answer `canon` is what `returns` declares: an index, or
+    /// `Returns::admits`.
+    pub fn admits(&self, canon: &str, receiver: Option<u16>) -> Option<bool> {
+        if self.index {
+            typeof_canon(canon)?;
+            return Some(is_index(canon));
+        }
+        self.returns?.admits(canon, receiver)
     }
 
     /// The helper a `call` row names.
@@ -568,6 +726,8 @@ pub struct Dictionary {
     builtin_methods: HashSet<String>,
     object_proto: HashSet<String>,
     reserved_globals: HashSet<String>,
+    /// J105-LM0c (N): the names of each list kind job LM added (`is_listed`).
+    listed: HashMap<NamesKind, HashSet<String>>,
     /// J105-GE1: every row of a phrase (its `js` text), guarded or not, verified or `refuse`.
     by_js: HashMap<String, Vec<usize>>,
     /// J105-MO1: every module a `node:` row group holds rows of (`node/<module>.toml`).
@@ -671,6 +831,13 @@ impl Dictionary {
     /// `name` is in a `reserved-globals` list (`is_mapped_global`'s literal names).
     pub fn is_reserved_global(&self, name: &str) -> bool {
         self.reserved_globals.contains(name)
+    }
+
+    /// J105-LM0c (N): `name` is in a list of `kind`, one of the kinds job LM added (`node-globals`,
+    /// `scoped-globals`, `this-arg-callbacks`, `legacy-html`, `pure-builtins`; the three older
+    /// kinds have their own readers above).
+    pub fn is_listed(&self, kind: NamesKind, name: &str) -> bool {
+        self.listed.get(&kind).is_some_and(|set| set.contains(name))
     }
 }
 
@@ -865,13 +1032,8 @@ fn parse_js(js: &str) -> Result<Js, String> {
         if op.is_empty() || op.chars().any(char::is_whitespace) {
             return Err(format!("js {js:?}: an op: row names one operator"));
         }
-        // J105-OP1: a row of an operator the lowering does not consult would load and be ignored.
         if operands_of(op).is_none() {
-            let known: Vec<&str> = OPERATORS.iter().map(|(o, _)| *o).collect();
-            return Err(format!(
-                "js {js:?}: the lowering consults only the operators {}",
-                known.join(" ")
-            ));
+            return Err(not_consulted(js));
         }
         return Ok(Js::Op(op.to_string()));
     }
@@ -934,6 +1096,7 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         arity: (0, usize::MAX),
         position: (!op).then_some(Position::Call),
         no_spread: false,
+        right: None,
         typed: false,
         shown: "when = {}".to_string(),
     };
@@ -964,6 +1127,39 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         }
         let names: Vec<String> = args.iter().map(|t| format!("{:?}", t.name())).collect();
         shown.push(format!("args = [{}]", names.join(", ")));
+    }
+    // J105-LM0c (O): `left` and `operand` say `args[0]`'s type by the operand's name.
+    let operands = match js {
+        Js::Op(o) => operands_of(o).unwrap_or(0),
+        _ => 0,
+    };
+    for (key, count, t) in [("left", 2, raw.left), ("operand", 1, raw.operand)] {
+        let Some(t) = t else {
+            continue;
+        };
+        if operands != count {
+            let kind = if count == 2 { "binary" } else { "unary" };
+            return Err(format!("when.{key} is for rows of a {kind} operator only"));
+        }
+        if raw.args.is_some() {
+            return Err(format!("when.{key} and when.args both name args[0]"));
+        }
+        guard.typed = true;
+        guard.args.entry(0).or_insert((V_ALL, None)).0 &= t.values();
+        shown.push(format!("{key} = {:?}", t.name()));
+    }
+    if let Some(right) = &raw.right {
+        if *js != Js::Op("instanceof".to_string()) {
+            return Err("when.right is for op:instanceof rows only".to_string());
+        }
+        if !is_ident(right) {
+            return Err(format!("when.right {right:?} is not the name of a global"));
+        }
+        if raw.args.as_ref().is_some_and(|a| a.len() > 1) {
+            return Err("when.right and when.args both name the right operand".to_string());
+        }
+        guard.right = Some(right.clone());
+        shown.push(format!("right = {right:?}"));
     }
     if let Some(arity) = &raw.arity {
         guard.arity = parse_arity("when.arity", arity)?;
@@ -1036,6 +1232,9 @@ impl Guard {
         if self.receiver & !other.receiver != 0 {
             return false;
         }
+        if other.right.is_some() && self.right != other.right {
+            return false;
+        }
         for (i, (theirs, their_lit)) in &other.args {
             let (mine, my_lit) = self.args.get(i).cloned().unwrap_or((V_ALL, None));
             if mine & !theirs != 0 {
@@ -1063,6 +1262,9 @@ impl Guard {
     /// Some site satisfies both guards (spec 4.3 overlap).
     fn overlaps(&self, other: &Guard) -> bool {
         if self.receiver & other.receiver == 0 {
+            return false;
+        }
+        if self.right.is_some() && other.right.is_some() && self.right != other.right {
             return false;
         }
         for (i, (mine, my_lit)) in &self.args {
@@ -1104,6 +1306,11 @@ impl Guard {
         self.position
     }
 
+    /// J105-LM0c (O): the global `when.right` names.
+    pub fn right(&self) -> Option<&str> {
+        self.right.as_deref()
+    }
+
     /// J105-GE1: the literal (kind, value) argument `i` is guarded to be, if any.
     pub fn literal(&self, i: usize) -> Option<&(LitKind, Option<LitValue>)> {
         self.args.get(&i).and_then(|a| a.1.as_ref())
@@ -1120,6 +1327,9 @@ impl Guard {
             (Some(want), got) => want == got,
         };
         if !position || site.receiver & !self.receiver != 0 {
+            return false;
+        }
+        if self.right.is_some() && self.right != site.right {
             return false;
         }
         if site.spread && (self.no_spread || self.arity != (0, usize::MAX)) {
@@ -1174,6 +1384,9 @@ pub struct Site {
     pub receiver: u16,
     pub args: Vec<ArgSite>,
     pub spread: bool,
+    /// J105-LM0c (O): the unshadowed global the right operand of `instanceof` names; `None` for any
+    /// other operand, and at any other site.
+    pub right: Option<String>,
 }
 
 /// The layer a row is read in (spec 4.1): `override` is a host row's key only.
@@ -1203,6 +1416,14 @@ fn check_meaning(
         return Err(row("id must match [A-Za-z0-9][A-Za-z0-9_.:-]*".to_string()));
     }
     let js = parse_js_in(&raw.js, file).map_err(row)?;
+    // J105-LM0c (O): a core row of an operator without a site yet fails `dict verify` (no case
+    // selects it); a host's `refuse` row needs no proof, so it would be ignored in silence.
+    if let Js::Op(o) = &js
+        && layer == Layer::Host
+        && !consulted(o)
+    {
+        return Err(row(not_consulted(&raw.js)));
+    }
     let guard = parse_guard(raw.when.as_ref(), &js).map_err(row)?;
     let op = matches!(js, Js::Op(_));
     let arity = match (&raw.arity, op) {
@@ -1216,6 +1437,14 @@ fn check_meaning(
         }
     };
     let emit = raw.emit.unwrap_or(Emit::Call);
+    let index = raw.returns.is_some_and(|r| r.index);
+    let returns = raw.returns.map(|r| r.kind);
+    // J105-LM0c (I): the fact is of a helper's answer; `protos = ["Date"]` claims no type (DTX).
+    if index && (emit != Emit::Call || matches!(raw.protos.as_deref(), Some([p]) if p == "Date")) {
+        return Err(row(
+            "returns = \"index\" is for emit = \"call\" rows, not of a Date".to_string(),
+        ));
+    }
     let verified = raw.status == Status::Verified;
     if raw.override_.is_some() && layer == Layer::Core {
         return Err(row("override is not allowed in a core row".to_string()));
@@ -1238,7 +1467,7 @@ fn check_meaning(
         }
         // J105-LM0a (X1): a numeric literal, the constant itself (no helper, no runtime bytes).
         Some(py) if is_numeric_literal(py) => {
-            if emit != Emit::Value || raw.returns != Some(Returns::Number) {
+            if emit != Emit::Value || returns != Some(Returns::Number) {
                 return Err(row(format!(
                     "py {py:?}: a numeric literal is for emit = \"value\" rows with returns = \"number\""
                 )));
@@ -1311,7 +1540,7 @@ fn check_meaning(
         }
         Emit::Call => {}
     }
-    if verified && raw.returns.is_none() {
+    if verified && returns.is_none() {
         return Err(row(
             "returns is required when status = \"verified\"".to_string()
         ));
@@ -1324,7 +1553,7 @@ fn check_meaning(
         ));
     }
     // J105-LM0a (R1): "the receiver's type" needs a receiver.
-    if raw.returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
+    if returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
         return Err(row(
             "returns = \"same\" is for method rows (js = \".name\") only".to_string(),
         ));
@@ -1397,7 +1626,8 @@ fn check_meaning(
         py: raw.py,
         emit,
         arity,
-        returns: raw.returns,
+        returns,
+        index,
         callback,
         protos: raw.protos.unwrap_or_default(),
         node: raw.node,
@@ -1423,10 +1653,10 @@ fn check_names(raw: RawNames, file: &str) -> Result<Names, String> {
                 PROTOS.join(", ")
             ));
         }
-        (NamesKind::ObjectPrototype | NamesKind::ReservedGlobals, Some(_)) => {
+        (NamesKind::BuiltinMethods, Some(_)) | (_, None) => {}
+        (_, Some(_)) => {
             return Err("names: proto is for builtin-methods lists only".to_string());
         }
-        _ => {}
     }
     if raw.node != NODE {
         return Err(format!(
@@ -1436,6 +1666,26 @@ fn check_names(raw: RawNames, file: &str) -> Result<Names, String> {
     }
     if let Some(name) = raw.names.iter().find(|n| n.is_empty()) {
         return Err(format!("names: {name:?} is not a name"));
+    }
+    // J105-LM0c (N): how a list of the newer kinds writes its names.
+    let (written, how): (fn(&str) -> bool, String) = match raw.kind {
+        NamesKind::BuiltinMethods | NamesKind::ObjectPrototype | NamesKind::ReservedGlobals => {
+            (|_| true, String::new())
+        }
+        NamesKind::PureBuiltins => (
+            pure_builtin_name,
+            format!(
+                "Ns.name (a constant) or Ns.name() (a call), Ns one of {}",
+                PURE_NAMESPACES.join(", ")
+            ),
+        ),
+        _ => (is_ident, "an identifier".to_string()),
+    };
+    if let Some(name) = raw.names.iter().find(|n| !written(n)) {
+        return Err(format!(
+            "names: {name:?}: a {} name is {how}",
+            raw.kind.name()
+        ));
     }
     Ok(Names {
         kind: raw.kind,
@@ -1589,6 +1839,7 @@ impl Dictionary {
                 NamesKind::BuiltinMethods => &mut self.builtin_methods,
                 NamesKind::ObjectPrototype => &mut self.object_proto,
                 NamesKind::ReservedGlobals => &mut self.reserved_globals,
+                newer => self.listed.entry(newer).or_default(),
             };
             set.extend(list.names.iter().cloned());
         }
@@ -1854,6 +2105,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         emit: Emit::Call,
         arity: Some((0, usize::MAX)),
         returns: Some(Returns::Any),
+        index: false,
         callback: None,
         protos: Vec::new(),
         node: Some(NODE.to_string()),
@@ -1989,6 +2241,7 @@ mod tests {
             receiver,
             args,
             spread: false,
+            right: None,
         }
     }
 
@@ -2191,7 +2444,7 @@ mod tests {
     bad!(
         unknown_guard_key,
         "guard-expression.toml",
-        "crabpot: dictionary: guard-expression.toml: row math.round: unknown field `version`, expected one of `receiver`, `args`, `arity`, `literal`, `position`, `spread` in `when`"
+        "crabpot: dictionary: guard-expression.toml: row math.round: unknown field `version`, expected one of `receiver`, `args`, `arity`, `literal`, `position`, `spread`, `left`, `operand`, `right` in `when`"
     );
     bad!(
         unknown_type,
@@ -2341,7 +2594,7 @@ mod tests {
     bad!(
         names_unknown_kind,
         "names-unknown-kind.toml",
-        "crabpot: dictionary: names-unknown-kind.toml: names: unknown variant `globals`, expected one of `builtin-methods`, `object-prototype`, `reserved-globals` in `kind`"
+        "crabpot: dictionary: names-unknown-kind.toml: names: unknown variant `globals`, expected one of `builtin-methods`, `object-prototype`, `reserved-globals`, `node-globals`, `scoped-globals`, `this-arg-callbacks`, `legacy-html`, `pure-builtins` in `kind`"
     );
     bad!(
         names_no_proto,

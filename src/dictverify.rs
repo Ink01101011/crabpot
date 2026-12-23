@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Returns, Status,
+    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Site, Status,
     V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
     V_OBJECT, V_STR, V_UNDEF,
 };
@@ -533,7 +533,14 @@ fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<S
         Js::Static(ns, m) => Ok(format!("{ns}.{m}({list})")),
         // J105-MO1: a `node:` row's export is bound by its import (`node_header`).
         Js::Global(g) | Js::Node(_, g) => Ok(format!("{g}({list})")),
-        Js::Op(op) => op_expr(op, args),
+        // J105-LM0c (O): a `when.right` row's case has the left operand only.
+        Js::Op(op) => match row.guard.right() {
+            Some(right) if args.len() == 1 => op_expr(op, &[args[0].clone(), right.to_string()]),
+            Some(right) => Err(format!(
+                "an op:{op} case of a when.right row has the left operand only in `args` (the right one is {right})"
+            )),
+            None => op_expr(op, args),
+        },
     }
 }
 
@@ -547,11 +554,18 @@ fn op_expr(op: &str, args: &[String]) -> Result<String, String> {
             args.len()
         ));
     }
-    Ok(match op {
-        "==" | "!=" | "**" => format!("({}) {op} ({})", args[0], args[1]),
-        "unary+" => format!("+({})", args[0]),
-        "void" => format!("void ({})", args[0]),
-        _ => format!("(({}) ? true : false)", args[0]),
+    // J105-LM0c (O): `delete` acts on a reference, which no operand value is (`delete (undefined)` is
+    // a SyntaxError in a module and would take every other case with it).
+    if op == "delete" {
+        return Err("an op:delete case is a `program` (its operand is a reference)".to_string());
+    }
+    Ok(match (op, args) {
+        ("truthy", [x]) => format!("(({x}) ? true : false)"),
+        ("unary+", [x]) => format!("+({x})"),
+        ("unary-", [x]) => format!("-({x})"),
+        (_, [x]) => format!("{op} ({x})"),
+        (_, [left, right]) => format!("({left}) {op} ({right})"),
+        _ => return Err(format!("op:{op} takes one or two operands")),
     })
 }
 
@@ -748,6 +762,14 @@ const MAPS: [&str; 2] = ["new Map([[1, 2]])", "new Map()"];
 /// The hard values of a set of value classes, in the fixed order. A class set that names
 /// "anything" (`any`, `defined`) gets the first two of each family (spec 5.2, the `any` row).
 fn hard_values(classes: u16) -> Vec<String> {
+    classed_values(classes)
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect()
+}
+
+/// `hard_values`, each with the value class it belongs to.
+fn classed_values(classes: u16) -> Vec<(String, u16)> {
     let mut out: Vec<(String, u16)> = Vec::new();
     let any = classes & (1 << 13) != 0;
     let take = |n: usize| if any { n } else { usize::MAX };
@@ -777,8 +799,7 @@ fn hard_values(classes: u16) -> Vec<String> {
     let mut seen: Vec<String> = Vec::new();
     out.into_iter()
         .filter(|(_, c)| classes & c != 0)
-        .map(|(t, _)| t)
-        .filter(|t| {
+        .filter(|(t, _)| {
             let new = !seen.contains(t);
             seen.push(t.clone());
             new
@@ -831,11 +852,15 @@ fn proven_form(text: &str) -> String {
 
 /// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
 /// values, the others stay at the first value of their type. No randomness; at most 64.
-fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
-    if row.status != Status::Verified {
+fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Case>, String> {
+    if row.status != Status::Verified || row.js == Js::Op("delete".to_string()) {
         return Ok(Vec::new());
     }
-    let (min, max) = row.min_max();
+    // J105-LM0c (O): `when.right` writes the right operand of every case; the left one varies.
+    let (min, max) = match row.guard.right() {
+        Some(_) => (1, 1),
+        None => row.min_max(),
+    };
     // The positions that vary: all of them up to the row's maximum (at most 3).
     let positions = if max == usize::MAX { min.max(2) } else { max }.min(3);
     // J105-GEX (GER B1): where a type key reads a value, it is written in a form the compiler
@@ -873,23 +898,45 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
         }
     };
     // A method's receiver: each type in `protos` the generator knows, else `any`.
-    let receiver_values: Vec<String> = if let Js::Method(_) = row.js {
-        if row.protos.is_empty() {
-            typed_values(row.guard.receiver_values())
+    // J105-LM0c: of a read row (`x.k`), only the receivers `select` answers with this row: where a
+    // more specific row of the name holds (`.length` of a string beside the general `.length`), that
+    // row's own proof has the receiver. A case keeps the number it has in the full list.
+    let selected = |class: u16| {
+        let site = Site {
+            position: Position::Value,
+            receiver: class,
+            args: Vec::new(),
+            spread: false,
+            right: None,
+        };
+        !row.is_read()
+            || dictionary
+                .select(&row.js_text, &site)
+                .is_some_and(|chosen| chosen.id == row.id)
+    };
+    let receiver_values: Vec<(usize, String)> = if let Js::Method(_) = row.js {
+        let (classes, proven) = if row.protos.is_empty() {
+            let classes = row.guard.receiver_values();
+            (classes, classes != V_ALL)
         } else {
-            hard_values(
-                row.protos
-                    .iter()
-                    .filter_map(|p| proto_class(p))
-                    .fold(0, |a, b| a | b),
-            )
-        }
+            let protos = row.protos.iter().filter_map(|p| proto_class(p));
+            (protos.fold(0, |a, b| a | b), false)
+        };
+        classed_values(classes)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (_, class))| selected(*class))
+            .map(|(k, (t, _))| (k, if proven { proven_form(&t) } else { t }))
+            .collect()
     } else {
         Vec::new()
     };
+    if row.is_read() && receiver_values.is_empty() {
+        return Ok(Vec::new());
+    }
     let ordinary_receiver = receiver_values
         .first()
-        .cloned()
+        .map(|(_, t)| t.clone())
         .unwrap_or_else(|| "undefined".to_string());
     // J105-GE1 (5.4a): a literal-guarded argument with a value is held at its literal; J105-GEX
     // (GER B1): a kind-only one varies over the kind's hard values, each written as a literal.
@@ -899,7 +946,7 @@ fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
             None => first(row.guard.arg_values(i)),
         })
         .collect();
-    for (k, value) in receiver_values.iter().enumerate() {
+    for (k, value) in &receiver_values {
         let args: Vec<String> = ordinary.iter().take(min).cloned().collect();
         push(
             format!("gen.recv.{k}"),
@@ -1630,7 +1677,11 @@ pub fn verify_row_with(
     let generated = if nondeterministic || !setup.generated {
         Vec::new()
     } else {
-        generate(row)?
+        let layer = setup.host.dictionary.as_ref();
+        generate(
+            row,
+            layer.map_or_else(dictionary::core, |layer| layer.dictionary),
+        )?
     };
     cases.extend(generated);
     outcome.cases = cases.len();
@@ -1833,19 +1884,24 @@ pub fn verify_row_with(
             if !c.guard_off
                 && c.props.is_empty()
                 && matches!(c.body, Body::Expr(_))
-                && let Some(ok) = row
-                    .returns
-                    .and_then(|r| r.admits(node_text, c.receiver_class))
+                && let Some(ok) = row.admits(node_text, c.receiver_class)
             {
                 kinds_checked += 1;
                 if !ok {
+                    let what = if row.index {
+                        "no integer from 0 to 2^52".to_string()
+                    } else {
+                        format!(
+                            "of typeof {}",
+                            crate::dictionary::typeof_canon(node_text).unwrap_or("?")
+                        )
+                    };
                     fail(
                         &mut outcome,
                         &c.id,
                         format!(
-                            "returns = {:?}, but Node's answer {node_text} is of typeof {}",
-                            row.returns.map_or("", |r| r.name()),
-                            crate::dictionary::typeof_canon(node_text).unwrap_or("?")
+                            "returns = {:?}, but Node's answer {node_text} is {what}",
+                            row.returns_name()
                         ),
                     );
                 }
@@ -1940,13 +1996,13 @@ pub fn verify_row_with(
                 }),
             }
         }
-        if row.returns.is_some_and(Returns::checked) && kinds_checked == 0 {
+        if row.returns_checked() && kinds_checked == 0 {
             fail(
                 &mut outcome,
                 "-",
                 format!(
                     "returns = {:?}: no case's answer shows the kind (a case whose body is the row's own phrase, not a program)",
-                    row.returns.map_or("", |r| r.name())
+                    row.returns_name()
                 ),
             );
         }
@@ -1988,13 +2044,19 @@ pub fn check_checkout(dir: &Path) -> Result<(), String> {
 
 // ---- the `[[names]]` lists (spec 5.6) ---------------------------------------------------------
 
-/// Node's side of 5.6, run once for every list: the problems of each list, one tab-separated line
+/// Node's side of 5.6, run once for every list, as an ES module file (`node -e` adds the builtin
+/// modules, `fs` and the rest, to `globalThis`; a module of a program does not see them): the problems of each list, one tab-separated line
 /// per list (`index`, the problems joined with `,`, how many of Node's own names the list leaves out).
 /// A `builtin-methods` name must be an own function of its prototype (`constructor` counts); an
 /// `object-prototype` list must be `Object.prototype`'s own names plus `__proto__`; a
-/// `reserved-globals` name must be a property of `globalThis`.
+/// `reserved-globals` name must be a property of `globalThis`. J105-LM0c (N): a
+/// `scoped-globals` name must be one a strict block may bind (and a global row's, checked below:
+/// `self` is mapped though Node has no such global); a `node-globals`, `this-arg-callbacks` or `legacy-html` list that has names
+/// must be exactly what Node answers (an empty one is not filled yet); a `pure-builtins` constant must
+/// be a primitive no program can change, and a call must answer without running any code of its
+/// argument (every trap of a Proxy is watched), twice the same.
 const NAMES_SCRIPT: &str = r#"
-const lists = JSON.parse(process.argv[1]);
+const lists = JSON.parse(process.argv[2]);
 const protos = {
   String: [String.prototype], Array: [Array.prototype], 'Map/Set': [Map.prototype, Set.prototype],
   RegExp: [RegExp.prototype], Number: [Number.prototype], Function: [Function.prototype],
@@ -2004,6 +2066,47 @@ const functions = (o) => Object.getOwnPropertyNames(o).filter((n) => {
   const d = Object.getOwnPropertyDescriptor(o, n);
   return d !== undefined && typeof d.value === 'function';
 });
+const nodeGlobals = () => {
+  const names = new Set();
+  for (let o = globalThis; o; o = Object.getPrototypeOf(o)) {
+    for (const n of Object.getOwnPropertyNames(o)) if (/^[A-Za-z_$][\w$]*$/.test(n)) names.add(n);
+  }
+  return names;
+};
+const takesThis = (n) => {
+  const mark = {};
+  let got;
+  try { [1, 2][n](function () { got = this; return true; }, mark); } catch { return false; }
+  return got === mark;
+};
+const answersHtml = (n) => {
+  try { return /^<([a-z]+)(?: [a-z]+="")?>x<\/\1>$/.test('x'[n]('')); } catch { return false; }
+};
+const impure = (path) => {
+  const call = path.endsWith('()');
+  const [ns, member] = path.replace('()', '').split('.');
+  const d = Object.getOwnPropertyDescriptor(globalThis[ns], member);
+  if (d === undefined) return 'no own property';
+  const primitive = (v) => v === null || (typeof v !== 'object' && typeof v !== 'function');
+  if (!call) {
+    if (!('value' in d) || d.writable || d.configurable) return 'not a constant';
+    return primitive(d.value) ? '' : 'not a primitive';
+  }
+  if (typeof d.value !== 'function') return 'not a function';
+  if (d.value.length === 0) return 'takes no argument';
+  let touched = false;
+  const watch = new Proxy({}, { get() { touched = true; return undefined; } });
+  try {
+    for (const v of [new Proxy(function () {}, watch), new Proxy({}, watch), 1, 'a', undefined, null, [1]]) {
+      const [a, b] = [globalThis[ns][member](v), globalThis[ns][member](v)];
+      if (!primitive(a) || !Object.is(a, b)) return 'not one primitive answer';
+    }
+  } catch { return 'throws'; }
+  return touched ? 'runs code of its argument' : '';
+};
+const exactly = (names, have, what) => names.length === 0 ? [] : [
+  ...names.filter((n) => !have.has(n)).map((n) => what + ': ' + n),
+  ...[...have].filter((n) => !names.includes(n)).map((n) => 'missing: ' + n)];
 lists.forEach((l, i) => {
   let bad = [];
   let left = 0;
@@ -2016,6 +2119,21 @@ lists.forEach((l, i) => {
     const have = new Set([...Object.getOwnPropertyNames(Object.prototype), '__proto__']);
     bad = [...l.names.filter((n) => !have.has(n)).map((n) => 'not on Object.prototype: ' + n),
            ...[...have].filter((n) => !l.names.includes(n)).map((n) => 'missing: ' + n)];
+  } else if (l.kind === 'node-globals') {
+    bad = exactly(l.names, nodeGlobals(), 'not a global');
+  } else if (l.kind === 'this-arg-callbacks') {
+    bad = exactly(l.names, new Set(functions(Array.prototype).filter(takesThis)), 'takes no callback this');
+  } else if (l.kind === 'legacy-html') {
+    bad = exactly(l.names, new Set(functions(String.prototype).filter(answersHtml)), 'answers no HTML');
+    const others = Object.entries(protos).filter(([p]) => p !== 'String').flatMap(([, o]) => o);
+    bad.push(...l.names.filter((n) => others.some((o) => n in o)).map((n) => 'on another prototype: ' + n));
+  } else if (l.kind === 'scoped-globals') {
+    const binds = (n) => {
+      try { new Function(`"use strict"; { let ${n}; }`); return true; } catch { return false; }
+    };
+    bad = l.names.filter((n) => !binds(n)).map((n) => 'no block may bind: ' + n);
+  } else if (l.kind === 'pure-builtins') {
+    bad = l.names.filter((n) => impure(n) !== '').map((n) => impure(n) + ': ' + n);
   } else {
     bad = l.names.filter((n) => !(n in globalThis)).map((n) => 'not a global: ' + n);
   }
@@ -2041,11 +2159,7 @@ fn runtime_object_proto_names() -> Result<Vec<String>, String> {
 }
 
 fn names_id(list: &dictionary::Names) -> String {
-    let kind = match list.kind {
-        NamesKind::BuiltinMethods => "builtin-methods",
-        NamesKind::ObjectPrototype => "object-prototype",
-        NamesKind::ReservedGlobals => "reserved-globals",
-    };
+    let kind = list.kind.name();
     match &list.proto {
         Some(p) => format!("names:{kind}:{p}"),
         None => format!("names:{kind}"),
@@ -2055,28 +2169,37 @@ fn names_id(list: &dictionary::Names) -> String {
 /// Check every core `[[names]]` list against Node (spec 5.6). One outcome per list: `cases` is the
 /// list's length, `matched` the names found.
 pub fn verify_names(tools: &Tools) -> Result<Vec<Outcome>, String> {
-    let lists = &dictionary::core().names;
+    verify_names_lists(&dictionary::core().names, tools)
+}
+
+/// J105-LM0c: `verify_names` over `lists`.
+pub fn verify_names_lists(
+    lists: &[dictionary::Names],
+    tools: &Tools,
+) -> Result<Vec<Outcome>, String> {
     let mut spec = Vec::new();
     for l in lists {
-        let kind = match l.kind {
-            NamesKind::BuiltinMethods => "builtin-methods",
-            NamesKind::ObjectPrototype => "object-prototype",
-            NamesKind::ReservedGlobals => "reserved-globals",
-        };
         let names: Vec<String> = l.names.iter().map(|n| json_str(n)).collect();
         spec.push(format!(
             "{{\"kind\": {}, \"proto\": {}, \"names\": [{}]}}",
-            json_str(kind),
+            json_str(l.kind.name()),
             json_str(l.proto.as_deref().unwrap_or("")),
             names.join(", ")
         ));
     }
-    let out = base_command(&tools.node)
-        .arg("-e")
-        .arg(NAMES_SCRIPT)
+    let script = std::env::temp_dir().join(format!(
+        "crabpot-dict-names-{}-{}.mjs",
+        std::process::id(),
+        WORK.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&script, NAMES_SCRIPT)
+        .map_err(|e| format!("cannot write {}: {e}", script.display()))?;
+    let run = base_command(&tools.node)
+        .arg(&script)
         .arg(format!("[{}]", spec.join(", ")))
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", tools.node))?;
+        .output();
+    let _ = std::fs::remove_file(&script);
+    let out = run.map_err(|e| format!("cannot run {}: {e}", tools.node))?;
     if !out.status.success() {
         return Err(format!(
             "node failed on the names lists: {}",
@@ -2114,6 +2237,17 @@ pub fn verify_names(tools: &Tools) -> Result<Vec<Outcome>, String> {
                 node: None,
                 python: None,
             });
+        }
+        if l.kind == NamesKind::ScopedGlobals {
+            let core = dictionary::core();
+            for name in l.names.iter().filter(|n| !core.is_global_row(n)) {
+                outcome.failures.push(Failure {
+                    case: format!("no global row: {name}"),
+                    reason: "the list names a global no row means".to_string(),
+                    node: None,
+                    python: None,
+                });
+            }
         }
         if l.kind == NamesKind::ObjectPrototype {
             let runtime = runtime_object_proto_names()?;
@@ -2579,8 +2713,8 @@ mod tests {
     #[test]
     fn the_generator_is_deterministic_and_bounded() {
         let row = dictionary::core().static_call("Math", "round").unwrap();
-        let a = generate(row).unwrap();
-        let b = generate(row).unwrap();
+        let a = generate(row, dictionary::core()).unwrap();
+        let b = generate(row, dictionary::core()).unwrap();
         let ids = |v: &[Case]| v.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(&a), ids(&b));
         assert!(!a.is_empty() && a.len() <= MAX_CASES);

@@ -1,0 +1,33 @@
+# J105-LM0c: the names lists of job LM (docs/compiler/dictionary.md 2.6, 5.6): facts about Node's names the
+# lowering's checks read (`Dictionary::is_listed`). A list is empty until its Rust list moves here
+# (J105-LM6); `dict verify` holds a list that has names to Node's own answer.
+
+# The identifier-named properties of `globalThis` and its prototype chain in an ES module.
+[[names]]
+kind  = "node-globals"
+node  = "26.13.0"
+names = []
+
+# Globals a kept block binding may shadow (J105-NGX).
+[[names]]
+kind  = "scoped-globals"
+node  = "26.13.0"
+names = []
+
+# The array methods whose second argument is the callback's `this`.
+[[names]]
+kind  = "this-arg-callbacks"
+node  = "26.13.0"
+names = []
+
+# `String.prototype`'s HTML methods (Annex B).
+[[names]]
+kind  = "legacy-html"
+node  = "26.13.0"
+names = []
+
+# Constants (`Math.PI`) and calls (`Array.isArray()`) of builtins that have no effect and cannot throw.
+[[names]]
+kind  = "pure-builtins"
+node  = "26.13.0"
+names = []

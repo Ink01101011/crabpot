@@ -21,8 +21,8 @@ use oxc_ast::ast::*;
 use oxc_span::Span;
 
 use super::{
-    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, py_str, receiver_ret, ret_of, returned, row_ret,
-    strip,
+    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of, returned,
+    row_ret, strip,
 };
 use crate::dictionary::{
     self, ArgSite, Emit, LitKind, LitValue, Meaning, Position, Returns, Site, Status, V_ALL,
@@ -243,6 +243,7 @@ impl Lowerer<'_> {
                 receiver: V_ALL,
                 args: syntactic_args(call.args),
                 spread: has_spread(call.args),
+                right: None,
             };
             let chosen = d.select(&js, &site);
             if let Some(row) = chosen {
@@ -290,6 +291,7 @@ impl Lowerer<'_> {
             receiver: receiver.as_ref().map_or(V_ALL, |r| values_of(&r.fact())),
             args: Vec::new(),
             spread: has_spread(call.args),
+            right: None,
         };
         for (arg, py) in call.args.iter().zip(&args) {
             let Some(e) = arg.as_expression() else {
@@ -446,6 +448,11 @@ impl Lowerer<'_> {
                 _ => returned(row_ret(row), code),
             },
         };
+        let result = if row.index && result.is_num {
+            len_idx(result)
+        } else {
+            result
+        };
         let result = if row.emit == Emit::Value && receiver_free(call) {
             Py {
                 pure: true,
@@ -497,6 +504,16 @@ impl Lowerer<'_> {
             && self.is_host_global(name)
     }
 
+    /// The unshadowed global `e` names, or the builtin a `const` alias of one stands for.
+    fn global_of(&self, e: &Expression<'_>) -> Option<String> {
+        let Expression::Identifier(id) = strip(e) else {
+            return None;
+        };
+        let name = id.name.as_str();
+        self.builtin_alias(name)
+            .or_else(|| self.names_global(name).then(|| name.to_string()))
+    }
+
     /// J105-LM0b (D): `Ns.a`, where `<object>.<name>` is a dotted path `Ns.a.<name>` some row means
     /// at a site it may answer (spec 2.7): each link written plainly, `Ns` the unshadowed global (or
     /// a builtin's `const` alias), and no prefix a host adapter's (the host layer wins, spec 4.3).
@@ -508,17 +525,10 @@ impl Lowerer<'_> {
         let Expression::StaticMemberExpression(inner) = strip(object) else {
             return None;
         };
-        let Expression::Identifier(root) = strip(&inner.object) else {
-            return None;
-        };
         if inner.optional {
             return None;
         }
-        let root = match self.builtin_alias(root.name.as_str()) {
-            Some(builtin) => builtin,
-            None if self.names_global(root.name.as_str()) => root.name.to_string(),
-            None => return None,
-        };
+        let root = self.global_of(&inner.object)?;
         let ns = format!("{root}.{}", inner.property.name);
         let path = format!("{ns}.{name}");
         d.rows_of(&path).next()?;
@@ -570,6 +580,7 @@ impl Lowerer<'_> {
             receiver: values_of(&object.fact()),
             args: Vec::new(),
             spread: false,
+            right: None,
         };
         let Some(row) = d.select(&format!(".{name}"), &site) else {
             return Err(object);
@@ -597,6 +608,7 @@ impl Lowerer<'_> {
             receiver: V_ALL,
             args: Vec::new(),
             spread: false,
+            right: None,
         };
         dictionary::active().select(name, &site).is_some_and(|row| {
             row.status == Status::Verified
@@ -621,6 +633,7 @@ impl Lowerer<'_> {
             receiver: V_ALL,
             args: Vec::new(),
             spread: false,
+            right: None,
         };
         dictionary::active().select(name, &site).is_some_and(|row| {
             row.status == Status::Verified && row.emit == Emit::Value && Self::class_value_row(row)
@@ -695,13 +708,26 @@ impl Lowerer<'_> {
         operands: &[(&Py, Option<&Expression<'_>>)],
         span: Span,
     ) -> OpPick {
+        debug_assert!(
+            dictionary::consulted(op),
+            "op:{op}: set its flag in OPERATORS"
+        );
         let d = dictionary::active();
         let js = format!("op:{op}");
+        // J105-LM0c (O): `x instanceof Map`: the global a `when.right` reads. A host adapter of the
+        // name is the host's class, not the builtin.
+        let right = match operands {
+            [_, (_, Some(e))] if op == "instanceof" => self
+                .global_of(e)
+                .filter(|name| self.ctx.adapters.global(name).is_none()),
+            _ => None,
+        };
         let mut site = Site {
             position: Position::Call,
             receiver: V_ALL,
             args: Vec::new(),
             spread: false,
+            right,
         };
         for (py, e) in operands {
             let lit = e.and_then(literal);
@@ -783,6 +809,11 @@ impl Lowerer<'_> {
                 prec,
                 ..returned(ret_of(other), code)
             },
+        };
+        let result = if row.index && result.is_num {
+            len_idx(result)
+        } else {
+            result
         };
         if optimistic {
             result.with_fact(None)

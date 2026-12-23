@@ -903,3 +903,172 @@ fn p_load_rules() {
         assert!(err.contains("arity must be [0, 0]"), "{arity}: {err}");
     }
 }
+
+// ---- I: an integer index -------------------------------------------------------------------------
+
+#[test]
+fn i_index_rows_pass_their_proofs() {
+    rows_pass("i", 2);
+}
+
+/// `returns = "index"` sets the facts the lowering's own `.length` of a string carries: a row that
+/// writes the same helper writes the same program, where `"number"` does not.
+#[test]
+fn i_the_site_carries_the_lowerings_index_facts() {
+    let source = "\
+export function f(s: string, xs: number[]): number {
+  const t = `${s}!`;
+  let n = `${t}?`.length * 2;
+  n += t.trim().length + 1;
+  const k = t.trim().length;
+  const m = k + 1;
+  let c = 0;
+  for (let i = 0; i < t.trim().length; i++) { c = i + k; }
+  { const u = xs; c += u[t.trim().length]; }
+  return n + m + c + xs[t.trim().length] + xs[k];
+}
+";
+    let row = |returns: &str| {
+        let host = one_row(&format!(
+            "js = \".length\"\nwhen = {{ position = \"value\", receiver = \"string\" }}\npy = \"_js_str_len\"\narity = [0, 0]\nreturns = \"{returns}\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+        .unwrap();
+        compile(source, Arc::new(host)).unwrap()
+    };
+    let core = compile(source, Arc::default()).unwrap();
+    assert_eq!(row("index"), core);
+    assert_ne!(row("number"), core);
+}
+
+/// `dict verify` holds each answer of the row's phrase to 0..=2^52.
+#[test]
+fn i_dict_verify_checks_that_the_answer_is_an_index() {
+    let dir = copy("i", "i-wrong");
+    let proof = "lw.i.length.array";
+    let case =
+        |id: &str, receiver: &str| format!("{{\"id\": \"{id}\", \"receiver\": {receiver}}}\n");
+    let path = dir.join(format!("proofs/{proof}.jsonl"));
+    let recording = dir.join(format!("proofs/{proof}.node.jsonl"));
+    let (text, node) = (
+        std::fs::read_to_string(&path).unwrap(),
+        std::fs::read_to_string(&recording).unwrap(),
+    );
+    let answers = [
+        ("0", true),
+        ("4503599627370496", true),
+        ("4503599627370497", false),
+        ("9007199254740991", false),
+        ("-0", false),
+        ("-1", false),
+        ("1.5", false),
+        ("1e+21", false),
+        ("NaN", false),
+        ("undefined", false),
+        ("1n", false),
+        ("\\\"3\\\"", false),
+    ];
+    let mut cases = text;
+    let mut lines = node;
+    for (n, (canon, _)) in answers.iter().enumerate() {
+        cases.push_str(&case(&format!("t{n}"), &format!("[{n}, {n}]")));
+        lines.push_str(&format!("{{\"id\": \"t{n}\", \"canon\": \"{canon}\"}}\n"));
+    }
+    std::fs::write(&path, cases).unwrap();
+    std::fs::write(&recording, lines).unwrap();
+    let outcomes = verify_all(&dir);
+    let (_, outcome) = outcomes.iter().find(|(id, _)| id == proof).unwrap();
+    for (n, (canon, ok)) in answers.iter().enumerate() {
+        let canon = canon.replace('\\', "");
+        let want =
+            format!("returns = \"index\", but Node's answer {canon} is no integer from 0 to 2^52");
+        let said = outcome
+            .failures
+            .iter()
+            .any(|f| f.case == format!("t{n}") && f.reason == want);
+        assert_eq!(said, !ok, "{canon}: {:?}", outcome.failures);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn i_load_rules() {
+    let row = |keys: &str| {
+        one_row(&format!(
+            "js = \".length\"\nreturns = \"index\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n{keys}"
+        ))
+    };
+    let read = "when = { position = \"value\" }\narity = [0, 0]\n";
+    let host = row(&format!("py = \"_js_len\"\n{read}")).unwrap();
+    let meaning = &host.dictionary.unwrap().rows[0].meaning;
+    assert!(meaning.index && meaning.returns_name() == "index");
+    for (keys, want) in [
+        (
+            "py = \"7\"\nemit = \"value\"\n",
+            "returns = \"index\" is for emit = \"call\" rows, not of a Date",
+        ),
+        (
+            "py = \"_js_len\"\nprotos = [\"Date\"]\n",
+            "returns = \"index\" is for emit = \"call\" rows, not of a Date",
+        ),
+    ] {
+        let err = row(&format!("{keys}{read}")).unwrap_err();
+        assert!(err.ends_with(want), "{err}");
+    }
+    let err = one_row("js = \".x\"\nreturns = \"integer\"\nstatus = \"refuse\"\nwhy = \"w\"\n")
+        .unwrap_err();
+    assert!(
+        err.contains("unknown variant `integer`, expected one of `boolean`")
+            && err.contains("`same`, `index`"),
+        "{err}"
+    );
+}
+
+// ---- a general read row beside typed ones ----------------------------------------------------------
+
+/// The generated receivers of a read row are those `select` answers with the row: the general row
+/// (no `protos`) leaves strings and arrays to the typed rows, and is still tried on the rest.
+#[test]
+fn g_a_general_read_row_is_proven_beside_typed_ones() {
+    rows_pass("g", 3);
+    let recorded = |id: &str| -> Vec<String> {
+        std::fs::read_to_string(fixture("g").join(format!("proofs/{id}.node.jsonl")))
+            .unwrap()
+            .lines()
+            .filter_map(|l| l.strip_prefix("{\"id\": \"gen.recv.")?.split('"').next())
+            .map(str::to_string)
+            .collect()
+    };
+    // Two numbers, two booleans, two objects, two BigInts, two Maps, `undefined`, `null`: the full
+    // list without strings (2, 3) and arrays (6, 7), each case under its number there.
+    assert_eq!(
+        recorded("lw.g.length"),
+        [
+            "0", "1", "4", "5", "8", "9", "10", "11", "12", "13", "14", "15"
+        ]
+    );
+    assert_eq!(recorded("lw.g.length.string").len(), 7);
+    assert_eq!(recorded("lw.g.length.array").len(), 4);
+}
+
+/// Without the typed rows the general one is tried on every receiver.
+#[test]
+fn g_the_typed_rows_decide_what_the_general_one_is_tried_on() {
+    let dir = copy("g", "g-alone");
+    let config = dir.join("crabpot.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let general = &text[..text.find("# typed").unwrap()];
+    std::fs::write(&config, general).unwrap();
+    let outcomes = verify_all(&dir);
+    let missing: Vec<&str> = outcomes[0]
+        .1
+        .failures
+        .iter()
+        .filter(|f| f.reason.contains("the recording has no answer"))
+        .map(|f| f.case.as_str())
+        .collect();
+    assert_eq!(
+        missing,
+        ["gen.recv.2", "gen.recv.3", "gen.recv.6", "gen.recv.7"]
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

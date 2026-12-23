@@ -1320,6 +1320,7 @@ impl<'s> Lowerer<'s> {
             receiver: V_ALL,
             args: vec![unknown; c.arguments.len()],
             spread: false,
+            right: None,
         };
         dictionary::active()
             .select(&format!("{object}.{method}"), &site)

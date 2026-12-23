@@ -74,7 +74,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
 | `emit` | `"call"` \| `"value"` \| `"binop"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
-| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). The last four are J105-LM0a's (section 2.7, R1). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
+| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` \| `"index"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). `"undefined"` to `"same"` are J105-LM0a's (section 2.7, R1), `"index"` is J105-LM0c's (2.7, I). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
 | `callback` | integer | no | Index of the argument that must be a callback (an inline arrow, or a module or adapter function named directly). | `Option<usize>` of `METHODS`; `Array.from`'s `1` is code today (`lower.rs` static_call) |
 | `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. J105-DTX (DTR M1): a method row whose `protos` is exactly `["Date"]` claims its `returns` only for a Date; its helper passes any other receiver's own method answer through, so the site claims no type (`row_ret`, `src/lower.rs`). | none |
 | `node` | string, exactly `"26.13.0"` in core | if `status = "verified"` | The Node version the proof ran on. | none |
@@ -94,7 +94,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
 | `Ns.a.b` | `Object.prototype.toString` | J105-LM0b (2.7, D): a dotted path of three names from a global, called or read. Four names or more is a load error. |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
-| `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
+| `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; J105-LM0c adds the operators of 2.7 O. Any other operator is a load error. |
 | `node:<module>.<name>` | `node:crypto.createHash` | J105-MO1 (C02): the export `name` of the Node builtin module `node:<module>`, called through its import's local binding (`import { name as n } from 'node:<module>'`; `n(...)`). It loads from the core row group `node/<module>.toml` only (the loader checks the module against the file); in any other file, and in a host file, it is a load error as before. An import of `node:<module>` with no adapter binds each export that has a row; an export with no row keeps the refusal `import of <name> from node:<module>: no compiled module and no declared adapter`, a call no row's guard holds is `import of <name> from node:<module> (no dictionary row's guard holds here)`, and a read as a value with no `position = "value"` row is refused. A host `[[adapter]]` of the same export wins (it is the host's own module). `dict verify` writes the import first in the cases' module. The core's first `node/` group is `node/crypto.toml` (J105-G1B: `node.crypto.createHash`); the seam's test also loads `tests/fixtures/dictionary/node/buffer.toml`. |
 | `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using one is a load error in 0.2.0. |
 
@@ -302,7 +302,7 @@ key"). They are lists:
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"` | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
+| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
 | `proto` | string | for `builtin-methods` | The prototype the names belong to (`String`, `Array`, `Map/Set`, `RegExp`, `Number`, `Function`, `Object`, `Buffer`) |
 | `names` | array of strings | always | The names, in today's order |
 | `node` | string | always | The Node version the list was checked against (5.6) |
@@ -315,6 +315,18 @@ names = ["__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__"
          "constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString",
          "toString", "valueOf"]
 ```
+
+**N — the names kinds of job LM** (J105-LM0c), in `dictionary/ecma/names.toml`. Each holds one list of
+the lowering's Rust code; `Dictionary::is_listed(kind, name)` reads it. A list may be empty: its Rust list
+has not moved yet (J105-LM6). None takes `proto`. Their Node checks are in 5.6.
+
+| `kind` | A name is written | Meaning |
+|---|---|---|
+| `node-globals` | an identifier | every identifier-named property of `globalThis` and its prototype chain, in an ES module: a reference to one always resolves |
+| `scoped-globals` | an identifier | a mapped global a block binding of the same name may still shadow (J105-NGX) |
+| `this-arg-callbacks` | an identifier | an `Array.prototype` method whose second argument is the callback's `this` |
+| `legacy-html` | an identifier | an HTML method of `String.prototype` (Annex B), a name no other listed prototype has |
+| `pure-builtins` | `Ns.name`, a constant, or `Ns.name()`, a call; `Ns` one of `Array`, `Math`, `Number`, `Object`, `String` | reading the constant, or calling the function on any value, has no effect and does not throw. The two forms are apart: `Number.isInteger()` says nothing of a read of `Number.isInteger` |
 
 ### 2.7 The row forms of job LM (J105-LM0a)
 
@@ -398,7 +410,33 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   static, a typed array's, a path's row (D)). A row with no `when.receiver` meets every receiver,
   `null`, `undefined` and a class instance with a member `k` included: its helper must answer for
   each as JS does, or refuse loudly. A receiver whose fact is optimistic proves nothing (section 3),
-  and the answer then claims nothing either.
+  and the answer then claims nothing either. A general row beside a typed one of its name needs no
+  `protos` for its proof: `dict verify` generates for a read row only the receivers the row itself is
+  selected for (J105-LM0c), and the typed row's proof has the others. The general row's `returns` is
+  `"any"`, as an object may hold anything under the name.
+
+- **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts
+  the lowering's `len_idx` adds (`is_int`, `is_idx`), so `.length` of a proven string written by a row
+  is added, compared and used as an index as the lowering's own read is. The fact's bound is
+  `types::IDX_MAX`, 0 to 2^52 (two indices then add up to at most 2^53, a double's exact integer), so
+  that is what `dict verify` holds each recorded answer of the row's phrase to, as it does R1's
+  kinds: `-0`, a fraction, a negative or a larger number, or an answer of another type fails the row
+  (`returns = "index", but Node's answer <canon> is no integer from 0 to 2^52`). For `emit = "call"` rows
+  only, and not with `protos = ["Date"]`. Only a site a row writes carries it: an unguarded row the
+  lowering's own code writes (`Pick::Base`) is a `"number"` there.
+
+- **O — operator rows** (J105-LM0c). `js = "op:<op>"` also for `instanceof`, `===`, `!==`, `??`, `&&`,
+  `||`, `typeof`, `delete`, `unary-`, `~`, `!`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`, `%`, `&`, `|`,
+  `^`, `<<`, `>>` and `>>>` (`**`, `==`, `!=`, `unary+`, `void` and `truthy` were rows before). Guard keys of
+  section 3: `left`, `operand` and, for `instanceof`, `right`. **No site of the lowering asks for these
+  rows yet**: LM5 and LM10 add the sites, and with each its flag in `OPERATORS`
+  (`src/dictionary.rs`; `pick_op` asserts it). Until then such a row in a host file is a load error (`the
+  lowering consults only the operators ...`), as it was before, so that no host row is ignored in
+  silence; a core row loads and fails `dict verify`, since no case selects it. A case of an `op:` row
+  is `(a) <op> (b)`, `-(a)`, or `<op> (a)`; a row with `when.right` has the left operand only in `args`,
+  and the right one is the global's name. An `op:delete` row's cases are all `program`s, none generated
+  (its operand is a reference, not a value); that `&&`, `||` or `??` leaves its right operand unevaluated
+  needs a `program` too.
 
 Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
 rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,
@@ -422,6 +460,9 @@ reads a fact the compiler already proves; adding a key, or a type, is a compiler
 | `literal` | array of `{ arg = i, kind = K, value = V }`, `kind` one of `"string"`, `"number"`, `"boolean"`, `"null"`; `value` optional | argument `i` is written as a literal of that kind (after parentheses and TS casts are stripped) and, if `value` is given, equals it exactly (numbers as doubles: `-0` is not `0`; strings by code unit; a lone surrogate cannot be written in TOML, so cannot be a literal guard) |
 | `position` | `"call"` \| `"statement"` \| `"value"` \| `"new"` | `call`: the phrase is called (`F(...)`, `x.m(...)`), including as a statement; `statement`: called and its answer discarded (the lowering's `as_statement`); `value`: read and not called (`const g = Math.abs`, a callback by name; a property read `x.k` for a `.k` row, 2.7 P); `new`: `new F(...)`. Default for `.name`, `Ns.name` and global rows: `call`. `op:` rows take no `position`. |
 | `spread` | `false` | no argument is a spread (`f(...xs)`) |
+| `left` | a type name | J105-LM0c (2.7, O): rows of a binary operator only: the left operand is proven that type (`args[0]`; not beside `args`) |
+| `operand` | a type name | J105-LM0c: rows of a unary operator only: the operand is proven that type (`args[0]`; not beside `args`) |
+| `right` | the name of a global | J105-LM0c: `op:instanceof` rows only: the right operand is that global, unshadowed (or a `const` alias of the builtin), and no host adapter's; two different names are disjoint; `args` beside it names the left operand only |
 
 **Type names and the `types.rs` facts they read** (`src/types.rs`, `struct Fact`):
 
@@ -1113,6 +1154,17 @@ the base `_js_in` and `_js_delete` test for:
 `__proto__`, and checks `object-prototype` equals the runtime's `_JS_OBJECT_PROTO_NAMES`. A difference is
 reported (exit 1). Adding a name to `builtin-methods` only adds refusals of method reads; removing one
 needs a reason in the row file.
+
+J105-LM0c (N): the script runs as an ES module file, because `node -e` adds the builtin modules (`fs`,
+`path`, ...) to `globalThis`. A `node-globals`, `this-arg-callbacks` or `legacy-html` list that has names
+must be exactly Node's set, both ways (`missing: <name>` names what it leaves out): the identifier-named
+properties of `globalThis`'s prototype chain; the `Array.prototype` functions that call a callback with
+their second argument as `this`; the `String.prototype` functions that answer `<tag>x</tag>`, and no other
+listed prototype has the name. Each `scoped-globals` name must be one a strict block may bind and the `js`
+of a core global row (whose proof holds Node's answer: `self` is such a row, and no global of Node). A
+`pure-builtins` constant must be an own, non-writable, non-configurable primitive; a call must take an
+argument and answer the same primitive twice for each of seven probe values, two of them Proxies none
+of whose traps may run (a revoked Proxy is not probed: `Array.isArray` throws on one).
 
 ---
 

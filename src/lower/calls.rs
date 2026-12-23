@@ -2164,6 +2164,7 @@ impl<'s> Lowerer<'s> {
             receiver: V_ALL,
             args: vec![unknown; args],
             spread: false,
+            right: None,
         };
         d.select(name, &site)
             .filter(|row| !row.override_ && !d.typed(name))
