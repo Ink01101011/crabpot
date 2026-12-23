@@ -70,3 +70,9 @@ fn to_string_passes_an_object_through() {
 fn a_null_prototype_is_no_object_instance() {
     agree(&[fixture!("r4_null_prototype")]);
 }
+
+/// `Reflect.apply(Uint8Array, ..)` is Node's TypeError; `Reflect.construct` of a typed array or a builtin makes it.
+#[test]
+fn reflect_of_a_typed_array_and_a_builtin() {
+    agree(&[fixture!("r5_reflect"), fixture!("r5_construct")]);
+}

@@ -134,6 +134,8 @@ from .runtime import (  # noqa: F401
     _JS_BUILTIN_TABLE,
     _JS_BUILTIN_VALUES,
     _js_builtin_prototype,
+    _js_new,
+    _JS_VIEW_KINDS,
     _JS_V_OBJECT,
     _JsBigIntPrototype,
     _js_b_hasattr,
@@ -2187,9 +2189,14 @@ def _js_ob_reflect_apply(fn=_JS_UNDEFINED, this=_JS_UNDEFINED, args=_JS_UNDEFINE
     if isinstance(fn, _JsProxyBase) and callable(fn):
         return fn._px_call(this, _js_ob_array_like(args))
     if isinstance(fn, type):
+        args = _js_ob_array_like(args)
+        if fn.__name__ in _JS_VIEW_KINDS:
+            raise _JsTypeError(f"Constructor {_JS_VIEW_KINDS[fn.__name__]} requires 'new'")
+        if not _js_ob_issubclass(fn):
+            raise TypeError(f"crabpot: Reflect.apply of {fn.__name__} is outside the subset")
         # A builtin Error class (`_JsTypeError` of `TypeError`) makes its error without `new` too.
         if fn.__name__.lower() == f"_js{fn._js_name}".lower():
-            return fn(*_js_ob_array_like(args))
+            return fn(*args)
         raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
     if not _js_ob_callable(fn):
         raise _JsTypeError(
@@ -2208,14 +2215,17 @@ def _js_ob_a_type(value):
 
 
 def _js_ob_reflect_construct(target=_JS_UNDEFINED, args=_JS_UNDEFINED, new_target=_JS_UNDEFINED):
-    """`Reflect.construct(C, args)` of a compiled class (without a different `newTarget`); a
-    function constructor is J105-PM1's. J105-RF2: a proxy's [[Construct]]."""
+    """`Reflect.construct(C, args)` of a compiled class or a builtin constructor (without a different
+    `newTarget`); a function constructor is J105-PM1's. J105-RF2: a proxy's [[Construct]]."""
     if isinstance(target, _JsProxyBase) and callable(target):
         return target._px_construct(_js_ob_array_like(args), target if new_target is _JS_UNDEFINED else new_target)
-    if isinstance(target, type) and _js_ob_issubclass(target) and (
+    if args is _JS_UNDEFINED:
+        # V8 names the last argument given (`undefined is not a constructor`) when `args` is not.
+        raise TypeError("crabpot: Reflect.construct without arguments is outside the subset")
+    if (isinstance(target, type) or type(target) is _JsBuiltin) and (
         new_target is _JS_UNDEFINED or new_target is target
     ):
-        return target(*_js_ob_array_like(args))
+        return _js_new(target, None, *_js_ob_array_like(args))
     if not _js_ob_callable(target):
         raise _JsTypeError(f"{_js_ob_text(target)} is not a constructor")
     raise TypeError("crabpot: Reflect.construct of anything but a compiled class is outside the subset")
@@ -2901,6 +2911,8 @@ def _js_ob_construct(ctor, text, *args):
     if isinstance(ctor, type):
         if _js_ob_issubclass(ctor) or _js_b_issubclass(ctor, _JS_ERROR_CLASS):
             return ctor(*args)
+        if ctor.__name__ in _JS_VIEW_KINDS:
+            return _js_helper("_js_bin_typed_new")(ctor, args)
         raise TypeError(f"crabpot: new of {ctor.__name__} as a value is outside the subset")
     if type(ctor) is _JsBound:
         return _js_ob_construct(ctor._js_target, text, *ctor._js_partials, *args)
