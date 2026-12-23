@@ -1569,14 +1569,7 @@ impl<'s> Lowerer<'s> {
         if self.globals.contains_key(name) {
             return self.global_read(name, span, true);
         }
-        if name == "undefined" {
-            return Py {
-                pure: true,
-                is_undef: true,
-                ..Py::atom("_JS_UNDEFINED")
-            };
-        }
-        // J86: the two non-finite number globals. J105-LM1 (M02): their rows.
+        // J86: `undefined` and the two non-finite number globals. J105-LM1 (M02): their rows.
         if let Some(py) = self.constant_global(name, span) {
             return py;
         }

@@ -1,4 +1,4 @@
-//! J105-LM3 (M18, M14, M09): static and global calls are rows of the meaning dictionary. The compiled text is the
+//! J105-LM3 (M18, M11, M14, M09): static and global calls are rows of the meaning dictionary. The compiled text is the
 //! same as before the move, so what is proven here is that the ROW decides: each site records its row, and a row
 //! whose `py` or `why` is changed changes the output.
 
@@ -230,4 +230,56 @@ fn a_stream_write_elsewhere_selects_no_row() {
             "{body}"
         );
     }
+}
+
+/// `BigInt(x)` of a proven number and of a proven int, and the fused `BigInt(Math.trunc(y))`.
+#[test]
+fn a_bigint_of_a_proven_number_is_its_row() {
+    for (body, id, py) in [
+        ("BigInt(5)", "global.BigInt.int", "_JsBigInt(5)"),
+        ("BigInt(1.5)", "global.BigInt.number", "_js_bigint(1.5)"),
+        ("BigInt(x)", "global.BigInt", "_js_bigint(x)"),
+    ] {
+        let helper = &py[..py.find('(').unwrap()];
+        let changed = py.replace(helper, "_js_trunc");
+        if id == "global.BigInt.int" {
+            row_decides(
+                body,
+                id,
+                py,
+                helper,
+                "_JsSet",
+                &py.replace(helper, "_JsSet"),
+            );
+        } else {
+            row_decides(body, id, py, helper, "_js_trunc", &changed);
+        }
+    }
+    let src = "export function f(x: unknown): unknown {\n  if (typeof x !== 'number') return 0;\n  if (!Number.isFinite(x)) return 1;\n  return BigInt(Math.trunc(x));\n}\n";
+    let code = |edits: &[(&str, &str, &str)]| {
+        crabpot::compile_modules(&[("src/a.ts", src)], &options(edits)).unwrap()[0]
+            .code
+            .clone()
+    };
+    assert!(code(&[]).contains("return _JsBigInt(int(x))"));
+    let edit = [("global.BigInt.int", "\"_JsBigInt\"", "\"_JsSet\"")];
+    assert!(code(&edit).contains("return _JsSet(int(x))"));
+}
+
+/// The refusals of `BigInt(...)` and of `new BigInt(...)` keep their words and their order.
+#[test]
+fn the_refusals_of_bigint_stay() {
+    for (body, why) in [
+        ("(BigInt as any)()", "argument count for BigInt()"),
+        ("(BigInt as any)(...x, 1)", "argument count for BigInt()"),
+        (
+            "(BigInt as any)(import.meta, 1)",
+            "argument count for BigInt()",
+        ),
+        ("new (BigInt as any)(1)", "new (BigInt as any)"),
+    ] {
+        let text = refused(body, &[]);
+        assert_eq!(text, format!("src/a.ts:2:10: unsupported {why}: {body}"));
+    }
+    assert!(refused("BigInt(...x)", &[]).ends_with("unsupported spread argument: ...x"));
 }

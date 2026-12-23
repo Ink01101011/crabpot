@@ -99,7 +99,7 @@ fn m01_other_reads_of_number_are_unchanged() {
 
 #[test]
 fn m02_constant_globals_are_rows() {
-    for name in ["NaN", "Infinity"] {
+    for name in ["undefined", "NaN", "Infinity"] {
         assert_eq!(
             selected(&format!("export const x = [{name}];")),
             [format!("global.{name}.value")]

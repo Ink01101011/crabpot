@@ -1,0 +1,8 @@
+{"id": "five", "args": [8, {"$": "bigint", "v": "5"}]}
+{"id": "wraps", "args": [8, {"$": "bigint", "v": "255"}]}
+{"id": "zero-width", "args": [0, {"$": "bigint", "v": "7"}]}
+{"id": "negative", "args": [64, {"$": "bigint", "v": "-1"}]}
+{"id": "sign-bit", "args": [64, {"$": "bigint", "v": "9223372036854775808"}]}
+{"id": "sum", "program": "result = BigInt.asIntN(8, 5n) + BigInt.asIntN(8, 255n);"}
+{"id": "typeof", "program": "result = typeof BigInt.asIntN(8, 3n);"}
+{"id": "off-string", "args": [8, "12"], "guard": false, "note": "a string is not a proven BigInt: the core row answers 12n"}

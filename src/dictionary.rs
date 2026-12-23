@@ -1332,7 +1332,7 @@ impl Guard {
     }
 
     /// Strictly more specific than `other` (spec 4.3).
-    fn more_specific(&self, other: &Guard) -> bool {
+    pub fn more_specific(&self, other: &Guard) -> bool {
         self.implies(other) && !other.implies(self)
     }
 

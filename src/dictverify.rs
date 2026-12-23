@@ -851,7 +851,8 @@ fn proven_form(text: &str) -> String {
 }
 
 /// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
-/// values, the others stay at the first value of their type. No randomness; at most 64.
+/// values, the others stay at the first value of their type. No randomness; at most 64. J105-LM2b: every
+/// required argument varies (a fourth one too), an optional one up to the third.
 fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Case>, String> {
     if row.status != Status::Verified || row.js == Js::Op("delete".to_string()) {
         return Ok(Vec::new());
@@ -861,8 +862,8 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
         Some(_) => (1, 1),
         None => row.min_max(),
     };
-    // The positions that vary: all of them up to the row's maximum (at most 3).
-    let positions = if max == usize::MAX { min.max(2) } else { max }.min(3);
+    // The positions that vary: the row's required ones, and up to 3 of all it takes.
+    let positions = if max == usize::MAX { 2 } else { max }.min(3).max(min);
     // J105-GEX (GER B1): where a type key reads a value, it is written in a form the compiler
     // proves (a row without one keeps its cases as they were).
     let typed_values = |classes: u16| -> Vec<String> {
@@ -1206,6 +1207,13 @@ fn parse_lines(text: &str) -> BTreeMap<String, String> {
     out
 }
 
+/// The answers a driver wrote to its plan's file, which is taken away: the next run writes its own.
+fn read_answers(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(parse_lines(&String::from_utf8_lossy(&bytes)))
+}
+
 /// `node --version` is exactly `v26.13.0` (spec 5.3 step 2), else the message of an exit 2.
 pub fn check_node(node: &str) -> Result<(), String> {
     let out = Command::new(node)
@@ -1360,7 +1368,16 @@ fn program_text(cases: &[Case], blank: &[bool], header: &str) -> (String, Vec<(u
     (text, lines)
 }
 
-fn plan_json(parent: Option<&Path>, package: &str, file: Option<&Path>, count: usize) -> String {
+/// The drivers' plan. J105-LM2b: they write their answers to `answers`, not to stdout: a case may write to
+/// stdout itself (`process.stdout.write("abc")`), and its text would join the next answer's line.
+fn plan_json(
+    parent: Option<&Path>,
+    package: &str,
+    file: Option<&Path>,
+    count: usize,
+    answers: &Path,
+) -> String {
+    let answers = json_str(&answers.to_string_lossy());
     let mut cases = Vec::new();
     for n in 0..count {
         cases.push(match file {
@@ -1373,12 +1390,15 @@ fn plan_json(parent: Option<&Path>, package: &str, file: Option<&Path>, count: u
     }
     match parent {
         Some(p) => format!(
-            "{{\"parent\": {}, \"package\": {}, \"cases\": [{}]}}",
+            "{{\"answers\": {answers}, \"parent\": {}, \"package\": {}, \"cases\": [{}]}}",
             json_str(&p.to_string_lossy()),
             json_str(package),
             cases.join(", ")
         ),
-        None => format!("{{\"cases\": [{}]}}", cases.join(", ")),
+        None => format!(
+            "{{\"answers\": {answers}, \"cases\": [{}]}}",
+            cases.join(", ")
+        ),
     }
 }
 
@@ -1394,7 +1414,9 @@ fn run_node(
     std::fs::write(&file, source).map_err(|e| e.to_string())?;
     std::fs::write(work.join("node_driver.mjs"), NODE_DRIVER).map_err(|e| e.to_string())?;
     let plan = work.join("plan-node.json");
-    std::fs::write(&plan, plan_json(None, "", Some(&file), count)).map_err(|e| e.to_string())?;
+    let answers = work.join("answers-node.txt");
+    std::fs::write(&plan, plan_json(None, "", Some(&file), count, &answers))
+        .map_err(|e| e.to_string())?;
     let out = base_command(&tools.node)
         .args(flags)
         .arg(work.join("node_driver.mjs"))
@@ -1412,7 +1434,7 @@ fn run_node(
                 .collect::<String>()
         ));
     }
-    Ok(parse_lines(&String::from_utf8_lossy(&out.stdout)))
+    read_answers(&answers)
 }
 
 /// J105-DX3b: a proof compile declares no adapter of its own (`adapters.rs`). J105-BY1: the one it
@@ -1542,7 +1564,9 @@ fn run_python(
     }
     std::fs::write(work.join("py_driver.py"), PY_DRIVER).map_err(|e| e.to_string())?;
     let plan = work.join("plan-py.json");
-    std::fs::write(&plan, plan_json(Some(work), "pk", None, count)).map_err(|e| e.to_string())?;
+    let answers = work.join("answers-py.txt");
+    std::fs::write(&plan, plan_json(Some(work), "pk", None, count, &answers))
+        .map_err(|e| e.to_string())?;
     let mut both = [BTreeMap::new(), BTreeMap::new()];
     for (slot, seed) in SEEDS.iter().enumerate() {
         let out = base_command(&tools.python)
@@ -1564,7 +1588,7 @@ fn run_python(
                     .collect::<String>()
             ));
         }
-        both[slot] = parse_lines(&String::from_utf8_lossy(&out.stdout));
+        both[slot] = read_answers(&answers)?;
     }
     Ok(both)
 }
@@ -1603,6 +1627,22 @@ fn now_ms() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_millis() as f64)
+}
+
+/// Whether a generated case of `row` that did not select `row` is still a case of it (J105-LM2b, spec
+/// 5.4d): what the compiler chose at the case, `chosen`, holds rows of the row's own phrase, and each
+/// of them is a strictly more specific row than `row` (spec 4.3: two numbers at `op:==`, an int at
+/// `BigInt` of a number). Such a row is what `select` must answer there, and its answer is still
+/// compared with Node's. A row of another phrase is an operand's or the receiver's (`undefined`,
+/// `new Map(...)`): it says nothing of this site, so a case that chose only such rows fails.
+/// The lowering records the phrase's general row before it asks for a fast form (spec 2.7), so where
+/// `row` is a fast form only fast forms are compared.
+fn narrower_answered(row: &Meaning, chosen: &[&str]) -> bool {
+    let mut of_phrase = dictionary::core()
+        .rows_of(&row.js_text)
+        .filter(|r| chosen.contains(&r.id.as_str()) && (r.fast || !row.fast))
+        .peekable();
+    of_phrase.peek().is_some() && of_phrase.all(|r| r.guard.more_specific(&row.guard))
 }
 
 /// Verify one row (spec 5.3). `dict_dir` is the checkout's `dictionary/`. An `Err` is a setup
@@ -1856,26 +1896,18 @@ pub fn verify_row_with(
                     );
                     continue;
                 }
-                // J105-OP1: a generated case of an unguarded row that a more specific row of the
-                // same phrase answered (two numbers at `op:==`: the `binop` row, spec 4.3) still
-                // compares its answer with Node's; it is not this row's to select.
-                // J105-LM7 (T): so does one of a template row whose site does not show what the
-                // template needs (a receiver read twice that is a literal; the hand cases select it),
-                // and one of a row a template row of the phrase is more specific than.
+                // J105-LM7 (T): a generated case of a template row whose site does not show what the
+                // template needs (a receiver read twice that is a literal) is answered by another row
+                // of the phrase; the hand cases select the template.
                 let template = row.emit == Emit::Template
-                    || crate::dictionary::core()
+                    && dictionary::core()
                         .rows_of(&row.js_text)
-                        .any(|r| r.emit == Emit::Template && chosen.contains(&r.id.as_str()));
-                let shadowed = !c.hand
-                    && (!row.guarded || template)
-                    && !chosen.is_empty()
-                    && chosen.iter().all(|id| {
-                        crate::dictionary::core()
-                            .rows_of(&row.js_text)
-                            .any(|r| r.id == *id && r.id != row.id && (r.guarded || template))
-                    });
+                        .any(|r| r.id != row.id && chosen.contains(&r.id.as_str()));
                 elsewhere = !here && row.emit == Emit::Template;
-                if !c.guard_off && !here && !shadowed {
+                if !c.guard_off
+                    && !here
+                    && (c.hand || !(template || narrower_answered(row, &chosen)))
+                {
                     fail(
                         &mut outcome,
                         &c.id,
@@ -2819,6 +2851,75 @@ mod tests {
             None
         );
         assert!(check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1500]", 2, 1000.0).is_some());
+    }
+
+    /// J105-LM2b: a row of 4 or more required arguments has its generated cases (they panicked: J105-LM9), each of
+    /// all the arguments, and each argument varies.
+    #[test]
+    fn the_generator_writes_cases_of_five_required_arguments() {
+        let text = "[[meaning]]\nid = \"t.five\"\njs = \"T.five\"\nwhen = { args = [\"boolean\", \"int\", \"any\", \"string\"] }\npy = \"_js_strict_eq\"\narity = [5, 6]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n";
+        let d = dictionary::load(&[("t.toml", text)], crate::runtime_single()).unwrap();
+        let cases = generate(&d.meanings[0], &d).unwrap();
+        let text_of = |id: &str| {
+            let case = cases.iter().find(|c| c.id == id);
+            match &case.unwrap_or_else(|| panic!("no {id}")).body {
+                Body::Expr(e) => e.clone(),
+                Body::Program(p) => p.clone(),
+            }
+        };
+        assert_eq!(text_of("gen.arg0.0"), "T.five(true, 1, 1, \"abc\", 1)");
+        assert_eq!(text_of("gen.arg0.1"), "T.five(false, 1, 1, \"abc\", 1)");
+        assert_eq!(text_of("gen.arg1.2"), "T.five(true, -1, 1, \"abc\", 1)");
+        assert_eq!(text_of("gen.arg3.1"), "T.five(true, 1, 1, \"\", 1)");
+        assert_eq!(text_of("gen.arg4.1"), "T.five(true, 1, 1, \"abc\", 0)");
+        assert!(cases.iter().all(|c| !c.id.starts_with("gen.arg5.")));
+        assert!(cases.len() <= MAX_CASES);
+    }
+
+    /// J105-LM2b: which rows, chosen at a generated case, answer it in the place of the tested one.
+    #[test]
+    fn only_a_narrower_row_of_the_phrase_answers_for_the_tested_one() {
+        let row = |id: &str| {
+            dictionary::core()
+                .meanings
+                .iter()
+                .find(|r| r.id == id)
+                .unwrap()
+        };
+        for (tested, chosen, answered) in [
+            // `m.set(1)`: the row of one argument, alone or beside its receiver's or operand's row
+            ("method.set", &["method.set.one"][..], true),
+            ("method.set", &["global.Set.new", "method.set.one"], true),
+            // the site chose no row of the phrase: an operand's row says nothing of it
+            ("method.set", &["global.Set.new"], false),
+            ("method.set", &["method.get", "global.NaN.value"], false),
+            ("method.set", &[], false),
+            // a less specific row of the phrase answered: the tested row's guard did not hold
+            ("method.set.one", &["method.set"], false),
+            ("method.set.one", &["global.Set.new", "method.set"], false),
+            // a guarded row whose sibling's types lie inside its own: an int at `BigInt` of a number
+            ("global.BigInt.number", &["global.BigInt.int"], true),
+            ("global.BigInt.int", &["global.BigInt.number"], false),
+            ("global.BigInt.number", &["global.BigInt"], false),
+            // a fast form: the general row is recorded beside the fast one that answered
+            (
+                "method.startsWith.string",
+                &["method.startsWith", "method.startsWith.ascii"],
+                true,
+            ),
+            ("method.startsWith.string", &["method.startsWith"], false),
+            (
+                "method.startsWith.ascii",
+                &["method.startsWith", "method.startsWith.string"],
+                false,
+            ),
+        ] {
+            assert_eq!(
+                narrower_answered(row(tested), chosen),
+                answered,
+                "{tested}: {chosen:?}"
+            );
+        }
     }
 
     #[test]

@@ -22,4 +22,5 @@
 {"id": "empty-array", "args": [[]]}
 {"id": "empty-object", "args": [{}]}
 {"id": "map", "program": "process.stdout.write(new Map([[1, 2]]) as any);", "expect": "refused", "note": "Node's TypeError; its text for this value is outside the subset"}
-{"id": "many-lines", "program": "process.stdout.write('many\\n'); result = 1;", "property": [{"type": "number"}], "repeat": 3, "note": "a property case, so the row has no generated cases: the harness prints its answers on this same stream, and a generated chunk without a line end ('abc') joins the next answer's line; process.stderr.write, the same helper, has them"}
+{"id": "many-lines", "program": "for (let i = 0; i < 3; i++) { process.stdout.write('many\\n'); } result = 1;"}
+{"id": "no-line-end", "program": "process.stdout.write('c0\\t1'); result = 2;", "note": "the harness reads its answers from another stream"}

@@ -728,7 +728,8 @@ Example (`proofs/math.round.jsonl`, abridged):
 For every verified row the generator adds cases from the declared types (the `when.receiver` /
 `when.args` types; for an unguarded argument, `any`; for a method row's receiver, each type in
 `protos`, else `any`). One argument varies at a time over its hard values, the others held at an ordinary
-value of their type (the first entry below); the order is fixed (no randomness); at most 64 generated
+value of their type (the first entry below); every required argument varies, an optional one up to the
+third (J105-LM2b); the order is fixed (no randomness); at most 64 generated
 cases per row (ESTIMATE: enough for every list below with one varying argument).
 
 | Declared type | Hard values (always included) |
@@ -758,7 +759,9 @@ For each case (hand-written, then generated):
    job CG2): `-0` vs `0`, `NaN`, `±Infinity`, `undefined` vs `null`, int vs float printing, lone
    surrogates, holes, and exceptions as class + message all count. DX3 embeds the canonicaliser's two
    driver files in the binary (`include_str!`) so an installed `crabpot` verifies host rows without a
-   checkout; a test checks the embedded copies equal `scripts/corpus/`'s.
+   checkout; a test checks the embedded copies equal `scripts/corpus/`'s. J105-LM2b: the drivers write
+   the answers to a file the plan names (`"answers"`), not to stdout, so a case may write to stdout
+   itself; what it writes there is not compared.
 5. **Verdict per case:** `match` (equal); `refused` (Python stopped with crabpot's `outside the subset`
    TypeError: loud, so allowed for generated cases and for cases marked `"expect": "refused"`);
    `mismatch` (anything else, including a Python answer where Node throws or the reverse).
@@ -1136,7 +1139,10 @@ the base `_js_in` and `_js_delete` test for:
   `[[meaning]]` row that compiled fails unless the row under test was chosen at one of its sites
   (`the row's guard does not hold here: the compiler did not select it (<row> answered) ...`), and
   a `"guard": false` case fails if it was (`the case says "guard": false, but the compiler selected
-  the row here ...`). An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
+  the row here ...`). J105-LM2b: one exception, for generated cases only: the rows of the tested
+  row's phrase that were chosen at the case, at least one, are all strictly more specific than it
+  (4.3); such a case still compares with Node. A row of another phrase, chosen for an operand or the
+  receiver (`m.set(undefined)`, `new Map(...).set(1)`), neither passes nor fails a case. An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
   generator writes a value a type key reads in a form the compiler proves (`0 - 0.5`, `0.5 * -0`,
   `0.5 * NaN`, for a literal `-0.5` or `NaN` is not a proven float), and varies a kind-only
   `literal` guard over the kind's hard values written as literals (strings add `" 12 "`, `"12px"`,
@@ -1177,9 +1183,9 @@ the base `_js_in` and `_js_delete` test for:
   `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`
   (`_js_pos`); `op.void` (`emit = "value"`, `_JS_UNDEFINED`); `op.truthy` (`_js_truthy`).
 - **`dict verify`**: an `op:` case is `(a) == (b)`, `(a) != (b)`, `+(a)`, `void (a)` or
-  `((a) ? true : false)`. A generated case of an unguarded row that a more specific row of the same
+  `((a) ? true : false)`. A generated case that a more specific row of the same
   phrase answers (two generated numbers at `op:==` select the binop row) still compares with Node
-  and does not fail the selection check; a hand case must select its row.
+  and does not fail the selection check (5.4d); a hand case must select its row.
 - **Equality and the logical operators** (J105-LM5b, M22):
   - `x === null` and `x === undefined` are the `is` rows `op.strict-eq.null` / `.undefined`, `!==` the `is not`
     rows `op.strict-ne.*`. The site is asked with the written `null` or `undefined` on the right, whichever side

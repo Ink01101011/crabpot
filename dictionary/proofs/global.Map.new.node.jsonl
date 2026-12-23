@@ -1,0 +1,37 @@
+{"node": "26.13.0", "flags": []}
+{"id": "empty", "canon": "Map[]"}
+{"id": "null", "canon": "Map[]"}
+{"id": "undefined", "canon": "Map[]"}
+{"id": "entries", "canon": "Map[[\"a\",3],[\"b\",2]]"}
+{"id": "special-keys", "canon": "Map[[NaN,2],[0,4],[\"0\",5]]"}
+{"id": "entry-not-an-object", "canon": "throw(\"TypeError\",\"Iterator value 1 is not an entry object\")"}
+{"id": "not-iterable", "canon": "throw(\"TypeError\",\"number 5 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "short-entry", "canon": "Map[[undefined,undefined],[\"k\",undefined]]"}
+{"id": "copy", "canon": "[1,2,1,false]"}
+{"id": "shared-value", "canon": "[true,2]"}
+{"id": "object-keys", "canon": "[1,undefined,2]"}
+{"id": "loop", "canon": "[1,2]"}
+{"id": "sibling-blocks", "canon": "[\"a\",\"b\"]"}
+{"id": "recursion", "canon": "11"}
+{"id": "iterator-source", "canon": "[\"x\",\"y\"]"}
+{"id": "order-of-evaluation", "canon": "[1,1]"}
+{"id": "extra-argument", "canon": "0"}
+{"id": "off-spread", "canon": "true"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"number 0 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Iterator value a is not an entry object\")"}
+{"id": "gen.arg0.3", "canon": "Map[]"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"boolean true is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"boolean false is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Iterator value 1 is not an entry object\")"}
+{"id": "gen.arg0.7", "canon": "Map[]"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"object is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"object is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"bigint is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"bigint is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg0.12", "canon": "Map[[1,2]]"}
+{"id": "gen.arg0.13", "canon": "Map[]"}
+{"id": "gen.arg0.14", "canon": "Map[]"}
+{"id": "gen.arg0.15", "canon": "Map[]"}
+{"id": "gen.min-arity", "canon": "Map[]"}

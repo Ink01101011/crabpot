@@ -172,7 +172,19 @@ status  = "verified"
 why     = "Set(...) without new: the arguments are evaluated, then V8's TypeError (Constructor Set requires 'new')"
 
 # J105-LM2 (M15): `new X(...)`: the runtime's class. The facts of the new value (its own, what its items are) stay
-# beside the selection (`new_expr`). `new Map(...)` is still the lowering's own.
+# beside the selection (`new_expr`), as does the fusion `new Map(Object.entries(x))`.
+[[meaning]]
+id      = "global.Map.new"
+js      = "Map"
+when    = { position = "new" }
+py      = "_JsMap"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Map.new.jsonl"
+status  = "verified"
+why     = "new Map(entries): each [key, value] of the iterable set in order, SameValueZero keys (NaN is one key, -0 is +0), a repeated key keeps its first place; null, undefined and no argument give an empty Map; a value that does not iterate and an entry that is no object are V8's TypeErrors"
+
 [[meaning]]
 id      = "global.Set.new"
 js      = "Set"

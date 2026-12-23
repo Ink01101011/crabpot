@@ -129,6 +129,8 @@ fn a_shadowed_constructor_name_selects_no_row() {
 #[test]
 fn a_new_expression_is_its_new_row() {
     for (body, id, py, class) in [
+        ("new Map(x)", "global.Map.new", "_JsMap(x)", "_JsMap"),
+        ("new Map()", "global.Map.new", "_JsMap()", "_JsMap"),
         ("new Set(x)", "global.Set.new", "_JsSet(x)", "_JsSet"),
         (
             "new Error(x)",
@@ -175,8 +177,9 @@ fn a_new_expression_is_its_new_row() {
 /// The fused phrases beside the rows stay as they were.
 #[test]
 fn the_fusions_beside_the_rows_stay() {
-    let (code, _) = compile("new Map(Object.entries(x))", &[]).unwrap();
+    let (code, ids) = compile("new Map(Object.entries(x))", &[]).unwrap();
     assert!(code.contains("return _js_map_entries(x)"), "{code}");
+    assert!(!ids.contains(&"global.Map.new".to_string()), "{ids:?}");
     let (code, _) = compile("[...new Set(x as string[])].sort()", &[]).unwrap();
     assert!(code.contains("return _js_m_sort([*_JsSet(x)])"), "{code}");
 }

@@ -475,6 +475,7 @@ fn a_switch_asks_the_rows_of_strict_equality() {
         ids,
         [
             "op.strict-eq.null",
+            "global.undefined.value",
             "op.strict-eq.undefined",
             "op.strict-eq"
         ]

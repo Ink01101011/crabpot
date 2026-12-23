@@ -17,17 +17,17 @@ override = true
 why      = "Map.prototype.clear of a proven Map: empties it and answers undefined"
 
 [[meaning]]
-id       = "lw.r1.bigint-int"
-js       = "BigInt"
-when     = { args = ["int"] }
-py       = "_js_bigint"
-arity    = [1, 1]
+id       = "lw.r1.as-int-n"
+js       = "BigInt.asIntN"
+when     = { args = ["int", "bigint"], spread = false }
+py       = "_js_bigint_as_int_n"
+arity    = [2, 2]
 returns  = "bigint"
 node     = "26.13.0"
-proof    = "proofs/lw.r1.bigint-int.jsonl"
+proof    = "proofs/lw.r1.as-int-n.jsonl"
 status   = "verified"
 override = true
-why      = "BigInt of a proven safe integer: the BigInt of the same value"
+why      = "BigInt.asIntN of a proven integer width and a proven BigInt: a BigInt (the core row claims nothing of its answer)"
 
 [[meaning]]
 id       = "lw.r1.proto-object"

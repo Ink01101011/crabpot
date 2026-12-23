@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "message", "canon": "[\"Error\",\"x\",\"Error: x\"]"}
+{"id": "empty", "canon": "[\"\",\"Error\"]"}
+{"id": "instanceof", "canon": "[true,false]"}
+{"id": "thrown", "canon": "throw(\"Error\",\"boom\")"}
+{"id": "in-a-loop", "canon": "[\"a!\",\"b!\"]"}
+{"id": "two-errors", "canon": "[false,true]"}
+{"id": "off-number", "canon": "\"5\""}
+{"id": "gen.arg0.0", "canon": "Error(\"Error\",\"abc\")"}
+{"id": "gen.arg0.1", "canon": "Error(\"Error\",\"\")"}
+{"id": "gen.arg0.2", "canon": "Error(\"Error\",\"\\ud83d\\ude04\")"}
+{"id": "gen.arg0.3", "canon": "Error(\"Error\",\"\\ud800\")"}
+{"id": "gen.arg0.4", "canon": "Error(\"Error\",\"\\udc00\")"}
+{"id": "gen.arg0.5", "canon": "Error(\"Error\",\" \\t\\n\\u00a0\\ufeff\")"}
+{"id": "gen.arg0.6", "canon": "Error(\"Error\",\"\\u00df\")"}
