@@ -134,6 +134,7 @@ from .runtime import (  # noqa: F401
     _JS_BUILTIN_TABLE,
     _JS_BUILTIN_VALUES,
     _JS_PROTOTYPES,
+    _JS_REGEXP_PROPS,
     _js_builtin_prototype,
     _JS_VIEW_KINDS,
     _JS_V_OBJECT,
@@ -2075,6 +2076,16 @@ def _js_ob_reflect_get(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, receiver=_JS_UNDEFI
             raise TypeError(f"crabpot: the size of a {kind} read with this receiver is outside the subset")
         name = "Object" if plain else kind
         raise _JsTypeError(f"Method get {kind}.prototype.size called on incompatible receiver #<{name}>")
+    if isinstance(obj, _JsRegExp) and key != "lastIndex" and key in _JS_REGEXP_PROPS:
+        # J105-G1RT3: an accessor of RegExp.prototype reads the receiver, `flags` through its eight flag getters.
+        if isinstance(receiver, _JsRegExp):
+            return _js_get(receiver, key)
+        flags = _js_helper("_JS_REGEXP_FLAG_PROPS")
+        if key == "flags" and _js_ob_is_object(receiver):
+            return "".join(flags[name] for name in sorted(flags, key=flags.get) if _js_truthy(_js_get(receiver, name)))
+        if isinstance(receiver, _JsPrototype) or key == "flags":
+            raise TypeError(f"crabpot: a RegExp's {key} read with this receiver is outside the subset")
+        raise _JsTypeError(f"RegExp.prototype.{key} getter called on non-RegExp object")
     prop = _js_ob_own(obj, key)
     if prop is not None and prop.accessor:
         return _JS_UNDEFINED if prop.get is _JS_UNDEFINED else _js_ob_call(prop.get, receiver, ())

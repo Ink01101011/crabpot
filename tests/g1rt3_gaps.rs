@@ -46,3 +46,9 @@ fn a_get_prototype_of_trap_decides_for_every_kind() {
 fn reflect_construct_checks_the_new_target() {
     agree(&[fixture!("construct")]);
 }
+
+/// `source`, `flags` and the flags of a RegExp through a proxy, or read with another receiver.
+#[test]
+fn a_regexp_getter_reads_its_receiver() {
+    agree(&[fixture!("regexp_getters")]);
+}
