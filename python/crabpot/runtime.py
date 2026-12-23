@@ -405,11 +405,6 @@ def _js_own_callable(obj, name):
     return value if callable(value) and not isinstance(value, type) else None
 
 
-def _js_dict_to_string(obj):
-    """DR-TX1F1 (M2): `String(obj)` of a plain object, OrdinaryToPrimitive with the hint `string`."""
-    return _js_to_string(obj)
-
-
 def _js_to_string(value):
     """J105-TF1X (B3): ToString: ToPrimitive with the hint `string`, then the primitive's text; a
     Symbol (one a `toString` / `valueOf` answered, or the value itself) is JS's TypeError, as a
@@ -442,12 +437,12 @@ def _js_str(value):
         )
     if type(value) is dict:
         # J105-RF2: a plain object first, ahead of the checks below for the kinds RF2 added.
-        return _js_dict_to_string(value)
+        return _js_to_string(value)
     if isinstance(value, _JsBigInt):
         # J105-BI1: any length (`str()` refuses past 4,300 digits; `_js_int_to_radix` does not).
         return _js_int_to_radix(value.value, 10)
     if isinstance(value, _JS_OBJECT_CLASS):
-        return _js_object_to_string(value)
+        return _js_to_string(value)
     if isinstance(value, _JsMap):
         return "[object Map]"
     if isinstance(value, _JsSet):
@@ -456,7 +451,7 @@ def _js_str(value):
         # J105-RF2: `Object.prototype.toString`'s tag (7.3).
         return f"[object {type(value).__name__[3:]}]"
     if isinstance(value, dict):
-        return _js_dict_to_string(value)
+        return _js_to_string(value)
     if isinstance(value, _JsProxyBase):
         return _js_str(value._px_to_primitive("string"))
     unwrap = getattr(type(value), "_js_unwrap", None)
@@ -700,8 +695,8 @@ def _js_to_primitive(value, hint="number"):
             if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
-    if kind is dict or kind is _JsObj or kind is _JsNullProto or isinstance(value, _JS_OBJECT_CLASS):
-        if kind is not dict and kind is not _JsNullProto and (value._js_side is not None or kind is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None):
+    if kind is _JsObj or kind is _JsNullProto or isinstance(value, _JS_OBJECT_CLASS):
+        if kind is not _JsNullProto and (value._js_side is not None or kind is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None):
             # J105-RF1 (4.3, o26): own @@toPrimitive / @@toStringTag; J105-PM: inherited ones.
             return _js_ob_to_primitive(value, hint)
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
@@ -717,9 +712,6 @@ def _js_to_primitive(value, hint="number"):
             if _js_is_primitive(result) or type(result) is _JsSymbol:
                 return result
         raise _JsTypeError("Cannot convert object to primitive value")
-    if kind is _JsSymbol:
-        # J105-RF1: a symbol is a primitive (`_js_is_primitive` leaves it out for its other callers).
-        return value
     if isinstance(value, _JsProxyBase):
         # J105-RF2 (7.1): ToPrimitive through the proxy's [[Get]].
         return value._px_to_primitive(hint)
@@ -4038,7 +4030,7 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
         if method is None:
-            return _js_object_to_string(receiver)
+            return _js_to_string(receiver)
         return _js_call_this(method, receiver, args)
     if isinstance(receiver, _JsRegExp):
         return _js_regexp_to_string(receiver)
@@ -4751,11 +4743,6 @@ def _js_held_read(obj, key):
         f"crabpot: reading {key!r} of {type(obj)._js_name}, a member holding a Promise-callable"
         " binding for its kept methods, anywhere but in those kept methods is outside the subset"
     )
-
-
-def _js_object_to_string(obj):
-    """`String(obj)` of a compiled class instance: OrdinaryToPrimitive with the hint `string`."""
-    return _js_to_string(obj)
 
 
 def _js_shadowing(receiver, name):

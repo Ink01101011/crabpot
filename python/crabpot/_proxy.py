@@ -630,8 +630,7 @@ class _JsPxFunction(_JsPxObject):
         return _js_px_call(trap, handler, [target, this, list(args)])
 
     def _px_construct(self, args, new_target):
-        target = self._px_target
-        if not (isinstance(target, type) or (isinstance(target, _JsPxFunction) and target._px_constructs())):
+        if not self._px_constructs():
             raise _JsTypeError("(intermediate value) is not a constructor")
         handler, target = self._px_parts("construct")
         trap = _js_px_trap(handler, "construct")
@@ -655,7 +654,7 @@ def _js_px_new(target=_JS_UNDEFINED, handler=_JS_UNDEFINED):
         raise _JsTypeError("Cannot create proxy with a non-object as target or handler")
     if callable(target):
         return _JsPxFunction(target, handler)
-    array = target._px_is_array() if isinstance(target, _JsProxyBase) else type(target) is list or isinstance(target, list)
+    array = target._px_is_array() if isinstance(target, _JsProxyBase) else isinstance(target, list)
     return (_JsPxArray if array else _JsPxObject)(target, handler)
 
 
