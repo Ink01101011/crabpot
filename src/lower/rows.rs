@@ -20,6 +20,7 @@ use std::collections::HashSet;
 use oxc_ast::ast::*;
 use oxc_span::Span;
 
+use super::object_methods::dispatch_with_text;
 use super::{
     ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of,
     returned, row_ret, strip,
@@ -642,14 +643,54 @@ impl Lowerer<'_> {
                 let dispatch = rf_dispatch
                     && !receiver_not_instance(receiver.as_ref(), args.len(), row, spread);
                 let text = match (call.phrase, &receiver, call.callee) {
-                    (Phrase::Method(m, _), Some(r), Some(callee)) if !rf_dispatch => {
+                    (Phrase::Method(m, _), Some(r), Some(callee)) if !rf_dispatch || dispatch => {
                         self.null_proto_text_arg(m, r, callee)
                     }
                     _ => None,
                 };
+                // J105-LM7c: the receiver may be an object that declares the name itself.
+                if let (Phrase::Method(m, _), Some(r), Some(callee)) =
+                    (call.phrase, &receiver, call.callee)
+                    && let Some(own) = self.object_method_callee(
+                        (callee, call.args),
+                        m,
+                        r,
+                        row.min_max(),
+                        |object| {
+                            let mut all = vec![object.to_string()];
+                            if dispatch {
+                                all.extend([py_str(m), py.to_string()]);
+                            }
+                            all.extend(row.bind.iter().cloned());
+                            all.push("*_js_a".to_string());
+                            if !dispatch {
+                                all.extend(text.clone());
+                            }
+                            let helper = if dispatch { "_js_dispatch" } else { py };
+                            format!("lambda *_js_a: {helper}({})", all.join(", "))
+                        },
+                    )
+                {
+                    let top = r.top || args.iter().any(|a| a.top);
+                    let codes: Vec<String> = args.into_iter().map(|a| a.code).collect();
+                    let called = Py::atom(format!("{own}({})", codes.join(", ")));
+                    return if top { called.with_fact(None) } else { called };
+                }
                 if let Some(r) = receiver {
                     all.push(r.code);
                 }
+                let worded = match (call.phrase, &text) {
+                    (Phrase::Method(m, _), Some(text))
+                        if dispatch
+                            && row.bind.is_empty()
+                            && !spread
+                            && args.len() <= row.min_max().1 =>
+                    {
+                        let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
+                        Some(dispatch_with_text(&all[0], m, py, text, &codes))
+                    }
+                    _ => None,
+                };
                 if dispatch {
                     // A compiled class also declares the name: the receiver decides at run time,
                     // as the lowering's own dispatch does (`_js_dispatch`).
@@ -662,8 +703,12 @@ impl Lowerer<'_> {
                 // J105-LM0a (B): the row's bound literals, before the call's arguments.
                 all.extend(row.bind.iter().cloned());
                 all.extend(args.into_iter().map(|a| a.code));
-                all.extend(text);
-                if dispatch {
+                if !dispatch {
+                    all.extend(text);
+                }
+                if let Some(worded) = worded {
+                    worded
+                } else if dispatch {
                     format!("_js_dispatch({})", all.join(", "))
                 } else {
                     format!("{py}({})", all.join(", "))

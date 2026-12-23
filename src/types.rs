@@ -533,6 +533,10 @@ pub struct Assume {
     /// callee): a caller the type checker does not hold to their parameters may call them with
     /// fewer or more arguments. Only grows.
     pub fn_values: BTreeSet<String>,
+    /// J105-LM7c: the method names of the module's function-local classes (`lower/local_class.rs`): a
+    /// function lowered before the one that declares the class may be handed an instance too.
+    /// Only grows.
+    pub local_methods: BTreeSet<String>,
     /// J105-ASX: where (span start) the first module-level statement with a top-level `await`
     /// starts, in package mode: from there to the module's end the body is one async evaluation
     /// (`lower.rs`, `tla_block`). Only moves earlier.
@@ -577,6 +581,8 @@ pub struct Observed {
     pub maybe_float: BTreeSet<Key>,
     /// J105-FMX: see `Assume`.
     pub fn_values: BTreeSet<String>,
+    /// J105-LM7c: see `Assume`.
+    pub local_methods: BTreeSet<String>,
     /// J105-ASX: see `Assume`.
     pub tla_seen: Option<u32>,
 }
@@ -676,6 +682,8 @@ impl Observed {
         maybe_float.extend(self.maybe_float.iter().cloned());
         let mut fn_values = assume.fn_values.clone();
         fn_values.extend(self.fn_values.iter().cloned());
+        let mut local_methods = assume.local_methods.clone();
+        local_methods.extend(self.local_methods.iter().cloned());
         Assume {
             facts,
             wrapped,
@@ -694,6 +702,7 @@ impl Observed {
             catch_writes,
             maybe_float,
             fn_values,
+            local_methods,
             tla_from: match (assume.tla_from, self.tla_seen) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),

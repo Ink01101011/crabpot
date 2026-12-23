@@ -66,9 +66,41 @@ fn node_answer(text: &str) -> (&str, &str, i32) {
     (stdout, stderr, code)
 }
 
+/// A clock of its own for a timer program (J105-LM7c), read by Python before the program starts: every
+/// read of the time takes 20 microseconds and a sleep takes exactly what it asks for. The
+/// programs compare the order of their callbacks; on the machine's clock a loaded machine makes a
+/// 1 ms timer and a 10 ms one due in one phase, and the order changes, as Node's would.
+const CLOCK: &str = r#"import time
+
+
+class _Clock:
+    ns = 0
+
+
+def _read():
+    _Clock.ns += 20_000
+    return _Clock.ns
+
+
+def _sleep(seconds):
+    _Clock.ns += round(seconds * 1e9)
+
+
+time.monotonic_ns = _read
+time.monotonic = lambda: _read() / 1e9
+time.time_ns = lambda: 1_700_000_000_000_000_000 + _read()
+time.time = lambda: time.time_ns() / 1e9
+time.sleep = _sleep
+"#;
+
 /// Runs the fixture `name` as a program entry and compares it with Node: the same stdout, the
 /// same exit status, and on a failing exit a last stderr line that is one of Node's lines.
 fn agree(name: &str) {
+    agree_on(name, false);
+}
+
+/// `agree`, on the machine's clock or on `CLOCK`.
+fn agree_on(name: &str, clock: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/as2");
     let src = std::fs::read_to_string(root.join(format!("{name}.mjs"))).unwrap();
     let node = std::fs::read_to_string(root.join(format!("{name}.node.txt"))).unwrap();
@@ -78,11 +110,17 @@ fn agree(name: &str) {
     // One fixture runs at a time: the timer programs compare order, and their margins (a few
     // milliseconds against tens) assume a machine that is not running nine of them at once.
     let guard = RUN.lock().unwrap_or_else(|e| e.into_inner());
-    let out = Command::new(python())
+    let mut command = Command::new(python());
+    command
         .current_dir(&dir)
-        .args(["-m", &format!("pkg.{}", modules[0])])
-        .output()
-        .unwrap();
+        .args(["-m", &format!("pkg.{}", modules[0])]);
+    if clock {
+        let site = dir.join("clock");
+        std::fs::create_dir_all(&site).unwrap();
+        std::fs::write(site.join("sitecustomize.py"), CLOCK).unwrap();
+        command.env("PYTHONPATH", &site);
+    }
+    let out = command.output().unwrap();
     drop(guard);
     std::fs::remove_dir_all(&dir).unwrap();
     let got = String::from_utf8_lossy(&out.stdout);
@@ -106,6 +144,13 @@ fn agree(name: &str) {
 fn agree_all(names: &[&str]) {
     for name in names {
         agree(name);
+    }
+}
+
+/// `agree_all` on `CLOCK`: the order of the callbacks, whatever the machine's load.
+fn agree_in_order(names: &[&str]) {
+    for name in names {
+        agree_on(name, true);
     }
 }
 
@@ -136,7 +181,7 @@ fn async_members_are_function_values() {
 
 #[test]
 fn timers_run_in_node_phase_order() {
-    agree_all(&[
+    agree_in_order(&[
         "t01_timeout0_vs_immediate_main",
         "t02_timeout0_vs_immediate_in_timer",
         "t03_nested_timers",
@@ -151,7 +196,7 @@ fn timers_run_in_node_phase_order() {
 
 #[test]
 fn timer_objects_clear_refresh_and_unref_as_node() {
-    agree_all(&[
+    agree_in_order(&[
         "t04_clear_in_callback",
         "t05_timer_arguments",
         "t06_interval_cancel",

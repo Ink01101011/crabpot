@@ -1,0 +1,1 @@
+[["minea","mineb",true],[true,false,true],[false,false,false],[false,false,false],"r.hasOwnProperty is not a function"]

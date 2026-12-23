@@ -45,6 +45,7 @@ mod literals;
 mod loops;
 mod members;
 mod module;
+mod object_methods;
 mod operators;
 mod patterns;
 mod reflect;
@@ -443,6 +444,10 @@ pub struct ModuleCtx {
     pub esm: crate::esm::Desugar,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
+    /// J105-LM7c: builtin method names an object of some compiled module declares itself (a
+    /// literal's property, `o.m = f`) and a call of which the builtin would answer wrongly for it
+    /// (`object_methods.rs`). Filled by the lowering passes; only grows.
+    pub object_methods: HashSet<String>,
     /// J105-SY1 (row 5): the generator methods (`*m() {}`) of any class in any compiled module,
     /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
     /// an array spread), whatever its receiver.
@@ -951,6 +956,13 @@ pub struct Lowerer<'s> {
     /// and how it binds each local name (`reflect.rs`).
     pub reflect_sites: Vec<crate::reflect::Site>,
     pub reflect_binds: crate::reflect::Binds,
+    /// J105-LM7c (`object_methods.rs`): the builtin method names an object of this module declares
+    /// itself, and those a call here would answer differently for such an object.
+    pub object_names: HashSet<String>,
+    pub object_asks: HashSet<String>,
+    /// J105-LM7c: the parameters whose defaults are being lowered: their UTF-16 views are not
+    /// written yet (`param_defaults`, `units_of`).
+    viewless: Vec<Binding>,
     /// J105-MA3: each module-level `let` of another compiled module this one imports: (the
     /// declaring module's path, its source name, the import's span).
     pub let_imports: Vec<(String, String, Span)>,

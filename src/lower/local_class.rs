@@ -40,6 +40,7 @@ impl Lowerer<'_> {
                 && !m.r#static
                 && let Some(name) = property_key_name(&m.key)
             {
+                self.observed.local_methods.insert(name.clone());
                 self.imported_methods.insert(name);
             }
         }

@@ -1,5 +1,6 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::object_methods::dispatch_with_text;
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
 
@@ -1380,12 +1381,16 @@ impl<'s> Lowerer<'s> {
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
+                        let kept =
+                            self.kept_by_private_name(method) && self.is_kept_callee(&c.callee);
+                        if !kept && !self.known_class_method(method) {
+                            let callee = self.later_class_callee(c, method, &receiver);
+                            return Py::atom(format!("{callee}({})", args.join(", ")));
+                        }
                         let mut all = vec![receiver.code, py_str(method)];
                         all.extend(args);
                         // J103-UM5: a kept call some class answers under its private name.
-                        let helper = if self.kept_by_private_name(method)
-                            && self.is_kept_callee(&c.callee)
-                        {
+                        let helper = if kept {
                             "_js_invoke_kept"
                         } else {
                             "_js_invoke"
@@ -1880,15 +1885,53 @@ impl<'s> Lowerer<'s> {
                     _ => None,
                 };
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+                let text = self.null_proto_text_arg(method, &receiver, &c.callee);
+                // J105-LM7c: the receiver may be an object that declares the name itself.
+                let own = self.object_method_callee(
+                    (&c.callee, &c.arguments),
+                    method,
+                    &receiver,
+                    (min, max),
+                    |object| {
+                        let helper = row.helper();
+                        let name = py_str(method);
+                        match &text {
+                            _ if class_method => format!(
+                                "lambda *_js_a: _js_dispatch({object}, {name}, {helper}, *_js_a)"
+                            ),
+                            Some(text) => {
+                                format!("lambda *_js_a: {helper}({object}, *_js_a, {text})")
+                            }
+                            None => format!("lambda *_js_a: {helper}({object}, *_js_a)"),
+                        }
+                    },
+                );
+                if let Some(callee) = own {
+                    let called = Py::atom(format!("{callee}({})", args.join(", ")));
+                    return if optimistic {
+                        called.with_fact(None)
+                    } else {
+                        called
+                    };
+                }
                 if class_method {
                     // J86: a compiled class also declares this name, so the receiver decides, as
                     // JS's prototype lookup does: the instance's method, else the builtin.
                     // J105-FX1 (GEX i2): `toString` too. `_js_m_toString` called an instance's own
                     // `toString` with no argument (`x.toString(16)` was `Kundefined`), and its
                     // answer is the method's, not always a string, so the site claims no `str`.
-                    let mut all = vec![receiver.code, py_str(method), row.helper().to_string()];
-                    all.extend(args);
-                    let dispatched = Py::atom(format!("_js_dispatch({})", all.join(", ")));
+                    let code = match text {
+                        Some(text) if arg_count(&c.arguments) >= 0 && args.len() <= max => {
+                            dispatch_with_text(&receiver.code, method, row.helper(), &text, &args)
+                        }
+                        _ => {
+                            let mut all =
+                                vec![receiver.code, py_str(method), row.helper().to_string()];
+                            all.extend(args);
+                            format!("_js_dispatch({})", all.join(", "))
+                        }
+                    };
+                    let dispatched = Py::atom(code);
                     // J94-7P (G6-17): under an optimistic operand the answer is optimistic too, as the
                     // builtin's below is: a round that has not proven the operand yet must not
                     // pin "nothing proven" on the binding it initialises (facts only shrink).
@@ -1912,7 +1955,6 @@ impl<'s> Lowerer<'s> {
                 } else {
                     contents_fact(method, &receiver, &arg_facts)
                 };
-                let text = self.null_proto_text_arg(method, &receiver, &c.callee);
                 // J105-NG2X (NG2R B1): a URLSearchParams' `sort()` and `delete()` answer
                 // `undefined`, so `.sort`'s `array` and `.delete`'s `boolean` are claimed only for
                 // a receiver proven an array (`sort`) or a Map, Set or array (`delete`: `own`).
@@ -2411,7 +2453,36 @@ impl<'s> Lowerer<'s> {
     }
     /// A compiled class (or an adapter class) declares a method `name`, so the receiver decides.
     pub(super) fn class_method(&self, name: &str) -> bool {
+        self.known_class_method(name) || self.assume.local_methods.contains(name)
+    }
+
+    /// J105-LM7c: `class_method` but for a name only a function-local class further down declares.
+    fn known_class_method(&self, name: &str) -> bool {
         self.ctx.class_methods.contains(name) || self.imported_methods.contains(name)
+    }
+
+    /// J105-LM7c: the callee of `receiver.method(...)` where only a function-local class further
+    /// down declares `method` and no builtin row has it: an instance of such a class runs its method
+    /// (`_js_invoke`); any other receiver is what it was without the class, a Date's own method
+    /// or the property's value (`_js_call_member`).
+    fn later_class_callee(&self, c: &CallExpression<'_>, method: &str, receiver: &Py) -> String {
+        let name = py_str(method);
+        let other = if c.arguments.is_empty() && matches!(method, "getTime" | "toISOString") {
+            format!("lambda: _js_date_method(_js_o, {name})")
+        } else {
+            let text = callee_text(&c.callee)
+                .or_else(|| callee_text_opt(&c.callee))
+                .unwrap_or_else(|| format!("(intermediate value).{method}"));
+            format!(
+                "_js_call_member(_js_o, {name}, {}, {})",
+                py_str(&text),
+                arg_count(&c.arguments)
+            )
+        };
+        format!(
+            "(lambda _js_o: (lambda *_js_a: _js_invoke(_js_o, {name}, *_js_a)) if {name} in _js_class_names(type(_js_o), \"_js_own_methods\") else {other})({})",
+            receiver.code
+        )
     }
 
     /// J105-FM3: whether `e` is a name proven a string.
@@ -2449,7 +2520,7 @@ impl<'s> Lowerer<'s> {
 
 /// J105-FMX (B1): the number of arguments a call passes, for the runtime's arity rule
 /// (`_js_call_member`): `-1` when a spread makes it known only at run time.
-fn arg_count(args: &[Argument]) -> i64 {
+pub(super) fn arg_count(args: &[Argument]) -> i64 {
     if args.iter().any(|a| matches!(a, Argument::SpreadElement(_))) {
         -1
     } else {
