@@ -160,7 +160,10 @@ impl Lowerer<'_> {
     /// `m` read as a value: the alias declaration's `Array.prototype` (the stand-in), or a method of it
     /// (`_js_ob_array_method`); `None` for any other member.
     pub(super) fn array_proto_member(&mut self, m: &StaticMemberExpression<'_>) -> Option<Py> {
-        if self.array_proto_inits.contains(&m.span.start) && self.is_array_prototype_member(m) {
+        if self.array_proto_inits.contains(&m.span.start)
+            && self.is_array_prototype_member(m)
+            && super::rows::core_only("Array.prototype")
+        {
             return Some(Py {
                 pure: true,
                 ..Py::atom("_js_builtin_prototype(\"Array\")")

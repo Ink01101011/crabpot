@@ -1316,8 +1316,8 @@ impl<'s> Lowerer<'s> {
     ///
     /// Each test implies `_js_is_number(x)`, and a bool fails `type(x) is int`, so exactly the
     /// values the guard admitted run `N`, and each copy only under facts its test checked. The
-    /// caller emits the rest (`else:` ...). A refusal in the first two copies is one the third
-    /// records too. `narrow`: the guard itself, narrowed true over each copy (as the general
+    /// caller emits the rest (`else:` ...). A refusal of any copy is kept (each site prints once,
+    /// `lib.rs`): a `refuse` row guarded by a type may hold in one copy only (J105-LMF1). `narrow`: the guard itself, narrowed true over each copy (as the general
     /// lowering does for a consequent).
     pub(super) fn split_number(
         &mut self,
@@ -1329,7 +1329,6 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
     ) {
         let p = pad(indent);
-        let refusals = self.refusals.len();
         let tests = [
             (
                 format!("if type({x}) is int and -9007199254740992 <= {x} <= 9007199254740992:"),
@@ -1349,7 +1348,6 @@ impl<'s> Lowerer<'s> {
             self.lower_region(&region, indent + 1, out);
             self.narrow.truncate(mark);
         }
-        self.refusals.truncate(refusals);
         out.push(format!("{p}elif _js_is_number({x}):"));
         let mark = self.narrow.len();
         if let Some(t) = narrow {

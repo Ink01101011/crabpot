@@ -659,6 +659,15 @@ values, different positions). Both questions are decidable on the fixed vocabula
 **Selection at a site.** Among the rows for the site's `js` whose guard holds, the most specific is
 taken (rules 3 and 4 guarantee there is exactly one); with none, the site is refused as today (section 7.3).
 
+**Code that writes a row's meaning in its own words** (J105-LMF1; the phrases of 7.2, the inline forms of an
+operator) does so only where the core's own verified row answers (`Meaning::is_cores_own`). An id does not say
+that: a host row may have it. With a host row in a part's place, a `refuse` row refuses the site with its text,
+a verified row's helper is written, and its `warn` is printed. Where the parts can be written apart, each asks
+its own rows. Four phrases ask the host's row themselves: `Object.prototype.hasOwnProperty.call(o, k)` of
+a proven string or number `k` gives `object.hasOwn`'s helper `(o, k)`; `BigInt(Math.trunc(y))` of a proven finite float
+gives the row of `BigInt` of an integer `int(y)`; the sleep on a fresh buffer gives `atomics.wait.sleep`'s helper the
+timeout alone; `new Date().toISOString()` reads the clock of `date.now`'s helper, or is refused by it.
+
 ### 4.4 K2's facade rows (Q6 = yes)
 
 K2's uncommitted work adds `[[facade]]` host rows (61 compiler lines in `adapters.rs` / `host.rs` /

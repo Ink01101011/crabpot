@@ -426,12 +426,10 @@ impl<'s> Lowerer<'s> {
                     let pair = [(&text, None), (&text, Some(other))];
                     let (compared, _) = self.pick_strict(&pair, negate, span);
                     let native = matches!(&compared, rows::OpPick::Row(row)
-                        if row.status == dictionary::Status::Verified && matches!(row.helper(), "==" | "!="));
+                        if row.is_cores_own() && matches!(row.helper(), "==" | "!="));
                     match typeof_row {
                         rows::OpPick::Row(row) | rows::OpPick::Base(row)
-                            if !native
-                                || row.guarded
-                                || row.status == dictionary::Status::Refuse =>
+                            if !native || row.guarded || !row.is_cores_own() =>
                         {
                             let l = self.write_op(row, vec![settled(value)], u.span);
                             let r = self.expr(other);

@@ -1084,7 +1084,10 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         let array = |e: &Expression<'_>| matches!(strip(e), Expression::Identifier(id) if id.name == "Array");
-        let from = m.property.name == "from" && array(&m.object) && c.arguments.len() == 1;
+        let from = m.property.name == "from"
+            && array(&m.object)
+            && c.arguments.len() == 1
+            && rows::core_only("Array.from");
         let slice = m.property.name == "call"
             && c.arguments.len() <= 3
             && matches!(strip(&m.object), Expression::StaticMemberExpression(s)

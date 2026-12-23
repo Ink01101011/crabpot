@@ -2717,6 +2717,9 @@ pub fn run(args: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
+mod host_rows;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

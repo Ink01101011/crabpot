@@ -668,6 +668,8 @@ pub struct Meaning {
     pub warn: Option<String>,
     /// `override = true` (spec 2.1; host rows only, J105-DX4).
     pub override_: bool,
+    /// J105-LMF1: the row is of the core layer, not a host file's.
+    pub core: bool,
     /// J105-LM0a (B, spec 2.7): the Python literals written before the call's arguments (after a
     /// method's receiver), as the row writes them.
     pub bind: Vec<String>,
@@ -716,6 +718,12 @@ impl Meaning {
             return Some(is_index(canon));
         }
         self.returns?.admits(canon, receiver)
+    }
+
+    /// J105-LMF1: the core's own verified row: a host row may take a core row's id (spec 4.3 rule 2), so an
+    /// id alone does not say which layer answers. Code that writes a row's meaning in its own words asks this.
+    pub fn is_cores_own(&self) -> bool {
+        self.core && self.status == Status::Verified
     }
 
     /// The helper a `call` row names.
@@ -1701,6 +1709,7 @@ fn check_meaning(
         why: raw.why,
         warn: raw.warn,
         override_: raw.override_.unwrap_or(false),
+        core: layer == Layer::Core,
         bind,
         fast,
         file: file.to_string(),
@@ -2193,6 +2202,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         why: String::new(),
         warn: None,
         override_: false,
+        core: false,
         bind: Vec::new(),
         fast: false,
         file: file.to_string(),
