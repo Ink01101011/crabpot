@@ -805,6 +805,8 @@ These are `_js_new` (6.1) on the evaluated callee:
 - `new this(...)` in a static method, where `this` is the class the method was called on (o53: `Node`, `Map2`; yaml `YAMLMap.ts:66`);
 - `new x.constructor(...)`. FM4 proves `x.constructor` for builtins and compiled classes (FM 7.2). An unproven one reads `x.constructor` along the chain (o55: `new (ctorOf(arr))(2)` is `[null,null]`, a regexp's is `/a/i`, a plain object's `{}`, a Map's size `0`; `Object.create(null).constructor` is `undefined`, so `TypeError: Object.create(...).constructor is not a constructor`).
 
+J105-G1C row 3: a builtin constructor's value (`Map`, `Set`, `Array`, `Date`, `Object`, a `_JsBuiltin`) reached through a variable or a parameter (lodash `new Set(values)`, `new (Map || ListCache)`) is constructed by its own `new` row; a builtin function whose `new` row the subset does not model (`new parseInt`) stays a loud stop.
+
 `new Array(2)` of a constructor read at run time makes holes. It is `_JsHoleyArray` through
 `_js_new` → the `Array` row, which follows today's rule (a holey array where the row makes one).
 

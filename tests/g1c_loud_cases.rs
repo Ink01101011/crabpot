@@ -107,3 +107,19 @@ fn a_compared_builtin_promotes_nothing() {
         "a passed `Object` did not promote:\n{passed}"
     );
 }
+
+/// Row 3: `new C(...)` where `C` holds a builtin constructor value (a parameter, `new (A || B)()`, a module
+/// binding): the builtin's `new` row (`_js_ob_construct` hands a `_JsBuiltin` to its own `_js_construct`), as
+/// lodash-es's `new Set(values)` and `new (Map || ListCache)` need. A builtin function that is no constructor
+/// keeps a loud stop (its `new` row is not modelled, so V8's `C is not a constructor` is not guessed).
+#[test]
+fn new_through_a_value() {
+    agree(&[
+        fixture!("r3_new_param_builtins", "js"),
+        fixture!("r3_new_or_fallback", "js"),
+        fixture!("r3_new_array_date_object", "js"),
+        fixture!("r3_new_map_methods_chain", "js"),
+        fixture!("r3_not_constructors", "js"),
+    ]);
+    loud(&[fixture!("r3_builtin_function_loud", "js")]);
+}

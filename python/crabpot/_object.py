@@ -2949,6 +2949,8 @@ def _js_ob_construct(ctor, text, *args):
         raise TypeError(f"crabpot: new of {ctor.__name__} as a value is outside the subset")
     if type(ctor) is _JsBound:
         return _js_ob_construct(ctor._js_target, text, *ctor._js_partials, *args)
+    if type(ctor) is _JsBuiltin:
+        return ctor._js_construct(args)  # J105-G1C row 3: `new C` of a builtin value (`new Set`)
     if _js_ob_is_ctor(ctor):
         proto = _js_get(ctor, "prototype")
         obj = _JsObj()
