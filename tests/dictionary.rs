@@ -113,8 +113,8 @@ fn appendix_a_counts() {
         ("ecma/reflect.toml", 14),
         ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 20),
-        // J105-LM1: + seven constants.
-        ("ecma/number.toml", 20),
+        // J105-LM1: + seven constants; J105-LM1b: + Number.NEGATIVE_INFINITY.
+        ("ecma/number.toml", 21),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
         // J105-LM2b: + `new Map(...)`. J105-LM4: + `.size`. J105-LM2c: + `new WeakRef(...)` and its count refusal.
         ("ecma/collection.toml", 23),
@@ -164,9 +164,9 @@ fn appendix_a_counts() {
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
-    // J105-LM1: + 7 statics (the Number constants), + 18 (the prototypes and their functions),
+    // J105-LM1: + 8 statics (the Number constants, one of J105-LM1b), + 18 (the prototypes and their functions),
     // + 2 (process.env, process.pid). J105-LM9 (M20): + atomics.wait.sleep and the refusal atomics.wait.
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146 + 27 + 2 + 1);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146 + 28 + 2 + 1);
     // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
     // J105-LM1: + 2 globals (NaN, Infinity). J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
@@ -215,10 +215,10 @@ const READS: &[(&str, &str)] = &[
     ("method.length.string", "_js_str_len"),
 ];
 
-/// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
+/// J105-LM1: the verified value rows of `tests/lw_values.rs`: the eight Number constants, the
 /// three constant globals, the prototypes and their functions (less four refusals),
 /// `process.env` and `process.pid`.
-const LM1_ROWS: usize = 7 + 3 + 14 + 2;
+const LM1_ROWS: usize = 8 + 3 + 14 + 2;
 
 /// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
 const DATE_METHODS: &[&str] = &[
@@ -447,6 +447,7 @@ fn every_py_is_defined_by_the_runtime() {
             // J105-LM7: a template's own runtime names are checked in `tests/lw_schema.rs`.
             if matches!(row.emit, Emit::Binop | Emit::Template)
                 || dictionary::is_numeric_literal(py)
+                || dictionary::negated_loanword(py).is_some()
             {
                 continue;
             }

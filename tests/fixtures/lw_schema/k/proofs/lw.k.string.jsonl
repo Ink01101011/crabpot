@@ -1,0 +1,6 @@
+{"id": "int", "args": [1]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "null", "args": [null]}
+{"id": "array", "args": [[1, null, "a"]]}
+{"id": "callback-symbols", "program": "result = [Symbol(\"a\"), Symbol()].map(String);"}
+{"id": "callback-index", "program": "result = [5, 5].map(String);", "note": "the index is not a second argument"}

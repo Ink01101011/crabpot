@@ -166,51 +166,15 @@ impl<'s> Lowerer<'s> {
                         ));
                     }
                     // J105-FM2 row 3 (FM1 spec 3.4): a builtin function by name (`xs.map(String)`,
-                    // `xs.map(parseInt)`): its call row's helper, called with as many of the
-                    // callback's arguments as the builtin takes, as JS passes them (`parseInt`
-                    // reads the index as its radix: `1,NaN,NaN`).
+                    // `xs.map(parseInt)`), called with as many of the callback's arguments as the
+                    // builtin takes, as JS passes them (`parseInt` reads the index as its radix:
+                    // `1,NaN,NaN`). J105-LM1b (M26): the phrase's row says so (`as_callback`).
                     Expression::Identifier(id)
                         if self.names_global(id.name.as_str())
-                            && matches!(
-                                id.name.as_str(),
-                                "String"
-                                    | "Number"
-                                    | "Boolean"
-                                    | "parseInt"
-                                    | "parseFloat"
-                                    | "isNaN"
-                                    | "isFinite"
-                            )
                             && let Some(row) =
-                                dictionary::active().rows_of(id.name.as_str()).find(|row| {
-                                    matches!(
-                                        row.guard.position(),
-                                        None | Some(dictionary::Position::Call)
-                                    ) && !row.guard.typed()
-                                        // J105-LM0a (B): the lambda passes the arguments only.
-                                        && row.bind.is_empty()
-                                })
-                            && row.min_max().1 >= 1 =>
+                                dictionary::active().callback_row(id.name.as_str()) =>
                     {
-                        let n = row.min_max().1;
-                        // J105-FMX (m3): `String` called on a Symbol answers its descriptive
-                        // string, which ToString (`_js_str`, also `+`'s) refuses.
-                        let helper = if id.name == "String" {
-                            "_js_fx_string".to_string()
-                        } else {
-                            row.helper().to_string()
-                        };
-                        let params: Vec<String> =
-                            (0..n).map(|k| format!("_js_a{k}=_JS_UNDEFINED")).collect();
-                        let pass: Vec<String> = (0..n).map(|k| format!("_js_a{k}")).collect();
-                        out.push(Py::new(
-                            format!(
-                                "lambda {}, *_: {helper}({})",
-                                params.join(", "),
-                                pass.join(", ")
-                            ),
-                            LAMBDA,
-                        ));
+                        out.push(self.builtin_callback(row, id.name.as_str(), id.span)?);
                     }
                     // J105-FM2 row 3 (FM1 spec 3.4): a function value by name (a parameter, a local,
                     // a module binding that holds one): handed over as it is, cut to the arguments

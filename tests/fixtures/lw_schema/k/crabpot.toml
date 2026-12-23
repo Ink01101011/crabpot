@@ -1,0 +1,18 @@
+# J105-LM1b (K, docs/compiler/dictionary.md 2.7): a host row that names the helper of the builtin named
+# as a callback (`as_callback`), a true JS meaning the core row says too: `String(x)` is ToString, and
+# `xs.map(String)` calls String, which answers a symbol's description.
+# `tests/lw_schema.rs` loads it; its proofs' Node answers are recorded by
+# `crabpot dict verify --config <this file> --record-node`.
+
+[[meaning]]
+id      = "global.String"
+override = true
+js      = "String"
+py      = "_js_str"
+arity   = [1, 1]
+as_callback = "_js_fx_string"
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/lw.k.string.jsonl"
+status  = "verified"
+why     = "ToString; as a callback, a symbol's description too"

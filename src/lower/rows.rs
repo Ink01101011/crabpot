@@ -21,8 +21,8 @@ use oxc_ast::ast::*;
 use oxc_span::Span;
 
 use super::{
-    ADD, ATOM, CMP, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of, returned,
-    row_ret, strip,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of,
+    returned, row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
@@ -581,11 +581,9 @@ impl Lowerer<'_> {
             // effect; a method's receiver is still evaluated, first.
             Emit::Value => match &receiver {
                 Some(r) => format!("({}, {py})[1]", r.code),
-                // J105-LM0a (X1): a negative numeric literal is an operator in Python, so it is
-                // written in parentheses, as the lowering writes `Number.MIN_SAFE_INTEGER`.
-                None if py.starts_with('-') && dictionary::is_numeric_literal(py) => {
-                    format!("({py})")
-                }
+                // J105-LM0a (X1), J105-LM1b (X2): a negative literal, or a negated loanword, is an
+                // operator in Python, so it is written in parentheses (`Number.MIN_SAFE_INTEGER`).
+                None if py.starts_with('-') => format!("({py})"),
                 None => py.to_string(),
             },
             Emit::Call | Emit::Binop => {
@@ -677,6 +675,47 @@ impl Lowerer<'_> {
         } else {
             result
         }
+    }
+
+    /// J105-LM1b (M26, spec 2.7 K): the builtin `name` named as a callback, written by the row
+    /// `Dictionary::callback_row` chose: a lambda that calls the row's `as_callback` helper (a host row
+    /// in a core row's place may name none: its `py`) with the first `max` of the callback's arguments.
+    /// `None`: refused.
+    pub(super) fn builtin_callback(
+        &mut self,
+        row: &'static Meaning,
+        name: &str,
+        span: Span,
+    ) -> Option<Py> {
+        self.rows.selected.push((span, row.id.clone()));
+        if row.status == Status::Refuse {
+            self.refuse(span, row.why.clone());
+            return None;
+        }
+        let (_, max) = row.min_max();
+        if max == 0 || max == usize::MAX {
+            let construct =
+                format!("{name} as a callback (its dictionary row's arity has no such call)");
+            self.refuse(span, construct);
+            return None;
+        }
+        if let Some(warn) = &row.warn {
+            self.rows.warnings.push((span, warn.clone()));
+        }
+        let helper = row.as_callback.as_deref().unwrap_or(row.helper());
+        let params: Vec<String> = (0..max)
+            .map(|k| format!("_js_a{k}=_JS_UNDEFINED"))
+            .collect();
+        let passed = (0..max).map(|k| format!("_js_a{k}"));
+        let passed: Vec<String> = row.bind.iter().cloned().chain(passed).collect();
+        Some(Py::new(
+            format!(
+                "lambda {}, *_: {helper}({})",
+                params.join(", "),
+                passed.join(", ")
+            ),
+            LAMBDA,
+        ))
     }
 
     /// J105-GE1: `new <name>(...)` of an unshadowed global no code of the lowering builds: its

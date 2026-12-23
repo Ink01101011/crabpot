@@ -194,13 +194,6 @@ impl<'s> Lowerer<'s> {
             && self.names_global("Number")
         {
             let name = m.property.name.as_str();
-            // No row's `py` says a negated loanword.
-            if name == "NEGATIVE_INFINITY" {
-                return Py {
-                    pure: true,
-                    ..returned(Ret::Num, "(-_JS_INFINITY)".to_string())
-                };
-            }
             if is_number_constant(name)
                 && let Some(py) = self.member_row("Number", name, m.span)
             {
@@ -425,7 +418,7 @@ impl<'s> Lowerer<'s> {
         if !self.arm_row(m)
             && let Some(py) = self.pick_static_value(m)
         {
-            return py;
+            return self.read_through_alias(m, py);
         }
         // J105-FM4 (FM1 spec 7.1): a builtin read as a value answers `name`, `length` and the statics
         // its value rows name; any other member (`Array.prototype.push`, `Symbol.iterator`) keeps

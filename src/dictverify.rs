@@ -989,6 +989,52 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
     Ok(out)
 }
 
+/// J105-LM1b (K, spec 5.2): the generated cases of a row with `as_callback`: the global named as a callback, by
+/// every hard value (three times over, so at the indices 0, 1 and 2) and a symbol through `map`, which
+/// passes the value, its index and the array, then through callers that pass other arguments.
+fn callback_cases(row: &Meaning) -> Vec<Case> {
+    if row.as_callback.is_none() {
+        return Vec::new();
+    }
+    let g = &row.js_text;
+    let mut values = hard_values(V_ALL & !(1 << 13));
+    values.push("Symbol(\"s\")".to_string());
+    let mut programs: Vec<(String, String)> = values
+        .iter()
+        .enumerate()
+        .map(|(k, v)| (format!("map.{k}"), format!("[{v}, {v}, {v}].map({g})")))
+        .collect();
+    let list = "[\"10\", \"\", \"abc\", \"0x1F\", \"7\"]";
+    for (name, call) in [
+        ("filter", format!("{list}.filter({g})")),
+        ("find", format!("{list}.find({g})")),
+        ("some", format!("{list}.some({g})")),
+        ("every", format!("{list}.every({g})")),
+        ("flatMap", format!("{list}.flatMap({g})")),
+        ("from", format!("Array.from({list}, {g})")),
+        ("reduce", format!("{list}.reduce({g}, \"12\")")),
+    ] {
+        programs.push((name.to_string(), call));
+    }
+    programs
+        .into_iter()
+        .map(|(name, call)| Case {
+            id: format!("{CALLBACK_CASE}{name}"),
+            hand: false,
+            body: Body::Program(format!("result = {call};")),
+            expect_refused: false,
+            props: Vec::new(),
+            repeat: DEFAULT_REPEAT,
+            receiver_class: None,
+            guard_off: false,
+            tz: None,
+        })
+        .collect()
+}
+
+/// J105-LM1b (K): what the id of a `callback_cases` case starts with.
+const CALLBACK_CASE: &str = "gen.callback.";
+
 // ---- the property check (spec 5.3) -------------------------------------------------------------
 
 /// One element of a canonical array of answers.
@@ -1729,6 +1775,9 @@ pub fn verify_row_with(
         )?
     };
     cases.extend(generated);
+    if !nondeterministic {
+        cases.extend(callback_cases(row));
+    }
     outcome.cases = cases.len();
 
     // The row passes only with enough hand-written cases (spec 5.3).
@@ -1865,6 +1914,7 @@ pub fn verify_row_with(
         }
         let wall = now_ms();
         let mut kinds_checked = 0usize;
+        let mut callbacks_matched = 0usize;
         for (n, c) in cases.iter().enumerate() {
             let key = format!("c{n}");
             let refused_at_compile = compile_refused.get(&n);
@@ -2025,6 +2075,7 @@ pub fn verify_row_with(
                         });
                     } else {
                         outcome.matched += 1;
+                        callbacks_matched += usize::from(c.id.starts_with(CALLBACK_CASE));
                     }
                 }
                 "refused" => {
@@ -2046,6 +2097,13 @@ pub fn verify_row_with(
                     python: Some(python_text.clone()),
                 }),
             }
+        }
+        if row.as_callback.is_some() && callbacks_matched == 0 {
+            fail(
+                &mut outcome,
+                "-",
+                "as_callback: no case that names the global as a callback matches Node".to_string(),
+            );
         }
         if row.returns_checked() && kinds_checked == 0 {
             fail(

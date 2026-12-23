@@ -27,3 +27,49 @@
 {"id": "gen.arg0.13", "canon": "\"[object Map]\""}
 {"id": "gen.arg0.14", "canon": "\"undefined\""}
 {"id": "gen.arg0.15", "canon": "\"null\""}
+{"id": "gen.callback.map.0", "canon": "[\"1\",\"1\",\"1\"]"}
+{"id": "gen.callback.map.1", "canon": "[\"0\",\"0\",\"0\"]"}
+{"id": "gen.callback.map.2", "canon": "[\"0\",\"0\",\"0\"]"}
+{"id": "gen.callback.map.3", "canon": "[\"0.5\",\"0.5\",\"0.5\"]"}
+{"id": "gen.callback.map.4", "canon": "[\"-0.5\",\"-0.5\",\"-0.5\"]"}
+{"id": "gen.callback.map.5", "canon": "[\"2.5\",\"2.5\",\"2.5\"]"}
+{"id": "gen.callback.map.6", "canon": "[\"-1\",\"-1\",\"-1\"]"}
+{"id": "gen.callback.map.7", "canon": "[\"NaN\",\"NaN\",\"NaN\"]"}
+{"id": "gen.callback.map.8", "canon": "[\"Infinity\",\"Infinity\",\"Infinity\"]"}
+{"id": "gen.callback.map.9", "canon": "[\"-Infinity\",\"-Infinity\",\"-Infinity\"]"}
+{"id": "gen.callback.map.10", "canon": "[\"9007199254740991\",\"9007199254740991\",\"9007199254740991\"]"}
+{"id": "gen.callback.map.11", "canon": "[\"9007199254740992\",\"9007199254740992\",\"9007199254740992\"]"}
+{"id": "gen.callback.map.12", "canon": "[\"-9007199254740991\",\"-9007199254740991\",\"-9007199254740991\"]"}
+{"id": "gen.callback.map.13", "canon": "[\"1e+21\",\"1e+21\",\"1e+21\"]"}
+{"id": "gen.callback.map.14", "canon": "[\"5e-324\",\"5e-324\",\"5e-324\"]"}
+{"id": "gen.callback.map.15", "canon": "[\"abc\",\"abc\",\"abc\"]"}
+{"id": "gen.callback.map.16", "canon": "[\"\",\"\",\"\"]"}
+{"id": "gen.callback.map.17", "canon": "[\"\\ud83d\\ude04\",\"\\ud83d\\ude04\",\"\\ud83d\\ude04\"]"}
+{"id": "gen.callback.map.18", "canon": "[\"\\ud800\",\"\\ud800\",\"\\ud800\"]"}
+{"id": "gen.callback.map.19", "canon": "[\"\\udc00\",\"\\udc00\",\"\\udc00\"]"}
+{"id": "gen.callback.map.20", "canon": "[\" \\t\\n\\u00a0\\ufeff\",\" \\t\\n\\u00a0\\ufeff\",\" \\t\\n\\u00a0\\ufeff\"]"}
+{"id": "gen.callback.map.21", "canon": "[\"\\u00df\",\"\\u00df\",\"\\u00df\"]"}
+{"id": "gen.callback.map.22", "canon": "[\"true\",\"true\",\"true\"]"}
+{"id": "gen.callback.map.23", "canon": "[\"false\",\"false\",\"false\"]"}
+{"id": "gen.callback.map.24", "canon": "[\"1,2,3\",\"1,2,3\",\"1,2,3\"]"}
+{"id": "gen.callback.map.25", "canon": "[\"\",\"\",\"\"]"}
+{"id": "gen.callback.map.26", "canon": "[\"\",\"\",\"\"]"}
+{"id": "gen.callback.map.27", "canon": "[\"1,,3\",\"1,,3\",\"1,,3\"]"}
+{"id": "gen.callback.map.28", "canon": "[\"[object Object]\",\"[object Object]\",\"[object Object]\"]"}
+{"id": "gen.callback.map.29", "canon": "[\"[object Object]\",\"[object Object]\",\"[object Object]\"]"}
+{"id": "gen.callback.map.30", "canon": "[\"1\",\"1\",\"1\"]"}
+{"id": "gen.callback.map.31", "canon": "[\"0\",\"0\",\"0\"]"}
+{"id": "gen.callback.map.32", "canon": "[\"-1\",\"-1\",\"-1\"]"}
+{"id": "gen.callback.map.33", "canon": "[\"18446744073709551616\",\"18446744073709551616\",\"18446744073709551616\"]"}
+{"id": "gen.callback.map.34", "canon": "[\"[object Map]\",\"[object Map]\",\"[object Map]\"]"}
+{"id": "gen.callback.map.35", "canon": "[\"[object Map]\",\"[object Map]\",\"[object Map]\"]"}
+{"id": "gen.callback.map.36", "canon": "[\"undefined\",\"undefined\",\"undefined\"]"}
+{"id": "gen.callback.map.37", "canon": "[\"null\",\"null\",\"null\"]"}
+{"id": "gen.callback.map.38", "canon": "[\"Symbol(s)\",\"Symbol(s)\",\"Symbol(s)\"]"}
+{"id": "gen.callback.filter", "canon": "[\"10\",\"abc\",\"0x1F\",\"7\"]"}
+{"id": "gen.callback.find", "canon": "\"10\""}
+{"id": "gen.callback.some", "canon": "true"}
+{"id": "gen.callback.every", "canon": "false"}
+{"id": "gen.callback.flatMap", "canon": "[\"10\",\"\",\"abc\",\"0x1F\",\"7\"]"}
+{"id": "gen.callback.from", "canon": "[\"10\",\"\",\"abc\",\"0x1F\",\"7\"]"}
+{"id": "gen.callback.reduce", "canon": "\"12\""}

@@ -2,7 +2,7 @@
 //! sections 2 and 3): R1 (`returns` kinds `undefined`, `bigint`, `proto`, `same`), X1 (a numeric
 //! literal as `py`), C (a runtime class `_Js<Name>` as `py`), B (`bind`, bound leading literals) and
 //! V (`emit = "call"` at `position = "value"`); J105-LM0b adds D (a dotted path as `js`) and P (a
-//! property read). Each form is proven by host rows in
+//! property read); J105-LM1b adds K (`as_callback`, a builtin named as a callback). Each form is proven by host rows in
 //! `tests/fixtures/lw_schema/<form>/` (generic phrases, each a true JS meaning): their proofs' Node
 //! answers were recorded by `crabpot dict verify --config <file> --record-node` from Node v26.13.0,
 //! and the Python half runs here against the recording (no Node needed).
@@ -354,6 +354,57 @@ fn x1_load_rules() {
         err.ends_with("is not a runtime helper (_js_..., _js_m_...) or loanword (_JS_...)"),
         "{err}"
     );
+}
+
+/// J105-LM1b (X2): a negated loanword is a number constant only, in parentheses.
+#[test]
+fn x2_negated_loanword() {
+    let row = |emit: &str, returns: &str, py: &str| {
+        one_row(&format!(
+            "js = \"LwConst\"\nwhen = {{ position = \"value\" }}\nemit = \"{emit}\"\npy = \"{py}\"\narity = [0, 0]\nreturns = \"{returns}\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        ))
+    };
+    let host = row("value", "number", "-_JS_INFINITY").unwrap();
+    let py = compile("export const x = LwConst + 1;\n", Arc::new(host)).unwrap();
+    assert!(py.contains("(-_JS_INFINITY)"), "{py}");
+    let rule = "a negated loanword is for emit = \"value\" rows with returns = \"number\"";
+    for (emit, returns) in [("call", "number"), ("value", "any")] {
+        let err = row(emit, returns, "-_JS_INFINITY").unwrap_err();
+        assert!(err.ends_with(rule), "{err}");
+    }
+    let err = row("value", "number", "-_JS_NO_SUCH").unwrap_err();
+    assert!(
+        err.ends_with("py \"_JS_NO_SUCH\" is not defined by the runtime"),
+        "{err}"
+    );
+    for py in ["-_js_round", "--_JS_INFINITY", "+_JS_INFINITY"] {
+        let err = row("value", "number", py).unwrap_err();
+        assert!(err.contains("is not a runtime helper"), "{err}");
+    }
+}
+
+/// J105-LM1b: a host row in the place of a constant's core row answers its read, also through a `const`
+/// alias of the builtin (after a read of the alias); a `refuse` row refuses both.
+#[test]
+fn x2_a_host_row_answers_a_read_through_an_alias() {
+    let source =
+        "const N = Number; export const x = [Number.NEGATIVE_INFINITY, N.NEGATIVE_INFINITY];\n";
+    let row = |keys: &str| {
+        in_place_of(
+            "number.NEGATIVE_INFINITY.value",
+            &format!(
+                "js = \"Number.NEGATIVE_INFINITY\"\nwhen = {{ position = \"value\" }}\nemit = \"value\"\narity = [0, 0]\nreturns = \"number\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nwhy = \"w of the host\"\n{keys}"
+            ),
+        )
+        .unwrap()
+    };
+    let verified = row("status = \"verified\"\npy = \"-_JS_NAN\"\n");
+    let py = compile(source, Arc::new(verified)).unwrap();
+    assert!(py.contains("[(-_JS_NAN), (_N, (-_JS_NAN))[1]]"), "{py}");
+    let refuse = row("status = \"refuse\"\n");
+    let err = compile(source, Arc::new(refuse)).unwrap_err();
+    assert_eq!(err.len(), 2, "{err:?}");
+    assert!(err.iter().all(|e| e.contains("w of the host")), "{err:?}");
 }
 
 // ---- C: a runtime class `_Js<Name>` as `py` ------------------------------------------------------
@@ -1221,5 +1272,158 @@ fn t_templates_name_the_runtime() {
                 t.text
             );
         }
+    }
+}
+
+// ---- K: a builtin named as a callback -----------------------------------------------------------
+
+/// A row of `String` with the TOML lines `keys`, in the place of the core's.
+fn string_row(keys: &str) -> Result<crabpot::Host, String> {
+    in_place_of(
+        "global.String",
+        &format!(
+            "js = \"String\"\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nwhy = \"w of the host\"\n{keys}"
+        ),
+    )
+}
+
+const MAP_STRING: &str = "export const f = (xs: any[]) => xs.map(String);\n";
+
+#[test]
+fn k_callback_rows_pass_their_proofs() {
+    rows_pass("k", 1);
+}
+
+/// The generated callback cases prove the key: `String` as a callback is not ToString (a symbol), and a
+/// helper of another meaning fails.
+#[test]
+fn k_dict_verify_checks_the_callback() {
+    let dir = copy("k", "k-wrong");
+    let config = dir.join("crabpot.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    for wrong in ["_js_str", "_js_boolean"] {
+        std::fs::write(&config, text.replace("_js_fx_string", wrong)).unwrap();
+        let outcome = verify_all(&dir).remove(0).1;
+        let failed = |id: &str| outcome.failures.iter().any(|f| f.case == id);
+        assert!(failed("callback-symbols"), "{wrong}: {outcome:?}");
+        assert_eq!(failed("gen.callback.map.0"), wrong == "_js_boolean");
+        assert!(!failed("int"), "{wrong}: {outcome:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A host row in the core row's place writes the callback: with its key, without one (its `py`), with
+/// bound literals; a `refuse` row refuses it.
+#[test]
+fn k_a_host_row_answers_the_callback() {
+    let verified = "status = \"verified\"\narity = [1, 1]\n";
+    for (keys, want) in [
+        (
+            "py = \"_js_boolean\"\nas_callback = \"_js_number\"\n",
+            "lambda _js_a0=_JS_UNDEFINED, *_: _js_number(_js_a0)",
+        ),
+        (
+            "py = \"_js_boolean\"\n",
+            "lambda _js_a0=_JS_UNDEFINED, *_: _js_boolean(_js_a0)",
+        ),
+        (
+            "py = \"_js_boolean\"\nwhen = { spread = false }\nbind = [\"1\"]\n",
+            "lambda _js_a0=_JS_UNDEFINED, *_: _js_boolean(1, _js_a0)",
+        ),
+    ] {
+        let host = string_row(&format!("{verified}{keys}")).unwrap();
+        let py = compile(MAP_STRING, Arc::new(host)).unwrap();
+        assert!(py.contains(want), "{keys}: {py}");
+    }
+    let refuse = "status = \"refuse\"\narity = [1, 1]\n";
+    let err = compile(MAP_STRING, Arc::new(string_row(refuse).unwrap())).unwrap_err();
+    assert!(
+        err.join("\n").contains("unsupported w of the host"),
+        "{err:?}"
+    );
+    let any = "status = \"verified\"\narity = [0, \"inf\"]\npy = \"_js_boolean\"\n";
+    let err = compile(MAP_STRING, Arc::new(string_row(any).unwrap())).unwrap_err();
+    assert!(err.join("\n").contains("String as a callback"), "{err:?}");
+}
+
+/// A host may say it of a global the core hands over as a value object.
+#[test]
+fn k_a_host_row_of_another_global() {
+    let source = "export const f = (xs: any[]) => xs.map(encodeURIComponent);\n";
+    let core = compile(source, Arc::default()).unwrap();
+    assert!(
+        core.contains("_js_callback(_JS_V_ENCODEURICOMPONENT)"),
+        "{core}"
+    );
+    let id = crabpot::dictionary::core()
+        .rows_of("encodeURIComponent")
+        .find(|row| row.guard.position() == Some(crabpot::dictionary::Position::Call))
+        .map(|row| row.id.clone())
+        .unwrap();
+    let host = in_place_of(&id, "js = \"encodeURIComponent\"\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nwhy = \"w\"\nstatus = \"verified\"\narity = [1, 1]\npy = \"_js_str\"\nas_callback = \"_js_str\"\n").unwrap();
+    let py = compile(source, Arc::new(host)).unwrap();
+    assert!(py.contains("*_: _js_str(_js_a0)"), "{py}");
+}
+
+/// The load rules of `as_callback` (spec 2.7 K).
+#[test]
+fn k_load_rules() {
+    let shape = "as_callback is for verified emit = \"call\" rows of a global's call with no guard on an argument";
+    let count = "as_callback needs an arity with a maximum of 1 or more (the arguments the callback passes on)";
+    for (js, keys, want) in [
+        (
+            "Math.lwPair",
+            "arity = [1, 1]\nstatus = \"verified\"\n",
+            shape,
+        ),
+        (".lwPair", "arity = [1, 1]\nstatus = \"verified\"\n", shape),
+        ("LwThing", "arity = [1, 1]\nstatus = \"refuse\"\n", shape),
+        (
+            "LwThing",
+            "when = { position = \"new\" }\narity = [1, 1]\nstatus = \"verified\"\n",
+            shape,
+        ),
+        (
+            "LwThing",
+            "when = { args = [\"string\"] }\narity = [1, 1]\nstatus = \"verified\"\n",
+            shape,
+        ),
+        (
+            "LwThing",
+            "when = { literal = [{ arg = 0, kind = \"string\" }] }\narity = [1, 1]\nstatus = \"verified\"\n",
+            shape,
+        ),
+        ("LwThing", "arity = [0, 0]\nstatus = \"verified\"\n", count),
+        (
+            "LwThing",
+            "arity = [0, \"inf\"]\nstatus = \"verified\"\n",
+            count,
+        ),
+    ] {
+        let err = one_row(&format!(
+            "js = \"{js}\"\npy = \"_js_round\"\nas_callback = \"_js_round\"\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nwhy = \"w\"\n{keys}"
+        ))
+        .unwrap_err();
+        assert!(err.ends_with(want), "{js} {keys}: {err}");
+    }
+    for (helper, want) in [
+        (
+            "str",
+            "as_callback \"str\" is not a runtime helper (_js_...)",
+        ),
+        (
+            "_JS_NAN",
+            "as_callback \"_JS_NAN\" is not a runtime helper (_js_...)",
+        ),
+        (
+            "_js_no_such",
+            "as_callback \"_js_no_such\" is not defined by the runtime",
+        ),
+    ] {
+        let err = string_row(&format!(
+            "arity = [1, 1]\nstatus = \"verified\"\npy = \"_js_str\"\nas_callback = \"{helper}\"\n"
+        ))
+        .unwrap_err();
+        assert!(err.ends_with(want), "{err}");
     }
 }

@@ -541,6 +541,8 @@ struct RawMeaning {
     /// J105-LM0a (B): Python literals written before the call's arguments. J105-LM5c: on an
     /// `op:instanceof` row with `when.right`, the right operand's word.
     bind: Option<Vec<String>>,
+    /// J105-LM1b (K): the helper of the builtin named as a callback (`xs.map(String)`).
+    as_callback: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
@@ -673,6 +675,8 @@ pub struct Meaning {
     /// method's receiver), as the row writes them. J105-LM5c: of an `op:instanceof` row with
     /// `when.right`, the second argument: the builtin's runtime class or its name.
     pub bind: Vec<String>,
+    /// J105-LM1b (K, spec 2.7): the helper a callback slot calls when the builtin is named there.
+    pub as_callback: Option<String>,
     /// J105-LM7: a fast form of the core (`FAST_METHODS`).
     pub fast: bool,
     /// The file the row was read from (below `dictionary/` for core rows).
@@ -846,6 +850,28 @@ impl Dictionary {
         self.globals.get(name).map(|&i| &self.meanings[i])
     }
 
+    /// J105-LM1b (K, spec 2.7): the row that answers the builtin `name` named as a callback
+    /// (`xs.map(String)`): of a phrase some row of which says `as_callback` (a core row's a host row
+    /// replaced included), the row that holds where it is called with a value, an index and the array,
+    /// nothing proven of them. `None`: `name` is handed over as its value (`global.<name>.value`).
+    pub fn callback_row(&self, name: &str) -> Option<&Meaning> {
+        self.rows_of(name)
+            .chain(core().rows_of(name))
+            .find(|row| row.as_callback.is_some())?;
+        let unproven = ArgSite {
+            values: V_ALL,
+            literal: None,
+        };
+        let site = Site {
+            position: Position::Call,
+            receiver: V_ALL,
+            args: vec![unproven; 3],
+            spread: false,
+            right: None,
+        };
+        self.select(name, &site)
+    }
+
     /// `name` is the namespace of some `Ns.name` row.
     pub fn is_namespace(&self, name: &str) -> bool {
         self.namespaces.contains(name)
@@ -1002,6 +1028,12 @@ pub fn is_numeric_literal(s: &str) -> bool {
     };
     let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
     digits(int) && frac.is_none_or(digits) && exponent.is_none_or(digits)
+}
+
+/// J105-LM1b (X2): the loanword of `py` written negated (`-_JS_INFINITY`).
+pub fn negated_loanword(py: &str) -> Option<&str> {
+    py.strip_prefix('-')
+        .filter(|name| name.starts_with("_JS_") && helper_name(name))
 }
 
 /// J105-LM0a (X1): a numeric literal Python reads as the double JS holds: an integer within
@@ -1531,6 +1563,19 @@ fn check_meaning(
             }
             check_numeric_literal(py).map_err(|e| row(format!("py {py:?}: {e}")))?;
         }
+        // J105-LM1b (X2): a number loanword negated, the constant itself (`-_JS_INFINITY`).
+        Some(py) if let Some(loanword) = negated_loanword(py) => {
+            if emit != Emit::Value || returns != Some(Returns::Number) {
+                return Err(row(format!(
+                    "py {py:?}: a negated loanword is for emit = \"value\" rows with returns = \"number\""
+                )));
+            }
+            if !defined.contains(loanword) {
+                return Err(row(format!(
+                    "py {loanword:?} is not defined by the runtime"
+                )));
+            }
+        }
         // J105-LM0a (C): a runtime class (`_JsMap`, `_JsBigInt`), called or constructed with the
         // site's arguments.
         Some(py) if class_name(py) => {
@@ -1692,6 +1737,36 @@ fn check_meaning(
             )));
         }
     }
+    // J105-LM1b (K): the helper of a call the callback slot makes, whose arguments prove nothing.
+    if let Some(helper) = &raw.as_callback {
+        let callable = verified
+            && emit == Emit::Call
+            && matches!(js, Js::Global(_))
+            && guard.position == Some(Position::Call)
+            && guard.args.is_empty();
+        if !callable {
+            return Err(row(
+                "as_callback is for verified emit = \"call\" rows of a global's call with no guard on an argument"
+                    .to_string(),
+            ));
+        }
+        if !matches!(arity, Some((_, max)) if max >= 1 && max != usize::MAX) {
+            return Err(row(
+                "as_callback needs an arity with a maximum of 1 or more (the arguments the callback passes on)"
+                    .to_string(),
+            ));
+        }
+        if !helper.starts_with("_js_") || !helper_name(helper) {
+            return Err(row(format!(
+                "as_callback {helper:?} is not a runtime helper (_js_...)"
+            )));
+        }
+        if !defined.contains(helper.as_str()) {
+            return Err(row(format!(
+                "as_callback {helper:?} is not defined by the runtime"
+            )));
+        }
+    }
     let callback = match raw.callback {
         None => None,
         Some(n) => Some(
@@ -1726,6 +1801,7 @@ fn check_meaning(
         warn: raw.warn,
         override_: raw.override_.unwrap_or(false),
         bind,
+        as_callback: raw.as_callback,
         fast,
         file: file.to_string(),
     })
@@ -2210,6 +2286,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         warn: None,
         override_: false,
         bind: Vec::new(),
+        as_callback: None,
         fast: false,
         file: file.to_string(),
     })
@@ -2534,7 +2611,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`"
     );
     bad!(
         unknown_guard_key,
