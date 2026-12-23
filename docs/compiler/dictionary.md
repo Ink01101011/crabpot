@@ -316,9 +316,9 @@ names = ["__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__"
          "toString", "valueOf"]
 ```
 
-**N — the names kinds of job LM** (J105-LM0c), in `dictionary/ecma/names.toml`. Each holds one list of
-the lowering's Rust code; `Dictionary::is_listed(kind, name)` reads it. A list may be empty: its Rust list
-has not moved yet (J105-LM6). None takes `proto`. Their Node checks are in 5.6.
+**N — the names kinds of job LM** (J105-LM0c), in `dictionary/ecma/names.toml`. Each holds one list the
+lowering reads with `Dictionary::is_listed(kind, name)` (J105-LM6 moved them from Rust). A list may be
+empty. None takes `proto`. Their Node checks are in 5.6.
 
 | `kind` | A name is written | Meaning |
 |---|---|---|
