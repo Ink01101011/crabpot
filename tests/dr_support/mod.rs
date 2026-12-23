@@ -36,7 +36,14 @@ fn python() -> String {
     std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
 }
 
-/// A fresh directory holding `crabpot::runtime_single()` as `_crabpot_runtime.py`.
+/// J105-RTS: `CRABPOT_TEST_LAYOUT=split` runs these tests against the shipped split layout (the core
+/// and each lazy submodule as `--emit-runtime` writes them, stripped) instead of `runtime_single()`.
+pub fn split_layout() -> bool {
+    std::env::var("CRABPOT_TEST_LAYOUT").is_ok_and(|v| v == "split")
+}
+
+/// A fresh directory holding `crabpot::runtime_single()` as `_crabpot_runtime.py`, or under
+/// `CRABPOT_TEST_LAYOUT=split` the top-level core `_crabpot_runtime.py` and its submodules beside it.
 fn runtime_dir() -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
@@ -46,7 +53,16 @@ fn runtime_dir() -> PathBuf {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    if split_layout() {
+        let host = crabpot::Host::default();
+        for (file, text) in
+            crabpot::runtime_files("_crabpot_runtime", Some("_crabpot_runtime"), &host)
+        {
+            std::fs::write(dir.join(file), text).unwrap();
+        }
+    } else {
+        std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    }
     dir
 }
 
@@ -61,7 +77,21 @@ fn finish(dir: &Path, out: std::process::Output) -> Result<String, String> {
 
 /// Runs `code` with the runtime imported as `rt`: Python's stdout, or its stderr when it fails.
 pub fn rt(code: &str) -> Result<String, String> {
+    rt_in(code, runtime_dir())
+}
+
+/// J105-RTS: `rt` with `runtime_single()` whatever `CRABPOT_TEST_LAYOUT` says, for a test that replaces a
+/// runtime global through `rt` (`rt._JS_RE_STACK_CAP = 600`): split, the submodule reads its own global.
+pub fn rt_single(code: &str) -> Result<String, String> {
     let dir = runtime_dir();
+    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    for (name, _) in crabpot::RUNTIME_SUBMODULES {
+        let _ = std::fs::remove_file(dir.join(format!("{name}.py")));
+    }
+    rt_in(code, dir)
+}
+
+fn rt_in(code: &str, dir: PathBuf) -> Result<String, String> {
     let program = format!(
         "import sys; sys.path.insert(0, {:?}); import _crabpot_runtime as rt\n{code}",
         dir.to_str().unwrap()
