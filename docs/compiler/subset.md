@@ -2897,3 +2897,11 @@ Refused at run time (`TypeError: crabpot: ...`; a `catch` never sees them), each
 | `a derived constructor that uses this after a base constructor returned another object is outside the subset` | the row above: a derived class with a field initializer naming `this`, a private member or statements after `super()` (J105-SY3) | those would run on an object that is no instance of the class (attribute access, the private brand) |
 | `a class field defined on an object a base constructor returned, other than a plain object or a class instance, is outside the subset` | the row above, the object an array, a function or a reflected object (J105-SY3) | the field would be an own property of an exotic object the runtime holds as a Python list or callable |
 
+
+## J105-SY3: the class rows SY2 left
+
+Pinned against Node 26.13.0 by `tests/sy3_classes.rs` (fixtures `tests/fixtures/sy3/`).
+
+| JS | Python | Notes |
+|---|---|---|
+| `{ get k() {...}, set k(v) {...}, ... }` (an object literal with an accessor; a string, number, identifier or computed key) | `_js_cls_obj_build((key, value), (key, _JsClsGet(<getter>)), (key, _JsClsSet(<setter>)), ...)` (`_class.py`): a `_JsObj`, the getter and setter hoisted methods that take `this` | each property in source order as PropertyDefinitionEvaluation defines it: a data property by CreateDataPropertyOrThrow, an accessor half by DefinePropertyOrThrow `{get or set, enumerable: true, configurable: true}` (it keeps the other half; a later data property of the key replaces the accessor in its first position). The object has no `dict_` fact, so every read takes `_js_get`'s path: a getter runs with the receiver as `this` (an object that inherits it too), a write to a getter-only accessor is Node's `Cannot set property k of #<Object> which has only a getter`, a setter alone reads `undefined`; `Object.keys`, `for-in`, spread, `Object.assign`, `JSON.stringify` read through the getter; descriptors, `delete`, `Object.freeze` as RF's object model answers them (fixtures `sy3/ac*`). An accessor that names `super`, `arguments` or `new.target`, or one written inside a callback (`hoisted_method`), stays refused |

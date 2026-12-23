@@ -122,3 +122,43 @@ fn a_base_constructor_object_a_subclass_cannot_take_stays_loud() {
         "this.z for a member the class does not declare",
     );
 }
+
+// J105-SY3 (row 1): object-literal accessors (`get k() {...}`, `set k(v) {...}`), each half defined in
+// source order on a `_JsObj` (`_js_cls_obj_build`); the getter and setter see the object (or the
+// receiver that inherits it) as `this`.
+#[test]
+fn object_literal_accessors_answer_as_node() {
+    for probe in [
+        "ac01_basic_get_set",
+        "ac03_setter_only_read",
+        "ac04_order_and_override",
+        "ac05_descriptors",
+        "ac06_spread_and_assign",
+        "ac07_this_receiver_inherited",
+        "ac08_passed_to_function",
+        "ac09_for_in_and_delete",
+        "ac10_freeze_and_set",
+        "ac12_computed_and_numeric_keys",
+        "ac13_method_and_accessor_this",
+        "ac14_lazy_cache_pattern",
+        "ac15_json_tojson_and_stringify",
+        "ac16_returned_from_function",
+        "ac17_hasownproperty_and_in",
+        "ac18_symbol_key",
+        "ac19_module_level_literal",
+    ] {
+        answers_as_node(probe);
+    }
+}
+
+// The TypeError of a write to a getter-only accessor, and a getter's own throw, as Node words them;
+// `super` in an accessor stays refused.
+#[test]
+fn object_literal_accessor_throws_as_node() {
+    answers_as_node("ac02_getter_only_write");
+    answers_as_node("ac11_getter_throws");
+    refused(
+        "ac20_super_in_accessor",
+        "object method that uses this, super or arguments",
+    );
+}

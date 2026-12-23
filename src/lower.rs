@@ -13432,6 +13432,7 @@ impl<'s> Lowerer<'s> {
         let mut values: Option<Fact> = None;
         let mut spread = false;
         let mut proto_key = false;
+        let mut accessors = false;
         for property in &o.properties {
             match property {
                 // J86: `{...x}` copies x's own enumerable properties (`_js_spread`), in place.
@@ -13444,7 +13445,66 @@ impl<'s> Lowerer<'s> {
                 }
                 ObjectPropertyKind::ObjectProperty(p) => {
                     if p.kind != PropertyKind::Init {
-                        self.refuse(p.span, "object method or accessor");
+                        // J105-SY3 (row 1): `get k() {...}` / `set k(v) {...}`: an accessor property
+                        // ([[DefineOwnProperty]] of its get or set half, enumerable and configurable),
+                        // in source order with the data properties. The literal is then a `_JsObj`
+                        // built by `_js_cls_obj_build`, with no `dict_` fact: every read of it takes
+                        // `_js_get`'s path, which runs the getter with the object as `this`.
+                        let Expression::FunctionExpression(f) = &p.value else {
+                            self.refuse(p.span, "object method or accessor");
+                            continue;
+                        };
+                        let text = self.code_text(f.span);
+                        if f.body.is_none() || names_receiver(&text.replace("this", "    ")) {
+                            self.refuse(p.span, "object method that uses this, super or arguments");
+                            continue;
+                        }
+                        let key = if p.computed {
+                            match p.key.as_expression().map(strip) {
+                                Some(Expression::StringLiteral(s)) => match s.value.as_str() {
+                                    Some(text) => py_str(text),
+                                    None => {
+                                        self.refuse(s.span, "property key with a lone surrogate");
+                                        continue;
+                                    }
+                                },
+                                Some(other) => self.expr(other).code,
+                                None => {
+                                    self.refuse(p.span, "computed property key");
+                                    continue;
+                                }
+                            }
+                        } else {
+                            match &p.key {
+                                PropertyKey::StaticIdentifier(id) => py_str(id.name.as_str()),
+                                PropertyKey::StringLiteral(s) => match s.value.as_str() {
+                                    Some(text) => py_str(text),
+                                    None => {
+                                        self.refuse(s.span, "property key with a lone surrogate");
+                                        continue;
+                                    }
+                                },
+                                PropertyKey::NumericLiteral(n)
+                                    if n.value >= 0.0
+                                        && n.value.fract() == 0.0
+                                        && n.value < 9_007_199_254_740_992.0 =>
+                                {
+                                    py_str(&format!("{}", n.value as u64))
+                                }
+                                other => {
+                                    self.refuse(other.span(), "property key");
+                                    continue;
+                                }
+                            }
+                        };
+                        let function = self.hoisted_method(f);
+                        let half = if p.kind == PropertyKind::Get {
+                            "_JsClsGet"
+                        } else {
+                            "_JsClsSet"
+                        };
+                        pairs.push(format!("({key}, {half}({}))", function.code));
+                        accessors = true;
                         continue;
                     }
                     if p.method {
@@ -13563,6 +13623,9 @@ impl<'s> Lowerer<'s> {
                     pairs.push(format!("({}, {})", py_str(&key), value.code));
                 }
             }
+        }
+        if accessors {
+            return Py::atom(format!("_js_cls_obj_build({})", pairs.join(", ")));
         }
         if promoted || proto_key {
             // No `dict_` fact: a promoted object may gain a side record, so every read of it

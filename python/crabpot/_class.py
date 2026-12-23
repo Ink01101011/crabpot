@@ -16,6 +16,7 @@ from .runtime import (  # noqa: F401
     _js_b_staticmethod,
     _js_get,
     _js_num_str,
+    _js_submodule,
     _js_typeof,
     _JsTypeError,
 )
@@ -28,6 +29,9 @@ __all__ = [
     "_JsClsAnswer",
     "_JsClsNew",
     "_js_cls_rebound",
+    "_JsClsGet",
+    "_JsClsSet",
+    "_js_cls_obj_build",
 ]
 
 
@@ -183,3 +187,52 @@ def _js_cls_rebound(obj, fields):
         "crabpot: a class field defined on an object a base constructor returned, other than a plain"
         " object or a class instance, is outside the subset"
     )
+
+
+class _JsClsGet:
+    """J105-SY3 (row 1): the get half of an object literal's accessor, `get k() {...}`."""
+
+    __slots__ = ("fn",)
+
+    def __init__(self, fn):
+        self.fn = fn
+
+
+class _JsClsSet:
+    """J105-SY3 (row 1): the set half of an object literal's accessor, `set k(v) {...}`."""
+
+    __slots__ = ("fn",)
+
+    def __init__(self, fn):
+        self.fn = fn
+
+
+def _js_cls_obj_build(*pairs):
+    """J105-SY3 (row 1): an object literal with an accessor: a `_JsObj`, each `(key, value)` in source
+    order defined as PropertyDefinitionEvaluation does: a data property by CreateDataPropertyOrThrow,
+    an accessor half (`_JsClsGet` / `_JsClsSet`) by DefinePropertyOrThrow of `{get | set, enumerable:
+    true, configurable: true}`, which keeps the other half of an accessor already there; a
+    `__proto__: v` sets the prototype (an object or `null`)."""
+    _js_submodule("_object")
+    names = _js_submodule.__globals__
+    desc_type = names["_JsObDesc"]
+    define = names["_js_ob_define"]
+    to_key = names["_js_ob_key"]
+    obj = names["_js_ob_build"]()
+    for key, value in pairs:
+        if key is names["_JS_OB_PROTO_KEY"]:
+            if value is None or names["_js_ob_is_object"](value):
+                obj._js_proto = value
+            continue
+        desc = desc_type()
+        kind = type(value)
+        if kind is _JsClsGet:
+            desc.get = value.fn
+        elif kind is _JsClsSet:
+            desc.set = value.fn
+        else:
+            desc.value = value
+            desc.writable = True
+        desc.enumerable = desc.configurable = True
+        define(obj, to_key(key), desc, True)
+    return obj
