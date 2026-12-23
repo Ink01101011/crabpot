@@ -132,7 +132,7 @@ def undo_import_order(ref_text, out_text):
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
          "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once",
-         "receiver-first")
+         "receiver-first", "own-method-asked")
 PLACEHOLDER = "\u00a7"
 # J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
 # allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
@@ -187,7 +187,8 @@ def load_allow(path):
         elif kind == "def-arity-head":
             item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
         elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "sort-rows", "swap-tuple",
-                          "destructure-guard", "push-bound", "push-general", "isinteger-once", "receiver-first"):
+                          "destructure-guard", "push-bound", "push-general", "isinteger-once", "receiver-first",
+                          "own-method-asked"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -1071,11 +1072,114 @@ def undo_receiver(ref_text, out_text, rules):
     return "\n".join(line for line, _ in kept) + ("\n" if out_text.endswith("\n") else ""), [no for _, no in kept], {cls: undone}
 
 
+# the names a plain object inherits (dictionary/ecma/object.toml, `object-prototype`) that a call can name here: a plain
+# object is asked for its own key of one, so the question has another test (src/lower/object_methods.rs `declares`)
+OBJECT_PROTOTYPE = ("hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf")
+ASKED_OPEN = re.compile(r'\(_js_call_member\((\w+), "([\w$]+)", ("(?:[^"\\]|\\.)*"), (-?\d+)\)\(')
+ASKED_LAMBDA = re.compile(r'\(lambda _js_o: _js_call_member\(_js_o, "([\w$]+)", ("(?:[^"\\]|\\.)*"), (-?\d+)\) if ')
+
+
+def _asked_test(name, first, key):
+    if key in OBJECT_PROTOTYPE:
+        return f'("{key}" in {name} if type({first}) is dict else isinstance({name}, dict))'
+    return f"isinstance({first}, dict)"
+
+
+def _checked(name, first, key):
+    return f'{name} if {first} is not None and {name} is not _JS_UNDEFINED else _js_get({name}, "{key}")'
+
+
+def _named_for(text, count, key, args):
+    """The error text ends in the method's name, and the count is that of the arguments (-1: a spread)."""
+    return text[1:-1].split(".")[-1] == key and int(count) == (-1 if any(a.startswith("*") for a in args) else len(args))
+
+
+def _items(line, open_at):
+    span = _call_span(line, open_at)
+    return (span[0], [line[a:b].strip() for a, b in span[1] if line[a:b].strip()]) if span else (len(line) + 1, [])
+
+
+def _question(line, scope):
+    """(start, end, the plain call) of the first question in `line` that its own plain call explains, or None."""
+    for m in ASKED_OPEN.finditer(line):
+        name, key, text, count = m.groups()
+        end, _ = _items(line, m.start())
+        at, args = _items(line, m.end() - 1)
+        if end > len(line) or not _named_for(text, count, key, args) or not line.startswith(" if ", at):
+            continue
+        at += len(" if ")
+        first = name
+        if re.fullmatch(r"_js_o\d+", name):
+            bind = re.search(rf"\({name} := ", line[at:end])
+            opened = at + bind.start() if bind else None
+            first = line[opened + 1 : _items(line, opened)[0] - 1] if bind else ""
+            if not first or _uses(scope, name) != _uses([line[m.start() : end]], name):
+                continue
+        test = _asked_test(name, first, key) + " else "
+        if not line.startswith(test, at):
+            continue
+        at += len(test)
+        head = re.compile(rf"(_js_m_{re.escape(key)}|_js_dispatch|_js_fn_{re.escape(key)})\(").match(line, at)
+        if not head:
+            continue
+        close, items = _items(line, head.end() - 1)
+        extra = {"_js_dispatch": [f'"{key}"', f"_js_m_{key}"], f"_js_fn_{key}": [text]}.get(head[1], [])
+        checked = items and items[0] == _checked(name, name, key)
+        if close != end - 1 or not items or not (checked or items[0] == name) or items[1:] != extra + args:
+            continue
+        if checked and not any(_acts(a) for a in args):
+            continue
+        value = first.removeprefix(f"{name} := ")
+        receiver = _checked(name, f"({first})", key) if checked and first != name else items[0] if checked else value
+        return m.start(), end, f"{head[1]}({', '.join([receiver, *items[1:]])})"
+    for m in ASKED_LAMBDA.finditer(line):
+        key, text, count = m.groups()
+        for helper, extra in ((f"_js_m_{key}", ""), ("_js_dispatch", f'"{key}", _js_m_{key}, '), (f"_js_fn_{key}", f"{text}, ")):
+            rest = f"{_asked_test('_js_o', '_js_o', key)} else lambda *_js_a: {helper}(_js_o, {extra}*_js_a))("
+            if not line.startswith(rest, m.end()):
+                continue
+            at, receiver = _items(line, m.end() + len(rest) - 1)
+            end, args = _items(line, at) if line.startswith("(", at) else (len(line) + 1, [])
+            if end <= len(line) and len(receiver) == 1 and _named_for(text, count, key, args):
+                return m.start(), end, f"{helper}({receiver[0]}, {extra}{', '.join(args)})"
+    return None
+
+
+def undo_asked(ref_text, out_text, rules):
+    """J105-LMF6b, `own-method-asked` (driver ruling 2026-12-24): JS looks `v.m` up on `v` first, so where an object of the
+    compile may have an own `m` that the builtin's helper would not call as JS does, `v` is asked at run time and an own method
+    is called itself; the reference's compiler called the helper alone. The question goes back to the plain call it holds, only
+    where the receiver, the method's name and the arguments of both its calls are the same and its test is the compiler's, whole;
+    a `_js_oN` it binds is read by it alone. `_js_call_member` leaves the imports when only questions read it.
+    -> (text, the output line number of each of its lines, {class: questions undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "own-method-asked"), None)
+    lines, undone = out_text.splitlines(), 0
+    for i, line in enumerate(lines):
+        if "_js_call_member(" not in line:
+            continue
+        lo, hi = _function_of(lines, i)
+        while cls and (asked := _question(line, lines[lo:i] + [line] + lines[i + 1 : hi])):
+            line = line[: asked[0]] + asked[2] + line[asked[1] :]
+            undone += 1
+        lines[i] = line
+    origin = list(range(1, len(lines) + 1))
+    if not undone:
+        return out_text, origin, {}
+    entry = "    _js_call_member,"
+    produced = split_import_block("\n".join(lines))
+    if entry not in split_import_block(ref_text)[1] and not _uses([line for _, line in produced[0]], "_js_call_member"):
+        kept = [(line, no) for line, no in zip(lines, origin) if line != entry]
+        lines, origin = [line for line, _ in kept], [no for _, no in kept]
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), origin, {cls: undone}
+
+
 def undo_rewrites(ref_text, out_text, rules):
-    """`undo_receiver`, then `undo_push` on what it leaves (a receiver's check stands inside or before the push it belongs to)."""
-    text, first, receivers = undo_receiver(ref_text, out_text, rules)
+    """`undo_asked`, `undo_receiver` on what it leaves (the plain call of a question holds its receiver's check), then `undo_push`
+    (a receiver's check stands inside or before the push it belongs to)."""
+    text, asked, questions = undo_asked(ref_text, out_text, rules)
+    text, first, receivers = undo_receiver(ref_text, text, rules)
     text, second, pushes = undo_push(ref_text, text, rules)
-    return text, [first[no - 1] for no in second], {**receivers, **pushes}
+    return text, [asked[first[no - 1] - 1] for no in second], {**questions, **receivers, **pushes}
 
 
 def undo_push(ref_text, out_text, rules):
@@ -1911,6 +2015,106 @@ def selftest_receiver(allow, rules):
     return problems
 
 
+ASKED_REF = """from ._ts2py_runtime import (
+    _js_m_toString,
+)
+
+
+def f(v, o, xs, u):
+    a = _js_m_toString(v, 16)
+    b = _js_m_trim(_js_m_toString(host(o), "hex", u))
+    c = _js_m_toString(o["n"], read(u))
+    d = _js_dispatch(v, "toString", _js_m_toString, 2)
+    _js_m_push(xs, *read(u))
+    _js_m_push(o["l"], *read(u))
+    e = _js_fn_call(v, "v.call", None, 1)
+    return _js_m_toString(u, 8)
+"""
+ASKED_OUT = """from ._ts2py_runtime import (
+    _JS_UNDEFINED,
+    _js_call_member,
+    _js_get,
+    _js_m_toString,
+)
+
+
+def f(v, o, xs, u):
+    a = (_js_call_member(v, "toString", "v.toString", 1)(16) if ("toString" in v if type(v) is dict else isinstance(v, dict)) else _js_m_toString(v, 16))
+    b = _js_m_trim((_js_call_member(_js_o1, "toString", "host(...).toString", 2)("hex", u) if ("toString" in _js_o1 if type(_js_o1 := host(o)) is dict else isinstance(_js_o1, dict)) else _js_m_toString(_js_o1, "hex", u)))
+    c = (_js_call_member(_js_o2, "toString", "o.n.toString", 1)(read(u)) if ("toString" in _js_o2 if type(_js_o2 := o["n"]) is dict else isinstance(_js_o2, dict)) else _js_m_toString(_js_o2 if _js_o2 is not None and _js_o2 is not _JS_UNDEFINED else _js_get(_js_o2, "toString"), read(u)))
+    d = (_js_call_member(v, "toString", "v.toString", 1)(2) if ("toString" in v if type(v) is dict else isinstance(v, dict)) else _js_dispatch(v, "toString", _js_m_toString, 2))
+    (_js_call_member(xs, "push", "xs.push", -1)(*read(u)) if isinstance(xs, dict) else _js_m_push(xs if xs is not None and xs is not _JS_UNDEFINED else _js_get(xs, "push"), *read(u)))
+    (lambda _js_o: _js_call_member(_js_o, "push", "o.l.push", -1) if isinstance(_js_o, dict) else lambda *_js_a: _js_m_push(_js_o, *_js_a))(_js_o3 if (_js_o3 := o["l"]) is not None and _js_o3 is not _JS_UNDEFINED else _js_get(_js_o3, "push"))(*read(u))
+    e = (_js_call_member(v, "call", "v.call", 2)(None, 1) if isinstance(v, dict) else _js_fn_call(v, "v.call", None, 1))
+    return _js_m_toString(u, 8)
+"""
+
+
+def selftest_asked(allow, rules):
+    """J105-LMF6b: `own-method-asked` (`undo_asked`) gives the reference's bytes back in each of its forms, with the receiver's
+    check in it and the import it needs; without its rule, and on each wrong neighbour, the file is red."""
+    if not any(r["kind"] == "own-method-asked" and r["class"] == "own-method-asked" for r in rules):
+        return ["no `own-method-asked` rule of class own-method-asked in the allow-list"]
+    problems = []
+    ref, good = ASKED_REF, ASKED_OUT
+    text, _, lines = undo_rewrites(ref, good, rules)
+    if text != ref or lines != {"own-method-asked": 7, "receiver-first": 3}:
+        problems.append(f"the questions are not undone to the reference's bytes: {lines}")
+    counts, unexplained, _, _, _ = classify_text(ref, good, [r for r in rules if r["kind"] != "own-method-asked"])
+    if not unexplained:
+        problems.append(f"without the own-method-asked rule the change is hidden: {counts}")
+    test = '("toString" in v if type(v) is dict else isinstance(v, dict))'
+    swaps = (
+        ("_js_call_member(v,", "_js_call_member(u,", "an own method of another receiver"),
+        ("_js_m_toString(v, 16))", "_js_m_toString(u, 16))", "a plain call of another receiver"),
+        (test, test.replace("in v", "in u"), "a test of another object's keys"),
+        (test, test.replace("type(v)", "type(u)"), "a test of another object's type"),
+        (test, test.replace("isinstance(v", "isinstance(u"), "a test of another object's class"),
+        (test, test.replace('"toString"', '"valueOf"'), "a test for another name"),
+        (test, test.replace(" in ", " not in "), "a test turned round"),
+        (test, "isinstance(v, dict)", "the test of the other names"),
+        (test, "isinstance(v, list)", "a test of another type"),
+        ('"toString", "v.toString", 1)(16)', '"valueOf", "v.toString", 1)(16)', "an own method of another name"),
+        ('"v.toString", 1)(16)', '"v.valueOf", 1)(16)', "an error text of another method"),
+        ("1)(16)", "2)(16)", "another count of arguments"),
+        ("1)(16)", "1)(8)", "another argument of the own method"),
+        ("_js_m_toString(v, 16))", "_js_m_toString(v, 8))", "another argument of the plain call"),
+        ("_js_m_toString(v, 16))", "_js_m_valueOf(v, 16))", "a plain call of another method"),
+        ("_js_m_toString(v, 16))", "_js_m_toString(v, 16) + 1)", "more than the plain call"),
+        ('("hex", u) if', '(u, "hex") if', "two arguments exchanged"),
+        ("(_js_o1 := host(o))", "(_js_o1 := host(u))", "another receiver bound"),
+        ("isinstance(_js_o1,", "isinstance(_js_o2,", "a test of another temporary"),
+        ("    return _js_m_toString(u, 8)", "    return _js_m_toString(_js_o1, 8)", "a bound receiver read again"),
+        ('_js_get(_js_o2, "toString")', '_js_get(_js_o2, "valueOf")', "a receiver's check that names another method"),
+        ('_js_dispatch(v, "toString", _js_m_toString, 2)', '_js_dispatch(v, "toString", _js_m_trim, 2)', "a dispatch to another helper"),
+        ('_js_dispatch(v, "toString",', '_js_dispatch(v, "valueOf",', "a dispatch of another name"),
+        ('_js_fn_call(v, "v.call", None', '_js_fn_call(v, "u.call", None', "a plain call with another error text"),
+        ("lambda *_js_a: _js_m_push(", "lambda *_js_a: _js_m_unshift(", "a bound question of another method"),
+        ("(_js_o3 := o[", "(_js_o3 := u[", "a bound question of another receiver"),
+        ("isinstance(_js_o, dict)", "not isinstance(_js_o, dict)", "a bound question turned round"),
+        ("return _js_m_toString(u, 8)", 'return _js_call_member(u, "toString", "u.toString", 1)(8)', "an own method called unasked"),
+        ("    _js_get,\n", "    _js_get,\n    _js_put,\n", None),
+    )
+    for old, new, label in swaps:
+        out = good.replace(old, new, 1)
+        if out == good:
+            problems.append(f"{label}: the near miss is the good text")
+            continue
+        if label is None:
+            # the import block is its own class's: this one drops only the names its questions needed
+            if "    _js_put,\n" not in undo_rewrites(ref, out, rules)[0]:
+                problems.append("an imported name no question needs is dropped")
+            continue
+        if undo_rewrites(ref, out, rules)[0] == ref:
+            problems.append(f"{label} is undone to the reference")
+        counts, unexplained, _, _, _ = classify_text(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(1 <= no <= len((out if side == "added" else ref).splitlines()) for side, no, _ in unexplained):
+            problems.append(f"{label}: an unexplained line carries no line number of its file")
+    return problems
+
+
 HOLE_REF = """def f(rec):
     _, root = install(rec)
     return root
@@ -2137,7 +2341,7 @@ def selftest(allow, rules):
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
             + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
             + selftest_sort_rows(allow, rules)
-            + selftest_push(allow, rules) + selftest_receiver(allow, rules)
+            + selftest_push(allow, rules) + selftest_receiver(allow, rules) + selftest_asked(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
             + selftest_proven_receiver_direct(allow, rules))

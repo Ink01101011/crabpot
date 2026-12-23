@@ -56,6 +56,8 @@
 #                                   is then the reference byte for byte is listed in `undone_only_files`.
 #   receiver-first                  (J105-LMF5b, driver ruling 2026-12-24) no pattern: as above, `undo_receiver`, before
 #                                   `undo_push`: a receiver's check in the OUTPUT goes back to the receiver alone.
+#   own-method-asked                (J105-LMF6b, driver ruling 2026-12-24) no pattern: as above, `undo_asked`, before
+#                                   `undo_receiver`: a receiver's question in the OUTPUT goes back to the plain call it holds.
 #   only_files  (J105-TF2X)         on a `rewrite` rule: it applies only in the files listed (a narrow class names its files).
 #   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
 #                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
@@ -141,6 +143,11 @@ files = 2
 name = "receiver-first"
 reason = "J105-LMF5 (B4; driver ruling 2026-12-24): JS reads `v.m` before it runs an argument of `v.m(f())`, so a null `v` throws Node's TypeError first; the helper `_js_m_x(v, f())` tested `v` after `f` ran. Where nothing proves `v` defined and an argument acts, `v` is tested in its own argument position (`v if v is not None and v is not _JS_UNDEFINED else _js_get(v, \"m\")`, `:=` for a receiver that is no name, `_js_recv` where `:=` cannot stand, a statement before a loop's guarded `push`). `undo_receiver` puts the receiver back only where the check's receiver and method name are its own call's and an argument acts."
 files = 36
+
+[[class]]
+name = "own-method-asked"
+reason = "J105-LMF6 (c, driver ruling 2026-12-24): JS looks `v.m` up on `v` first. Where a module writes a property through a key only the run knows (`o[k] = f`), any object may have its own `toString` or `push`, which the builtin's helper would call with other arguments or not at all; `v` is asked at run time and an own method is called itself (`(_js_call_member(v, \"m\", \"v.m\", 1)(16) if <v is an object with an own m> else _js_m_m(v, 16))`). `undo_asked` puts the plain call back only where receiver, method name and arguments of both calls are the same and the test is the compiler's own."
+files = 16
 
 [[class]]
 name = "import-order"
@@ -558,6 +565,10 @@ kind = "isinteger-once"
 [[rule]]
 class = "receiver-first"
 kind = "receiver-first"
+
+[[rule]]
+class = "own-method-asked"
+kind = "own-method-asked"
 
 [[rule]]
 class = "sort-claim"
