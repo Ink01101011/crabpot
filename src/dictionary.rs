@@ -26,7 +26,9 @@ pub const NODE: &str = "26.13.0";
 const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
 
 /// The operators an `emit = "binop"` row may write (spec 2.3).
-const BINOPS: &[&str] = &["==", "!=", "<", "<=", ">", ">=", "+", "-", "*"];
+const BINOPS: &[&str] = &[
+    "==", "!=", "<", "<=", ">", ">=", "+", "-", "*", "is", "is not",
+];
 
 /// J105-OP1: the operators an `op:<operator>` row may name (spec 2.2), how many operands each takes,
 /// and whether the lowering consults its rows. `unary+` is the prefix `+x` (spec 3: a unary
@@ -1509,7 +1511,17 @@ fn check_meaning(
                     .get(&i)
                     .is_some_and(|(values, _)| *values != V_ALL)
             };
-            if !op || !proven(0) || !proven(1) {
+            // J105-LM5b (Q-LP-3): Python's identity is JS's `===` only against a value there is one of:
+            // two equal strings or numbers may be two Python objects.
+            if matches!(raw.py.as_deref(), Some("is" | "is not")) {
+                let one = |i: usize| matches!(guard.arg_values(i), V_NULL | V_UNDEF);
+                if !op || !(one(0) || one(1)) {
+                    return Err(row(format!(
+                        "py {:?} (identity) needs an op: row with an operand guarded as null or undefined",
+                        raw.py.as_deref().unwrap_or_default()
+                    )));
+                }
+            } else if !op || !proven(0) || !proven(1) {
                 return Err(row(
                     "emit = \"binop\" needs an op: row with when.args proving both operand types"
                         .to_string(),
@@ -2525,6 +2537,11 @@ mod tests {
         binop_without_types,
         "binop-without-types.toml",
         "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types"
+    );
+    bad!(
+        binop_identity_of_strings,
+        "binop-identity-of-strings.toml",
+        "crabpot: dictionary: binop-identity-of-strings.toml: row op.strict-eq.same-string: py \"is\" (identity) needs an op: row with an operand guarded as null or undefined"
     );
     bad!(
         override_in_core,

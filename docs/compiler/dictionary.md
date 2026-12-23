@@ -109,6 +109,11 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 - `"binop"`: the site becomes `left <py> right`, `py` one of `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
   `*`. Allowed only with a `when.args` guard proving both operand types (the proof must show the two
   languages agree there); a load error otherwise.
+  J105-LM5b (owner ruling Q-LP-3): also `is` and `is not`, Python's identity. Such a row must guard an
+  operand as `null` (the type, or a literal of that kind) or `undefined`, the types with one value, which
+  the runtime holds as one object (`None`, `_JS_UNDEFINED`); the other operand may be anything. Without
+  that guard it is a load error whatever else is proven: two equal strings or numbers may be two Python
+  objects, and `NaN` is the same object as itself.
 
 ### 2.4 Mapping today's tuples (mechanical, for DX2)
 
