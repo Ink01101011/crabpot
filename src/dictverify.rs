@@ -17,9 +17,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::dictionary::{
-    self, CORE_FILES, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Site, Status,
-    V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE, V_NULL,
-    V_OBJECT, V_STR, V_UNDEF,
+    self, CORE_FILES, Emit, Js, LitKind, LitValue, Meaning, NODE, NamesKind, Position, Site,
+    Status, V_ALL, V_ARRAY, V_BIGINT, V_BOOL, V_FINITE_FLOAT, V_INDEX, V_INT, V_MAP, V_NONFINITE,
+    V_NULL, V_OBJECT, V_STR, V_UNDEF,
 };
 
 /// The corpus harness's Node half of the canonicaliser (`scripts/corpus/node_driver.mjs`).
@@ -1826,6 +1826,8 @@ pub fn verify_row_with(
             // J105-GEX (GER B1): the rows the compiler chose at the case's sites. A case that
             // compiled must have selected the row under test (a `"guard": false` case must not):
             // else what ran was another row, and its answer proves nothing of this one.
+            // J105-LM7 (T): another row of the phrase answered this generated case of a template row.
+            let mut elsewhere = false;
             if setup.selects && refused_at_compile.is_none() {
                 let (from, to) = spans[n];
                 let chosen: Vec<&str> = modules
@@ -1858,8 +1860,12 @@ pub fn verify_row_with(
                 // same phrase answered (two numbers at `op:==`: the `binop` row, spec 4.3) still
                 // compares its answer with Node's; it is not this row's to select.
                 // J105-LM7 (T): so does one of a template row whose site does not show what the
-                // template needs (a receiver read twice that is a literal); the hand cases select it.
-                let template = row.emit == crate::dictionary::Emit::Template;
+                // template needs (a receiver read twice that is a literal; the hand cases select it),
+                // and one of a row a template row of the phrase is more specific than.
+                let template = row.emit == Emit::Template
+                    || crate::dictionary::core()
+                        .rows_of(&row.js_text)
+                        .any(|r| r.emit == Emit::Template && chosen.contains(&r.id.as_str()));
                 let shadowed = !c.hand
                     && (!row.guarded || template)
                     && !chosen.is_empty()
@@ -1868,6 +1874,7 @@ pub fn verify_row_with(
                             .rows_of(&row.js_text)
                             .any(|r| r.id == *id && r.id != row.id && (r.guarded || template))
                     });
+                elsewhere = !here && row.emit == Emit::Template;
                 if !c.guard_off && !here && !shadowed {
                     fail(
                         &mut outcome,
@@ -1885,11 +1892,12 @@ pub fn verify_row_with(
             };
             // J105-LM0a (R1, spec 5.3): Node's answer is of the kind the row's `returns` declares.
             if !c.guard_off
+                && !elsewhere
                 && c.props.is_empty()
                 && (matches!(c.body, Body::Expr(_))
                     // J105-LM7 (T): the receiver `ord({x})` needs is a loop's `const`: the hand
                     // programs of a template row with `returns = "index"` answer the phrase.
-                    || c.hand && row.index && row.emit == crate::dictionary::Emit::Template)
+                    || c.hand && row.index && row.emit == Emit::Template)
                 && let Some(ok) = row.admits(node_text, c.receiver_class)
             {
                 kinds_checked += 1;

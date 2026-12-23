@@ -495,3 +495,82 @@ node    = "26.13.0"
 proof   = "proofs/method.slice.string.jsonl"
 status  = "verified"
 why     = "String.prototype.slice on a proven string: bounds in code units, negative ones from the end, NaN is 0, fractions truncate; an astral character can be cut between its units."
+
+# J105-LM7 (M17): fast forms in Python's own words, and startsWith of any proven string.
+[[meaning]]
+id      = "method.startsWith.string"
+js      = ".startsWith"
+when    = { receiver = "string", args = ["string"], arity = [1, 1] }
+py      = "_js_str_starts_with"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.startsWith.string.jsonl"
+status  = "verified"
+why     = "String.prototype.startsWith of a proven string on a proven string: by code unit (a lone lead surrogate starts its pair)."
+
+[[meaning]]
+id      = "method.startsWith.ascii"
+js      = ".startsWith"
+when    = { receiver = "string", arity = [1, 1], literal = [{ arg = 0, kind = "string" }] }
+emit    = "template"
+py      = "{x}.startswith({0})"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.startsWith.ascii.jsonl"
+status  = "verified"
+why     = "String.prototype.startsWith of an ASCII literal on a proven string: an ASCII unit is its own code point, so Python's startswith compares the same units."
+
+[[meaning]]
+id      = "method.endsWith.ascii"
+js      = ".endsWith"
+when    = { receiver = "string", arity = [1, 1], literal = [{ arg = 0, kind = "string" }] }
+emit    = "template"
+py      = "{x}.endswith({0})"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.endsWith.ascii.jsonl"
+status  = "verified"
+why     = "String.prototype.endsWith of an ASCII literal on a proven string: an ASCII unit is its own code point, so Python's endswith compares the same units."
+
+[[meaning]]
+id      = "method.replace.strip"
+js      = ".replace"
+when    = { receiver = "string", arity = [2, 2], literal = [{ arg = 1, kind = "string", value = "" }] }
+emit    = "template"
+py      = "{x}.{strip}({chars})"
+arity   = [2, 2]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.replace.strip.jsonl"
+status  = "verified"
+why     = "String.prototype.replace of a leading or trailing run of listed ASCII characters by nothing on a proven string: Python's lstrip, rstrip, or strip of both ends."
+
+[[meaning]]
+id      = "method.codePointAt.first"
+js      = ".codePointAt"
+when    = { receiver = "string", arity = [0, 1], literal = [{ arg = 0, kind = "number", value = 0 }] }
+emit    = "template"
+py      = "(ord({x}) if len({x}) == 1 else _js_m_codePointAt({x}, 0))"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.codePointAt.first.jsonl"
+status  = "verified"
+why     = "String.prototype.codePointAt(0) of a proven string held in a name: a string of one code point is its own ord, any other goes to the helper."
+
+# Its tighter arity makes it the more specific of the two: the other answers a site that is not one code point.
+[[meaning]]
+id      = "method.codePointAt.point"
+js      = ".codePointAt"
+when    = { receiver = "string", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 0 }] }
+emit    = "template"
+py      = "ord({x})"
+arity   = [1, 1]
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/method.codePointAt.point.jsonl"
+status  = "verified"
+why     = "String.prototype.codePointAt(0) of a for-of element of a proven string, always one code point: Python's ord."

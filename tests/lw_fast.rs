@@ -155,6 +155,127 @@ fn slice_and_join_are_their_rows() {
     }
 }
 
+#[test]
+fn a_strings_and_an_indexs_words_are_their_rows() {
+    let first = "(ord(s) if len(s) == 1 else _js_m_codePointAt(s, 0))";
+    for (stmt, id, py) in [
+        (
+            "return s.startsWith(t);",
+            "method.startsWith.string",
+            "_js_str_starts_with(s, t)",
+        ),
+        (
+            "return s.startsWith('a');",
+            "method.startsWith.ascii",
+            "s.startswith(\"a\")",
+        ),
+        (
+            "return s.endsWith('a');",
+            "method.endsWith.ascii",
+            "s.endswith(\"a\")",
+        ),
+        (
+            "return s.replace(/^[/ ]+/, '');",
+            "method.replace.strip",
+            "s.lstrip(\"/ \")",
+        ),
+        (
+            "return s.replace(/[.]+$/, '');",
+            "method.replace.strip",
+            "s.rstrip(\".\")",
+        ),
+        (
+            "return s.replace(/^[.]+|[.]+$/g, '');",
+            "method.replace.strip",
+            "s.strip(\".\")",
+        ),
+        (
+            "return s.codePointAt(0);",
+            "method.codePointAt.first",
+            first,
+        ),
+        (
+            "for (const c of s) { return c.codePointAt(0); }",
+            "method.codePointAt.point",
+            "return ord(c)",
+        ),
+        (
+            "return n.toString(2);",
+            "method.toString.binary",
+            "_js_b_format(n, \"b\")",
+        ),
+        (
+            "return n.toString(8);",
+            "method.toString.octal",
+            "_js_b_format(n, \"o\")",
+        ),
+        (
+            "return n.toString(10);",
+            "method.toString.decimal",
+            "_js_b_format(n, \"d\")",
+        ),
+        (
+            "return n.toString(16);",
+            "method.toString.hex",
+            "_js_b_format(n, \"x\")",
+        ),
+    ] {
+        row_decides(stmt, id, py);
+    }
+    for (stmt, py) in [
+        // Not proven a string: the test at run time is the lowering's own code, no row's.
+        (
+            "return r.startsWith('a');",
+            "(r.startswith(\"a\") if type(r) is str else _js_m_startsWith(r, \"a\"))",
+        ),
+        (
+            "return s.startsWith('a', 1);",
+            "_js_m_startsWith(s, \"a\", 1)",
+        ),
+        ("return s.endsWith('\u{e9}');", "_js_m_endsWith(s, "),
+        ("return s.endsWith(t);", "_js_m_endsWith(s, t)"),
+        ("return s.replace(/^[a-z]+/, '');", "_js_m_replace(s, "),
+        ("return s.replace(/^[/]+/, 'x');", "_js_m_replace(s, "),
+        ("return s.replace(/^[/]+/g, '');", "_js_m_replace(s, "),
+        ("return s.codePointAt(1);", "_js_m_codePointAt(s, 1)"),
+        ("return r.codePointAt(0);", "_js_m_codePointAt(r, 0)"),
+        ("return n.toString(36);", "_js_m_toString(n, 36)"),
+        // More arguments than the form reads: the general row's.
+        ("return n.toString(16, k);", "_js_m_toString(n, 16, k)"),
+        ("return n.toString();", "_js_m_toString(n)"),
+        ("return k.toString(16);", "_js_m_toString(k, 16)"),
+    ] {
+        general(stmt, py);
+    }
+}
+
+/// A compiled class that declares the name may take more arguments: a site that passes them is
+/// dispatched at run time, also on a proven receiver, and never a fast form with one left out.
+#[test]
+fn arguments_a_form_does_not_read_keep_the_general_call() {
+    let class = "class K { toString(a: any, b: any) { return a + b; } codePointAt(a: any, b: any) { return a + b; } push() { return 0; } slice(a: any, b: any, c: any) { return a; } join(a: any, b: any) { return a; } startsWith(a: any, b: any, c: any) { return a; } }\n  const kk: any = new K(); kk.push();";
+    for (stmt, py) in [
+        (
+            "n.toString(16, 1)",
+            "_js_dispatch(n, \"toString\", _js_m_toString, 16, 1)",
+        ),
+        (
+            "s.codePointAt(0, 1)",
+            "_js_dispatch(s, \"codePointAt\", _js_m_codePointAt, 0, 1)",
+        ),
+        (
+            "s.slice(0, 1, 2)",
+            "_js_dispatch(s, \"slice\", _js_m_slice, 0, 1, 2)",
+        ),
+        (
+            "s.startsWith('a', 1, 2)",
+            "_js_dispatch(s, \"startsWith\", _js_m_startsWith, \"a\", 1, 2)",
+        ),
+    ] {
+        general(&format!("{class}\n  return {stmt};"), py);
+    }
+}
+
 /// A host row of a phrase is held against the general core row, not its fast forms, and where it holds
 /// it is taken before them.
 #[test]

@@ -696,3 +696,56 @@ node    = "26.13.0"
 proof   = "proofs/set.prototype.value.jsonl"
 status  = "verified"
 why     = "a stand-in for Set.prototype, compared by identity only (an operand of === or !==)"
+
+# J105-LM7 (M17): fast forms in Python's own words, and startsWith of any proven string.
+[[meaning]]
+id      = "method.toString.binary"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 2 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "b")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.binary.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(2) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+[[meaning]]
+id      = "method.toString.octal"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 8 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "o")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.octal.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(8) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+[[meaning]]
+id      = "method.toString.decimal"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 10 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "d")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.decimal.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(10) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+[[meaning]]
+id      = "method.toString.hex"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 16 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "x")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.hex.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(16) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."

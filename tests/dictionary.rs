@@ -101,12 +101,12 @@ fn appendix_a_counts() {
         // `Set(...)` and `RegExp(...)` called without `new`; (M15): + `new` of Set, WeakMap, WeakSet (empty),
         // Error, TypeError and RangeError, and 8 `refuse` rows of `new X(...)`.
         // J105-LM7 (M17): + the fast forms of a receiver proven a list, a string or an index.
-        ("ecma/string.toml", 38),
+        ("ecma/string.toml", 44),
         ("ecma/array.toml", 36),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
         // J105-LM1: + Object.prototype, three of its functions, four refusals, eight stand-ins.
-        ("ecma/object.toml", 55),
+        ("ecma/object.toml", 59),
         // J105-LM1: Function.prototype and its toString.
         ("ecma/function.toml", 2),
         ("ecma/reflect.toml", 14),
@@ -180,6 +180,19 @@ const FAST_FORMS: &[(&str, &str)] = &[
     ("method.slice.string", "_js_str_slice"),
     ("method.join.array", "_js_list_join"),
     ("method.join.array.default", "_js_list_join"),
+    ("method.startsWith.string", "_js_str_starts_with"),
+    ("method.startsWith.ascii", "{x}.startswith({0})"),
+    ("method.endsWith.ascii", "{x}.endswith({0})"),
+    ("method.replace.strip", "{x}.{strip}({chars})"),
+    (
+        "method.codePointAt.first",
+        "(ord({x}) if len({x}) == 1 else _js_m_codePointAt({x}, 0))",
+    ),
+    ("method.codePointAt.point", "ord({x})"),
+    ("method.toString.binary", "_js_b_format({x}, \"b\")"),
+    ("method.toString.octal", "_js_b_format({x}, \"o\")"),
+    ("method.toString.decimal", "_js_b_format({x}, \"d\")"),
+    ("method.toString.hex", "_js_b_format({x}, \"x\")"),
 ];
 
 /// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the

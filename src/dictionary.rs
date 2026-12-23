@@ -1663,7 +1663,9 @@ fn check_meaning(
                 .map_err(|_| row("callback must be a non-negative integer".to_string()))?,
         ),
     };
+    // J105-LM7: a builtin's row group (`ecma/`); the tests load host-like rows as a core file.
     let fast = layer == Layer::Core
+        && file.starts_with("ecma/")
         && guard.receiver != V_ALL
         && guard.position != Some(Position::Value)
         && matches!(&js, Js::Method(m) if FAST_METHODS.contains(&m.as_str()));

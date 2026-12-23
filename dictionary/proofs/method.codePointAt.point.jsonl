@@ -1,0 +1,8 @@
+{"id": "ascii", "program": "for (const c of 'a') { result = c.codePointAt(0); }"}
+{"id": "astral", "program": "for (const c of 'a😀') { result = c.codePointAt(0); }"}
+{"id": "last", "program": "let n = 0; for (const c of 'xyz') { n = n + 1; result = c.codePointAt(0)! + n; }"}
+{"id": "lone-trail", "program": "for (const c of 'a\\ude00') { result = c.codePointAt(0); }"}
+{"id": "max", "program": "for (const c of '\\u{10ffff}') { result = c.codePointAt(0); }"}
+{"id": "nul", "program": "for (const c of '\\0') { result = c.codePointAt(0); }"}
+{"id": "nested-same-name", "program": "let n = 0; for (const c of 'ab') { for (const c of 'cd') { n = n + c.codePointAt(0)!; } n = n + c.codePointAt(0)!; } result = n;"}
+{"id": "off-a-name", "program": "const s = 'ab'; result = s.codePointAt(0);", "guard": false, "note": "a string of any length takes method.codePointAt.first"}
