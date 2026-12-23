@@ -1,0 +1,13 @@
+# Fixture of src/dictionary.rs: true === 1 is false in JS, True == 1 holds in Python
+
+[[meaning]]
+id      = "op.strict-eq.number"
+js      = "op:==="
+when    = { args = ["any", "number"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.number.jsonl"
+status  = "verified"
+why     = "one operand only proven"

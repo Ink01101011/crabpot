@@ -112,6 +112,18 @@ why     = "two proven booleans compare by value in both languages"
 # ---- unary + (ToNumber) and void ---------------------------------------------------------------
 
 [[meaning]]
+id      = "op.loose-ne.null"
+js      = "op:!="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+emit    = "not"
+py      = "_js_is_nullish"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.null.jsonl"
+status  = "verified"
+why     = "not of IsLooselyEqual against null or undefined: false of the two themselves, true of every other value (0, '', false, NaN, [])"
+
+[[meaning]]
 id      = "op.unary-plus"
 js      = "op:unary+"
 py      = "_js_pos"
@@ -135,8 +147,8 @@ why     = "the operand is evaluated (its effects kept), then the answer is undef
 # ---- truthiness (ToBoolean) --------------------------------------------------------------------
 # The lowering writes this row's meaning itself (`lower.rs` `truthy`): a proven boolean as it is, a
 # proven string as `s != ""`, a proven number named once as `n != 0 and n == n` (both languages
-# agree there; spec 2.3 has no emit form for them), and `_js_truthy` for anything else. A more
-# specific row (a host override) is written by the dictionary.
+# agree there; spec 2.3 has no emit form for them), and `_js_truthy` for anything else. Any other
+# row (a host's) is written by the dictionary, at every site that tests a value (`truth_row`).
 
 [[meaning]]
 id      = "op.truthy"
@@ -147,6 +159,17 @@ node    = "26.13.0"
 proof   = "proofs/op.truthy.jsonl"
 status  = "verified"
 why     = "ToBoolean: false, 0, -0, NaN, '', null and undefined are falsy; every object ([] and {} too) truthy, a BigInt falsy only as 0n"
+
+[[meaning]]
+id      = "op.not"
+js      = "op:!"
+emit    = "not"
+py      = "_js_truthy"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.not.jsonl"
+status  = "verified"
+why     = "not of ToBoolean: true of false, 0, -0, NaN, '', null, undefined and 0n only; an object is never falsy; the site is not of what the op:truthy row says there"
 
 # ---- ** (Number::exponentiate, BigInt::exponentiate) ---------------------------------------------
 
@@ -473,6 +496,7 @@ id      = "op.typeof"
 js      = "op:typeof"
 py      = "_js_typeof"
 returns = "string"
+narrows = { arg = 0, to = "typeof" }
 node    = "26.13.0"
 proof   = "proofs/op.typeof.jsonl"
 status  = "verified"
@@ -532,9 +556,10 @@ why     = "BigInt::bitwiseNOT: -x - 1n, exact at any size"
 
 # ---- strict equality: === and !== (IsStrictlyEqual) --------------------------------------------
 # J105-LM5b (M22). `null` and `undefined` written as such are asked for on the right (`null === x` is the site
-# `x === null`: reading the literal has no effect). `a !== b` with no `op:!==` row is `not` of the `op:===` row.
-# The lowering writes the general row itself as Python `==` where one operand is proven a string (a `binop`
-# row needs both) or both are booleans.
+# `x === null`: reading the literal has no effect). `a !== b` is `not` of the `op:===` row (`op.strict-ne`,
+# `emit = "not"`), but for the guarded `op:!==` rows.
+# One proven string is enough for Python's `==` here (J105-LM5d), never for `op:==` (`"1" == 1`); the row is asked
+# with the string on the right, whichever side it stands on.
 
 [[meaning]]
 id      = "op.strict-eq"
@@ -583,6 +608,30 @@ status  = "verified"
 why     = "two proven strings: JS === is Python == on the same code units"
 
 [[meaning]]
+id      = "op.strict-eq.same-boolean"
+js      = "op:==="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans: JS === is equality of the two values, as Python == of two bools"
+
+[[meaning]]
+id      = "op.strict-eq.string"
+js      = "op:==="
+when    = { args = ["any", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.string.jsonl"
+status  = "verified"
+why     = "one proven string, on either side: JS === finds a string equal to a string of the same code units only; Python == never equates a str with a value of another type"
+
+[[meaning]]
 id      = "op.strict-eq.same-number"
 js      = "op:==="
 when    = { args = ["number", "number"] }
@@ -593,6 +642,17 @@ node    = "26.13.0"
 proof   = "proofs/op.strict-eq.same-number.jsonl"
 status  = "verified"
 why     = "two proven numbers: JS === is IEEE equality (NaN unequal to itself, -0 equal to 0), as Python == of two doubles"
+
+[[meaning]]
+id      = "op.strict-ne"
+js      = "op:!=="
+emit    = "not"
+py      = "_js_strict_eq"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.jsonl"
+status  = "verified"
+why     = "not of IsStrictlyEqual, as JS defines !==: NaN !== NaN, -0 not !== 0, no conversion; the site is not of what the op:=== row says there"
 
 [[meaning]]
 id      = "op.strict-ne.null"
@@ -629,6 +689,30 @@ node    = "26.13.0"
 proof   = "proofs/op.strict-ne.same-string.jsonl"
 status  = "verified"
 why     = "two proven strings: JS !== is Python != on the same code units"
+
+[[meaning]]
+id      = "op.strict-ne.same-boolean"
+js      = "op:!=="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans: JS !== is inequality of the two values, as Python != of two bools"
+
+[[meaning]]
+id      = "op.strict-ne.string"
+js      = "op:!=="
+when    = { args = ["any", "string"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.string.jsonl"
+status  = "verified"
+why     = "one proven string, on either side: JS !== finds a string unequal to a string of the same code units only; Python != never equates a str with a value of another type"
 
 [[meaning]]
 id      = "op.strict-ne.same-number"

@@ -924,7 +924,6 @@ fn p_other_reads_keep_the_lowerings_code() {
         "export function f() { const xs = new Float64Array(3); return xs.length; }\n",
         "export function f(...rest: any[]) { return arguments.length; }\n",
         "export const f = (x: any) => x.length();\n",
-        "export const a = [...\"abc\"].length;\n",
     ] {
         assert_eq!(
             compile(source, host.clone()),
@@ -1097,7 +1096,8 @@ fn i_load_rules() {
         .unwrap_err();
     assert!(
         err.contains("unknown variant `integer`, expected one of `boolean`")
-            && err.contains("`same`, `index`"),
+            && err.contains("`same`, `same-as-receiver`")
+            && err.contains("`index`"),
         "{err}"
     );
 }

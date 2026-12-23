@@ -72,11 +72,11 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `js` | string, grammar below | always | The JS phrase this row means. | the name columns |
 | `when` | inline table (section 3) | no | The guard: when this meaning applies. Omitted = always (for its `js`). | none (code) |
 | `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1) or a negated number loanword, `-_JS_[A-Z0-9_]+` (X2); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). J105-LM7 (2.7, T): with `emit = "template"`, one text of the fixed template list. | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
-| `emit` | `"call"` \| `"value"` \| `"binop"` \| `"template"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
+| `emit` | `"call"` \| `"value"` \| `"binop"` \| `"not"` \| `"template"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
-| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` \| `"index"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). `"undefined"` to `"same"` are J105-LM0a's (section 2.7, R1), `"index"` is J105-LM0c's (2.7, I). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
+| `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` \| `"index"` \| `"same-as-receiver"` \| `"element-of-receiver"` \| `"array-of-string"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). `"undefined"` to `"same"` are J105-LM0a's (section 2.7, R1), `"index"` is J105-LM0c's (2.7, I), the last three J105-LM8's (2.7, R). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
 | `callback` | integer | no | Index of the argument that must be a callback (an inline arrow, or a module or adapter function named directly). | `Option<usize>` of `METHODS`; `Array.from`'s `1` is code today (`lower.rs` static_call) |
-| `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. J105-DTX (DTR M1): a method row whose `protos` is exactly `["Date"]` claims its `returns` only for a Date; its helper passes any other receiver's own method answer through, so the site claims no type (`row_ret`, `src/lower.rs`). | none |
+| `protos` | array of strings | no | Informational, and read by the proof generator: the builtin types whose method the helper implements (`["String", "Array"]` for `.slice`). Not a guard: the helper decides at run time, and refuses loudly on any other receiver. J105-DTX (DTR M1): a method row whose `protos` is exactly `["Date"]` claims its `returns` only for a Date; its helper passes any other receiver's own method answer through, so the site claims no type (`row_ret`, `src/lower/answers.rs`). | none |
 | `node` | string, exactly `"26.13.0"` in core | if `status = "verified"` | The Node version the proof ran on. | none |
 | `node_flags` | array of strings, from `["--disallow-code-generation-from-strings"]` only | no | Flags Node runs with for this row's proof (the eval-class rows). | none |
 | `proof` | string, a path (core: relative to `dictionary/`; host: relative to the config file) | if `status = "verified"` | The row's proof cases (section 5.1). | none |
@@ -85,6 +85,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `warn` | string | no | A compile-time warning printed for every site the row translates: `<path>:<line>:<col>: warning: <warn>` on stderr. The exit status is unchanged. | none (new: the eval-class ruling) |
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
 | `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row; J105-LM5c: also on an `op:instanceof` row with `when.right`, one word: the right operand (2.7, O). | none (code) |
+| `fresh` | `true` | no | J105-LM8 (2.7, R): the answer is a new array nothing else holds. Only with `returns` `"same-as-receiver"` or `"array-of-string"`. | none (code) |
+| `narrows` | `{ arg = i, to = "array" \| "finite-number" \| "typeof" }` | no | J105-LM8 (2.7, R3): what argument `i` is where the predicate answers `true`. | none (code) |
 | `as_callback` | string, a runtime helper (`_js_[a-z0-9_]+`) | no | J105-LM1b (2.7, K): the helper a callback slot calls when the row's global is named there (`xs.map(String)`). Only on a verified `emit = "call"` row of a global's call. | `String`'s `_js_fx_string` and a list of seven names in `args_py` |
 
 ### 2.2 The `js` grammar
@@ -110,11 +112,19 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 - `"binop"`: the site becomes `left <py> right`, `py` one of `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
   `*`. Allowed only with a `when.args` guard proving both operand types (the proof must show the two
   languages agree there); a load error otherwise.
+  J105-LM5d (driver ruling 2026-12-24): ONE operand proven `string` is enough for `==` on `op:===` and `!=` on
+  `op:!==`: `===` never equates a string with a value of another type, nor does Python's `==` a `str`. On
+  `op:==` / `op:!=` it stays a load error: `"1" == 1` holds in JS.
   J105-LM5b (owner ruling Q-LP-3): also `is` and `is not`, Python's identity. Such a row must guard an
   operand as `null` (the type, or a literal of that kind) or `undefined`, the types with one value, which
-  the runtime holds as one object (`None`, `_JS_UNDEFINED`); the other operand may be anything. Without
+  the runtime holds as one object (`None`, `_JS_UNDEFINED`); the other operand may be anything. Beside a
+  number or string literal the site is written `==` / `!=` (J105-LM5d: `1 == _JS_UNDEFINED`): the same answer, without
+  the SyntaxWarning Python prints for `1 is ...`. Without
   that guard it is a load error whatever else is proven: two equal strings or numbers may be two Python
   objects, and `NaN` is the same object as itself.
+- `"not"` (J105-LM5d): the site becomes `not py(operands...)`. For `op:` rows with a helper and
+  `returns = "boolean"` only; a load error otherwise. It says an operator JS defines as the negation of
+  another (`!x`, `a !== b`, `x != null`); 5.4e says how such a row and the row it negates meet at a site.
 - `"template"` (J105-LM7, 2.7 T): the site is one of a fixed list of Python texts with the operands in
   its holes (`len({x})`, `{0} in {x}`). Method rows with a `when.receiver` type only.
 
@@ -436,10 +446,10 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   J105-LM4: the core's read rows are `.constructor`, `.size` and `.length` (any receiver, a proven
   string, a proven array: `len({x})`, T), named `method.<name>.value` and `method.<name>.<receiver>`; a
   host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's `.length` row in the place of
-  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Three phrases over them stay
+  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Four phrases over them stay
   code, keyed by the row's id and written only where the core's own row answers (7.2):
-  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`) and `.length` of
-  a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
+  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`), `[...s].length` of a
+  proven string (`len(s)`) and `.length` of a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
   part is written by its own row.
 
 - **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts
@@ -457,9 +467,9 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `^`, `<<`, `>>` and `>>>` (`**`, `==`, `!=`, `unary+`, `void` and `truthy` were rows before). Guard keys of
   section 3: `left`, `operand` and, for `instanceof`, `right`. The unit that adds an
   operator's site sets its flag in `OPERATORS` (`src/dictionary.rs`; `pick_op` asserts it): J105-LM5 did for
-  `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`), and
+  `instanceof`, `typeof`, `delete`, `unary-` and `~`, and
   J105-LM5b for `===`, `!==`, `??`, `&&` and `||`, J105-LM10 for comparison, arithmetic and the bitwise operators
-  (5.4e); only `!` has none now. Until then such a row in a host file is a load error (`the lowering consults only
+  (5.4e), J105-LM5d for `!`, the last one. Before its flag was set such a row in a host file was a load error (`the lowering consults only
   the operators ...`), as it was before, so that no host row is ignored in silence; a core row loads and
   fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` says how its
   helper takes the right operand (J105-LM5c): `bind` is one word written after the left operand, the
@@ -471,6 +481,43 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   and the right one is the global's name. An `op:delete` row's cases are all `program`s, none generated
   (its operand is a reference, not a value); that `&&`, `||` or `??` leaves its right operand unevaluated
   needs a `program` too.
+
+- **R — what an answer is made of** (J105-LM8; owner ruling Q-LP-5). Three `returns` forms and one key say of
+  a method's answer what its kind alone does not: the facts of its elements, on which `.join`, `.map`, a read
+  or a loop after the call takes a fast path. All are for `emit = "call"` rows of a method's call.
+  - `"same-as-receiver"`: **of an array**, an array whose every element is an element the receiver had before the
+    call (`.sort`, `.slice`). Of any other receiver nothing is claimed (a URLSearchParams' `sort()` answers `undefined`).
+  - `"element-of-receiver"`: **of a Map**, one of its values, or `undefined` (`.get`). Of any other receiver nothing
+    is claimed; an array's element (`.pop`, `.at`) has no fact today, so the form does not say it.
+  - `"array-of-string"`: an array with no hole whose every element is a string (`.split` of a string by a string).
+    The row must guard its receiver as a `string`, since it claims this outright.
+  - `fresh = true` (with the first or the last form): the answer is a new array that only the site holds: not the
+    receiver, no part of it, not what another call answered. It is what lets a binding keep the facts of the
+    elements (`Fact::own`), so `.sort`, which answers the receiver itself, must not say it.
+
+  A form names a receiver its row's `when.receiver` (and `protos`, where given) allows, or the row does not load.
+  The facts are of the site a row writes, and of the lowering's own code for a row (`answered`,
+  `src/lower/answers.rs`). A receiver that is optimistic proves nothing, and neither does a call that a compiled class's
+  method of the name may answer (`_js_dispatch`): there the site claims nothing, whatever `returns` says.
+  Not said by a row: that `x.push(v)`, `x.set(k, v)` and `x.add(v)` put `v` into `x` (`fill_fact`) is a fact of the
+  receiver's **binding** after the call, met with what it held (it can only take facts away), and it needs the
+  arguments' own facts; `returns` is about the answer. `.delete`'s `boolean` is claimed only of a Map or an `own`
+  value (`receiver_ret`): `own` is no guard fact (section 3), and no type names a Set. What `.map` gives is what
+  its callback answers, which the row cannot know.
+- **R3 — `narrows`** (J105-LM8). `narrows = { arg = 0, to = "array" }` on a predicate: where the call answers
+  `true`, argument `arg` is of that type, and a binding tested by it is so in the branch. `to` is one of:
+  - `"array"` (`Array.isArray`): the binding is an array. Read the other way too: a plain object is none, so the
+    test is `false` in the branch `typeof x === 'object'` splits for a `dict`.
+  - `"finite-number"` (`Number.isFinite`, `Number.isInteger`): a number that is finite, on top of what is proven of
+    it (it may be an int past 2^53, so this alone does not prove `number`).
+  - `"typeof"` (`op:typeof` only): where the answer equals a word, the operand is of the type the word names:
+    `string`, `boolean`, `bigint`; a plain object answers `object`. No fact for `number`, whose value may be past 2^53.
+
+  The first two are for an `emit = "call"` row of a call `Ns.name(...)` with `returns = "boolean"` whose
+  arity requires the argument; anything else is a load error. The lowering asks the dictionary by the phrase
+  (`Dictionary::narrows`), before a row is chosen: every row that may answer the call must say the same, or nothing is
+  proven. So a host row in the place of one of these, without the key, narrows nothing; nor does a
+  phrase whose namespace is shadowed or that a host `[[adapter]]` answers.
 
 - **T — templates** (J105-LM7; owner ruling Q-LP-1). `emit = "template"`: `py` is one text of the fixed
   list below (`src/dictionary/template.rs`; a new text is a compiler change, never data), written with
@@ -535,7 +582,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   least one must match Node, or the row fails.
 
 - **Fast forms** (J105-LM7). The core rows of `.push`, `.includes`, `.indexOf`, `.join`, `.slice`,
-  `.replace`, `.startsWith`, `.endsWith`, `.toString` and `.codePointAt` with a `when.receiver` type say
+  `.replace`, `.split`, `.startsWith`, `.endsWith`, `.toString` and `.codePointAt` with a `when.receiver` type say
   what the phrase's general row means, in fewer steps, for a receiver proven that type (`emit =
   "template"`, or `"call"` of a narrower helper). They are asked for where the general row holds, once
   the lowering has lowered the operands its own way (`fast_method`), so they do not make the phrase a
@@ -716,6 +763,13 @@ a proven string or number `k` gives `object.hasOwn`'s helper `(o, k)`; `BigInt(M
 gives the row of `BigInt` of an integer `int(y)`; the sleep on a fresh buffer gives `atomics.wait.sleep`'s helper the
 timeout alone; `new Date().toISOString()` reads the clock of `date.now`'s helper, or is refused by it.
 
+**A builtin through its `const` alias** (`const M = Map`; J105-FM4, J105-LMF4). The rows of the builtin answer the
+site, and their text does not mention the alias. A site that may run before a module-level alias is bound (its
+dead zone) therefore reads the alias too, where JS reads it: `(M, <new M(x)>)[1]`, `(<x>, M)[0]` for the left side of
+`instanceof`. "May run before" is read from the module's text (`src/lower/alias_tdz.rs`): the code above the declaration,
+and every function or class it names; in an ordered import cycle all of them. Any other site keeps the row's text.
+The module's `_JS_TDZ_NAMES` makes the `NameError` Node's `ReferenceError`.
+
 ### 4.4 K2's facade rows (Q6 = yes)
 
 K2's uncommitted work adds `[[facade]]` host rows (61 compiler lines in `adapters.rs` / `host.rs` /
@@ -836,8 +890,8 @@ For each case (hand-written, then generated):
    the answers to a file the plan names (`"answers"`), not to stdout, so a case may write to stdout
    itself. J105-LMF3: what a case writes to stdout and to stderr is part of its answer, compared byte for
    byte and recorded (`"stdout"`, `"stderr"`, where it wrote something); a property case's is not.
-   The interpreters' own warnings are off on both sides (`NODE_NO_WARNINGS`, `-W ignore::SyntaxWarning`:
-   Python warns of the `1 is None` that `1 === null` compiles to).
+   Node's own warnings are off (`NODE_NO_WARNINGS`); Python's stay on, so compiled text that Python warns of
+   (`1 is None`) is a mismatch.
 5. **Verdict per case:** `match` (equal); `refused` (Python stopped with crabpot's `outside the subset`
    TypeError: loud, so allowed for generated cases and for cases marked `"expect": "refused"`);
    `mismatch` (anything else, including a Python answer where Node throws or the reverse).
@@ -847,6 +901,19 @@ For each case (hand-written, then generated):
 J105-LMF3: only a case that chose the row counts toward the 5 (not a `"guard": false` one, nor one refused
 at compile time), and some case must be compiled to the row's own `py` (the lowering has code of its own for
 some phrases, which would prove nothing of a wrong `py`; `_js_is_array`, written inline, is excepted).
+
+**What an answer is made of, and what a predicate proves** (J105-LM8, `src/dictverify/facts.rs`). A canonical text shows
+neither whose elements an array holds nor whether it is new, so a row that says so (2.7, R) gets cases that ask:
+`gen.claim.<k>`, the call on receivers the claim is about (arrays of numbers, strings, a mix, none, a hole; Maps with
+`null` and `undefined` among their values; strings), with `result` whether the claim holds (each element of the
+answer was one of the receiver's before the call; with `fresh`, the answer is not the receiver, nor a part of it,
+nor what the same call answers again). Node must answer `true` or throw (a throw claims nothing), Python the same
+or refuse, and at least one must be `true` on both sides. A callback gets answers that are no element of a receiver, so
+`.map` is told from `.sort`. A row with `narrows` gets `gen.narrow.<k>`: the predicate of every hard value of every
+type, a function, a Uint8Array, a Set. Where Node answers `true` (of `op:typeof`, a word), the value's own class must be the
+declared one; hand cases with `args` are held to it too, and some case must show it. A mismatch fails the row:
+`returns = "same-as-receiver", fresh = true, but Node answers false where the claim holds with true`,
+`narrows to "array", but Node's answer true is of an argument that is not an array`.
 
 **Nondeterministic rows** (`Math.random`, `Date.now`, `crypto.getRandomValues`) compare properties, not
 values: `"property"` is one of a fixed list, each checked on Node's and on Python's answers over
@@ -1063,7 +1130,8 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
   count: named `method.<name>.<count>` and guarded by `arity` and `spread = false` alone (`tests/dictionary.rs`,
   `arity_spread_guard`), so a spread argument is still a builtin call (C12).
 - **`method.sort` / `method.delete`** keep `returns = "array"` / `"boolean"`, but a site claims that type only on a
-  receiver proven a list (sort) or a list, Map or Set (delete) (`src/lower.rs` `receiver_ret`, the DTX precedent): a
+  receiver proven a list (sort; J105-LM8: `returns = "same-as-receiver"`, 2.7 R) or a list, Map or Set (delete)
+  (`src/lower/answers.rs` `receiver_ret`, the DTX precedent): a
   URLSearchParams answers `undefined` to both. This replaces 5.4b7's "every boolean use the probes tried reads as Node
   does", which held for the boolean uses but not for `(p.sort() as string[]).length` (J105-NG2R B1).
 - **`method.sort`** ignores a comparator on a URLSearchParams (case `params-compare-ignored`); **`global.URL.new`**'s
@@ -1252,8 +1320,8 @@ the base `_js_in` and `_js_delete` test for:
   `op.pow` row (`_js_pow`, proven against V8's `Math.pow` in `docs/compiler/bigint.md` section 4)
   before its own folding, so a host `op:**` row can take that site like any other operator row.
   An `op:` row of another operator, or with more `when.args` than its operator
-  has operands, is a load error (`js "op:!": the lowering consults only the operators == != unary+
-  void truthy **`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
+  has operands, is a load error (`js "op:in": the lowering consults only the operators == != unary+
+  void truthy ** ...`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
   The host layer loads `op:` rows like any other (J105-DXX's load refusal is lifted).
 - **The sites** (`src/lower/rows.rs` `pick_op` / `write_op`): the operands are lowered first, left to
   right; their proven facts and literals make the `Site`, and the most specific row holding there
@@ -1267,8 +1335,11 @@ the base `_js_in` and `_js_delete` test for:
   row, and `op:truthy` is the lowering's `truthy`: a proven boolean as it is, a proven string `s != ""`, a proven number
   named once `n != 0 and n == n`, else `_js_truthy`. Section 2.3 has no emit form for these (a
   comparison with a constant), so they stay code; a more specific (host) row is written
-  by the dictionary. The `&&` / `||` helpers (`_js_and`, `_js_or`, the walrus forms) test with
-  `_js_truthy` directly and do not consult the row.
+  by the dictionary. Every site of the lowering that tests a value
+  asks the row (J105-LM5d, `truth_row`): a condition, `?:`, `!`, the left operand of `&&` / `||`, the answer of an
+  inlined `filter`, `some` or `every` callback. The core's `_js_and` / `_js_or` test with `_js_truthy` themselves, so with
+  another row the operator is written inline (`(b if <row>(t := a) else t)`), and refused where Python allows no walrus or the host also has a row of the operator that does not hold there.
+  Out of a row's reach: a runtime helper that tests what a callback it was given answers (`xs.filter(f)`, `find`).
 - **Core rows** (`dictionary/ecma/operator.toml`, 11): `op.loose-eq` / `op.loose-ne` (`_js_loose_eq`,
   `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`
   (`_js_pos`); `op.void` (`emit = "value"`, `_JS_UNDEFINED`); `op.truthy` (`_js_truthy`).
@@ -1280,15 +1351,23 @@ the base `_js_in` and `_js_delete` test for:
   - `x === null` and `x === undefined` are the `is` rows `op.strict-eq.null` / `.undefined`, `!==` the `is not`
     rows `op.strict-ne.*`. The site is asked with the written `null` or `undefined` on the right, whichever side
     it stands on. A value only proven `undefined` is not told to the row: it is compared by the general one.
-  - Two proven strings or numbers are the `same-string` / `same-number` rows; the rest is `op.strict-eq`
-    (`_js_strict_eq`). There is no general `op:!==` row: where none holds, `a !== b` is `not` of the `op:===`
-    row, as JS defines it. For the core's `op.strict-eq` the lowering writes Python `==` itself where one operand
-    is proven a string, and `_js_num(a) == _js_num(b)` for two booleans (a `binop` row needs both operands
-    proven, and writes no `_js_num` around a boolean).
+  - Two proven strings, numbers or booleans are the `same-string` / `same-number` / `same-boolean` rows (booleans since
+    J105-LM5d: `a == b`, before it `_js_num(a) == _js_num(b)`); the rest is `op.strict-eq`
+    (`_js_strict_eq`). `a !== b` is, as JS defines it, `not` of the `op:===` row (see "The negated operators").
+  - One proven string beside anything is the row `op.strict-eq.string` / `op.strict-ne.string` (J105-LM5d), guarded
+    `args = ["any", "string"]`. A second row `["string", "any"]` would be ambiguous (4.3), so a site whose LEFT operand
+    alone is proven a string, and which no guarded row holds as written, is asked again with its operands exchanged
+    (`===` is symmetric). The operands are written, and evaluated, in the source's order.
   - `typeof x === "string"` stays one test (`isinstance(x, str)`) while both `op.typeof` and the `same-string` row
     are the core's; otherwise the two are written apart.
   - `x == null` and `x == undefined`, on either side, are the row `op.loose-eq.null` (`_js_is_nullish`, given the
-    tested value only; any other helper is given both); `!=` is its `not`, unless a more specific `op:!=` row holds.
+    tested value only; any other helper is given both); `!=` is its `not` (`op.loose-ne.null`), unless a more specific `op:!=` row holds.
+  - **The negated operators** (J105-LM5d): `op.not` (`!x`), `op.strict-ne` (`a !== b`) and `op.loose-ne.null` (`x != null`)
+    are `emit = "not"` rows of the helper their positive operator's core row names. While the row at the site is such a
+    `not` of that helper (`_js_truthy`, `_js_strict_eq`, `_js_is_nullish`), the site is `not` of what the POSITIVE
+    operator's row says there, both rows recorded: so `!x` of a proven string stays `not s != ""`, and a host's row of
+    `op:truthy`, `op:===` or `op:==` (another helper, a `refuse`) decides the negated site too. A row of the negated
+    operator that says anything else is written as itself.
   - `op.coalesce`, `op.and`, `op.or`: the helper is given the left operand and a function of no arguments for the
     right one. For the core's own helper the lowering also writes `<helper>_value(a, b)` (a right side with no
     effect), a conditional expression (one that assigns or awaits) and Python's `and` / `or` (two booleans). A
@@ -1372,6 +1451,7 @@ no part of `cargo test` or of the gate. A file takes about a minute with `--jobs
 |---|---|
 | `helper` | `py` is that of another row of the file written the same way (`emit`, position, `right`): the 12 nearest |
 | `returns` | every other kind |
+| `fact` | `fresh` put on or taken off, `narrows` put on or changed (J105-LM8) |
 | `arity` | one argument more or fewer at either end; `when.arity` follows |
 | `guard` | one key of `when` left out, or one type one step wider |
 | `bind` | another literal |
@@ -1459,7 +1539,8 @@ its core rows answer:
   buffer is tested in code) and the `refuse` row `atomics.wait`.
 - J105-LM9b: the comparator forms ask `method.sort`, the inline comprehensions and `every_test` ask
   `method.every` / `.some` / `.map` / `.filter` (`every_test` also `number.isInteger`), the wrap of a float sum
-  asks `method.reduce`. The site claims the row's `returns`. The forms' own helpers (`_js_sort_*`,
+  asks `method.reduce`. The site claims the row's `returns` (J105-LM8: a comparator form's too, of a receiver
+  proven an array; `_js_sort_unique` and `_js_sorted_keys` always answer one). The forms' own helpers (`_js_sort_*`,
   `_js_sorted_keys`, `_js_every_*`, `_js_bounded*`) stay in code: no guard of section 3 says a callback's shape.
 - J105-LMF2: a fused phrase reads each operand once, in JS's order, and drops no parameter form. A default makes
   `every_test` and the `Object.entries` alias not fuse; `new Array(n).fill(v)` is fused where `v` is quiet or `n` is

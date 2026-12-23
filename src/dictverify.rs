@@ -22,6 +22,7 @@ use crate::dictionary::{
     V_NULL, V_OBJECT, V_STR, V_UNDEF,
 };
 
+mod facts;
 pub mod mutate;
 mod sites;
 mod streams;
@@ -433,6 +434,8 @@ struct Case {
     repeat: usize,
     /// For the "one per type in `protos`" rule: the receiver's value class.
     receiver_class: Option<u16>,
+    /// J105-LM8: each argument's value class, where the case writes it as a value of a known one.
+    arg_classes: Vec<Option<u16>>,
     /// J105-GE1: `"guard": false`, a hand case where the row's guard does not hold (the less
     /// specific row, or the old refusal, answers it). A guarded row needs one.
     guard_off: bool,
@@ -704,6 +707,12 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             Some(Json::Str(t)) if !t.is_empty() && obj.get("program").is_some() => Some(t.clone()),
             Some(_) => return Err(at("`at` is a text of the case's `program`".to_string())),
         };
+        // A kind `class_of` does not know (0) says nothing of a claim.
+        let known = |v: &Json| Some(class_of(v)).filter(|class| *class != 0);
+        let arg_classes = match obj.get("args") {
+            Some(Json::Arr(list)) => list.iter().map(known).collect(),
+            _ => Vec::new(),
+        };
         let (body, about, receiver_class) = if let Some(p) = obj.get("program") {
             let Json::Str(body) = p else {
                 return Err(at("`program` is a string".to_string()));
@@ -744,6 +753,7 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             props,
             repeat,
             receiver_class,
+            arg_classes,
             guard_off,
             tz,
         });
@@ -921,6 +931,7 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
                 props: Vec::new(),
                 repeat: DEFAULT_REPEAT,
                 receiver_class: class,
+                arg_classes: Vec::new(),
                 guard_off: false,
                 tz: None,
             });
@@ -1054,6 +1065,7 @@ fn callback_cases(row: &Meaning) -> Vec<Case> {
             props: Vec::new(),
             repeat: DEFAULT_REPEAT,
             receiver_class: None,
+            arg_classes: Vec::new(),
             guard_off: false,
             tz: None,
         })
@@ -1667,8 +1679,8 @@ fn run_python(
     let seeds = if setup.memo.is_some() { 1 } else { SEEDS.len() };
     for (slot, seed) in SEEDS.iter().enumerate().take(seeds) {
         let mut cmd = base_command(&tools.python);
-        // As `NODE_NO_WARNINGS`: Python's own word on `1 is None` is not the program's.
-        cmd.args(["-P", "-B", "-s", "-W", "ignore::SyntaxWarning"])
+        // Python's own warnings stay on (J105-LM5d): a SyntaxWarning of the compiled text is a mismatch.
+        cmd.args(["-P", "-B", "-s"])
             .arg(work.join("py_driver.py"))
             .arg(&plan)
             .env("PYTHONHASHSEED", seed.to_string())
@@ -1826,6 +1838,7 @@ pub fn verify_row_with(
     cases.extend(generated);
     if !nondeterministic {
         cases.extend(callback_cases(row));
+        cases.extend(facts::cases(row));
     }
     outcome.cases = cases.len();
 
@@ -1988,6 +2001,7 @@ pub fn verify_row_with(
         let wall = now_ms();
         let mut kinds_checked = 0usize;
         let mut callbacks_matched = 0usize;
+        let mut shown = facts::Shown::default();
         let mut kinds_seen: BTreeSet<&str> = BTreeSet::new();
         // J105-LMF3: the hand-written cases that are cases of the row (spec 5.3).
         let mut own_hands = 0usize;
@@ -2102,6 +2116,12 @@ pub fn verify_row_with(
                     );
                 }
             }
+            // J105-LM8: and is made of what the row says; a predicate that holds proves what it says.
+            if !c.guard_off
+                && let Some(reason) = shown.told(row, c, node_text)
+            {
+                fail(&mut outcome, &c.id, reason);
+            }
             // J105-LMF3: a property case says the kind of every answer (`{"type": "number"}`).
             if let Some(kind) = c.props.iter().find_map(Prop::kind)
                 && matches!(c.body, Body::Expr(_))
@@ -2202,6 +2222,7 @@ pub fn verify_row_with(
                     } else {
                         outcome.matched += 1;
                         callbacks_matched += usize::from(c.id.starts_with(CALLBACK_CASE));
+                        shown.claims += usize::from(facts::is_claim(c) && node_text == "true");
                     }
                 }
                 "refused" => {
@@ -2231,6 +2252,9 @@ pub fn verify_row_with(
                 "as_callback: no case that names the global as a callback matches Node".to_string(),
             );
         }
+        if let Some(reason) = shown.missing(row) {
+            fail(&mut outcome, "-", reason);
+        }
         // The row passes only with enough hand-written cases (spec 5.3).
         if own_hands < MIN_HAND {
             let reason = format!(
@@ -2256,7 +2280,7 @@ pub fn verify_row_with(
             fail(&mut outcome, "-", reason);
         }
         // A statement's answer is discarded, so its row has nothing to claim but `any`.
-        if row.returns_checked() && kinds_checked == 0 {
+        if row.returns_checked() && kinds_checked == 0 && shown.claims == 0 {
             fail(
                 &mut outcome,
                 "-",

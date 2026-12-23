@@ -77,7 +77,7 @@ id      = "method.sort"
 js      = ".sort"
 py      = "_js_m_sort"
 arity   = [0, 1]
-returns = "array"
+returns = "same-as-receiver"
 callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.sort.jsonl"
@@ -252,6 +252,7 @@ js      = "Array.isArray"
 py      = "_js_is_array"
 arity   = [1, 1]
 returns = "boolean"
+narrows = { arg = 0, to = "array" }
 node    = "26.13.0"
 proof   = "proofs/array.isArray.jsonl"
 status  = "verified"

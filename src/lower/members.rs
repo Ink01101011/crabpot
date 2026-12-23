@@ -439,22 +439,12 @@ impl<'s> Lowerer<'s> {
             if m.property.name == "prototype"
                 && let Some(py) = self.builtin_prototype(&builtin, m.span)
             {
-                return py;
+                return self.alias_first(id, py);
             }
             return self.refuse(id.span, format!("global {builtin}"));
         }
         self.str_spread = None;
         let object = self.member_object(&m.object);
-        // J94-4P: `[...s].length`, `s` a proven `str`: `len(s)`. Python iterates a `str`
-        // by code point, so `[*s]` holds `len(s)` items whatever `s` holds; the list is
-        // not built. (JS counts code points too, the J94-3P for-of argument.)
-        if let Some(arg) = self.str_spread.take()
-            && m.property.name == "length"
-            && matches!(strip(&m.object), Expression::ArrayExpression(_))
-            && object.code == format!("[*{arg}]")
-        {
-            return len_idx(returned(Ret::Num, format!("len({arg})")));
-        }
         // J105-LM0b (P): a `position = "value"` row of `.k` (`rows.rs`). J105-LM4 (M06): `.length` and
         // `.size` are core rows. `.length` is a known number only on a known string or list: any
         // other receiver may hold anything under the name (`{length: '1'}`), so it is compared, added

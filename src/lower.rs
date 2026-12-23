@@ -12,7 +12,7 @@ use oxc_parser::Parser;
 use oxc_span::{GetSpan, SourceType, Span};
 
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
-use crate::dictionary::{self, Returns};
+use crate::dictionary;
 use crate::pyfmt::{
     is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
 };
@@ -25,9 +25,12 @@ mod local_class;
 use local_class::local_class_binding;
 // J105-G1B (row 3): an array literal with a hole.
 mod array_holes;
+// J105-LMF4: a module-level `const` alias of a builtin, read in its dead zone.
+mod alias_tdz;
 // J105-G1B (row 1): `Array.prototype`'s methods read as values.
 mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
+mod answers;
 mod assign;
 mod asyncs;
 mod builtins;
@@ -58,6 +61,7 @@ mod rows;
 mod scope;
 mod temps;
 mod text;
+use answers::*;
 use assign::*;
 use asyncs::*;
 pub use asyncs::{
@@ -898,6 +902,10 @@ pub struct Lowerer<'s> {
     builtin_aliases: HashMap<Binding, String>,
     /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
     module_builtin_inits: HashMap<String, String>,
+    /// J105-LMF4: for each of those aliases, the source ranges that may run in its dead zone (`alias_tdz.rs`).
+    alias_dead_zones: HashMap<String, Vec<Span>>,
+    /// J105-LMF4: the aliases some site reads there (for `_JS_TDZ_NAMES`).
+    early_alias_reads: BTreeSet<String>,
     /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through
     /// (`builtin_values.rs`), and the span starts of those `Array.prototype` initializers.
     array_proto_aliases: HashSet<String>,

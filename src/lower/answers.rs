@@ -1,0 +1,105 @@
+//! J105-LM8 (M28): what a dictionary row says of its answer (`returns`, `fresh`) as the facts the site's
+//! value carries (dictionary.md 2.7, R). A row says it, `dict verify` holds Node to it, and nothing here
+//! reads a method's name but `receiver_ret`, which says why.
+
+use super::{Fact, Py, Ret, returned};
+use crate::dictionary::{Meaning, Returns};
+
+/// J105-DX2: what a dictionary row's `returns` lets the lowering assume (`Ret`); `function` (VR)
+/// has no fact yet.
+/// J105-DTX (DTR M1, driver ruling 2026-12-22): what a row's site claims of its answer. A method
+/// row of `Date.prototype` (`protos = ["Date"]`) claims its `returns` only for a Date: on any other
+/// receiver its helper calls the receiver's own method and passes the answer through, as Node
+/// does, and no receiver is proven a Date here, so the site claims no type.
+pub(super) fn row_ret(row: &Meaning) -> Ret {
+    if matches!(row.protos.as_slice(), [p] if p == "Date") {
+        Ret::Any
+    } else {
+        ret_of(row.returns)
+    }
+}
+
+/// J105-NG2X (NG2R B1): what a method row's site claims, given its receiver: `.delete` answers a boolean
+/// only for a Map or a Set (a URLSearchParams' answers `undefined`), so on any other receiver the site
+/// claims no type, as a `protos = ["Date"]` row's does (DTX). A name, not a row: a Set is proven only by
+/// `own`, which no guard says (dictionary.md section 3).
+fn receiver_ret(method: &str, receiver: &Py, ret: Ret) -> Ret {
+    match method {
+        "delete" if !(receiver.is_map || receiver.own) => Ret::Any,
+        _ => ret,
+    }
+}
+
+pub(super) fn ret_of(returns: Option<Returns>) -> Ret {
+    match returns {
+        Some(Returns::Boolean) => Ret::Bool,
+        Some(Returns::String) => Ret::Str,
+        Some(Returns::Number) => Ret::Num,
+        Some(Returns::Array | Returns::ArrayOfString) => Ret::List,
+        Some(Returns::Match) => Ret::Match,
+        // J105-LM0a (R1): `undefined`, `bigint`, `proto` and `same` carry their facts where a row
+        // writes the site (`rows.rs` `write`); the lowering's own code for a row sets its own.
+        // J105-LM8 (R): the forms of the receiver say nothing without it (`answered`).
+        Some(
+            Returns::Any
+            | Returns::Function
+            | Returns::Undefined
+            | Returns::Bigint
+            | Returns::Proto
+            | Returns::Same
+            | Returns::SameAsReceiver
+            | Returns::ElementOfReceiver,
+        )
+        | None => Ret::Any,
+    }
+}
+
+/// The value of `receiver.method(...)` written as `code` by `row`: what `row` says of its answer on
+/// this receiver.
+pub(super) fn answered(row: &Meaning, method: &str, receiver: &Py, code: String) -> Py {
+    let result = returned(receiver_ret(method, receiver, row_ret(row)), code);
+    match made_of(row, receiver) {
+        Some(fact) => result.with_fact(Some(&fact)),
+        None => result,
+    }
+}
+
+/// J105-LM8 (R): what the answer is made of, where `row` says it of the receiver. None: nothing beyond
+/// `row_ret`; an optimistic receiver proves nothing.
+fn made_of(row: &Meaning, receiver: &Py) -> Option<Fact> {
+    if receiver.top {
+        return None;
+    }
+    let array = |elem: Option<Box<Fact>>| Fact {
+        list: true,
+        own: row.fresh,
+        elem,
+        ..Fact::default()
+    };
+    match row.returns? {
+        // J94-5P (G6-13): what the receiver's elements are proven to be, the answer's are too.
+        // `[]` of `own` elements that never got one (`top`) is told on only by a new array.
+        Returns::SameAsReceiver if receiver.is_list => {
+            Some(array(receiver.elem.clone().filter(|e| row.fresh || !e.top)))
+        }
+        Returns::ElementOfReceiver if receiver.is_map => map_value(receiver),
+        // J94-4P: each part is an exact `str` (`str.split`, or `_js_from_units`).
+        Returns::ArrayOfString if receiver.is_str => Some(array(Some(Box::new(Fact::str_())))),
+        _ => None,
+    }
+}
+
+/// J91-3 (#341): a value of a Map whose entries are proven `[K, V]` pairs is a `V`, or `undefined`.
+fn map_value(receiver: &Py) -> Option<Fact> {
+    let undefined = Fact {
+        is_undef: true,
+        ..Fact::default()
+    };
+    let entry = receiver.elem.as_deref()?;
+    if entry.top {
+        // No entry was ever set.
+        return Some(undefined);
+    }
+    let value = entry.tuple.as_ref().filter(|t| t.len() == 2)?[1].shallow();
+    Some(value.meet(&undefined))
+}

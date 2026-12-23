@@ -457,7 +457,7 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
         // Rule 5: a binop row without proven operand types.
         (
             "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n".to_string(),
-            e("row h.eq: emit = \"binop\" needs an op: row with when.args proving both operand types"),
+            e("row h.eq: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"),
         ),
         (
             row("h.sign", "Math.expm1", "node = \"25.0.0\"\n").replace("node = \"26.13.0\"\n", ""),
@@ -519,12 +519,12 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
     assert!(consulted.starts_with(&["==", "!=", "unary+", "void", "truthy", "**", "instanceof"]));
     assert_eq!(
         crabpot::Host::parse(
-            "[[meaning]]\nid = \"h.not\"\njs = \"op:!\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
+            "[[meaning]]\nid = \"h.in\"\njs = \"op:in\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
             &base
         )
         .unwrap_err(),
         e(&format!(
-            "row h.not: js \"op:!\": the lowering consults only the operators {}",
+            "row h.in: js \"op:in\": the lowering consults only the operators {}",
             consulted.join(" ")
         ))
     );

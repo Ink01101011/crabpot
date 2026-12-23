@@ -1,0 +1,9 @@
+{"id": "true-true", "args": [true, true]}
+{"id": "true-false", "args": [true, false]}
+{"id": "false-true", "args": [false, true]}
+{"id": "false-false", "args": [false, false]}
+{"id": "tests", "program": "const f = (x: any, y: any) => [(x == null) !== (y == null), !x !== !y, (x > 1) !== (x < 1)]; result = [f(null, null), f(null, 1), f(0, \"\"), f(NaN, 2)];"}
+{"id": "chained", "program": "const f = (x: any, y: any, z: any) => [(!x !== !y) !== !z, !x !== (!y !== !z)]; result = [f(0, 0, 0), f(0, 1, 0), f(1, 1, 0), f(1, 0, 1)];"}
+{"id": "effects", "program": "const log: string[] = []; const g = (n: string, v: any): any => { log.push(n); return v; }; result = [!g(\"a\", 1) !== !g(\"b\", 0), log];"}
+{"id": "loop", "program": "const out: boolean[] = []; let last = false; for (const v of [0, 1, 1, null, \"a\"]) { const now = !v; out.push(now !== last); last = now; } result = out;"}
+{"id": "boolean-number", "args": [true, 1], "guard": false, "note": "a boolean and a number: the general row"}

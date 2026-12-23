@@ -1,0 +1,15 @@
+{"id": "null", "args": ["1", null], "guard": false}
+{"id": "number", "args": [1, "1"]}
+{"id": "number-left", "args": ["1", 1]}
+{"id": "boolean", "args": [true, "true"]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}, "1"]}
+{"id": "nan", "args": [{"$": "NaN"}, "NaN"]}
+{"id": "undefined-text", "args": [[{"$": "undefined"}], "undefined"]}
+{"id": "array", "args": [["1"], "1"]}
+{"id": "object", "args": [{"a": 1}, "[object Object]"]}
+{"id": "every", "program": "const f = (x: any) => [x === \"1\", \"1\" === x]; const o = { toString() { return \"1\"; }, valueOf() { return \"1\"; } }; const out: any[] = []; for (const v of [\"1\", \"\", \"11\", 1, 1n, true, false, null, undefined, NaN, [\"1\"], o, [], {}, () => \"1\", new Date(1), new Map(), Symbol(\"1\")]) { const x: any = v; out.push(f(x)); } result = out;"}
+{"id": "built", "program": "const f = (x: any, s: string) => { const t = `${s}c`; return [x === t, t === x]; }; result = [f([\"a\", \"bc\"].join(\"\"), \"ab\"), f(\"abd\", \"ab\"), f(\"ab\", \"ab\")];"}
+{"id": "surrogates", "program": "const f = (x: any) => [x === \"\\ud83d\\ude04\", \"\\ud83d\" === x]; result = [f(\"\\ud83d\" + \"\\ude04\"), f(\"\\ud83d\"), f(\"\\ude04\")];"}
+{"id": "effects", "program": "const log: string[] = []; const g = (n: string, v: any): any => { log.push(n); return v; }; result = [g(\"a\", 1) === `${g(\"b\", 1)}`, `${g(\"c\", 2)}` === g(\"d\", \"2\"), log];"}
+{"id": "loop", "program": "let s = \"a\"; const seen: any[] = [\"a\", \"ab\", 1, null]; const out: boolean[] = []; for (const v of seen) { const x: any = v; out.push(x === s, s === x); s = `${s}b`; } result = out;"}
+{"id": "two-strings", "args": ["a", "a"], "guard": false, "note": "two proven strings: the more specific row"}

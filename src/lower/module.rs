@@ -443,6 +443,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         self.allocate_typed_names();
+        self.note_alias_dead_zones(program);
 
         let mut items: Vec<Vec<String>> = Vec::new();
         let mut fn_items: Vec<bool> = Vec::new();
@@ -544,7 +545,14 @@ impl<'s> Lowerer<'s> {
                 self.cycle_eval_use = true;
             }
         }
-        let tdz = self.tdz_names(&items, &fn_items);
+        let mut tdz = self.tdz_names(&items, &fn_items);
+        // J105-LMF4: an alias of a builtin read where it may not be bound yet.
+        for src in &self.early_alias_reads {
+            let py = &self.globals[src];
+            if !tdz.iter().any(|(p, _)| p == py) {
+                tdz.push((py.clone(), src.clone()));
+            }
+        }
         // J105-MO1 (C02): an ordered cycle's functions are bound before its imports (Node binds
         // them when it links the module), so they are written first, in source order.
         let mut fn_part: Vec<Vec<String>> = Vec::new();

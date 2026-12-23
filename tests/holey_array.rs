@@ -255,7 +255,22 @@ fn the_rule_table_covers_every_named_list_sink() {
             named.push(lower[start..at].to_string());
         }
     }
-    assert!(!named.is_empty());
+    // J105-LM8: a method's inline path is a row whose guard is an array, so the row names the sink.
+    for (_, text) in crabpot::dictionary::CORE_FILES {
+        let file: toml::Table = text.parse().unwrap();
+        for row in file
+            .get("meaning")
+            .and_then(|m| m.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let guard = row.get("when").and_then(|when| when.get("receiver"));
+            if guard.and_then(|g| g.as_str()) == Some("array") {
+                named.push(row["js"].as_str().unwrap()[1..].to_string());
+            }
+        }
+    }
+    assert!(named.iter().any(|name| name == "slice"));
     for name in &named {
         assert!(
             SINKS.contains(&name.as_str()),

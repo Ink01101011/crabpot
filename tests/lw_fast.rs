@@ -112,6 +112,17 @@ fn slice_and_join_are_their_rows() {
             "method.slice.string",
             "_js_str_slice(_js_cat(s, t), 1, k)",
         ),
+        // J105-LM8: the row says what the answer is made of, in the general row's helper.
+        (
+            "return xs.slice(1);",
+            "method.slice.array",
+            "_js_m_slice(xs, 1)",
+        ),
+        (
+            "return s.split(',');",
+            "method.split.string",
+            "_js_m_split(s, \",\")",
+        ),
         (
             "return xs.join(s);",
             "method.join.array",
@@ -127,7 +138,6 @@ fn slice_and_join_are_their_rows() {
         row_decides(stmt, id, py);
     }
     for (stmt, py) in [
-        ("return xs.slice(1);", "_js_m_slice(xs, 1)"),
         ("return r.slice(1);", "_js_m_slice(r, 1)"),
         ("return xs.join(r);", "_js_m_join(xs, r)"),
         ("return r.join('-');", "_js_m_join(r, \"-\")"),

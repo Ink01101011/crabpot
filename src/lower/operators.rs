@@ -142,7 +142,8 @@ impl<'s> Lowerer<'s> {
                     };
                     match self.pick_op(op, &operands, b.span) {
                         rows::OpPick::None | rows::OpPick::Base(_) => {}
-                        rows::OpPick::Row(row) if !negate && row.id == "op.loose-eq.null" => {}
+                        rows::OpPick::Row(row)
+                            if matches!(&*row.id, "op.loose-eq.null" | "op.loose-ne.null") => {}
                         rows::OpPick::Row(row) => {
                             let lit = self.expr(literal);
                             let both = if left_first {
@@ -153,7 +154,21 @@ impl<'s> Lowerer<'s> {
                             return self.write_op(row, both, b.span);
                         }
                     }
-                    return match self.pick_nullish(&value, other, b.span) {
+                    // `x != null` is `not` of the `op:==` row, unless a row of `op:!=` says something else.
+                    let own = match negate.then(|| self.pick_nullish("!=", &value, other, b.span)) {
+                        Some(rows::OpPick::Row(row))
+                            if !rows::negation_of(row, "_js_is_nullish") =>
+                        {
+                            Some(row)
+                        }
+                        _ => None,
+                    };
+                    let negate = negate && own.is_none();
+                    let pick = match own {
+                        Some(row) => rows::OpPick::Row(row),
+                        None => self.pick_nullish("==", &value, other, b.span),
+                    };
+                    return match pick {
                         rows::OpPick::None => {
                             self.refuse(b.span, "loose equality other than == null")
                         }
@@ -343,6 +358,7 @@ impl<'s> Lowerer<'s> {
             // J105-LM5c: the row says how its helper takes the right operand (`bind`).
             rows::OpPick::Row(row) => {
                 let right = row.bind.iter().map(|word| Py::atom(word.clone()));
+                let value = self.alias_after(id, value);
                 let operands = std::iter::once(settled(value)).chain(right).collect();
                 self.write_op(row, operands, b.span)
             }
@@ -465,8 +481,11 @@ impl<'s> Lowerer<'s> {
                     } else {
                         value.code.clone()
                     };
-                    if negate && test == "{} is _JS_UNDEFINED" {
-                        return Py::boolean(format!("{operand} is not _JS_UNDEFINED"), CMP);
+                    if test == "{} is _JS_UNDEFINED" {
+                        let sentinel = Py::atom("_JS_UNDEFINED");
+                        let py = if negate { "is not" } else { "is" };
+                        let py = rows::identity(py, &value, &sentinel);
+                        return Py::boolean(format!("{operand} {py} _JS_UNDEFINED"), CMP);
                     }
                     let code = test.replace("{}", &operand);
                     return if negate {
@@ -515,7 +534,7 @@ impl<'s> Lowerer<'s> {
     }
 
     /// The row of `===` / `!==` for two lowered operands (J105-LM5b, M22), and whether its answer is to be
-    /// negated: `a !== b` is `!(a === b)`, so where no `op:!==` row holds the `op:===` one answers.
+    /// negated: `a !== b` is `!(a === b)`, so where only `op:!==`'s own `not` row holds the `op:===` one answers.
     fn pick_strict(
         &mut self,
         operands: &[(&Py, Option<&Expression<'_>>)],
@@ -523,12 +542,13 @@ impl<'s> Lowerer<'s> {
         span: Span,
     ) -> (rows::OpPick, bool) {
         if negate {
-            match self.pick_op("!==", operands, span) {
+            match self.pick_strict_op("!==", operands, span) {
                 rows::OpPick::None => {}
+                rows::OpPick::Base(row) if rows::negation_of(row, "_js_strict_eq") => {}
                 row => return (row, false),
             }
         }
-        (self.pick_op("===", operands, span), negate)
+        (self.pick_strict_op("===", operands, span), negate)
     }
 
     fn strict_eq_parts(
@@ -547,20 +567,18 @@ impl<'s> Lowerer<'s> {
                 is_null: true,
                 ..Py::atom("None")
             }),
-            Expression::Identifier(id)
-                if id.name == "undefined" && self.names_global("undefined") =>
-            {
-                Some(Py {
-                    is_undef: true,
-                    ..Py::atom("_JS_UNDEFINED")
-                })
-            }
+            Expression::Identifier(id) if self.is_undefined(id) => Some(Py {
+                is_undef: true,
+                ..Py::atom("_JS_UNDEFINED")
+            }),
             _ => None,
         };
         if let Some(sentinel) = literal(right) {
             return self.write_strict([(l, left), (sentinel, Some(right))], negate, span);
         }
+        // `null === "a"`, two literals: the string's row holds as written, and answers.
         if let Some(e) = left
+            && !matches!(strip(right), Expression::StringLiteral(_))
             && let Some(sentinel) = literal(e)
         {
             return self.write_strict([(r, Some(right)), (sentinel, Some(e))], negate, span);
@@ -591,17 +609,13 @@ impl<'s> Lowerer<'s> {
                     },
                 );
             }
-            // The lowering's own text for the core's general row. Against a string, Python `==` is already
-            // exact: it never equates a str with anything that is not a str (a `binop` row needs both
-            // operands proven). Two numbers one of which is not proven a double, and two bools (J87),
-            // compare by value in both languages, through `_js_num`.
+            // The lowering's own text for the core's general row. Two numbers one of which is not proven a
+            // double compare by value in both languages, through `_js_num`.
             rows::OpPick::Base(row)
                 if row.helper() == "_js_strict_eq"
-                    && (l.is_str
-                        || r.is_str
-                        || (l.is_num && r.is_num)
-                        || (l.is_bool && r.is_bool)) =>
+                    && (l.is_str || r.is_str || (l.is_num && r.is_num)) =>
             {
+                // A string still optimistic (`never() === x`) proves nothing to a row (dictionary.md 3).
                 let (l, r) = if l.is_str || r.is_str {
                     (l, r)
                 } else {
@@ -664,7 +678,20 @@ impl<'s> Lowerer<'s> {
             }
             LogicalOperator::Coalesce => self.length_ok = false,
         }
-        let inline = self.stays_inline(&l.right);
+        let core = match l.operator {
+            LogicalOperator::And => "_js_and",
+            LogicalOperator::Or => "_js_or",
+            LogicalOperator::Coalesce => "_js_coalesce",
+        };
+        let js = l.operator.as_str();
+        // J105-LM5d: `&&` and `||` test their left operand: the core's helpers do so with `_js_truthy`, so any other
+        // `op:truthy` row is written inline (and refused below where no walrus can hold the value).
+        let truth = (l.operator != LogicalOperator::Coalesce)
+            .then(|| self.truth_row(&left, Some(&l.left), l.left.span()))
+            .flatten();
+        // A host's row of the operator itself needs the right operand as a function (below).
+        let own_test = truth.is_some() && rows::all_core(js) && self.walrus_ok();
+        let inline = own_test || self.stays_inline(&l.right);
         if !inline {
             self.open_thunk();
         }
@@ -686,12 +713,6 @@ impl<'s> Lowerer<'s> {
         // J105-LM5b (M22): the operator's row. The forms below (Python's `and` / `or`, a test kept inline, the
         // helper's `_value` twin for a right side with no effect) are the lowering's own text for the core's
         // row; any other row is written as itself, its right operand a function of no arguments.
-        let core = match l.operator {
-            LogicalOperator::And => "_js_and",
-            LogicalOperator::Or => "_js_or",
-            LogicalOperator::Coalesce => "_js_coalesce",
-        };
-        let js = l.operator.as_str();
         let operands = [(&left, Some(&l.left)), (&right, Some(&l.right))];
         let helper = match self.pick_op(js, &operands, l.span) {
             rows::OpPick::None => return self.refuse(l.span, format!("operator {js}")),
@@ -711,18 +732,33 @@ impl<'s> Lowerer<'s> {
         // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side
         // only where JS does, so a write there stays inline too).
         let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
-        if inline && self.walrus_ok() && !both_bool {
+        if let Some(row) = truth
+            && !own_test
+        {
+            let construct = format!(
+                "operator {js} (its test is the row {}, which cannot be written inline here)",
+                row.id
+            );
+            return self.refuse(l.span, construct);
+        }
+        if inline && self.walrus_ok() && (!both_bool || truth.is_some()) {
             self.hot_tmp += 1;
             let holder = format!("_js_u{}", self.hot_tmp);
+            let held = Py {
+                code: format!("{holder} := {}", left.code),
+                ..left.clone()
+            };
+            let test = match truth {
+                Some(row) => self.write_op(row, vec![held], l.left.span()).at(OR),
+                None => format!("_js_truthy({})", held.code),
+            };
             let code = match l.operator {
-                LogicalOperator::And => format!(
-                    "({} if _js_truthy({holder} := {}) else {holder})",
-                    right.code, left.code
-                ),
-                LogicalOperator::Or => format!(
-                    "({holder} if _js_truthy({holder} := {}) else {})",
-                    left.code, right.code
-                ),
+                LogicalOperator::And => {
+                    format!("({} if {test} else {holder})", right.code)
+                }
+                LogicalOperator::Or => {
+                    format!("({holder} if {test} else {})", right.code)
+                }
                 LogicalOperator::Coalesce => format!(
                     "({holder} if not _js_is_nullish({holder} := {}) else {})",
                     left.code, right.code
@@ -779,14 +815,28 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// J105-OP1: ToBoolean of a tested value (`op:truthy`). The operator's unguarded row is the
-    /// lowering's own code (`truthy`: a proven boolean, string or number named once natively, else
-    /// `_js_truthy`), so today's text stays; a more specific row (a host override) is written by
-    /// the dictionary, and a `refuse` row refuses the test.
+    /// J105-LM5d: the one reader of the `op:truthy` row (ToBoolean), for every site that tests `value`. `None`:
+    /// the core's own row holds, and the site keeps its text for it (`_js_truthy`, or a native test). Any other row
+    /// (another helper, a host's guarded one, a `refuse`) is for the site to write with `write_op`.
+    pub(super) fn truth_row(
+        &mut self,
+        value: &Py,
+        e: Option<&Expression<'_>>,
+        span: Span,
+    ) -> Option<&'static Meaning> {
+        match self.pick_op("truthy", &[(value, e)], span) {
+            rows::OpPick::None => None,
+            rows::OpPick::Base(row) => (row.helper() != "_js_truthy").then_some(row),
+            rows::OpPick::Row(row) => Some(row),
+        }
+    }
+
+    /// J105-OP1: ToBoolean of a tested value as a Python bool: `truth_row`'s row, or the core's (`truthy`: a
+    /// proven boolean, string or number named once natively, else `_js_truthy`).
     pub(super) fn truthy(&mut self, value: Py, e: &Expression<'_>) -> Py {
-        match self.pick_op("truthy", &[(&value, Some(e))], e.span()) {
-            rows::OpPick::None | rows::OpPick::Base(_) => truthy(value),
-            rows::OpPick::Row(row) => self.write_op(row, vec![value], e.span()),
+        match self.truth_row(&value, Some(e), e.span()) {
+            None => truthy(value),
+            Some(row) => self.write_op(row, vec![value], e.span()),
         }
     }
 
@@ -796,8 +846,20 @@ impl<'s> Lowerer<'s> {
             UnaryOperator::LogicalNot => {
                 self.allow_async_read(&u.argument);
                 let value = self.peek(&u.argument);
-                let value = self.truthy(value, &u.argument);
-                Py::boolean(format!("not {}", value.at(NOT)), NOT)
+                // J105-LM5d: `!x` is `not` of the tested value (the `op:truthy` row's say), unless a row of `op:!`
+                // says something else.
+                match self.pick_op("!", &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => self.refuse(u.span, "operator !"),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row)
+                        if !rows::negation_of(row, "_js_truthy") =>
+                    {
+                        self.write_op(row, vec![value], u.span)
+                    }
+                    _ => {
+                        let value = self.truthy(value, &u.argument);
+                        Py::boolean(format!("not {}", value.at(NOT)), NOT)
+                    }
+                }
             }
             UnaryOperator::UnaryNegation => {
                 // J86: only a non-zero literal is negated in place; anything else may be 0 (whose
