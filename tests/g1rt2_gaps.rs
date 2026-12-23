@@ -58,3 +58,9 @@ fn a_proxy_is_an_instance_of_its_targets_class() {
 fn a_proxy_has_no_entries_of_its_own() {
     agree(&[fixture!("r2_size"), fixture!("r2_methods")]);
 }
+
+/// `o.toString()` answers what the function answers; only ToPrimitive throws for an object.
+#[test]
+fn to_string_passes_an_object_through() {
+    agree(&[fixture!("r3_to_string")]);
+}
