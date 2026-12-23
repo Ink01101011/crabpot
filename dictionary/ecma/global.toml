@@ -559,6 +559,34 @@ proof   = "proofs/global.process.value.jsonl"
 status  = "verified"
 why     = "process: typeof 'object'; env a live view of os.environ (a missing name undefined, a write stores ToString of a string, number or boolean), platform Node's name of the OS, stdout/stderr.isTTY true on a terminal else undefined, pid, version 'v26.13.0'; argv, exitCode, versions, release and any other member are refused"
 
+# J105-LM3 (M09): `process.stdout.write(chunk)` as a whole statement (J105-NGX, NGR L1). Its answer (whether the data was
+# flushed) depends on the reader, so read as a value the call has no row and stays a run-time refusal.
+[[meaning]]
+id      = "process.stdout.write"
+js      = "process.stdout.write"
+when    = { position = "statement" }
+py      = "_js_node_stream_write"
+bind    = ["1"]
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.stdout.write.jsonl"
+status  = "verified"
+why     = "process.stdout.write(chunk) as a statement: a string's UTF-8 (a lone surrogate as U+FFFD) or a typed array's bytes on descriptor 1, in order with console; null and any other chunk throw Node's TypeErrors; an encoding or a callback is refused at run time"
+
+[[meaning]]
+id      = "process.stderr.write"
+js      = "process.stderr.write"
+when    = { position = "statement" }
+py      = "_js_node_stream_write"
+bind    = ["2"]
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.stderr.write.jsonl"
+status  = "verified"
+why     = "process.stderr.write(chunk) as a statement: a string's UTF-8 (a lone surrogate as U+FFFD) or a typed array's bytes on descriptor 2, in order with console; null and any other chunk throw Node's TypeErrors; an encoding or a callback is refused at run time"
+
 [[meaning]]
 id      = "process.emitWarning"
 js      = "process.emitWarning"

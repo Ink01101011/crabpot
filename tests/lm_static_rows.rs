@@ -175,3 +175,59 @@ fn the_fused_clock_is_the_date_now_row() {
         "_js_date_to_iso(_js_dt_utc())",
     );
 }
+
+/// `process.stdout.write(chunk)` as a statement: the row's helper after the row's bound descriptor. A class of the
+/// program with a `write` of its own changes nothing.
+#[test]
+fn a_stream_write_statement_is_its_row() {
+    let class = "class K {\n  write(v: any) {\n    return v;\n  }\n}\n";
+    for (stream, fd) in [("stdout", 1), ("stderr", 2)] {
+        let id = format!("process.{stream}.write");
+        for head in ["", class] {
+            let src = format!(
+                "{head}export function f(x: any): void {{\n  process.{stream}.write(x);\n}}\n"
+            );
+            let written = |edits: &[(&str, &str, &str)]| {
+                let modules =
+                    crabpot::compile_modules(&[("src/a.ts", &src)], &options(edits)).unwrap();
+                let ids: Vec<String> = modules[0]
+                    .selected_rows
+                    .iter()
+                    .map(|r| r.2.clone())
+                    .collect();
+                (modules[0].code.clone(), ids)
+            };
+            let (code, ids) = written(&[]);
+            assert!(
+                code.contains(&format!("    _js_node_stream_write({fd}, x)\n")),
+                "{code}"
+            );
+            assert_eq!(ids, std::slice::from_ref(&id));
+            let bind = format!("bind    = [\"{fd}\"]");
+            let (code, _) = written(&[(&id, &bind, "bind    = [\"7\"]")]);
+            assert!(code.contains("    _js_node_stream_write(7, x)\n"), "{code}");
+        }
+    }
+}
+
+/// Its answer read as a value, a shadowed `process` and a held stream select no row.
+#[test]
+fn a_stream_write_elsewhere_selects_no_row() {
+    for (params, body) in [
+        ("x: any", "return process.stdout.write(x);"),
+        ("x: any, process: any", "process.stdout.write(x);"),
+        ("x: any", "const out = process.stdout; out.write(x);"),
+    ] {
+        let src = format!("export function f({params}): any {{\n  {body}\n}}\n");
+        let modules = crabpot::compile_modules(&[("src/a.ts", &src)], &options(&[])).unwrap();
+        let rows = &modules[0].selected_rows;
+        assert!(
+            rows.iter().all(|r| !r.2.starts_with("process.std")),
+            "{body}: {rows:?}"
+        );
+        assert!(
+            !modules[0].code.contains("_js_node_stream_write("),
+            "{body}"
+        );
+    }
+}
