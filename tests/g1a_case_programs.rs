@@ -1,0 +1,327 @@
+//! J105-G1A: the compiler gaps that kept the case programs of three corpus packages refused
+//! (a class declared in a function, a call of a function value with properties at another arity,
+//! a named ES import of a CommonJS module). Each case is a directory of `tests/fixtures/g1a/`
+//! compiled together in the package layout (the directory is the package root), and
+//! `main.probe()` printed. `probe.node.txt` is what Node v26.13.0 printed for the same files
+//! (`node.sh` in `J105-G1A-scripts/`: `import('./main.*')`, then `probe()`; a throw as
+//! `THROW <name>: <first line of its message>`). A case Node answers but the subset refuses is
+//! pinned by its refusal sentence.
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/g1a")
+}
+
+fn options(root: &str) -> crabpot::Options {
+    crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        package_root: Some(root.to_string()),
+        // J105-MSX (MSR B2): the files on disk, as the CLI looks them up (a `.json`, an addon).
+        exists: Some(std::sync::Arc::new(|path: &str| {
+            fixtures().join(path).is_file()
+        })),
+        ..crabpot::Options::default()
+    }
+}
+
+/// The case's sources, as `(<case>/<path below it>, text)`, sorted.
+fn sources(case: &str) -> Vec<(String, String)> {
+    fn walk(dir: &Path, below: &str, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap().to_string();
+            let shown = format!("{below}/{name}");
+            if path.is_dir() {
+                walk(&path, &shown, out);
+            } else if name == "package.json"
+                || [".js", ".mjs", ".cjs", ".ts"]
+                    .iter()
+                    .any(|ext| name.ends_with(ext))
+            {
+                out.push((shown, std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&fixtures().join(case), case, &mut out);
+    out.sort();
+    out
+}
+
+fn compile(case: &str) -> Result<Vec<crabpot::Compiled>, Vec<String>> {
+    compile_with(case, &options(case))
+}
+
+fn compile_with(
+    case: &str,
+    options: &crabpot::Options,
+) -> Result<Vec<crabpot::Compiled>, Vec<String>> {
+    let owned = sources(case);
+    let pairs: Vec<(&str, &str)> = owned
+        .iter()
+        .map(|(p, s)| (p.as_str(), s.as_str()))
+        .collect();
+    crabpot::compile_modules(&pairs, options)
+}
+
+/// Compile the case, run `main.probe()` under Python and return what it printed, or
+/// `THROW <the last line of the error it raised>`.
+fn run(case: &str) -> String {
+    run_with(case, &options(case))
+}
+
+fn run_with(case: &str, options: &crabpot::Options) -> String {
+    let modules = compile_with(case, options)
+        .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let again = compile_with(case, options).unwrap();
+    let dir = std::env::temp_dir().join(format!("crabpot-g1a-{case}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    std::fs::write(
+        package.join("_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
+    for (module, repeated) in modules.iter().zip(&again) {
+        assert_eq!(
+            module.code, repeated.code,
+            "non-deterministic {}",
+            module.path
+        );
+        let target = package.join(&module.file);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(target, &module.code).unwrap();
+    }
+    let out = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .current_dir(&dir)
+        .args(["-c", "from pkg.main import probe; print(probe())"])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    if out.status.success() {
+        String::from_utf8(out.stdout).unwrap()
+    } else {
+        // `pkg._crabpot_runtime._JsTypeError: m` is Node's `TypeError: m`.
+        let err = String::from_utf8_lossy(&out.stderr).to_string();
+        let last = err.trim_end().lines().last().unwrap_or("").to_string();
+        let shown = match last.split_once(": ") {
+            Some((class, message)) => {
+                let class = class.rsplit('.').next().unwrap_or(class);
+                format!("{}: {message}", class.trim_start_matches("_Js"))
+            }
+            None => last,
+        };
+        format!("THROW {shown}\n")
+    }
+}
+
+fn node(case: &str) -> String {
+    std::fs::read_to_string(fixtures().join(case).join("probe.node.txt")).unwrap()
+}
+
+fn answers_as_node(case: &str) {
+    assert_eq!(run(case), node(case), "{case}");
+}
+
+fn refused(case: &str, expected: &str) {
+    match compile(case) {
+        Ok(_) => panic!("{case}: compiled, not refused ({expected})"),
+        Err(lines) => assert!(
+            lines.iter().any(|l| l.contains(expected)),
+            "{case}: expected {expected:?} in\n  {}",
+            lines.join("\n  ")
+        ),
+    }
+}
+
+// ---- row 3: a named ES import of a CommonJS module (Node's CommonJS export lexer names)
+
+#[test]
+fn cjs01_exports_dot_names() {
+    answers_as_node("cjs01_dot");
+}
+
+#[test]
+fn cjs02_exports_bracket_names_and_a_string_import_name() {
+    answers_as_node("cjs02_bracket");
+}
+
+#[test]
+fn cjs03_module_exports_dot_names() {
+    answers_as_node("cjs03_module_dot");
+}
+
+/// The lexer looks at one character after `exports.b`: `==` counts, and `b` is `undefined`.
+#[test]
+fn cjs04_a_comparison_is_found_as_a_name() {
+    answers_as_node("cjs04_compare_quirk");
+}
+
+#[test]
+fn cjs05_an_object_literal_up_to_its_first_other_property() {
+    answers_as_node("cjs05_literal");
+}
+
+/// `{ a: x.y, b }`: the lexer stops after `a`, so `b` is Node's SyntaxError.
+#[test]
+fn cjs06_a_name_after_the_literal_stops_is_refused() {
+    assert!(
+        node("cjs06_literal_stop").starts_with("THROW SyntaxError: Named export 'b' not found")
+    );
+    refused(
+        "cjs06_literal_stop",
+        "Node's CommonJS export lexer does not find that name, and Node throws SyntaxError: Named export 'b' not found",
+    );
+}
+
+#[test]
+fn cjs07_define_property_value_and_es_module_flag() {
+    answers_as_node("cjs07_define_value");
+}
+
+/// The getter runs once, when the snapshot is made.
+#[test]
+fn cjs08_a_getter_export_is_read_once() {
+    answers_as_node("cjs08_getter_once");
+}
+
+/// A getter that throws leaves the name `undefined` (Node's wrapper catches it).
+#[test]
+fn cjs09_a_throwing_getter_reads_undefined() {
+    answers_as_node("cjs09_getter_throws");
+}
+
+/// A name the lexer finds that `module.exports` does not hold is `undefined`.
+#[test]
+fn cjs10_a_found_name_never_written_is_undefined() {
+    answers_as_node("cjs10_absent");
+}
+
+/// A later write to `exports.x` is not seen by the named import.
+#[test]
+fn cjs11_a_later_write_is_not_seen() {
+    answers_as_node("cjs11_later_write");
+}
+
+/// The snapshot is made when the first ES import of the module evaluates (here a default import
+/// in another module), before that module's body writes `y`.
+#[test]
+fn cjs12_the_snapshot_is_taken_at_the_first_es_import() {
+    answers_as_node("cjs12_sibling_write");
+}
+
+#[test]
+fn cjs13_a_reexport_adds_its_names() {
+    answers_as_node("cjs13_reexport");
+}
+
+#[test]
+fn cjs14_a_reexport_chain() {
+    answers_as_node("cjs14_reexport_chain");
+}
+
+#[test]
+fn cjs15_a_spread_require_reexport() {
+    answers_as_node("cjs15_spread_require");
+}
+
+/// A later `module.exports =` forgets the re-exports before it.
+#[test]
+fn cjs16_a_later_module_exports_forgets_the_reexport() {
+    assert!(
+        node("cjs16_reexport_reset").starts_with("THROW SyntaxError: Named export 'zz' not found")
+    );
+    refused(
+        "cjs16_reexport_reset",
+        "import of zz from the CommonJS module ./m.cjs: Node's CommonJS export lexer does not find that name",
+    );
+}
+
+#[test]
+fn cjs17_the_module_exports_name_is_the_default() {
+    answers_as_node("cjs17_module_exports_name");
+}
+
+#[test]
+fn cjs18_names_of_a_function_module_exports() {
+    answers_as_node("cjs18_function_exports");
+}
+
+#[test]
+fn cjs19_a_name_not_found_is_refused() {
+    assert!(
+        node("cjs19_not_found").starts_with("THROW SyntaxError: Named export 'nope' not found")
+    );
+    refused(
+        "cjs19_not_found",
+        "import of nope from the CommonJS module ./m.cjs: Node's CommonJS export lexer does not find that name",
+    );
+}
+
+/// TypeScript's `__exportStar` re-export is a lexer form the port does not take: Node answers,
+/// the import is refused loudly (never a silent `undefined`).
+#[test]
+fn cjs20_a_lexer_form_not_ported_is_refused() {
+    assert_eq!(node("cjs20_ts_export_star"), "1\n");
+    refused(
+        "cjs20_ts_export_star",
+        "import of zz from the CommonJS module ./m.cjs: Node's CommonJS export lexer does not find that name",
+    );
+}
+
+/// A regular expression after `)`: a character lexer may read the file otherwise, so the names
+/// are not trusted.
+#[test]
+fn cjs21_a_doubtful_regex_refuses_named_imports() {
+    assert_eq!(node("cjs21_regex_doubt"), "true\n");
+    refused(
+        "cjs21_regex_doubt",
+        "whose export names Node's CommonJS lexer may read otherwise",
+    );
+}
+
+/// Two ES importers share one snapshot.
+#[test]
+fn cjs22_two_importers_share_the_snapshot() {
+    answers_as_node("cjs22_two_importers");
+}
+
+#[test]
+fn cjs23_a_write_in_a_function_is_found() {
+    answers_as_node("cjs23_nested_write");
+}
+
+#[test]
+fn cjs24_a_keyword_name_and_an_exports_default() {
+    answers_as_node("cjs24_keyword_name");
+}
+
+/// `export { x } from './m.cjs'` in an ES module: not compiled (a re-export of a CommonJS name),
+/// refused loudly where Node answers.
+#[test]
+fn cjs25_an_es_reexport_of_a_commonjs_name_is_refused() {
+    assert_eq!(node("cjs25_reexport_from_esm"), "ex\n");
+    refused(
+        "cjs25_reexport_from_esm",
+        "unsupported re-export of x from ./m.cjs, which that module does not export",
+    );
+}
+
+/// `export * from './m.cjs'`: refused loudly where Node answers.
+#[test]
+fn cjs26_an_export_star_of_commonjs_is_refused() {
+    assert_eq!(node("cjs26_export_star"), "ex\n");
+    refused(
+        "cjs26_export_star",
+        "unsupported import of x from ./mid.mjs, which that module does not export",
+    );
+}
+
+/// `module.exports = null` with a name found: Node's wrapper throws its TypeError.
+#[test]
+fn cjs27_null_module_exports_throws_as_node() {
+    answers_as_node("cjs27_null_exports");
+}

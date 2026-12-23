@@ -19,6 +19,7 @@ use crate::pyfmt::{
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
+pub(crate) mod cjs_names;
 pub(crate) mod kwattr;
 mod patterns;
 mod rows;
@@ -861,6 +862,9 @@ pub struct ModuleExports {
     pub live: HashSet<String>,
     /// J105-MS2 (C01): the module is CommonJS: its `default` is its `module.exports`.
     pub cjs: bool,
+    /// J105-G1A (row 3): a CommonJS module's export names as Node's lexer finds them
+    /// (`cjs_names`), its re-exports resolved to the modules of the call (`None`: not compiled).
+    pub cjs_names: Option<(cjs_names::CjsNames, Vec<Option<String>>)>,
 }
 
 impl ModuleExports {
@@ -1377,6 +1381,12 @@ pub struct Lowerer<'s> {
     /// line of its own where its first import stands. Imports no slot names (the adapter
     /// module's) follow, sorted.
     pub import_order: Vec<(String, Option<String>)>,
+    /// J105-G1A (row 3): an ES import of a CommonJS module whose names Node's lexer finds:
+    /// `(module, entry, lines)`, the lines written right after the `from <module>` line holding
+    /// `entry` (the snapshot of the names, `_js_ob_cjs_ns`, and each named import's binding).
+    pub cjs_after: Vec<(String, String, Vec<String>)>,
+    /// J105-G1A (row 3): the snapshot variable of each CommonJS module this one imports, by path.
+    cjs_ns: BTreeMap<String, String>,
     /// J105-MSX: each module object imported here (`module_object`) -> its alias.
     module_aliases: HashMap<String, String>,
     /// J90-2: the same, from a module of an import cycle (`ModuleCtx::cyclic_imports`): written
@@ -2268,6 +2278,8 @@ impl<'s> Lowerer<'s> {
             classes: HashMap::new(),
             imports: BTreeMap::new(),
             import_order: Vec::new(),
+            cjs_after: Vec::new(),
+            cjs_ns: BTreeMap::new(),
             module_aliases: HashMap::new(),
             late_imports: BTreeMap::new(),
             cyclic_py: HashSet::new(),
@@ -4483,7 +4495,17 @@ impl<'s> Lowerer<'s> {
         if cjs.as_ref().is_some_and(|c| c.dynamic) {
             let me = self.globals["module$exports"].clone();
             let ex = self.globals["exports"].clone();
-            items.insert(0, vec![format!("{me} = {{}}"), format!("{ex} = {me}")]);
+            // J105-G1A (row 3): promoted when a reflective write meets it (`reflect.rs`).
+            let fresh = if self
+                .ctx
+                .reflect
+                .promotes(&self.ctx.path, crate::reflect::EXPORTS_OBJECT)
+            {
+                "_JsObj({})"
+            } else {
+                "{}"
+            };
+            items.insert(0, vec![format!("{me} = {fresh}"), format!("{ex} = {me}")]);
             items.push(vec![format!("{ESM_DEFAULT_PY} = {me}")]);
             self.exports.push(ESM_DEFAULT_PY.to_string());
         }
@@ -19616,14 +19638,16 @@ impl<'s> Lowerer<'s> {
         // J105-MS2: an ES import of a CommonJS module imports its `module.exports` as `default`;
         // a named import (Node's names are the ones cjs-module-lexer finds) and one in a cycle
         // are refused.
+        // J105-G1A (row 3): Node's `module.exports` export is the default; any other name is
+        // one Node's CommonJS export lexer finds, read off `module.exports` once (`cjs_names`).
+        let imported = if module.cjs && inplace.is_none() && imported == "module.exports" {
+            "default"
+        } else {
+            imported
+        };
         if module.cjs && inplace.is_none() {
-            if imported != "default" {
-                self.refuse(
-                    span,
-                    format!(
-                        "global module (an import of {imported} from the CommonJS module {spec}: Node exports the names cjs-module-lexer finds, which the subset does not compile)"
-                    ),
-                );
+            if imported != "default" && !cyclic_target {
+                self.import_cjs_name(spec, resolved, &module, imported, local, span);
                 return;
             }
             if cyclic_target {
@@ -19799,6 +19823,17 @@ impl<'s> Lowerer<'s> {
             .or_default()
             .insert(entry);
         self.globals.insert(local.to_string(), py.clone());
+        // J105-G1A (row 3): Node reads a CommonJS module's names off `module.exports` when the
+        // first ES import of it evaluates, whatever that import names.
+        if module.cjs
+            && inplace.is_none()
+            && !cyclic
+            && let Some(path) = &resolved
+            && let Ok(names) = self.cjs_export_names(path)
+            && !names.is_empty()
+        {
+            self.cjs_snapshot(path, &module, &names);
+        }
         if let Some(fact) = origin_module.rets.get(declared) {
             self.imported_rets.insert(local.to_string(), fact.clone());
         }
@@ -19817,6 +19852,135 @@ impl<'s> Lowerer<'s> {
         }
         if is_class {
             self.classes.insert(local.to_string(), py);
+        }
+    }
+
+    /// J105-G1A (row 3): the names Node offers to a named ES import of the CommonJS module
+    /// `path`: those its lexer finds in the module (`cjs_names`) and, through each re-export of a
+    /// compiled CommonJS module, in that one. `Err`: why Node's lexer may read one of them otherwise.
+    fn cjs_export_names(&self, path: &str) -> Result<BTreeSet<String>, String> {
+        let mut names = BTreeSet::new();
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut todo = vec![path.to_string()];
+        while let Some(at) = todo.pop() {
+            if !seen.insert(at.clone()) {
+                continue;
+            }
+            let Some((found, targets)) = self
+                .ctx
+                .modules
+                .get(&at)
+                .and_then(|m| m.cjs_names.as_ref().filter(|_| m.cjs))
+            else {
+                continue;
+            };
+            if let Some(why) = &found.doubt {
+                return Err(format!("{at}: {why}"));
+            }
+            names.extend(found.names.iter().cloned());
+            todo.extend(targets.iter().flatten().cloned());
+        }
+        names.remove("default");
+        Ok(names)
+    }
+
+    /// J105-G1A (row 3): the snapshot of the CommonJS module `path`'s names (`names`), bound once
+    /// per importing module right after the `from` line that imports its `module.exports`
+    /// (`cjs_after`): `_js_ob_cjs_ns` reads them off `module.exports` the first time any module
+    /// imports it so, as Node's ES wrapper of a CommonJS module does when it evaluates. Returns
+    /// the snapshot's variable.
+    fn cjs_snapshot(
+        &mut self,
+        path: &str,
+        module: &ModuleExports,
+        names: &BTreeSet<String>,
+    ) -> Option<String> {
+        if let Some(ns) = self.cjs_ns.get(path) {
+            return Some(ns.clone());
+        }
+        let exports_py = match module.names.get("default") {
+            Some((py, _)) if py == MODULE_EXPORTS_PY => ESM_DEFAULT_PY.to_string(),
+            Some((py, _)) => py.clone(),
+            None => return None,
+        };
+        let n = self.cjs_ns.len();
+        let alias = format!("_jsc{n}_exports");
+        let ns = format!("_jsc{n}_ns");
+        let target = module_ref(&self.ctx, module);
+        let entry = format!("{exports_py} as {alias}");
+        note_order(&mut self.import_order, &target, None);
+        self.imports
+            .entry(target.clone())
+            .or_default()
+            .insert(entry.clone());
+        let listed: Vec<String> = names.iter().map(|n| py_str(n)).collect();
+        let line = format!(
+            "{ns} = _js_ob_cjs_ns({alias}, {}, __package__, ({},))",
+            py_str(&target),
+            listed.join(", ")
+        );
+        self.cjs_after.push((target, entry, vec![line]));
+        self.cjs_ns.insert(path.to_string(), ns.clone());
+        Some(ns)
+    }
+
+    /// J105-G1A (row 3): `import { name as local } from '<CommonJS module>'`. A name Node's lexer
+    /// finds is bound to its value in the snapshot; any other is Node's link-time SyntaxError,
+    /// refused.
+    fn import_cjs_name(
+        &mut self,
+        spec: &str,
+        resolved: &Option<String>,
+        module: &ModuleExports,
+        imported: &str,
+        local: &str,
+        span: Span,
+    ) {
+        let found = resolved
+            .as_deref()
+            .ok_or_else(|| "a module the call does not compile".to_string())
+            .and_then(|path| self.cjs_export_names(path));
+        let names = match found {
+            Ok(names) => names,
+            Err(why) => {
+                self.refuse(
+                    span,
+                    format!(
+                        "global module (an import of {imported} from the CommonJS module {spec}, whose export names Node's CommonJS lexer may read otherwise: {why})"
+                    ),
+                );
+                return;
+            }
+        };
+        if !names.contains(imported) {
+            self.refuse(
+                span,
+                format!(
+                    "global module (an import of {imported} from the CommonJS module {spec}: Node's CommonJS export lexer does not find that name, and Node throws SyntaxError: Named export '{imported}' not found)"
+                ),
+            );
+            return;
+        }
+        let path = resolved.as_deref().unwrap_or_default();
+        let Some(ns) = self.cjs_snapshot(path, module, &names) else {
+            self.refuse(
+                span,
+                format!(
+                    "global module (an import of {imported} from the CommonJS module {spec}, which exports no module.exports)"
+                ),
+            );
+            return;
+        };
+        let py = py_name(local, true, false);
+        self.claim(local, &py, span);
+        self.globals.insert(local.to_string(), py.clone());
+        let line = format!("{py} = {ns}[{}]", py_str(imported));
+        if let Some((_, _, lines)) = self
+            .cjs_after
+            .iter_mut()
+            .find(|(_, _, lines)| lines[0].starts_with(&format!("{ns} = ")))
+        {
+            lines.push(line);
         }
     }
 

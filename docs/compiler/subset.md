@@ -967,7 +967,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
     `scripts/corpus/run.py` compiles a vendored package's `[[dependency]]` closure in the same call this way): an import of its `module.exports`
     written where the statement stands, so the module runs there, once (Python's module cache), and
     `X` is `module.exports` as it is then. Known loud difference (J105-MSX, MSR m3): `X` is an import, not a `var` or `let`, so a function that module-time code runs before the statement and that reads `X` gets Python's `NameError` (a JS `catch` does not see it) where Node gives `undefined` (`var`) or a `ReferenceError` (`let`) (MSR probes t13, t14). `const { a, b: c } = require(...)` and
-    `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name.
+    `module.exports = { k: require(...), k2: name, k3: <literal> }` likewise, through a fresh name;
+    J105-G1A: also `module.exports = require(...)` and a spread `...require(...)` in that literal
+    (Node's lexer reads both as re-exports; fixtures `g1a/cjs13`-`cjs16`).
     J105-MOX (MOR, qs closure `gopd`): a `var` or `let` such a require initializes that the module
     writes again (an assignment or `++`/`--` of the name, outside a member access, anywhere in the
     module: `$gOPD = null` in a `catch`) is bound through a fresh name as well (`var X = _rq0`), so
@@ -984,6 +986,22 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   - **An ES import of a CommonJS module**: `import X from` is its `module.exports` (J105-MSX: as the
     module's body left it, `_js_esm_default`, which Node's ES wrapper holds: a later
     `module.exports = ...` changes what a `require` returns, not the import; fixture `ms2/x21`).
+    **A named import** `import { x } from` (J105-G1A row 3) offers the names Node's CommonJS export
+    lexer (cjs-module-lexer's rules) finds in the module's text, ported over oxc's tokens in
+    `lower/cjs_names.rs`: `exports.x` / `module.exports.x` / `exports['x']` followed by `=` (one
+    character: `==` and `===` count, `+=` does not), `module.exports = { a, b: c, 'd': e, ...f }`
+    up to its first property of another shape, `Object.defineProperty(exports, 'x', { [enumerable:
+    true,] value: ... })` and its two getter shapes, and the names of a re-exported compiled
+    CommonJS module (`module.exports = require('m')`, `...require('m')`; a later
+    `module.exports =` forgets them); `"module.exports"` is the default. The values are read off
+    `module.exports` ONCE, when the first ES import of the module evaluates (`_js_ob_cjs_ns` in
+    `_object.py`, written after that `from` line): an own property through [[Get]] (a getter
+    runs; one that throws reads `undefined`), a name found but not own `undefined`, a later write
+    unseen. Refused (LOUD): a name the port does not find (Node's link-time `SyntaxError: Named
+    export 'x' not found`, or a lexer form the port does not take, such as TypeScript's
+    `__exportStar`: the port finds a subset of the lexer's names, never more), and every named
+    import of a module whose text a character lexer may read otherwise (a regular expression or a
+    division in a spot it may misjudge). Fixtures `g1a/cjs01`-`cjs27`.
   - **Sloppy mode** (J105-MOX, owner ruling Q-MOR-1 (A), 2026-12-22): a CommonJS module without a
     `'use strict'` directive compiles (until J105-MOX it was refused whole, `global module (a CommonJS
     module without a 'use strict' directive runs in sloppy mode, ...)`). In it, outside every class
@@ -1010,9 +1028,12 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   - Refused (C01 sentences): a module that binds `require`, `module` or `exports` itself; a require of a module in an import
     cycle before a `module.exports = <declared name>` (`global require (a require of a module in an
     import cycle before this module assigns module.exports, where Node hands the cycle a partial
-    exports object)`); a named or namespace import of a CommonJS module (`global module (an import of
-    <x> from the CommonJS module <spec>: ...)`, `global module (a namespace import of the CommonJS
-    module <spec>: ...)`) or one in an import cycle; a CommonJS module that does not parse as a
+    exports object)`); a named import Node's lexer does not offer (`global module (an import of <x>
+    from the CommonJS module <spec>: Node's CommonJS export lexer does not find that name, ...)`,
+    `global module (an import of <x> from the CommonJS module <spec>, whose export names Node's
+    CommonJS lexer may read otherwise: ...)`, J105-G1A), a namespace import of a CommonJS module
+    (`global module (a namespace import of the CommonJS module <spec>: ...)`) or one in an import
+    cycle; a CommonJS module that does not parse as a
     module (`global module (a CommonJS module the compiler cannot read as a module: ...)`); a `.ts`
     file under `"type": "commonjs"` (`global module (a .ts file under "type": "commonjs" ...)`, above).
     `require(expr)`, `require` read as a value, a require inside a function, inside another

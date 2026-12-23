@@ -1145,6 +1145,16 @@ pub fn compile_modules(
                 aliases: lower::export_aliases(program),
                 live: HashSet::new(),
                 cjs: cjs.is_some(),
+                // J105-G1A (row 3): each re-export's specifier resolved as its require is.
+                cjs_names: cjs.as_ref().map(|c| {
+                    let targets = c
+                        .names
+                        .reexports
+                        .iter()
+                        .map(|spec| spec.as_ref().and_then(|s| c.resolved.get(s).cloned()))
+                        .collect();
+                    (c.names.clone(), targets)
+                }),
             },
         );
     }
@@ -1950,6 +1960,7 @@ fn emit(
                         || (*n == "_js_program_loop" && !pm_used && program_loop(options, lowerer))
                         || (*n == "_js_program_end" && lowerer.program_end)
                         || (*n == "_js_esm_scope" && esm_scope)
+                        || (*n == "_js_ob_cjs_ns" && !lowerer.cjs_after.is_empty())
                 })
                 .collect();
             if !used.is_empty() {
@@ -2019,6 +2030,13 @@ fn emit(
     let mut imp = String::new();
     for (module, mut names) in lines {
         names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
+        // J105-G1A (row 3): what follows the line importing a CommonJS module's names.
+        let after: Vec<&String> = lowerer
+            .cjs_after
+            .iter()
+            .filter(|(m, e, _)| m == module && names.contains(&e.as_str()))
+            .flat_map(|(_, _, lines)| lines)
+            .collect();
         let names: Vec<String> = names
             .into_iter()
             .map(|n| {
@@ -2034,6 +2052,10 @@ fn emit(
             })
             .collect();
         imp.push_str(&format!("from {module} import {}\n", names.join(", ")));
+        for line in after {
+            imp.push_str(line);
+            imp.push('\n');
+        }
     }
     // J90-P7: an imported class or function a shim rebinds is an `Any` variable, which mypyc reads
     // from the module's globals at each use (it binds an imported name to its definition).
