@@ -8361,7 +8361,9 @@ def _js_civil(days):
 def _js_is_date(value) -> bool:
     """ADLC B3 (#27): `value instanceof Date`. J105-DT1: a Date is `_date`'s `_JsDate` (a
     `_JsTimeBase`); `fromJs` lifts no host value to one. `value` is evaluated by the call."""
-    return isinstance(value, _JsTimeBase)
+    return isinstance(value, _JsTimeBase) or (
+        type(value) in _JS_PROTO_KINDS and _js_helper("_js_instanceof_builtin")(value, "Date")
+    )
 
 
 def _js_date_method(value, method):
@@ -9914,6 +9916,10 @@ def _js_sort_by_f64(items, keys, descending, compare):
     return _js_m_sort(items, compare)
 
 
+# The kinds whose instances have a prototype of their own: `_proxy` adds a proxy's.
+_JS_PROTO_KINDS: set = {_JsObj}
+
+
 def _js_instanceof(value, cls) -> bool:
     """J90-P7: `value instanceof C` for a compiled or adapter class: the builtin `isinstance`, called
     here so that mypyc compiles it as the builtin, which sees an interpreted subclass of a class
@@ -9923,9 +9929,11 @@ def _js_instanceof(value, cls) -> bool:
     J105-PMX (PMR B3): an object whose chain reaches `C.prototype` (`Object.create`, `__proto__`)."""
     if isinstance(value, cls):
         return True
-    if type(value) is _JsObj and value._js_proto is not _JS_OBJECT_PROTOTYPE and value._js_proto is not None:
+    if type(value) in _JS_PROTO_KINDS:
         _js_submodule("_object")
-        return bool(_js_ob_chain_instance(value, cls))
+        if type(value) is not _JsObj:
+            return bool(value._px_instance(lambda it: _js_instanceof(it, cls), "Map" if cls is _JsMap else cls))
+        return value._js_proto is not None and bool(_js_ob_chain_instance(value, cls))
     return False
 
 

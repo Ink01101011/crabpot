@@ -39,6 +39,7 @@ from .runtime import (  # noqa: F401
     _JsAggregateError,
     _JsError,
     _JsNullProto,
+    _JsProxyBase,
     _JsSymbol,
     _JsThrownValue,
     _JsTypeError,
@@ -933,6 +934,8 @@ def _js_p_is(value):
     """`value instanceof Promise`: exactly a `_JsPromise` (no subclass exists in the subset)."""
     if type(value) is _JsPromise:
         return True
+    if isinstance(value, _JsProxyBase):
+        return value._px_instance(_js_p_is, "Promise")
     _js_p_foreign(value)
     return False
 

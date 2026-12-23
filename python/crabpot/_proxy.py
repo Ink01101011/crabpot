@@ -12,6 +12,7 @@ from .runtime import (  # noqa: F401
     _js_symbol_text,
     _JS_OB_ABSENT,
     _JS_OB_BUILTIN_METHODS,
+    _JS_PROTO_KINDS,
     _JS_SYM_ITERATOR,
     _JS_SYM_TO_PRIMITIVE,
     _JS_UNDEFINED,
@@ -22,6 +23,7 @@ from .runtime import (  # noqa: F401
     _JsProxyBase,
     _JsSymbol,
     _JsTypeError,
+    _js_builtin_prototype,
     _js_call_loose,
     _js_call_this,
     _js_get,
@@ -30,6 +32,7 @@ from .runtime import (  # noqa: F401
     _js_is_primitive,
     _js_json,
     _js_json_quote,
+    _js_ob_class_proto,
     _js_ob_define,
     _js_ob_is_extensible,
     _js_ob_is_object,
@@ -186,12 +189,12 @@ class _JsPxObject(_JsProxyBase):
             raise _JsTypeError(f"Cannot perform '{operation}' on a proxy that has been revoked")
         return handler, self._px_target
 
-    def _px_proto(self):
-        """[[GetPrototypeOf]] (10.5.1)."""
+    def _px_proto(self, bare=_js_get_prototype_of):
+        """[[GetPrototypeOf]] (10.5.1); with no trap, `bare` of the target."""
         handler, target = self._px_parts("getPrototypeOf")
         trap = _js_px_trap(handler, "getPrototypeOf")
         if trap is None:
-            return _js_get_prototype_of(target)
+            return bare(target)
         proto = _js_px_call(trap, handler, [target])
         if proto is not None and not _js_ob_is_object(proto):
             raise _JsTypeError("'getPrototypeOf' on proxy: trap returned neither object nor null")
@@ -202,6 +205,14 @@ class _JsPxObject(_JsProxyBase):
                 "'getPrototypeOf' on proxy: proxy target is non-extensible but the trap did not return its actual prototype"
             )
         return proto
+
+    def _px_instance(self, test, kind):
+        """OrdinaryHasInstance (7.3.21) of a proxy (J105-G1RT2): with no `getPrototypeOf` trap `test` of the target;
+        else whether the trap's answer is the prototype of `kind` (a class, or a builtin's name) or inherits from it."""
+        found = self._px_proto(test)
+        if found is None or type(found) is bool:
+            return found is True
+        return found is (_js_builtin_prototype(kind) if type(kind) is str else _js_ob_class_proto(kind)) or test(found)
 
     def _px_is_extensible(self):
         """[[IsExtensible]] (10.5.3)."""
@@ -646,6 +657,9 @@ class _JsPxFunction(_JsPxObject):
     def _px_constructs(self):
         target = self._px_target
         return isinstance(target, type) or (isinstance(target, _JsPxFunction) and target._px_constructs())
+
+
+_JS_PROTO_KINDS.update((_JsPxObject, _JsPxArray, _JsPxFunction))
 
 
 def _js_px_new(target=_JS_UNDEFINED, handler=_JS_UNDEFINED):

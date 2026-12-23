@@ -42,3 +42,13 @@ macro_rules! fixture {
 fn defining_a_property_and_walking_a_chain() {
     agree(&[fixture!("big_define"), fixture!("big_chain")]);
 }
+
+/// `new Proxy(t, {}) instanceof C` walks the target's chain; a `getPrototypeOf` trap decides.
+#[test]
+fn a_proxy_is_an_instance_of_its_targets_class() {
+    agree(&[
+        fixture!("r1_kinds"),
+        fixture!("r1_kinds_through"),
+        fixture!("r1_trap"),
+    ]);
+}

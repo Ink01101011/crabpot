@@ -12,6 +12,7 @@ eager _proxy _JS_OB_ABSENT _object
 eager _proxy _JS_OB_BUILTIN_METHODS _object
 eager _proxy _JsObDesc _object
 eager _proxy _JsObProp _object
+eager _proxy _js_ob_class_proto _object
 eager _proxy _js_ob_define _object
 eager _proxy _js_ob_is_extensible _object
 eager _proxy _js_ob_is_object _object
