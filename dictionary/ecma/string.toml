@@ -457,3 +457,28 @@ node    = "26.13.0"
 proof   = "proofs/string.fromCodePoint.value.jsonl"
 status  = "verified"
 why     = "the String.fromCodePoint row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+# J105-LM7 (M17): the fast forms of a receiver proven its type (docs/compiler/dictionary.md 2.7).
+[[meaning]]
+id      = "method.includes.string"
+js      = ".includes"
+when    = { receiver = "string", args = ["string"], arity = [1, 1] }
+py      = "_js_str_includes"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.includes.string.jsonl"
+status  = "verified"
+why     = "String.prototype.includes of a proven string in a proven string: by code unit (a lone surrogate matches inside a pair), an empty needle is found."
+
+[[meaning]]
+id      = "method.indexOf.string"
+js      = ".indexOf"
+when    = { receiver = "string", args = ["string"], arity = [1, 2] }
+py      = "_js_str_index_of"
+arity   = [1, 2]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/method.indexOf.string.jsonl"
+status  = "verified"
+why     = "String.prototype.indexOf of a proven string in a proven string: the index in code units or -1, any position clamped to 0..length."

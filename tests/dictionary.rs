@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use crabpot::dictionary::{self, CORE_FILES, Js, NamesKind, Status};
+use crabpot::dictionary::{self, CORE_FILES, Emit, Js, NamesKind, Status};
 
 fn toml_files(dir: &Path, root: &Path, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -100,8 +100,9 @@ fn appendix_a_counts() {
         // J105-TF1: + 3 string and 3 array method rows. J105-LM2 (M12): + `Array(...)`, `Array()`, `Map(...)`,
         // `Set(...)` and `RegExp(...)` called without `new`; (M15): + `new` of Set, WeakMap, WeakSet (empty),
         // Error, TypeError and RangeError, and 8 `refuse` rows of `new X(...)`.
-        ("ecma/string.toml", 35),
-        ("ecma/array.toml", 30),
+        // J105-LM7 (M17): + the fast forms of a receiver proven a list, a string or an index.
+        ("ecma/string.toml", 37),
+        ("ecma/array.toml", 34),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
         // J105-LM1: + Object.prototype, three of its functions, four refusals, eight stand-ins.
@@ -145,7 +146,10 @@ fn appendix_a_counts() {
     // J105-BY1: + 7 Static (Buffer.from / alloc / allocUnsafe / allocUnsafeSlow / isBuffer, Uint8Array.fromBase64
     // and its `.value` row) and + 6 Global rows (Buffer, Uint8Array, atob, btoa as values; TextEncoder / TextDecoder).
     // J105-RF2: + method.hasOwnProperty, method.propertyIsEnumerable.
-    assert_eq!(kinds(|j| matches!(j, Js::Method(_))), 111);
+    assert_eq!(
+        kinds(|j| matches!(j, Js::Method(_))),
+        111 + FAST_FORMS.len()
+    );
     // J105-NG1: + 5 static (process.emitWarning, crypto.randomUUID and its value, console.debug,
     // console.dir) and + 10 global (process, navigator, console, global, self, escape, unescape and
     // their two values, WeakSet with entries); J105-NG2: + 4 static, + 6 global; J105-BI1: + 2 static
@@ -164,6 +168,16 @@ fn appendix_a_counts() {
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
+
+/// J105-LM7 (M17): the fast forms (spec 2.7) and what each writes: a helper, or the end of its template.
+const FAST_FORMS: &[(&str, &str)] = &[
+    ("method.push.array", "_js_m_push"),
+    ("method.push.append", "{x}.append({0})"),
+    ("method.push.extend", "{x}.extend(({*},))"),
+    ("method.includes.array", "{0} in {x}"),
+    ("method.includes.string", "_js_str_includes"),
+    ("method.indexOf.string", "_js_str_index_of"),
+];
 
 /// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
 /// two constant globals, the prototypes and their functions (less four refusals),
@@ -298,6 +312,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 || spread_only_guard(&row.file, id)
                 || arity_spread_guard(&row.file, id)
                 || LM3_STATICS.contains(&id.as_str())
+                || row.fast
                 // J105-TF1: the receiver-typed `.concat` rows (a proven array or string answers
                 // its own type fact) and the two-argument rows of `.split` and `.includes` (their
                 // own helper, so the one-argument helper pays nothing for the second).
@@ -332,6 +347,12 @@ fn every_row_has_the_keys_the_spec_requires() {
         );
         assert!(row.returns.is_some() && row.arity.is_some(), "{id}");
         assert!(row.guarded || row.node_flags.is_empty(), "{id}");
+        let form = FAST_FORMS.iter().find(|(f, _)| f == id);
+        assert_eq!(row.fast, form.is_some(), "{id}");
+        if let Some((_, writes)) = form {
+            assert!(row.helper().ends_with(writes), "{id}: {}", row.helper());
+            continue;
+        }
         // J105-TF1: the two-argument rows of `.split` and `.includes` name their own helper.
         if let Js::Method(m) = &row.js {
             // J105-NG2X: an arity-split row's helper is `_js_m_<name><count>` (`_js_m_set1`).
@@ -374,7 +395,10 @@ fn every_py_is_defined_by_the_runtime() {
         if let Some(py) = &row.py {
             // J105-OP1: a `binop` row's `py` is a Python operator (spec 2.3), not a runtime name.
             // J105-LM1: nor is a numeric literal (X1), checked by the loader.
-            if row.emit == dictionary::Emit::Binop || dictionary::is_numeric_literal(py) {
+            // J105-LM7: a template's own runtime names are checked in `tests/lw_schema.rs`.
+            if matches!(row.emit, Emit::Binop | Emit::Template)
+                || dictionary::is_numeric_literal(py)
+            {
                 continue;
             }
             assert!(runtime_defines(py), "{}: {py}", row.id);
@@ -566,6 +590,13 @@ fn every_verified_row_is_proven() {
     // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2 + LM1_ROWS
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1
+            + 4
+            + 5
+            + 6
+            + 2
+            + 2
+            + LM1_ROWS
+            + FAST_FORMS.len()
     );
 }

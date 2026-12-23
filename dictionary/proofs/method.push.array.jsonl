@@ -1,0 +1,8 @@
+{"id": "one", "receiver": [1], "args": [2]}
+{"id": "two", "receiver": [], "args": [1, 2]}
+{"id": "array-item", "receiver": [1], "args": [[2, 3]]}
+{"id": "undefined", "receiver": [], "args": [{"$": "undefined"}]}
+{"id": "hole-kept", "receiver": [1, {"$": "hole"}], "args": [2]}
+{"id": "length-used", "program": "const xs = ['a']; const n = xs.push('b') + 1; result = [n, xs[n - 2], xs];", "note": "the answer is a number"}
+{"id": "frozen", "program": "const xs = [1]; Object.freeze(xs); let e = ''; try { const n = xs.push(2); e = 'no' + n; } catch (x) { e = (x as Error).name; } result = [e, xs];"}
+{"id": "off-any", "program": "const r: any = JSON.parse('[1]'); const n = r.push(2); result = [n, r];", "guard": false, "note": "a receiver not proven an array takes method.push"}

@@ -489,102 +489,17 @@ impl<'s> Lowerer<'s> {
         (py, value)
     }
 
-    /// J87: a builtin method on a receiver PROVEN to be a list, a string or a regex, lowered to the
-    /// helper (or Python operation) that answers as the general one does for that receiver. None
-    /// when no fast path covers the call; the caller lowers it the general way.
-    pub(super) fn fast_method(
+    /// `s.indexOf(lit, ...)` and `s.slice(...)` where `s` has a hoisted UTF-16 view (`units_of`): the
+    /// form reads the view, not the receiver, so it is no row's (an optimizer's rewrite, J105-LM7).
+    fn units_method(
         &mut self,
         method: &str,
         receiver: &Py,
         args: &[Py],
-        as_statement: bool,
         call: &CallExpression<'_>,
         object: &Expression<'_>,
     ) -> Option<Py> {
-        let spread = args.iter().any(|a| a.code.starts_with('*'));
-        if spread {
-            return None;
-        }
-        // J105-LM7 (M17): the phrase's fast form, a core row guarded by the receiver's type.
-        let site = rows::RowCall {
-            phrase: rows::Phrase::Method(method, false),
-            position: if as_statement {
-                dictionary::Position::Statement
-            } else {
-                dictionary::Position::Call
-            },
-            receiver: Some(object),
-            args: &call.arguments,
-            span: call.span,
-            callee: None,
-        };
-        if let Some(py) = self.pick_fast(&site, receiver, args) {
-            return Some(py);
-        }
-        let all = |extra: &[Py]| -> String {
-            let mut codes = vec![receiver.code.clone()];
-            codes.extend(extra.iter().map(|a| a.code.clone()));
-            codes.join(", ")
-        };
-        let one_str = args.len() == 1 && args[0].is_str;
         match method {
-            "push" if receiver.is_list && !args.is_empty() => {
-                if as_statement && args.len() == 1 {
-                    // The new length is discarded, so appending is the whole effect. ADLC B3
-                    // (#27): a frozen receiver raises Node's TypeError first (`_js_frozen_write`
-                    // answers `False` otherwise); a receiver that
-                    // reading twice could change goes through the helper, which checks it.
-                    if !receiver.pure {
-                        return Some(Py::atom(format!(
-                            "_js_m_push({}, {})",
-                            receiver.code, args[0].code
-                        )));
-                    }
-                    return Some(Py::atom(format!(
-                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.append({})",
-                        receiver.code,
-                        receiver.code,
-                        receiver.at(ATOM),
-                        args[0].code
-                    )));
-                }
-                if as_statement {
-                    // J90-PF: several items: `_js_m_push`'s own `extend` of them, in order (the
-                    // receiver is read first, then each item, as JS reads them).
-                    let items: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
-                    if !receiver.pure {
-                        return Some(Py::atom(format!(
-                            "_js_m_push({}, {})",
-                            receiver.code,
-                            items.join(", ")
-                        )));
-                    }
-                    return Some(Py::atom(format!(
-                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.extend(({},))",
-                        receiver.code,
-                        receiver.code,
-                        receiver.at(ATOM),
-                        items.join(", ")
-                    )));
-                }
-                // J91-1: a list's push answers its new length, an index (`len_idx`).
-                Some(len_idx(returned(
-                    Ret::Num,
-                    format!("_js_m_push({})", all(args)),
-                )))
-            }
-            "includes" if receiver.is_list && one_str && (receiver.pure || args[0].pure) => {
-                // SameValueZero against a `str` holds for an equal `str` element and nothing else,
-                // which is what `in` tests (no runtime value but a `str` compares equal to one).
-                Some(Py::boolean(
-                    format!("{} in {}", args[0].at(CMP + 1), receiver.at(CMP + 1)),
-                    CMP,
-                ))
-            }
-            "includes" if receiver.is_str && one_str => Some(returned(
-                Ret::Bool,
-                format!("_js_str_includes({})", all(args)),
-            )),
             // J87: a hoisted UTF-16 view answers an ASCII literal needle without a lookup.
             // The helpers take any position (and any slice bound) the general way, so only the
             // receiver (and the needle) need the proof.
@@ -615,6 +530,52 @@ impl<'s> Lowerer<'s> {
                     format!("_js_units_slice({})", codes.join(", ")),
                 ))
             }
+            _ => None,
+        }
+    }
+
+    /// J87: a builtin method on a receiver PROVEN to be a list, a string or a regex, lowered to the
+    /// helper (or Python operation) that answers as the general one does for that receiver. None
+    /// when no fast path covers the call; the caller lowers it the general way.
+    pub(super) fn fast_method(
+        &mut self,
+        method: &str,
+        receiver: &Py,
+        args: &[Py],
+        as_statement: bool,
+        call: &CallExpression<'_>,
+        object: &Expression<'_>,
+    ) -> Option<Py> {
+        let spread = args.iter().any(|a| a.code.starts_with('*'));
+        if spread {
+            return None;
+        }
+        if let Some(py) = self.units_method(method, receiver, args, call, object) {
+            return Some(py);
+        }
+        // J105-LM7 (M17): the phrase's fast form, a core row guarded by the receiver's type.
+        let site = rows::RowCall {
+            phrase: rows::Phrase::Method(method, false),
+            position: if as_statement {
+                dictionary::Position::Statement
+            } else {
+                dictionary::Position::Call
+            },
+            receiver: Some(object),
+            args: &call.arguments,
+            span: call.span,
+            callee: None,
+        };
+        if let Some(py) = self.pick_fast(&site, receiver, args) {
+            return Some(py);
+        }
+        let all = |extra: &[Py]| -> String {
+            let mut codes = vec![receiver.code.clone()];
+            codes.extend(extra.iter().map(|a| a.code.clone()));
+            codes.join(", ")
+        };
+        let one_str = args.len() == 1 && args[0].is_str;
+        match method {
             "join" if receiver.is_list && args.len() <= 1 && args.iter().all(|a| a.is_str) => {
                 let separator = args.first().map_or("\",\"".to_string(), |a| a.code.clone());
                 Some(returned(
@@ -740,14 +701,6 @@ impl<'s> Lowerer<'s> {
                 Ret::Bool,
                 format!("_js_str_starts_with({})", all(args)),
             )),
-            "indexOf"
-                if receiver.is_str && !args.is_empty() && args.len() <= 2 && args[0].is_str =>
-            {
-                Some(returned(
-                    Ret::Num,
-                    format!("_js_str_index_of({})", all(args)),
-                ))
-            }
             "slice" if receiver.is_str && args.len() <= 2 => {
                 Some(returned(Ret::Str, format!("_js_str_slice({})", all(args))))
             }

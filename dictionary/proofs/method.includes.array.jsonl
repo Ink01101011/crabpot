@@ -1,0 +1,10 @@
+{"id": "found", "receiver": ["a", "b"], "args": ["b"]}
+{"id": "not-found", "receiver": ["a"], "args": ["c"]}
+{"id": "number-is-no-string", "receiver": [1, null, "2"], "args": ["1"]}
+{"id": "empty-string", "receiver": [], "args": [""]}
+{"id": "nested", "receiver": [["a"]], "args": ["a"]}
+{"id": "hole", "receiver": ["a", {"$": "hole"}], "args": ["undefined"]}
+{"id": "used", "program": "const xs = ['a']; result = [!xs.includes('a'), xs.includes('a') === true, xs.includes('b') ? 1 : 2];", "note": "the comparison is parenthesized"}
+{"id": "after-push", "program": "const xs = ['a']; const before = xs.includes('b'); xs.push('b'); result = [before, xs.includes('b')];"}
+{"id": "off-number", "receiver": [1, 2], "args": [2], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('[\"a\"]'); result = r.includes('a');", "guard": false}
