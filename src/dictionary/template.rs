@@ -23,10 +23,13 @@ pub enum Operand {
 pub enum Need {
     Nothing,
     /// The receiver is written more than once: reading it again has no effect and gives the same.
+    /// J105-LMF2: and the text tests it before the arguments, so each argument is quiet
+    /// (`lower/order.rs`), or they are bound first, where nothing assigns the receiver.
     PureReceiver,
     /// The receiver is written more than once and must be a name.
     NamedReceiver,
-    /// The operands are written in the other order: evaluating one of them has no effect.
+    /// The operands are written in the other order: neither has an effect the other can see
+    /// (J105-LMF2: both are quiet, or one is a literal or a name nothing assigns).
     EitherPure,
     /// Argument 0 is written as an ASCII string literal.
     AsciiLiteral,
@@ -44,7 +47,7 @@ pub enum Binds {
     Comparison,
 }
 
-/// One template. In `text`, `{x}` is the receiver, `{0}` the first argument, `{*}` every argument;
+/// One template. In `text`, `{x}` is the receiver, `{0}` the first argument, `{*}` the tuple of every argument;
 /// `{strip}` and `{chars}` are what `Need::StripClass` read of the regex.
 #[derive(Debug)]
 pub struct Template {
@@ -97,7 +100,7 @@ pub const TEMPLATES: &[Template] = &[
         position: Position::Statement,
         more: true,
         ..template(
-            "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend(({*},))",
+            "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend({*})",
             ARRAY,
             &[Operand::Any, Operand::Any],
             Need::PureReceiver,

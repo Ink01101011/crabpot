@@ -179,10 +179,11 @@ impl Lowerer<'_> {
             }
             return Some(self.refuse(m.span, format!("Array.prototype.{name} read as a value")));
         }
-        Some(Py {
+        let method = Py {
             pure: true,
             ..Py::atom(format!("_js_ob_array_method({})", py_str(name)))
-        })
+        };
+        Some(self.alias_of_proto(&m.object, name, method))
     }
 
     /// `[].slice.call(arguments)` (or through `Array.prototype` / an alias) in a function that owns its
@@ -205,7 +206,8 @@ impl Lowerer<'_> {
         match c.arguments.as_slice() {
             [Argument::SpreadElement(_)] => None,
             [arg] if arg.as_expression().is_some_and(|e| self.is_arguments(e)) => {
-                Some(Py::atom(format!("list({})", self.args_now())))
+                let list = Py::atom(format!("list({})", self.args_now()));
+                Some(self.alias_of_proto(&inner.object, "slice", list))
             }
             _ => None,
         }

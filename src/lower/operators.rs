@@ -37,18 +37,18 @@ impl<'s> Lowerer<'s> {
         let left = self.expr(&b.left);
         let right = self.expr(&b.right);
         // J105-BIX (owner ruling 2026-12-22, lifts J87-3): every `**` is the row `op:**`; the core
-        // row (`op.pow`) is `_js_pow`, what `**=` writes (`combine`): V8's `math::pow` bit for bit
+        // row (`op.pow`) is `_js_pow`, what `**=` writes (`compound`): V8's `math::pow` bit for bit
         // (`x ** 2` is `x * x`, `x ** 0.5` is `sqrt(x + 0)`, else the host's `pow`, as Node's
         // `std::pow`), proven on 1.8M pairs by bits (docs/compiler/bigint.md); two BigInts exactly,
         // JS's mixing TypeError. Two integer literals with an exact answer still fold (J87-3).
         let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
-        match self.pick_op("**", &operands, b.span) {
+        let row = match self.pick_op("**", &operands, b.span) {
             rows::OpPick::None => return self.refuse_operator(b),
-            rows::OpPick::Base(row) if row.helper() == "_js_pow" => {}
+            rows::OpPick::Base(row) if row.helper() == "_js_pow" => row,
             rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
                 return self.write_op(row, vec![left, right], b.span);
             }
-        }
+        };
         if let Some(value) = folded {
             return value;
         }
@@ -56,7 +56,52 @@ impl<'s> Lowerer<'s> {
         if let Some(big) = big_bitwise("_js_pow", &left, &right) {
             return big;
         }
-        combine(BinaryOperator::Exponential, left, right)
+        power_by(row, &left, &right).expect("the core's helper")
+    }
+
+    /// J105-LM5e: the value `target op= right` writes, `current` the target's value, read before `right` is evaluated:
+    /// the row the site of `target op right` chooses, in that site's spelling. (What `n **= m`
+    /// writes is not told to be a BigInt, as before the rows: `power_by`.)
+    pub(super) fn compound(
+        &mut self,
+        op: BinaryOperator,
+        current: Py,
+        right: Py,
+        a: &AssignmentExpression<'_>,
+    ) -> Py {
+        use BinaryOperator as Op;
+        let mut sites = [
+            rows::value_site(&current, None),
+            rows::value_site(&right, Some(&a.right)),
+        ];
+        let arithmetic = matches!(
+            op,
+            Op::Addition | Op::Subtraction | Op::Multiplication | Op::Division | Op::Remainder
+        );
+        if arithmetic {
+            sites = arith_sites(op, &current, &right, sites);
+        }
+        let row = match self.pick_op_site(op.as_str(), sites.into(), None, a.span) {
+            rows::OpPick::None => {
+                return self.refuse(a.span, format!("operator {}", op.as_str()));
+            }
+            pick if !arithmetic && op != Op::Exponential => {
+                return self.write_bits(op, pick, None, current, right, a.span);
+            }
+            rows::OpPick::Base(row) | rows::OpPick::Row(row) => row,
+        };
+        let value = if arithmetic {
+            arith_by(dictionary::active(), row, &current, &right)
+        } else {
+            power_by(row, &current, &right)
+        };
+        match value {
+            Some(value) => {
+                self.warn_of(row, a.span);
+                value
+            }
+            None => self.write_op(row, vec![current, right], a.span),
+        }
     }
 
     pub(super) fn binary(&mut self, b: &BinaryExpression<'_>) -> Py {
@@ -97,7 +142,8 @@ impl<'s> Lowerer<'s> {
                     };
                     match self.pick_op(op, &operands, b.span) {
                         rows::OpPick::None | rows::OpPick::Base(_) => {}
-                        rows::OpPick::Row(row) if !negate && row.id == "op.loose-eq.null" => {}
+                        rows::OpPick::Row(row)
+                            if matches!(&*row.id, "op.loose-eq.null" | "op.loose-ne.null") => {}
                         rows::OpPick::Row(row) => {
                             let lit = self.expr(literal);
                             let both = if left_first {
@@ -108,7 +154,21 @@ impl<'s> Lowerer<'s> {
                             return self.write_op(row, both, b.span);
                         }
                     }
-                    return match self.pick_nullish(&value, other, b.span) {
+                    // `x != null` is `not` of the `op:==` row, unless a row of `op:!=` says something else.
+                    let own = match negate.then(|| self.pick_nullish("!=", &value, other, b.span)) {
+                        Some(rows::OpPick::Row(row))
+                            if !rows::negation_of(row, "_js_is_nullish") =>
+                        {
+                            Some(row)
+                        }
+                        _ => None,
+                    };
+                    let negate = negate && own.is_none();
+                    let pick = match own {
+                        Some(row) => rows::OpPick::Row(row),
+                        None => self.pick_nullish("==", &value, other, b.span),
+                    };
+                    return match pick {
                         rows::OpPick::None => {
                             self.refuse(b.span, "loose equality other than == null")
                         }
@@ -154,7 +214,11 @@ impl<'s> Lowerer<'s> {
                     rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
                         let (l, r) = (settled(left.clone()), settled(right.clone()));
                         let value = self.write_op(row, vec![l, r], b.span);
-                        self.usual_order(b.operator.as_str(), &left, &right, value)
+                        if row.is_cores_own() {
+                            self.usual_order(b.operator.as_str(), &left, &right, value)
+                        } else {
+                            value
+                        }
                     }
                 }
             }
@@ -212,31 +276,49 @@ impl<'s> Lowerer<'s> {
     /// general row's answer its facts: a number (J88-2, J89-4a), an int in Int32 range of `&`, `|` and `^`, an
     /// index of `>>>` (J103-U6, B4).
     fn bitwise(&mut self, b: &BinaryExpression<'_>) -> Py {
-        use BinaryOperator as Op;
         let left = self.expr(&b.left);
         let right = self.expr(&b.right);
         let sites = rows::operand_sites(&left, &right, b);
-        let row = match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
-            rows::OpPick::None => return self.refuse_operator(b),
-            rows::OpPick::Row(row) => return self.write_big(row, left, right, b.span),
+        match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
+            rows::OpPick::None => self.refuse_operator(b),
+            pick => self.write_bits(b.operator, pick, fold_bits(b), left, right, b.span),
+        }
+    }
+
+    /// The site of the bitwise operator `op` as the row picked says it (`folded`: the answer for two literals).
+    fn write_bits(
+        &mut self,
+        op: BinaryOperator,
+        pick: rows::OpPick,
+        folded: Option<Py>,
+        left: Py,
+        right: Py,
+        span: Span,
+    ) -> Py {
+        use BinaryOperator as Op;
+        let row = match pick {
+            rows::OpPick::None => {
+                return self.refuse(span, format!("operator {}", op.as_str()));
+            }
+            rows::OpPick::Row(row) => return self.write_big(row, left, right, span),
             rows::OpPick::Base(row) => row,
         };
         let whole = matches!(row.helper(), "_js_band" | "_js_bor" | "_js_bxor");
         if !whole && !matches!(row.helper(), "_js_shl" | "_js_sar" | "_js_ushr") {
-            return self.write_op(row, vec![left, right], b.span);
+            return self.write_op(row, vec![left, right], span);
         }
         // J103-U6 (B4): one operand proven a BigInt: the BigInt operator, or its TypeError, so the row of two BigInts
         // writes it. An optimistic operand is taken for one, but not by a shift (it keeps its J88-2 lowering and fact).
         let optimistic = left.top || right.top;
         let big = if optimistic {
-            !matches!(b.operator, Op::ShiftLeft | Op::ShiftRight)
+            !matches!(op, Op::ShiftLeft | Op::ShiftRight)
         } else {
             left.is_bigint || right.is_bigint
         };
-        if big && let Some(row) = rows::bigint_row(b.operator.as_str()) {
-            return self.write_big(row, left, right, b.span);
+        if big && let Some(row) = rows::bigint_row(op.as_str()) {
+            return self.write_big(row, left, right, span);
         }
-        if let Some(folded) = fold_bits(b) {
+        if let Some(folded) = folded {
             return folded;
         }
         let code = format!("{}({}, {})", row.helper(), left.code, right.code);
@@ -284,6 +366,7 @@ impl<'s> Lowerer<'s> {
             // J105-LM5c: the row says how its helper takes the right operand (`bind`).
             rows::OpPick::Row(row) => {
                 let right = row.bind.iter().map(|word| Py::atom(word.clone()));
+                let value = self.alias_after(id, value);
                 let operands = std::iter::once(settled(value)).chain(right).collect();
                 self.write_op(row, operands, b.span)
             }
@@ -406,8 +489,11 @@ impl<'s> Lowerer<'s> {
                     } else {
                         value.code.clone()
                     };
-                    if negate && test == "{} is _JS_UNDEFINED" {
-                        return Py::boolean(format!("{operand} is not _JS_UNDEFINED"), CMP);
+                    if test == "{} is _JS_UNDEFINED" {
+                        let sentinel = Py::atom("_JS_UNDEFINED");
+                        let py = if negate { "is not" } else { "is" };
+                        let py = rows::identity(py, &value, &sentinel);
+                        return Py::boolean(format!("{operand} {py} _JS_UNDEFINED"), CMP);
                     }
                     let code = test.replace("{}", &operand);
                     return if negate {
@@ -456,7 +542,7 @@ impl<'s> Lowerer<'s> {
     }
 
     /// The row of `===` / `!==` for two lowered operands (J105-LM5b, M22), and whether its answer is to be
-    /// negated: `a !== b` is `!(a === b)`, so where no `op:!==` row holds the `op:===` one answers.
+    /// negated: `a !== b` is `!(a === b)`, so where only `op:!==`'s own `not` row holds the `op:===` one answers.
     fn pick_strict(
         &mut self,
         operands: &[(&Py, Option<&Expression<'_>>)],
@@ -464,12 +550,13 @@ impl<'s> Lowerer<'s> {
         span: Span,
     ) -> (rows::OpPick, bool) {
         if negate {
-            match self.pick_op("!==", operands, span) {
+            match self.pick_strict_op("!==", operands, span) {
                 rows::OpPick::None => {}
+                rows::OpPick::Base(row) if rows::negation_of(row, "_js_strict_eq") => {}
                 row => return (row, false),
             }
         }
-        (self.pick_op("===", operands, span), negate)
+        (self.pick_strict_op("===", operands, span), negate)
     }
 
     fn strict_eq_parts(
@@ -488,20 +575,18 @@ impl<'s> Lowerer<'s> {
                 is_null: true,
                 ..Py::atom("None")
             }),
-            Expression::Identifier(id)
-                if id.name == "undefined" && self.names_global("undefined") =>
-            {
-                Some(Py {
-                    is_undef: true,
-                    ..Py::atom("_JS_UNDEFINED")
-                })
-            }
+            Expression::Identifier(id) if self.is_undefined(id) => Some(Py {
+                is_undef: true,
+                ..Py::atom("_JS_UNDEFINED")
+            }),
             _ => None,
         };
         if let Some(sentinel) = literal(right) {
             return self.write_strict([(l, left), (sentinel, Some(right))], negate, span);
         }
+        // `null === "a"`, two literals: the string's row holds as written, and answers.
         if let Some(e) = left
+            && !matches!(strip(right), Expression::StringLiteral(_))
             && let Some(sentinel) = literal(e)
         {
             return self.write_strict([(r, Some(right)), (sentinel, Some(e))], negate, span);
@@ -532,17 +617,13 @@ impl<'s> Lowerer<'s> {
                     },
                 );
             }
-            // The lowering's own text for the core's general row. Against a string, Python `==` is already
-            // exact: it never equates a str with anything that is not a str (a `binop` row needs both
-            // operands proven). Two numbers one of which is not proven a double, and two bools (J87),
-            // compare by value in both languages, through `_js_num`.
+            // The lowering's own text for the core's general row. Two numbers one of which is not proven a
+            // double compare by value in both languages, through `_js_num`.
             rows::OpPick::Base(row)
                 if row.helper() == "_js_strict_eq"
-                    && (l.is_str
-                        || r.is_str
-                        || (l.is_num && r.is_num)
-                        || (l.is_bool && r.is_bool)) =>
+                    && (l.is_str || r.is_str || (l.is_num && r.is_num)) =>
             {
+                // A string still optimistic (`never() === x`) proves nothing to a row (dictionary.md 3).
                 let (l, r) = if l.is_str || r.is_str {
                     (l, r)
                 } else {
@@ -572,6 +653,20 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// Whether the right side of a logical operator is no thunk.
+    /// ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
+    /// lambda binds the lambda's own scope. It stays inline, in a conditional expression
+    /// (Python evaluates the test first, then only the branch taken).
+    /// J105-EX1: only where a walrus binds this function's scope; elsewhere the right side is
+    /// the thunk it always was (a member write there needs no walrus, a name's refuses).
+    /// J105-AS1: a right side that awaits in a package-mode async body stays inline too (a
+    /// `yield` in a lambda would make the lambda a generator).
+    pub(super) fn stays_inline(&self, right: &Expression<'_>) -> bool {
+        (has_assign(right) && self.walrus_ok())
+            || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
+                && word_count(&self.code_text(right.span()), "await") > 0)
+    }
+
     pub(super) fn logical(&mut self, l: &LogicalExpression<'_>) -> Py {
         let exit = std::mem::take(&mut self.exit_now);
         let typed = std::mem::take(&mut self.exit_typed_now);
@@ -591,16 +686,20 @@ impl<'s> Lowerer<'s> {
             }
             LogicalOperator::Coalesce => self.length_ok = false,
         }
-        // ADLC B3 (#27): a right side that assigns (`f && (x ??= g())`) is not a thunk: `:=` in a
-        // lambda binds the lambda's own scope. It stays inline, in a conditional expression
-        // (Python evaluates the test first, then only the branch taken).
-        // J105-EX1: only where a walrus binds this function's scope; elsewhere the right side is
-        // the thunk it always was (a member write there needs no walrus, a name's refuses).
-        // J105-AS1: a right side that awaits in a package-mode async body stays inline too (a
-        // `yield` in a lambda would make the lambda a generator).
-        let inline = (has_assign(&l.right) && self.walrus_ok())
-            || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
-                && word_count(&self.code_text(l.right.span()), "await") > 0);
+        let core = match l.operator {
+            LogicalOperator::And => "_js_and",
+            LogicalOperator::Or => "_js_or",
+            LogicalOperator::Coalesce => "_js_coalesce",
+        };
+        let js = l.operator.as_str();
+        // J105-LM5d: `&&` and `||` test their left operand: the core's helpers do so with `_js_truthy`, so any other
+        // `op:truthy` row is written inline (and refused below where no walrus can hold the value).
+        let truth = (l.operator != LogicalOperator::Coalesce)
+            .then(|| self.truth_row(&left, Some(&l.left), l.left.span()))
+            .flatten();
+        // A host's row of the operator itself needs the right operand as a function (below).
+        let own_test = truth.is_some() && rows::all_core(js) && self.walrus_ok();
+        let inline = own_test || self.stays_inline(&l.right);
         if !inline {
             self.open_thunk();
         }
@@ -622,12 +721,6 @@ impl<'s> Lowerer<'s> {
         // J105-LM5b (M22): the operator's row. The forms below (Python's `and` / `or`, a test kept inline, the
         // helper's `_value` twin for a right side with no effect) are the lowering's own text for the core's
         // row; any other row is written as itself, its right operand a function of no arguments.
-        let core = match l.operator {
-            LogicalOperator::And => "_js_and",
-            LogicalOperator::Or => "_js_or",
-            LogicalOperator::Coalesce => "_js_coalesce",
-        };
-        let js = l.operator.as_str();
         let operands = [(&left, Some(&l.left)), (&right, Some(&l.right))];
         let helper = match self.pick_op(js, &operands, l.span) {
             rows::OpPick::None => return self.refuse(l.span, format!("operator {js}")),
@@ -647,18 +740,33 @@ impl<'s> Lowerer<'s> {
         // J105-EX1: two proven booleans keep Python's own `and` / `or` (it evaluates the right side
         // only where JS does, so a write there stays inline too).
         let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
-        if inline && self.walrus_ok() && !both_bool {
+        if let Some(row) = truth
+            && !own_test
+        {
+            let construct = format!(
+                "operator {js} (its test is the row {}, which cannot be written inline here)",
+                row.id
+            );
+            return self.refuse(l.span, construct);
+        }
+        if inline && self.walrus_ok() && (!both_bool || truth.is_some()) {
             self.hot_tmp += 1;
             let holder = format!("_js_u{}", self.hot_tmp);
+            let held = Py {
+                code: format!("{holder} := {}", left.code),
+                ..left.clone()
+            };
+            let test = match truth {
+                Some(row) => self.write_op(row, vec![held], l.left.span()).at(OR),
+                None => format!("_js_truthy({})", held.code),
+            };
             let code = match l.operator {
-                LogicalOperator::And => format!(
-                    "({} if _js_truthy({holder} := {}) else {holder})",
-                    right.code, left.code
-                ),
-                LogicalOperator::Or => format!(
-                    "({holder} if _js_truthy({holder} := {}) else {})",
-                    left.code, right.code
-                ),
+                LogicalOperator::And => {
+                    format!("({} if {test} else {holder})", right.code)
+                }
+                LogicalOperator::Or => {
+                    format!("({holder} if {test} else {})", right.code)
+                }
                 LogicalOperator::Coalesce => format!(
                     "({holder} if not _js_is_nullish({holder} := {}) else {})",
                     left.code, right.code
@@ -715,17 +823,31 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// J105-OP1: ToBoolean of a tested value (`op:truthy`). The operator's unguarded row is the
-    /// lowering's own code (`truthy`: a proven boolean, string or number named once natively, else
-    /// `_js_truthy`), so today's text stays; a more specific row (a host override) is written by
-    /// the dictionary, and a `refuse` row refuses the test.
+    /// J105-LM5d: the one reader of the `op:truthy` row (ToBoolean), for every site that tests `value`. `None`:
+    /// the core's own row holds, and the site keeps its text for it (`_js_truthy`, or a native test). Any other row
+    /// (another helper, a host's guarded one, a `refuse`) is for the site to write with `write_op`.
+    pub(super) fn truth_row(
+        &mut self,
+        value: &Py,
+        e: Option<&Expression<'_>>,
+        span: Span,
+    ) -> Option<&'static Meaning> {
+        match self.pick_op("truthy", &[(value, e)], span) {
+            rows::OpPick::None => None,
+            rows::OpPick::Base(row) => (row.helper() != "_js_truthy").then_some(row),
+            rows::OpPick::Row(row) => Some(row),
+        }
+    }
+
+    /// J105-OP1: ToBoolean of a tested value as a Python bool: `truth_row`'s row, or the core's (`truthy`: a
+    /// proven boolean, string or number named once natively, else `_js_truthy`).
     pub(super) fn truthy(&mut self, value: Py, e: &Expression<'_>) -> Py {
-        match self.pick_op("truthy", &[(&value, Some(e))], e.span()) {
-            rows::OpPick::None | rows::OpPick::Base(_) => match self.usual_truthy(&value) {
+        match self.truth_row(&value, Some(e), e.span()) {
+            None => match self.usual_truthy(&value) {
                 Some(test) => test,
                 None => truthy(value),
             },
-            rows::OpPick::Row(row) => self.write_op(row, vec![value], e.span()),
+            Some(row) => self.write_op(row, vec![value], e.span()),
         }
     }
 
@@ -735,8 +857,20 @@ impl<'s> Lowerer<'s> {
             UnaryOperator::LogicalNot => {
                 self.allow_async_read(&u.argument);
                 let value = self.peek(&u.argument);
-                let value = self.truthy(value, &u.argument);
-                Py::boolean(format!("not {}", value.at(NOT)), NOT)
+                // J105-LM5d: `!x` is `not` of the tested value (the `op:truthy` row's say), unless a row of `op:!`
+                // says something else.
+                match self.pick_op("!", &[(&value, Some(&u.argument))], u.span) {
+                    rows::OpPick::None => self.refuse(u.span, "operator !"),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row)
+                        if !rows::negation_of(row, "_js_truthy") =>
+                    {
+                        self.write_op(row, vec![value], u.span)
+                    }
+                    _ => {
+                        let value = self.truthy(value, &u.argument);
+                        Py::boolean(format!("not {}", value.at(NOT)), NOT)
+                    }
+                }
             }
             UnaryOperator::UnaryNegation => {
                 // J86: only a non-zero literal is negated in place; anything else may be 0 (whose
@@ -929,18 +1063,22 @@ pub(super) fn js_num(value: Py) -> Py {
     }
 }
 
-/// `left <op> right` for `+ - * / %` of a compound assignment (`a op= b`), from lowered operands: the core's own
-/// row, as the site of `a op b` chooses it. (No row of a host's is asked: J105-LM10, dictionary.md 5.4e.)
-pub(super) fn arith(op: BinaryOperator, left: Py, right: Py) -> Py {
-    let sites = [
-        rows::operand_site(&left, None),
-        rows::operand_site(&right, None),
-    ];
-    let sites = arith_sites(op, &left, &right, sites);
-    let core = dictionary::core();
-    rows::row_of(core, op.as_str(), sites.into())
-        .and_then(|row| arith_by(core, row, &left, &right))
-        .expect("the core has a row of each arithmetic operator, in the number model's words")
+/// `left ** right` as the row `row` says it, with the facts of Number::exponentiate (NaN, the infinities, -0 and a
+/// negative base as JS has them; two BigInts exactly); `None` where its helper is not the core's.
+fn power_by(row: &Meaning, left: &Py, right: &Py) -> Option<Py> {
+    if row.status != Status::Verified || row.helper() != "_js_pow" {
+        return None;
+    }
+    let value = Py {
+        is_num: left.is_num && right.is_num,
+        is_double: true,
+        ..Py::atom(format!("_js_pow({}, {})", left.code, right.code))
+    };
+    Some(if left.top || right.top {
+        value.with_fact(None)
+    } else {
+        value
+    })
 }
 
 /// Both operands are proven numbers a double holds, neither optimistic, and one is a proven float: Python's

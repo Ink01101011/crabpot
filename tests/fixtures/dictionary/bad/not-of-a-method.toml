@@ -1,0 +1,13 @@
+# Fixture of src/dictionary.rs: emit = not on a method row
+
+[[meaning]]
+id      = "method.includes"
+js      = ".includes"
+emit    = "not"
+py      = "_js_round"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.includes.jsonl"
+status  = "verified"
+why     = "not at a site that is no operator, or whose answer is no boolean"

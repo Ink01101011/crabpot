@@ -27,6 +27,7 @@
 {"id": "buffer-view-value", "canon": "[\"01020102\",\"0009080908\"]"}
 {"id": "buffer-offset-error", "canon": "throw(\"RangeError\",\"The value of \\\"end\\\" is out of range. It must be >= 0 && <= 4. Received 5\")"}
 {"id": "buffer-empty-value", "canon": "throw(\"TypeError\",\"The argument 'value' is invalid. Received <Buffer >\")"}
+{"id": "length-error-first", "canon": "[\"RangeErrorRangeError\",0,[0,0]]"}
 {"id": "gen.recv.0", "canon": "[undefined,undefined,undefined]"}
 {"id": "gen.recv.1", "canon": "[]"}
 {"id": "gen.recv.2", "canon": "[undefined]"}

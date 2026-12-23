@@ -1,0 +1,16 @@
+includes_reassign_recv [false,["b"]]
+includes_reassign_recv2 true
+includes_module_recv [false,true]
+includes_arg_mutates true
+inc_arg_pure_recv_ternary [true,"b"]
+inc_concat_recv true
+inc_filter_recv true
+inc_let_recv [false,["a"],["b"]]
+inc_let_tmpl false
+inc_const_recv_call [true,true]
+inc_both_names [true,false]
+inc_param_never_assigned [true,true]
+inc_param_assigned [true,true]
+inc_recv_throws ["TypeError",[]]
+inc_loop_reassign [true,true]
+nan_includes [true,true,false,true]

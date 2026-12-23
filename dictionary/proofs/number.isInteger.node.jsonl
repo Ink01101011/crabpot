@@ -13,6 +13,7 @@
 {"id": "null", "canon": "false"}
 {"id": "array", "canon": "false"}
 {"id": "bigint", "canon": "false"}
+{"id": "element-getter-once", "canon": "[false,1]"}
 {"id": "gen.arg0.0", "canon": "true"}
 {"id": "gen.arg0.1", "canon": "true"}
 {"id": "gen.arg0.2", "canon": "false"}

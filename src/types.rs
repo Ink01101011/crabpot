@@ -539,6 +539,9 @@ pub struct Assume {
     /// function made in a loop that reads one cannot bind its value (`lower.rs`, `loop_binds`).
     /// Only grows.
     pub catch_writes: BTreeSet<String>,
+    /// J105-LM5e: the bindings (a module `let` too) a nested function assigns: any call, getter or conversion may
+    /// rebind them (`lower/temps.rs`, `hold_member`). Only grows.
+    pub closure_writes: BTreeSet<Key>,
     /// J105-FX3: bindings some assignment binds to a number not proven an int (a native float sum
     /// may be integral: `1.0`), whatever else the binding holds (`let r: unknown = undefined; ...
     /// r = z + z`). A read of one where a Python caller reads it as it stands (a `return`, an
@@ -548,6 +551,10 @@ pub struct Assume {
     /// callee): a caller the type checker does not hold to their parameters may call them with
     /// fewer or more arguments. Only grows.
     pub fn_values: BTreeSet<String>,
+    /// J105-LM7c: the method names of the module's function-local classes (`lower/local_class.rs`): a
+    /// function lowered before the one that declares the class may be handed an instance too.
+    /// Only grows.
+    pub local_methods: BTreeSet<String>,
     /// J105-ASX: where (span start) the first module-level statement with a top-level `await`
     /// starts, in package mode: from there to the module's end the body is one async evaluation
     /// (`lower.rs`, `tla_block`). Only moves earlier.
@@ -588,10 +595,14 @@ pub struct Observed {
     pub cells: BTreeSet<u32>,
     /// J105-SCX: see `Assume`.
     pub catch_writes: BTreeSet<String>,
+    /// J105-LM5e: see `Assume`.
+    pub closure_writes: BTreeSet<Key>,
     /// J105-FX3: see `Assume`.
     pub maybe_float: BTreeSet<Key>,
     /// J105-FMX: see `Assume`.
     pub fn_values: BTreeSet<String>,
+    /// J105-LM7c: see `Assume`.
+    pub local_methods: BTreeSet<String>,
     /// J105-ASX: see `Assume`.
     pub tla_seen: Option<u32>,
 }
@@ -687,10 +698,14 @@ impl Observed {
         cells.extend(self.cells.iter().copied());
         let mut catch_writes = assume.catch_writes.clone();
         catch_writes.extend(self.catch_writes.iter().cloned());
+        let mut closure_writes = assume.closure_writes.clone();
+        closure_writes.extend(self.closure_writes.iter().cloned());
         let mut maybe_float = assume.maybe_float.clone();
         maybe_float.extend(self.maybe_float.iter().cloned());
         let mut fn_values = assume.fn_values.clone();
         fn_values.extend(self.fn_values.iter().cloned());
+        let mut local_methods = assume.local_methods.clone();
+        local_methods.extend(self.local_methods.iter().cloned());
         Assume {
             facts,
             wrapped,
@@ -707,8 +722,10 @@ impl Observed {
             twins,
             cells,
             catch_writes,
+            closure_writes,
             maybe_float,
             fn_values,
+            local_methods,
             tla_from: match (assume.tla_from, self.tla_seen) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),

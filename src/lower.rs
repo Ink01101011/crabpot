@@ -25,6 +25,8 @@ mod local_class;
 use local_class::local_class_binding;
 // J105-G1B (row 3): an array literal with a hole.
 mod array_holes;
+// J105-LMF4: a module-level `const` alias of a builtin, read in its dead zone.
+mod alias_tdz;
 // J105-G1B (row 1): `Array.prototype`'s methods read as values.
 mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
@@ -46,7 +48,9 @@ mod literals;
 mod loops;
 mod members;
 mod module;
+mod object_methods;
 mod operators;
+mod order;
 mod own_answers;
 mod patterns;
 mod reflect;
@@ -88,12 +92,15 @@ use members::*;
 pub use module::module_lets;
 use module::*;
 use operators::*;
+use order::*;
 pub use regex::translate_regex;
 pub(crate) use regex::{ascii_pattern, group_depth, has_bad_control_escape};
 use scope::*;
 use text::*;
 
-use temps::{Place, combine, compound_op, is_logical, place, simple_place};
+use temps::{
+    LogicalRight, Place, compound_op, is_logical, kept_or, place, simple_place, writes_when,
+};
 
 /// One refusal: where, and what construct.
 pub struct Refusal {
@@ -457,6 +464,10 @@ pub struct ModuleCtx {
     pub esm: crate::esm::Desugar,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
+    /// J105-LM7c: builtin method names an object of some compiled module declares itself (a
+    /// literal's property, `o.m = f`) and a call of which the builtin would answer wrongly for it
+    /// (`object_methods.rs`). Filled by the lowering passes; only grows.
+    pub object_methods: HashSet<String>,
     /// J105-SY1 (row 5): the generator methods (`*m() {}`) of any class in any compiled module,
     /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
     /// an array spread), whatever its receiver.
@@ -901,6 +912,10 @@ pub struct Lowerer<'s> {
     builtin_aliases: HashMap<Binding, String>,
     /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
     module_builtin_inits: HashMap<String, String>,
+    /// J105-LMF4: for each of those aliases, the source ranges that may run in its dead zone (`alias_tdz.rs`).
+    alias_dead_zones: HashMap<String, Vec<Span>>,
+    /// J105-LMF4: the aliases some site reads there (for `_JS_TDZ_NAMES`).
+    early_alias_reads: BTreeSet<String>,
     /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through
     /// (`builtin_values.rs`), and the span starts of those `Array.prototype` initializers.
     array_proto_aliases: HashSet<String>,
@@ -965,6 +980,13 @@ pub struct Lowerer<'s> {
     /// and how it binds each local name (`reflect.rs`).
     pub reflect_sites: Vec<crate::reflect::Site>,
     pub reflect_binds: crate::reflect::Binds,
+    /// J105-LM7c (`object_methods.rs`): the builtin method names an object of this module declares
+    /// itself, and those a call here would answer differently for such an object.
+    pub object_names: HashSet<String>,
+    pub object_asks: HashSet<String>,
+    /// J105-LM7c: the parameters whose defaults are being lowered: their UTF-16 views are not
+    /// written yet (`param_defaults`, `units_of`).
+    viewless: Vec<Binding>,
     /// J105-MA3: each module-level `let` of another compiled module this one imports: (the
     /// declaring module's path, its source name, the import's span).
     pub let_imports: Vec<(String, String, Span)>,
@@ -1319,6 +1341,11 @@ pub struct Lowerer<'s> {
     hot_tmp: usize,
     /// J105-LM8b: the temporaries of `own_answers.rs` (`_js_usual1`, ...), counted apart so that no other text moves.
     usual_tmp: usize,
+    /// J105-LMF2: the same for the values a statement binds before its fast form (`bound_item`).
+    item_tmp: usize,
+    /// J105-LMF2: the name a `push` template's items are bound to and their text, evaluated before the
+    /// template's: the statement takes it (`expr_statement`) and writes the binding first.
+    item_first: Option<(String, String)>,
     /// J105-CFX2: each declaration-head for-of line written with `_js_for_of`, mapped to the same
     /// line without it. A guarded entry whose body differs from its typed body only there (the
     /// typed body proves the operand iterates) is still one body (J90-P2): the wrapped one, right

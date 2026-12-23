@@ -43,7 +43,10 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 fn compiled() -> crabpot::Compiled {
-    let source = include_str!("fixtures/j94_4p_probe.ts");
+    compiled_from(include_str!("fixtures/j94_4p_probe.ts"))
+}
+
+fn compiled_from(source: &str) -> crabpot::Compiled {
     let options = crabpot::Options {
         runtime_module: Some("._crabpot_runtime".to_string()),
         ..crabpot::Options::default()
@@ -143,15 +146,16 @@ for i in list(range(5000)) + [2**52, 2**52 - 1]:
 print("checked", checked, "bad", bad)
 "#;
 
+/// J105-LMF2: a `push` item that runs code is bound on the line before.
 #[test]
 fn j94_4p_fast_forms_are_written_where_their_facts_hold() {
     let code = compiled().code;
     for taken in [
         // 5: a plain module object by a for-of code point (no prototype test), by a proven key.
-        "out.append(_js_coalesce(_TABLE.get(ch, _JS_UNDEFINED), lambda: \"-\" + ch))",
+        " = _js_coalesce(_TABLE.get(ch, _JS_UNDEFINED), lambda: \"-\" + ch)\n",
         "_TABLE.get(k, _JS_UNDEFINED) if k not in _JS_OBJECT_PROTO_NAMES else _js_get(_TABLE, k)",
         // 1 and 3: the split's elements are `str`s.
-        "out.extend((_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), line.lstrip(\" \\t.\"), line.rstrip(\" \\t\"),))",
+        " = (_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), line.lstrip(\" \\t.\"), line.rstrip(\" \\t\"),)\n",
         // 2.
         "    return _js_split_len(s, sep)\n",
         // 4: the guarded append (a code point, a name) and the plain one (a safe end).
@@ -168,7 +172,7 @@ fn j94_4p_fast_forms_are_written_where_their_facts_hold() {
     for general in [
         // The opaque twins and the guarded entries keep the general forms.
         "_js_coalesce_value(_js_get(_TABLE, _opaque(k)), \"none\")",
-        "out.extend((_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_1), \"\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"\"),))",
+        " = (_js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"|\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_1), \"\"), _js_m_replace(line, _js_regexp_fresh(_JS_REP_0), \"\"),)\n",
         "    return _js_len(_opaque(_js_m_split(s, sep)))\n",
         "joined = _opaque(_js_add(joined, tail))",
         "    return _js_len(_opaque([*_js_spread_list(s, \"s\", False)]))\n",
@@ -183,6 +187,21 @@ fn j94_4p_probe_answers_like_node_interpreted() {
     let dir = scratch("j94-4p-py");
     package(&dir, &compiled());
     assert_eq!(run(DRIVER, &dir), format!("{NODE_PROBE}True\n"));
+}
+
+/// `x.split(sep).length` of a value that may be no string, against Node (J105-LMF4): an object's own, inherited or
+/// computed `split` is called and its list counted. (`GENERAL` compares the fused helper with the two it stands
+/// for, so a fact both get wrong passes there. An own `split` that answers no list is not here: J105-LMR3 B1.)
+#[test]
+fn j94_4p_split_length_of_an_object_answers_like_node() {
+    let dir = scratch("j94-4p-receivers");
+    let module = compiled_from(include_str!("fixtures/j94_4p_split_receivers.ts"));
+    // J105-LM8: `x` may be an object with a `split` of its own, whose answer is not claimed a list.
+    assert!(module.code.contains("_js_len(_js_m_split(x, sep))"));
+    package(&dir, &module);
+    let driver = DRIVER.replace("r._js_json_stringify(m.probe())", "m.probe()");
+    let node = include_str!("fixtures/j94_4p_split_receivers.node.txt");
+    assert_eq!(run(&driver, &dir), format!("{node}True\n"));
 }
 
 #[test]

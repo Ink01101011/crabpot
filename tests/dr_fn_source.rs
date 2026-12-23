@@ -249,6 +249,8 @@ fn strip_as_node() {
 /// `values()` of one are walked through `_js_spread_list` / `_js_for_of`); regenerated with `generate_code_hashes`.
 /// J105-LM8 (BigInt answers) moved `dr/t13_callbacks.ts`: the difference of two unproven operands
 /// may be a BigInt, so `+` and `<` on it are the general helpers; regenerated with `generate_code_hashes`.
+/// Merge of feat/lm 86a210f7 into J105-LM8b: regenerated with `generate_code_hashes` (both sides' lines together;
+/// an answer that is a boolean, a number or an array unless it is an own method's is told in line in a loop).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

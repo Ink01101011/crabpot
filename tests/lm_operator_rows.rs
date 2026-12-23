@@ -330,14 +330,39 @@ fn strict_equality_is_its_row() {
             "\"_js_loose_eq\"",
             "not _js_loose_eq(x, y)",
         ),
-        // One proven string: the lowering's own text for the core's general row, and for no other.
+        // J105-LM5d: one proven string, on either side: written in the source's order.
         (
             "\"a\" === x",
-            "op.strict-eq",
+            "op.strict-eq.string",
             "\"a\" == x",
-            "\"_js_strict_eq\"",
-            "\"_js_loose_eq\"",
+            "emit    = \"binop\"\npy      = \"==\"",
+            "py      = \"_js_loose_eq\"",
             "_js_loose_eq(\"a\", x)",
+        ),
+        (
+            "x !== \"a\"",
+            "op.strict-ne.string",
+            "x != \"a\"",
+            "emit    = \"binop\"\npy      = \"!=\"",
+            "py      = \"_js_loose_ne\"",
+            "_js_loose_ne(x, \"a\")",
+        ),
+        // J105-LM5d: two proven booleans.
+        (
+            "(x === null) === !y",
+            "op.strict-eq.same-boolean",
+            "(x is None) == (not _js_truthy(y))",
+            "emit    = \"binop\"\npy      = \"==\"",
+            "py      = \"_js_loose_eq\"",
+            "_js_loose_eq(x is None, not _js_truthy(y))",
+        ),
+        (
+            "!x !== (y === null)",
+            "op.strict-ne.same-boolean",
+            "(not _js_truthy(x)) != (y is None)",
+            "emit    = \"binop\"\npy      = \"!=\"",
+            "py      = \"_js_loose_ne\"",
+            "_js_loose_ne(not _js_truthy(x), y is None)",
         ),
         (
             "x === null",
@@ -463,7 +488,10 @@ fn a_switch_asks_the_rows_of_strict_equality() {
 #[test]
 fn a_refused_strict_equality_refuses_its_sites() {
     for (id, bodies) in [
-        ("op.strict-eq", &["x === y", "x !== y", "x === \"a\""][..]),
+        ("op.strict-eq", &["x === y", "x !== y"][..]),
+        ("op.strict-eq.string", &["x === \"a\"", "\"a\" === x"]),
+        ("op.strict-ne", &["x !== y"]),
+        ("op.strict-ne.string", &["x !== \"a\"", "\"a\" !== x"]),
         ("op.strict-eq.null", &["x === null", "null === x"]),
         ("op.strict-ne.undefined", &["x !== undefined"]),
         (

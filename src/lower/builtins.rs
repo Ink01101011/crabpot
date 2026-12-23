@@ -44,6 +44,8 @@ impl<'s> Lowerer<'s> {
     /// gives `n` copies of `v`, never a hole; any other `n` is the one-element array `[n]`, filled:
     /// `[v]`. `new Array(n)` alone is `array_holey`. J105-LM9 (M30): the fused phrase of two rows
     /// (`method.fill` over `array_of_length`'s), so it stands only where both would answer.
+    /// J105-LMF2: Node's RangeError comes before `v` is evaluated, so where `v` is not quiet and `n`
+    /// is not written as a length, the two calls are written one inside the other.
     pub(super) fn array_filled(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
             return None;
@@ -67,15 +69,24 @@ impl<'s> Lowerer<'s> {
         else {
             return None;
         };
+        let is_length = matches!(strip(length), Expression::NumericLiteral(n)
+            if n.value.fract() == 0.0 && n.value <= f64::from(u32::MAX));
         let length = self.expr(length);
         let value = self.expr(value);
         self.rows.chose(m.object.span(), array);
         self.rows.chose(c.span, fill);
-        Some(Py {
+        let filled = if !is_length && !quiet(&value) {
+            let (array, fill) = (array.helper(), fill.helper());
+            format!("{fill}({array}({}), {})", length.code, value.code)
+        } else {
+            format!("_js_array_filled({}, {})", length.code, value.code)
+        };
+        let filled = Py {
             is_list: true,
             pure: false,
-            ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
-        })
+            ..Py::atom(filled)
+        };
+        Some(self.alias_of_callee(callee, filled))
     }
 
     /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
@@ -609,9 +620,14 @@ impl<'s> Lowerer<'s> {
         if arrow.r#async || arrow.params.items.len() != 1 || arrow.params.rest.is_some() {
             return None;
         }
+        // J105-LMF2: a default is part of the test (`(x = 5) => Number.isInteger(x)` holds of a
+        // missing element), and a parameter named `Number` is not the global.
         let BindingPattern::BindingIdentifier(param) = &arrow.params.items[0].pattern else {
             return None;
         };
+        if arrow.params.items[0].initializer.is_some() || param.name == "Number" {
+            return None;
+        }
         let is_param = |e: &Expression<'_>| matches!(strip(e), Expression::Identifier(id) if id.name == param.name);
         let body = arrow.body.as_expression()?;
         match strip(body) {
@@ -648,9 +664,12 @@ impl<'s> Lowerer<'s> {
                         if u.operator == UnaryOperator::Typeof && is_param(&u.argument))
                 };
                 let string = |e: &Expression<'_>| matches!(strip(e), Expression::StringLiteral(s) if s.value == "string");
-                ((typeof_param(&b.left) && string(&b.right))
-                    || (string(&b.left) && typeof_param(&b.right)))
-                .then_some("string")
+                let test = (typeof_param(&b.left) && string(&b.right))
+                    || (string(&b.left) && typeof_param(&b.right));
+                // J105-LM5d (LMR2 m1): the helper stands for the core's rows of `typeof` and of the comparison. With
+                // another row of either (a host's, a `refuse`) the test is lowered as written, and asks them.
+                (test && rows::all_core("typeof") && rows::all_core(b.operator.as_str()))
+                    .then_some("string")
             }
             _ => None,
         }
@@ -1039,8 +1058,8 @@ impl<'s> Lowerer<'s> {
         let Expression::ComputedMemberExpression(read) = strip(&c.consequent) else {
             return None;
         };
-        let undefined = matches!(strip(&c.alternate), Expression::Identifier(u)
-            if u.name == "undefined" && self.names_global("undefined"));
+        let undefined =
+            matches!(strip(&c.alternate), Expression::Identifier(u) if self.is_undefined(u));
         let same_name = |a: &Expression<'_>, b: &Expression<'_>| matches!((strip(a), strip(b)), (Expression::Identifier(x), Expression::Identifier(y)) if x.name == y.name);
         let same_key = same_name(key, &read.expression)
             || matches!((strip(key), strip(&read.expression)),
@@ -1128,6 +1147,7 @@ impl<'s> Lowerer<'s> {
         {
             return None;
         }
+        self.note_defined_name(c); // J105-LM7c
         let args: Vec<&Expression<'_>> = c
             .arguments
             .iter()
@@ -1198,7 +1218,9 @@ impl<'s> Lowerer<'s> {
         let fresh = c.arguments.first().is_some_and(|a| {
             made_by(a, "Int32Array")
                 && matches!(a.as_expression().map(strip), Some(Expression::NewExpression(n))
-                    if matches!(n.arguments.as_slice(), [b] if made_by(b, "SharedArrayBuffer")))
+                    if matches!(n.arguments.as_slice(), [b] if made_by(b, "SharedArrayBuffer")
+                        && matches!(b.as_expression().map(strip), Some(Expression::NewExpression(s))
+                            if whole_words(&s.arguments))))
         });
         let row = rows::row_at("Atomics.wait", Position::Call, &c.arguments, |row| {
             fresh || row.id != "atomics.wait.sleep"
@@ -1450,19 +1472,18 @@ impl<'s> Lowerer<'s> {
         if helper == "_js_is_array" && args.len() == 1 && !self.proxy_text {
             return Py::boolean(format!("isinstance({}, list)", args[0]), ATOM);
         }
-        // J90-P3: `Number.isInteger(x)`, `x` a name or an element read (evaluated twice, no
-        // effect): a plain int a double holds exactly is `_js_number_is_integer`'s first answer
-        // (True), inline; anything else asks it.
+        // J90-P3: `Number.isInteger(x)`, `x` a name or an element read: a plain int a double holds
+        // exactly is `_js_number_is_integer`'s first answer (True), inline; anything else asks it.
+        // J105-LMF2: an element read may run a getter or a proxy's trap, so it is bound where `:=`
+        // can stand, and asks the helper elsewhere.
         if helper == "_js_number_is_integer"
             && args.len() == 1
-            && c.arguments[0]
-                .as_expression()
-                .is_some_and(|e| self.twice_safe(e))
+            && let Some(e) = c.arguments[0].as_expression()
+            && let Some((first, x)) = self.read_once(e, &args[0])
         {
-            let x = &args[0];
             return Py::boolean(
                 format!(
-                    "(type({x}) is int and -2**53 <= {x} <= 2**53 or _js_number_is_integer({x}))"
+                    "(type({first}) is int and -2**53 <= {x} <= 2**53 or _js_number_is_integer({x}))"
                 ),
                 ATOM,
             );
@@ -1528,6 +1549,13 @@ impl<'s> Lowerer<'s> {
     }
 }
 
+/// J105-LMF2: the byte length of a shared buffer that holds at least one whole Int32, written as a
+/// literal: any other is evaluated, and may be Node's RangeError.
+fn whole_words(args: &[Argument<'_>]) -> bool {
+    matches!(args, [n] if matches!(n.as_expression().map(strip), Some(Expression::NumericLiteral(n))
+        if n.value >= 4.0 && n.value % 4.0 == 0.0 && n.value <= f64::from(u16::MAX)))
+}
+
 /// J105-LM9 (M30): the row of `new Array(n)` or `Array(n)`, one argument: the holey array.
 fn array_of_length(position: Position, args: &[Argument<'_>]) -> Option<&'static Meaning> {
     let id = match position {
@@ -1545,12 +1573,21 @@ fn object_has_own(args: &[Argument<'_>]) -> Option<&'static Meaning> {
 /// J90-P: `(v) => Object.entries(v)` (casts allowed): one plain parameter, an expression body
 /// that is exactly that call of it.
 pub(super) fn is_entries_alias(a: &ArrowFunctionExpression<'_>) -> bool {
-    if a.params.items.len() != 1 || a.params.rest.is_some() {
+    // J105-LMF2: an async arrow answers a promise, a default is another answer, and a parameter
+    // named `Object` is not the global.
+    if a.r#async
+        || a.params.items.len() != 1
+        || a.params.items[0].initializer.is_some()
+        || a.params.rest.is_some()
+    {
         return false;
     }
     let BindingPattern::BindingIdentifier(param) = &a.params.items[0].pattern else {
         return false;
     };
+    if param.name == "Object" {
+        return false;
+    }
     if matches!(&a.body, ArrowFunctionBody::FunctionBody(_)) {
         return false;
     }

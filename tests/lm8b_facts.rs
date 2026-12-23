@@ -5,8 +5,11 @@
 //! `tests/fixtures/lm8b_facts/<name>.ts` has a `probe()`; the `.node.txt` beside it is Node v26's answer,
 //! recorded once by running Node on it.
 mod b3_support;
+mod lm_support;
 
 use std::path::Path;
+
+use crabpot::dictionary;
 
 fn text(name: &str) -> String {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lm8b_facts");
@@ -98,4 +101,39 @@ fn a_loop_tests_the_usual_answer_in_line() {
         let py = looped(body);
         assert!(py.contains(text), "{body}\n{py}");
     }
+}
+
+/// A host's row of the operator is the host's meaning: nothing of it is told in line.
+#[test]
+fn a_hosts_operator_is_not_told_in_line() {
+    let core = dictionary::CORE_FILES
+        .iter()
+        .find_map(|(_, text)| {
+            let file: toml::Table = text.parse().unwrap();
+            let rows = file.get("meaning")?.as_array()?.clone();
+            rows.into_iter()
+                .find(|row| row["id"].as_str() == Some("op.gt"))
+        })
+        .unwrap();
+    let mut row = core.as_table().unwrap().clone();
+    row.insert("override".into(), true.into());
+    row.insert("proof".into(), "p.jsonl".into());
+    row.insert("why".into(), "the host's words".into());
+    let source = "export function f(o: any): number { let c = 0; for (let i = 0; i < 9; i++) { if (o.a - o.b > 0) c++; } return c; }";
+    let compiled = |dictionary| {
+        let host = crabpot::Host {
+            dictionary,
+            ..crabpot::Host::default()
+        };
+        crabpot::compile_modules(&[("src/a.ts", source)], &lm_support::options(host, &[]))
+            .unwrap_or_else(|e| panic!("{e:?}"))
+            .remove(0)
+            .code
+    };
+    let layer = dictionary::host_layer("t.toml", &[toml::Value::Table(row)], Path::new("."), false)
+        .unwrap();
+    assert!(compiled(None).contains(" is int else _js_gt("));
+    let hosts = compiled(Some(layer));
+    assert!(hosts.contains("_js_gt(_js_sub("), "{hosts}");
+    assert!(!hosts.contains(" is int else _js_gt("), "{hosts}");
 }

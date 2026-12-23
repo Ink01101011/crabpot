@@ -237,10 +237,16 @@ impl<'s> Lowerer<'s> {
     /// `xs.push(x)` and `xs[i] = v` are each written as an `if` whose first arm is the helper's
     /// own first branch under a guard at least as strict and whose `else` is the unchanged call.
     /// The receiver, key and value of `set` and of a store must each be a name or a literal (read
-    /// again in the arm with no code run in between); a push's one item may be anything:
-    /// `xs.append(x)` reads `xs` before it evaluates `x`, as JS reads the receiver first, and only
-    /// one arm runs. The result is discarded, as the statement discards the call's.
-    pub(super) fn hot_stmt(&self, code: &str, p: &str, since: u64) -> Option<Vec<String>> {
+    /// again in the arm with no code run in between). J105-LMF2: a push's one item is quiet, so the
+    /// frozen test may come before it; any other item is bound first, as JS evaluates it before it
+    /// tests the array, where nothing assigns the receiver's name (`fixed`). The result is discarded, as the statement discards the call's.
+    pub(super) fn hot_stmt(
+        &mut self,
+        code: &str,
+        p: &str,
+        since: u64,
+        fixed: bool,
+    ) -> Option<Vec<String>> {
         if !self.hot_here() {
             return None;
         }
@@ -280,14 +286,25 @@ impl<'s> Lowerer<'s> {
             }
             ("_js_m_push", [xs, _]) if name(xs) => {
                 let item = &args[1];
-                Some(vec![
+                let mut lines = Vec::new();
+                let item = if quiet_text(item) || name_out_of_name(item) {
+                    item.clone()
+                } else if fixed {
+                    let name = self.bound_item();
+                    lines.push(format!("{p}{name} = {item}"));
+                    name
+                } else {
+                    return None;
+                };
+                lines.extend([
                     format!(
                         "{p}if type({xs}) is list and not (_JS_FROZEN and id({xs}) in _JS_FROZEN):"
                     ),
                     format!("{q}{xs}.append({item})"),
                     format!("{p}else:"),
-                    format!("{q}{code}"),
-                ])
+                    format!("{q}_js_m_push({xs}, {item})"),
+                ]);
+                Some(lines)
             }
             ("_js_put", [xs, i, v]) if name(xs) && (simple_operand(v) || name_out_of_name(v)) => {
                 // J91-1 (#341): less the tests a receiver proven a list, and an index proven a
@@ -321,12 +338,12 @@ impl<'s> Lowerer<'s> {
 }
 
 /// J90-P3: the lines with every compiler temporary (`_js_caught`, `_js_error`, `_js_fn`,
-/// `_js_arg`, `_js_t`, `_js_first`, `_js_obj`, `_js_switch`, `_js_item` followed by digits, as a
+/// `_js_arg`, `_js_t`, `_js_first`, `_js_obj`, `_js_switch`, `_js_item`, `_js_v` followed by digits, as a
 /// whole name) renumbered in the order it first appears: two bodies that differ only in which
 /// numbers their temporaries got are equal here.
 pub(super) fn canonical_temps(lines: &[&String]) -> Vec<String> {
-    const TEMPS: [&str; 9] = [
-        "caught", "error", "fn", "arg", "t", "first", "obj", "switch", "item",
+    const TEMPS: [&str; 10] = [
+        "caught", "error", "fn", "arg", "t", "first", "obj", "switch", "item", "v",
     ];
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let mut seen: HashMap<String, usize> = HashMap::new();
