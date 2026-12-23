@@ -848,7 +848,7 @@ impl<'s> Lowerer<'s> {
             return own;
         }
         if !c.optional
-            && let Some(holey) = self.array_holey(&c.callee, &c.arguments)
+            && let Some(holey) = self.array_holey(&c.callee, &c.arguments, Position::Call, c.span)
         {
             return holey;
         }
@@ -2181,7 +2181,7 @@ impl<'s> Lowerer<'s> {
     }
 
     pub(super) fn new_expr(&mut self, n: &NewExpression<'_>) -> Py {
-        if let Some(holey) = self.array_holey(&n.callee, &n.arguments) {
+        if let Some(holey) = self.array_holey(&n.callee, &n.arguments, Position::New, n.span) {
             return holey;
         }
         // J105-FM4 (FM1 spec 7.2): `new (x.constructor)(...)`: the constructor `x` answers

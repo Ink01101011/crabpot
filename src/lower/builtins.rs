@@ -1,7 +1,7 @@
 //! builtin fast paths and fused builtin phrases (job LM moves their meanings to rows) (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::*;
-use crate::dictionary::{ArgSite, Meaning, Site, Status, V_ALL};
+use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL};
 
 /// J103-U3: `xs.sort(...)` answers `xs` itself, reordered: what every element of a proven list is
 /// still holds of the answer (not `own`: the binding reaches the same list).
@@ -54,7 +54,8 @@ impl<'s> Lowerer<'s> {
     /// argument each): `_js_array_filled(n, v)`, `n` then `v` evaluated as JS evaluates them. A
     /// number `n` must be an array length (else Node's `RangeError: Invalid array length`) and
     /// gives `n` copies of `v`, never a hole; any other `n` is the one-element array `[n]`, filled:
-    /// `[v]`. `new Array(n)` alone is `array_holey`.
+    /// `[v]`. `new Array(n)` alone is `array_holey`. J105-LM9 (M30): the fused phrase of two rows
+    /// (`method.fill` over `array_of_length`'s), so it stands only where both would answer.
     pub(super) fn array_filled(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
             return None;
@@ -62,20 +63,25 @@ impl<'s> Lowerer<'s> {
         if m.property.name != "fill" || m.optional || c.arguments.len() != 1 {
             return None;
         }
-        let (callee, args) = match strip(&m.object) {
-            Expression::NewExpression(n) => (&n.callee, &n.arguments),
-            Expression::CallExpression(a) if !a.optional => (&a.callee, &a.arguments),
+        let (callee, args, position) = match strip(&m.object) {
+            Expression::NewExpression(n) => (&n.callee, &n.arguments, Position::New),
+            Expression::CallExpression(a) if !a.optional => {
+                (&a.callee, &a.arguments, Position::Call)
+            }
             _ => return None,
         };
-        if !self.builtin_array(callee) || args.len() != 1 {
+        if !self.builtin_array(callee) {
             return None;
         }
+        array_of_length(position, args)?;
+        let fill = rows::fused_row(".fill", "method.fill", Position::Call, &c.arguments)?;
         let (Some(length), Some(value)) = (args[0].as_expression(), c.arguments[0].as_expression())
         else {
             return None;
         };
         let length = self.expr(length);
         let value = self.expr(value);
+        self.rows.selected.push((c.span, fill.id.clone()));
         Some(Py {
             is_list: true,
             pure: false,
@@ -88,7 +94,8 @@ impl<'s> Lowerer<'s> {
     /// which no one sees unless converting `k` runs code, so that form needs `k` proven a string or
     /// a number. J105-TF1: any other `k` is `_js_has_own(o, k)`, which converts `k` first
     /// (ToPropertyKey: an object's `toString` runs before a nullish `o` throws), as
-    /// `hasOwnProperty` does.
+    /// `hasOwnProperty` does. J105-LM9 (M30): the first form's helper is the `object.hasOwn` row's; no
+    /// row names the second's, which answers every key, so it also stands where a host replaces that row.
     pub(super) fn has_own_property_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let Expression::StaticMemberExpression(call) = strip(&c.callee) else {
             return None;
@@ -122,10 +129,13 @@ impl<'s> Lowerer<'s> {
         };
         let object = self.expr(object);
         let key = self.expr(key);
-        let helper = if key.is_str || key.is_num {
-            "_js_object_has_own"
-        } else {
-            "_js_has_own"
+        let own = object_has_own(&c.arguments).filter(|_| key.is_str || key.is_num);
+        let helper = match own {
+            Some(row) => {
+                self.rows.selected.push((c.span, row.id.clone()));
+                row.helper()
+            }
+            None => "_js_has_own",
         };
         Some(Py {
             is_bool: true,
@@ -157,18 +167,23 @@ impl<'s> Lowerer<'s> {
     /// `type(xs) is list` (which a `_JsHoleyArray` fails, so it takes the runtime's helpers) or is
     /// hole-correct: the `every` / `some` / `filter` / `map` comprehension's `_js_bounded` /
     /// `_js_bounded_map` carry the hole test (J105-TF1X B1; `tests/holey_array.rs` holds the table).
+    /// J105-LM9 (M30): the helper and the argument count are the row's (`array_of_length`).
     pub(super) fn array_holey(
         &mut self,
         callee: &Expression<'_>,
         args: &oxc_allocator::Vec<'_, Argument<'_>>,
+        position: Position,
+        span: Span,
     ) -> Option<Py> {
-        if !self.builtin_array(callee) || args.len() != 1 {
+        if !self.builtin_array(callee) {
             return None;
         }
+        let row = array_of_length(position, args)?;
         let length = self.expr(args[0].as_expression()?);
+        self.rows.selected.push((span, row.id.clone()));
         Some(Py {
             pure: false,
-            ..Py::atom(format!("_js_array_holey({})", length.code))
+            ..Py::atom(format!("{}({})", row.helper(), length.code))
         })
     }
 
@@ -1147,9 +1162,10 @@ impl<'s> Lowerer<'s> {
     /// J94-5P (G6-12): the `o` and `k` of `Object.hasOwn(o, k) ? o[k] : undefined`, `Object` and
     /// `undefined` the builtins (not a local, not a class), `o` the same name in the test and the
     /// read, and `k` the same name or the same string literal: nothing in the expression runs code
-    /// between the test and the read, so reading `o` and `k` once each is the same.
+    /// between the test and the read, so reading `o` and `k` once each is the same. J105-LM9 (M30):
+    /// the test is the `object.hasOwn` row's, which the fused read (`_js_own_get`) records.
     pub(super) fn own_read<'b, 'c>(
-        &self,
+        &mut self,
         c: &'b ConditionalExpression<'c>,
     ) -> Option<(&'b Expression<'c>, &'b Expression<'c>)> {
         let Expression::CallExpression(call) = strip(&c.test) else {
@@ -1160,14 +1176,10 @@ impl<'s> Lowerer<'s> {
         };
         let builtin = matches!(strip(&callee.object), Expression::Identifier(id)
             if id.name == "Object" && !self.is_local("Object") && !self.classes.contains_key("Object"));
-        if !builtin
-            || call.optional
-            || callee.optional
-            || callee.property.name != "hasOwn"
-            || call.arguments.len() != 2
-        {
+        if !builtin || call.optional || callee.optional || callee.property.name != "hasOwn" {
             return None;
         }
+        let row = object_has_own(&call.arguments)?;
         let object = call.arguments[0].as_expression()?;
         let key = call.arguments[1].as_expression()?;
         let Expression::ComputedMemberExpression(read) = strip(&c.consequent) else {
@@ -1179,12 +1191,16 @@ impl<'s> Lowerer<'s> {
         let same_key = same_name(key, &read.expression)
             || matches!((strip(key), strip(&read.expression)),
                 (Expression::StringLiteral(x), Expression::StringLiteral(y)) if x.value == y.value);
-        (undefined && !read.optional && same_name(object, &read.object) && same_key)
-            .then_some((object, key))
+        if !(undefined && !read.optional && same_name(object, &read.object) && same_key) {
+            return None;
+        }
+        self.rows.selected.push((call.span, row.id.clone()));
+        Some((object, key))
     }
 
     /// J94-4P: `Object.keys(e)` of the builtin `Object` (not a local, not a class), one argument
-    /// and no spread, lowered to `code`: the text of `e` (`_js_object_keys(<e>)`).
+    /// and no spread, lowered to `code`: the text of `e` (`_js_object_keys(<e>)`). J105-LM9 (M30): the
+    /// helper and the count are the `object.keys` row's.
     pub(super) fn object_keys_of(&self, object: &Expression<'_>, code: &str) -> Option<String> {
         let Expression::CallExpression(call) = strip(object) else {
             return None;
@@ -1194,14 +1210,19 @@ impl<'s> Lowerer<'s> {
         };
         let builtin = matches!(strip(&callee.object), Expression::Identifier(id)
             if id.name == "Object" && !self.is_local("Object") && !self.classes.contains_key("Object"));
-        if !builtin
-            || callee.property.name != "keys"
-            || call.arguments.len() != 1
-            || matches!(call.arguments[0], Argument::SpreadElement(_))
-        {
+        if !builtin || callee.property.name != "keys" {
             return None;
         }
-        let inner = code.strip_prefix("_js_object_keys(")?.strip_suffix(')')?;
+        let keys = rows::fused_row(
+            "Object.keys",
+            "object.keys",
+            Position::Call,
+            &call.arguments,
+        )?;
+        let inner = code
+            .strip_prefix(keys.helper())?
+            .strip_prefix('(')?
+            .strip_suffix(')')?;
         one_expression(inner).then(|| inner.to_string())
     }
 
@@ -1297,6 +1318,45 @@ impl<'s> Lowerer<'s> {
             "_js_define_data({}, {}, {})",
             o.code, k.code, v.code
         )))
+    }
+
+    /// J88-2: `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)`, the one spelling of
+    /// a synchronous sleep: nothing can notify that fresh buffer. J105-LM9 (M20): the `atomics.wait.sleep`
+    /// row's helper, given `ms` alone; the row's guard says the count and the two zeros, the fresh
+    /// buffer is tested here, so the row is taken by id and never by `pick`. Any other wait is
+    /// refused in the `atomics.wait` row's words.
+    fn atomics_wait(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        if self.is_local("Atomics") {
+            return Some(self.refuse(c.span, "builtin call Atomics.wait"));
+        }
+        let made_by = |a: &Argument<'_>, name: &str| match a.as_expression().map(strip) {
+            Some(Expression::NewExpression(n)) => {
+                matches!(strip(&n.callee), Expression::Identifier(i) if i.name == name)
+            }
+            _ => false,
+        };
+        let fresh = c.arguments.first().is_some_and(|a| {
+            made_by(a, "Int32Array")
+                && matches!(a.as_expression().map(strip), Some(Expression::NewExpression(n))
+                    if matches!(n.arguments.as_slice(), [b] if made_by(b, "SharedArrayBuffer")))
+        });
+        let sleep = rows::fused_row(
+            "Atomics.wait",
+            "atomics.wait.sleep",
+            Position::Call,
+            &c.arguments,
+        );
+        if let Some(row) = sleep.filter(|_| fresh) {
+            let ms = self.expr(c.arguments.last()?.as_expression()?);
+            self.rows.selected.push((c.span, row.id.clone()));
+            let code = format!("{}({})", row.helper(), ms.code);
+            return Some(returned(ret_of(row.returns), code));
+        }
+        let refused = dictionary::active()
+            .rows_of("Atomics.wait")
+            .find(|row| row.id == "atomics.wait")?;
+        self.rows.selected.push((c.span, refused.id.clone()));
+        Some(self.refuse(c.span, refused.why.clone()))
     }
 
     /// J105-LM3 (M18): the guarded row of `<object>.<method>(...)` that holds with a spread argument
@@ -1395,22 +1455,11 @@ impl<'s> Lowerer<'s> {
             };
             return Py::atom(format!("{}({})", adapter.py_name, args.join(", ")));
         }
-        // J88-2: `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)`, the one
-        // spelling of a synchronous sleep: nothing can notify that fresh buffer.
-        if object == "Atomics" && method == "wait" && !self.is_local("Atomics") {
-            let fresh = c.arguments.len() == 4
-                && matches!(c.arguments[0].as_expression().map(strip), Some(Expression::NewExpression(n))
-                    if matches!(strip(&n.callee), Expression::Identifier(i) if i.name == "Int32Array")
-                        && n.arguments.len() == 1
-                        && matches!(n.arguments[0].as_expression().map(strip), Some(Expression::NewExpression(inner))
-                            if matches!(strip(&inner.callee), Expression::Identifier(i) if i.name == "SharedArrayBuffer")))
-                && matches!(c.arguments[1].as_expression().map(strip), Some(Expression::NumericLiteral(n)) if n.value == 0.0)
-                && matches!(c.arguments[2].as_expression().map(strip), Some(Expression::NumericLiteral(n)) if n.value == 0.0);
-            if !fresh {
-                return self.refuse(c.span, "Atomics.wait other than a sleep on a fresh buffer");
-            }
-            let ms = self.expr(c.arguments[3].as_expression().expect("checked above"));
-            return returned(Ret::Str, format!("_js_sleep_ms({})", ms.code));
+        if object == "Atomics"
+            && method == "wait"
+            && let Some(py) = self.atomics_wait(c)
+        {
+            return py;
         }
         // J105-GE1: the phrase's rows (`rows.rs`); its unguarded row is written below.
         let call = rows::RowCall {
@@ -1569,18 +1618,22 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J90-P: the `x` of `Object.entries(x)` (`Object` the global), or of `f(x)` where `f` is a
-    /// module `const` arrow `(v) => Object.entries(v)` no scope shadows.
+    /// module `const` arrow `(v) => Object.entries(v)` no scope shadows. J105-LM9 (M30): the call the
+    /// `object.entries` row answers, which the phrase that fuses it (`_js_map_entries`) records.
     pub(super) fn entries_source<'b, 'a>(
-        &self,
+        &mut self,
         e: &'b Expression<'a>,
     ) -> Option<&'b Expression<'a>> {
         let Expression::CallExpression(c) = strip(e) else {
             return None;
         };
-        let [arg] = c.arguments.as_slice() else {
-            return None;
-        };
-        let arg = arg.as_expression()?;
+        let row = rows::fused_row(
+            "Object.entries",
+            "object.entries",
+            Position::Call,
+            &c.arguments,
+        )?;
+        let arg = c.arguments.first()?.as_expression()?;
         if c.optional {
             return None;
         }
@@ -1596,8 +1649,26 @@ impl<'s> Lowerer<'s> {
             }
             _ => false,
         };
-        ok.then_some(arg)
+        if !ok {
+            return None;
+        }
+        self.rows.selected.push((c.span, row.id.clone()));
+        Some(arg)
     }
+}
+
+/// J105-LM9 (M30): the row of `new Array(n)` or `Array(n)`, one argument: the holey array.
+fn array_of_length(position: Position, args: &[Argument<'_>]) -> Option<&'static Meaning> {
+    let id = match position {
+        Position::New => "global.Array.new.one",
+        _ => "global.Array.call.one",
+    };
+    rows::fused_row("Array", id, position, args)
+}
+
+/// J105-LM9 (M30): the row of `Object.hasOwn(o, k)`, for a phrase that means or contains it.
+fn object_has_own(args: &[Argument<'_>]) -> Option<&'static Meaning> {
+    rows::fused_row("Object.hasOwn", "object.hasOwn", Position::Call, args)
 }
 
 /// J90-P: `(v) => Object.entries(v)` (casts allowed): one plain parameter, an expression body
