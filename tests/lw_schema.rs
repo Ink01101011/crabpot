@@ -1096,7 +1096,8 @@ fn i_load_rules() {
         .unwrap_err();
     assert!(
         err.contains("unknown variant `integer`, expected one of `boolean`")
-            && err.contains("`same`, `index`"),
+            && err.contains("`same`, `same-as-receiver`")
+            && err.contains("`index`"),
         "{err}"
     );
 }

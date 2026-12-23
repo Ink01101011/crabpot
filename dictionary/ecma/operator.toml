@@ -496,6 +496,7 @@ id      = "op.typeof"
 js      = "op:typeof"
 py      = "_js_typeof"
 returns = "string"
+narrows = { arg = 0, to = "typeof" }
 node    = "26.13.0"
 proof   = "proofs/op.typeof.jsonl"
 status  = "verified"

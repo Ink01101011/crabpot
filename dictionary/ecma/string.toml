@@ -496,6 +496,33 @@ proof   = "proofs/method.slice.string.jsonl"
 status  = "verified"
 why     = "String.prototype.slice on a proven string: bounds in code units, negative ones from the end, NaN is 0, fractions truncate; an astral character can be cut between its units."
 
+# J105-LM8 (M28): slice of a proven array and split of a proven string by one: what the answer is made of.
+[[meaning]]
+id      = "method.slice.array"
+js      = ".slice"
+when    = { receiver = "array", arity = [0, 2] }
+py      = "_js_m_slice"
+arity   = [0, 2]
+returns = "same-as-receiver"
+fresh   = true
+node    = "26.13.0"
+proof   = "proofs/method.slice.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.slice on a proven array: a new array of the receiver's own elements between the bounds; negative bounds count from the end, NaN is 0, fractions truncate, start after end gives an empty array."
+
+[[meaning]]
+id      = "method.split.string"
+js      = ".split"
+when    = { receiver = "string", args = ["string"], arity = [1, 1] }
+py      = "_js_m_split"
+arity   = [1, 1]
+returns = "array-of-string"
+fresh   = true
+node    = "26.13.0"
+proof   = "proofs/method.split.string.jsonl"
+status  = "verified"
+why     = "String.prototype.split of a proven string by a proven string: a new array of strings, no hole and no undefined among them (only a regex's group splits one out); an empty separator splits by code unit."
+
 # J105-LM7 (M17): fast forms in Python's own words, and startsWith of any proven string.
 [[meaning]]
 id      = "method.startsWith.string"

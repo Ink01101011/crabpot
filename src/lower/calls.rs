@@ -1764,7 +1764,7 @@ impl<'s> Lowerer<'s> {
                         if descending { "True" } else { "False" },
                         args[0].code
                     );
-                    let result = returned(ret, code);
+                    let result = answered(row, method, &receiver, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1792,11 +1792,11 @@ impl<'s> Lowerer<'s> {
                             receiver.code, key, flag, args[0].code
                         )
                     };
-                    let result = returned(ret, code);
+                    let result = answered(row, method, &receiver, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
-                        sorted_in_place(&receiver, result)
+                        result
                     };
                 }
                 if let Some((arrow, parts)) = lex {
@@ -1814,11 +1814,11 @@ impl<'s> Lowerer<'s> {
                         parts.join(", "),
                         args[0].code
                     );
-                    let result = returned(ret, code);
+                    let result = answered(row, method, &receiver, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
-                        sorted_in_place(&receiver, result)
+                        result
                     };
                 }
                 // J90-PF: `[...new Set(xs)].sort(cmp)`, `cmp` an adapter whose row promises
@@ -1836,7 +1836,8 @@ impl<'s> Lowerer<'s> {
                     && let Some(inner) = self.set_spread(&m.object, &receiver.code)
                 {
                     let code = format!("_js_sort_unique({inner}, {})", args[0].code);
-                    let result = returned(ret, code);
+                    // `[...new Set(xs)]` is an array whatever its proof says; so is `Object.keys(o)`.
+                    let result = returned(Ret::List, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1860,7 +1861,7 @@ impl<'s> Lowerer<'s> {
                     && let Some(inner) = self.object_keys_of(&m.object, &receiver.code)
                 {
                     let code = format!("_js_sorted_keys({inner}, {})", args[0].code);
-                    let result = returned(ret, code);
+                    let result = returned(Ret::List, code);
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1887,7 +1888,6 @@ impl<'s> Lowerer<'s> {
                     && (min..=max).contains(&args.len())
                     && rows::never_instance(&receiver.fact());
                 let class_method = class_method && !direct;
-                let arg_facts: Vec<Fact> = args.iter().map(Py::fact).collect();
                 // J103-U3: `xs.map(cb)`, `cb` a hoisted callback whose every return is proven
                 // (`Py::returns`): `_js_m_map` answers a fresh list of what `cb` returned.
                 let map_returns = match args.as_slice() {
@@ -1951,28 +1951,21 @@ impl<'s> Lowerer<'s> {
                         dispatched
                     };
                 }
-                // J91-3 (#341): what the call proves of its answer from the receiver's or the
-                // argument's contents (`contents_fact`), taken before the codes are moved.
-                let contents = if optimistic || class_method {
-                    None
-                } else if let Some(returns) = map_returns {
-                    Some(Fact {
-                        list: true,
-                        own: true,
-                        elem: Some(Box::new(returns.shallow())),
-                        ..Fact::default()
-                    })
-                } else {
-                    contents_fact(method, &receiver, &arg_facts)
+                // J105-LM8: what the row says of its answer on this receiver.
+                let claim = Py {
+                    code: String::new(),
+                    ..receiver.clone()
                 };
-                // J105-NG2X (NG2R B1): a URLSearchParams' `sort()` and `delete()` answer
-                // `undefined`, so `.sort`'s `array` and `.delete`'s `boolean` are claimed only for
-                // a receiver proven an array (`sort`) or a Map, Set or array (`delete`: `own`).
-                let ret = receiver_ret(method, &receiver, ret);
                 let mut all = vec![receiver.code];
                 all.extend(args);
                 all.extend(text);
-                let result = returned(ret, format!("{}({})", row.helper(), all.join(", ")));
+                let code = format!("{}({})", row.helper(), all.join(", "));
+                let result = if matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
+                    // An iterator that is not walked at once (`keys`, `matchAll`).
+                    Py::atom(code)
+                } else {
+                    answered(row, method, &claim, code)
+                };
                 if optimistic {
                     return result.with_fact(None);
                 }
@@ -1992,8 +1985,14 @@ impl<'s> Lowerer<'s> {
                     };
                     return result.with_fact(Some(&fact));
                 }
-                match contents {
-                    Some(fact) => result.with_fact(Some(&fact)),
+                // J103-U3: a fresh list of what the hoisted callback returned.
+                match map_returns {
+                    Some(returns) => result.with_fact(Some(&Fact {
+                        list: true,
+                        own: true,
+                        elem: Some(Box::new(returns.shallow())),
+                        ..Fact::default()
+                    })),
                     None => result,
                 }
             }

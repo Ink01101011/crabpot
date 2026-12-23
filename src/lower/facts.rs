@@ -1,6 +1,7 @@
 //! type facts glue: assumptions, narrowings, declared types, the facts of builtin answers (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::*;
+use crate::dictionary::facts::NarrowTo;
 
 /// J91-3 (#341): what `x.push(...)`, `x.set(k, v)` or `x.add(v)` (`args` lowered) proves `x` holds
 /// once it ran: `x` is what the method needs (a list, a Map), still `own` as far as this use goes,
@@ -89,59 +90,6 @@ pub(super) fn sealed_fact(fact: &Fact) -> Fact {
     }
 }
 
-/// J91-3 (#341): what a builtin method's answer is, read from what its receiver or argument holds:
-/// `m.get(k)` of a Map whose entries are proven `[K, V]` pairs is a `V` or `undefined`; `s.match(re)`
-/// of a `g` regex is `null` or a fresh list of `str`s (`_js_m_match`: every match's text through
-/// `_js_from_units`, a `str`, or `None` when there is none). None: nothing beyond the method's `Ret`.
-pub(super) fn contents_fact(method: &str, receiver: &Py, args: &[Fact]) -> Option<Fact> {
-    match method {
-        "get" if receiver.is_map && !receiver.top && args.len() == 1 => {
-            let entry = receiver.elem.as_deref()?;
-            if entry.top {
-                // No entry was ever set: `get` answers `undefined`.
-                return Some(Fact {
-                    is_undef: true,
-                    ..Fact::default()
-                });
-            }
-            let value = entry.tuple.as_ref().filter(|t| t.len() == 2)?[1].shallow();
-            Some(value.meet(&Fact {
-                is_undef: true,
-                ..Fact::default()
-            }))
-        }
-        // J94-4P: `s.split(sep)` of a proven `str` by a proven `str` (no regex: a group may split
-        // out `undefined`) is a fresh list of exact `str`s: `_js_m_split` answers `str.split` of
-        // the `str` (or of its UTF-16 view), `list()` of it, or each part through
-        // `_js_from_units`, each an exact `str`.
-        "split"
-            if receiver.is_str
-                && !receiver.top
-                && args.len() == 1
-                && args[0].str_
-                && !args[0].top =>
-        {
-            Some(Fact {
-                list: true,
-                own: true,
-                elem: Some(Box::new(Fact::str_())),
-                ..Fact::default()
-            })
-        }
-        // J94-5P (G6-13): `xs.slice(a, b)` of a proven list is a fresh list of the receiver's own
-        // elements (`_js_m_slice` answers `items[lo:hi]` of the list it was handed), so what the
-        // receiver's elements are proven to be its elements are too; `.join(sep)` of it is then
-        // `_js_list_join`, as of any proven list.
-        "slice" if receiver.is_list && !receiver.top && args.len() <= 2 => Some(Fact {
-            list: true,
-            own: true,
-            elem: receiver.elem.clone(),
-            ..Fact::default()
-        }),
-        _ => None,
-    }
-}
-
 /// J103-U3: what a callback's element parameter is bound to over `receiver`: optimistic under an
 /// optimistic receiver (a round that has not proven it yet must not pin "nothing proven" on the
 /// parameter: facts only shrink), what every element of a proven list is when that is proven
@@ -153,53 +101,6 @@ pub(super) fn element_param(receiver: &Py) -> Fact {
     match &receiver.elem {
         Some(e) if receiver.is_list && !e.top => e.shallow(),
         _ => Fact::default(),
-    }
-}
-
-/// J105-DX2: what a dictionary row's `returns` lets the lowering assume (`Ret`); `function` (VR)
-/// has no fact yet.
-/// J105-DTX (DTR M1, driver ruling 2026-12-22): what a row's site claims of its answer. A method
-/// row of `Date.prototype` (`protos = ["Date"]`) claims its `returns` only for a Date: on any other
-/// receiver its helper calls the receiver's own method and passes the answer through, as Node
-/// does, and no receiver is proven a Date here, so the site claims no type.
-pub(super) fn row_ret(row: &dictionary::Meaning) -> Ret {
-    if matches!(row.protos.as_slice(), [p] if p == "Date") {
-        Ret::Any
-    } else {
-        ret_of(row.returns)
-    }
-}
-
-/// J105-NG2X (NG2R B1): what a method row's site claims, given its receiver. `.sort` answers the
-/// array only for an array (a URLSearchParams' answers `undefined`), `.delete` a boolean only for a
-/// Map or a Set (a URLSearchParams' answers `undefined`): on any other receiver the site claims no
-/// type, as a `protos = ["Date"]` row's does (DTX).
-pub(super) fn receiver_ret(method: &str, receiver: &Py, ret: Ret) -> Ret {
-    match method {
-        "sort" if !receiver.is_list => Ret::Any,
-        "delete" if !(receiver.is_map || receiver.own) => Ret::Any,
-        _ => ret,
-    }
-}
-
-pub(super) fn ret_of(returns: Option<Returns>) -> Ret {
-    match returns {
-        Some(Returns::Boolean) => Ret::Bool,
-        Some(Returns::String) => Ret::Str,
-        Some(Returns::Number) => Ret::Num,
-        Some(Returns::Array) => Ret::List,
-        Some(Returns::Match) => Ret::Match,
-        // J105-LM0a (R1): `undefined`, `bigint`, `proto` and `same` carry their facts where a row
-        // writes the site (`rows.rs` `write`); the lowering's own code for a row sets its own.
-        Some(
-            Returns::Any
-            | Returns::Function
-            | Returns::Undefined
-            | Returns::Bigint
-            | Returns::Proto
-            | Returns::Same,
-        )
-        | None => Ret::Any,
     }
 }
 
@@ -674,45 +575,26 @@ impl<'s> Lowerer<'s> {
                 }
                 self.narrowings(&u.argument, !when)
             }
-            // J90-P: `Array.isArray(x)` true: x is a list.
-            Expression::CallExpression(c)
-                if when
-                    && !c.optional
-                    && c.arguments.len() == 1
-                    && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
-                        if !m.optional && m.property.name == "isArray"
-                            && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Array"))
-                    && self.names_global("Array") =>
-            {
-                match c.arguments[0]
-                    .as_expression()
-                    .and_then(|x| self.narrowable(x))
-                {
-                    Some(key) => vec![(key, Fact::list())],
-                    None => Vec::new(),
-                }
-            }
-            // J103-U3: `Number.isFinite(x)` true: `x` is a number Number.isFinite is true of
-            // (`types::Fact::finite`), on top of what it already is. Nothing when the binding is
-            // still optimistic (the next round narrows it).
-            Expression::CallExpression(c)
-                if when
-                    && !c.optional
-                    && c.arguments.len() == 1
-                    && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
-                        if !m.optional && m.property.name == "isFinite"
-                            && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Number"))
-                    && self.names_global("Number") =>
-            {
-                let Some(key) = c.arguments[0]
-                    .as_expression()
-                    .and_then(|x| self.narrowable(x))
-                else {
+            // J105-LM8 (R3): `P(x)` true, `P` a predicate whose row says what `x` then is
+            // (`Array.isArray(x)`, `Number.isFinite(x)`, `Number.isInteger(x)`).
+            Expression::CallExpression(c) if when => {
+                let Some((to, x)) = self.predicate_of(c) else {
                     return Vec::new();
                 };
-                match self.current(&key) {
-                    Some(f) if !f.top => vec![(key, Fact { finite: true, ..f })],
-                    _ => Vec::new(),
+                let Some(key) = self.narrowable(x) else {
+                    return Vec::new();
+                };
+                match to {
+                    // J90-P: x is a list.
+                    NarrowTo::Array => vec![(key, Fact::list())],
+                    // J103-U3: `x` is a number Number.isFinite is true of (`types::Fact::finite`),
+                    // on top of what it already is. Nothing when the binding is still optimistic
+                    // (the next round narrows it).
+                    NarrowTo::FiniteNumber => match self.current(&key) {
+                        Some(f) if !f.top => vec![(key, Fact { finite: true, ..f })],
+                        _ => Vec::new(),
+                    },
+                    NarrowTo::Typeof => Vec::new(),
                 }
             }
             Expression::Identifier(_) if when => match self.narrowable(test) {
@@ -797,6 +679,7 @@ impl<'s> Lowerer<'s> {
                     if let (Expression::UnaryExpression(u), Expression::StringLiteral(s)) =
                         (strip_parens(side), strip_parens(other))
                         && u.operator == UnaryOperator::Typeof
+                        && typeof_narrows()
                         && let Some(key) = self.narrowable(&u.argument)
                     {
                         let fact = match s.value.as_str() {
@@ -814,6 +697,18 @@ impl<'s> Lowerer<'s> {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// J105-LM8 (R3): the call `Ns.name(...)`, `Ns` the unshadowed global and no host adapter's, of a
+    /// predicate whose row says what an argument is where it answers `true`: that, and the argument.
+    fn predicate_of<'b, 'a>(
+        &self,
+        c: &'b CallExpression<'a>,
+    ) -> Option<(NarrowTo, &'b Expression<'a>)> {
+        let (ns, said, x) = predicate(c)?;
+        let adapted = |name: &str| self.ctx.adapters.global(name).is_some();
+        let js = callee_text(&c.callee)?;
+        (self.names_global(ns) && !adapted(ns) && !adapted(&js)).then_some((said, x))
     }
 
     /// J87: a binding with the nullish values ruled out (by the test, or because it never holds
@@ -1252,11 +1147,18 @@ impl<'s> Lowerer<'s> {
         if self.dict_split_general == Some(span) {
             return None;
         }
+        if !typeof_narrows() {
+            return None;
+        }
         let name = typeof_object_name(test)?;
         if !self.is_scoped(&name) || self.catch_params.iter().any(|(n, _)| *n == name) {
             return None;
         }
         if !self.names_global("Array") || !self.names_global("undefined") {
+            return None;
+        }
+        // The dict's branch does not run the test, so a host's own `Array.isArray` is not skipped.
+        if ["Array", "Array.isArray"].map(|n| self.ctx.adapters.global(n)) != [None, None] {
             return None;
         }
         let when = dict_decides(test, &name)?;
@@ -1469,6 +1371,31 @@ fn find_typeof_arg<'b, 'a>(test: &'b Expression<'a>) -> Option<&'b Expression<'a
     }
 }
 
+/// J105-LM8 (R3): `Ns.name(...)` written plainly, a predicate some row says `narrows` of: `Ns`, what the
+/// argument is where the answer is `true`, and that argument. Whether `Ns` is the global is the caller's to ask.
+fn predicate<'b, 'a>(c: &'b CallExpression<'a>) -> Option<(&'b str, NarrowTo, &'b Expression<'a>)> {
+    let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+        return None;
+    };
+    let Expression::Identifier(ns) = strip(&m.object) else {
+        return None;
+    };
+    if c.optional || m.optional {
+        return None;
+    }
+    let said = dictionary::active().narrows(&format!("{}.{}", ns.name, m.property.name))?;
+    // Behind a spread, the argument of that number is another.
+    let written = c.arguments.iter().map(Argument::as_expression);
+    let args: Vec<&Expression<'_>> = written.collect::<Option<_>>()?;
+    Some((ns.name.as_str(), said.to, *args.get(said.arg)?))
+}
+
+/// J105-LM8 (R3): the word `typeof x` answers names the type of `x`: what the row of `op:typeof` says.
+fn typeof_narrows() -> bool {
+    let said = dictionary::active().narrows("op:typeof");
+    said.is_some_and(|n| n.to == NarrowTo::Typeof)
+}
+
 /// J103-U3: the value `test` has when `x` (the source name) is a Python `dict`, if every part of
 /// it is decided then: `typeof x` against a string (`_js_typeof` of a `dict` is `object`), `x`
 /// against `null` / `undefined` (`===`, `!==`, `==`, `!=`: a `dict` is neither), `Array.isArray(x)`
@@ -1517,16 +1444,11 @@ fn dict_decides(test: &Expression<'_>, x: &str) -> Option<bool> {
             }
             None
         }
-        Expression::CallExpression(c)
-            if !c.optional
-                && c.arguments.len() == 1
-                && matches!(strip_parens(&c.callee), Expression::StaticMemberExpression(m)
-                    if !m.optional && m.property.name == "isArray"
-                        && matches!(strip_parens(&m.object), Expression::Identifier(o) if o.name == "Array"))
-                && c.arguments[0].as_expression().is_some_and(is_x) =>
-        {
-            Some(false)
-        }
+        // `x` is no array, so a predicate that proves one answers false.
+        Expression::CallExpression(c) => match predicate(c)? {
+            ("Array", NarrowTo::Array, arg) if is_x(arg) => Some(false),
+            _ => None,
+        },
         _ => None,
     }
 }

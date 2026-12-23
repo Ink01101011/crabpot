@@ -7,7 +7,15 @@ use crate::dictionary::{CORE_FILES, host_layer};
 /// A host row in the place of the core row `raw`.
 fn in_place_of(raw: &toml::Table, refuse: bool) -> toml::Value {
     let mut row = raw.clone();
-    for key in ["emit", "bind", "node_flags", "protos", "warn"] {
+    for key in [
+        "emit",
+        "bind",
+        "node_flags",
+        "protos",
+        "warn",
+        "fresh",
+        "narrows",
+    ] {
         row.remove(key);
     }
     if refuse {
