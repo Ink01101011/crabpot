@@ -21060,6 +21060,10 @@ impl<'s> Lowerer<'s> {
                 }
                 _ => false,
             };
+            // J105-SY3: the lines of a derived constructor's `super(...)` call (`out` indices), for the
+            // branch that takes a base constructor's returned object as `this`.
+            let mut super_lines: Option<(usize, usize)> = None;
+            let mut rebound_fields: Vec<(String, String, bool)> = Vec::new();
             let mut signature = vec!["self".to_string()];
             signature.extend(params.iter().map(|(_, py)| py.clone()));
             // Extra constructor arguments are ignored in JS. G7-1 (J95-X): a parameter spelled `_`
@@ -21083,6 +21087,7 @@ impl<'s> Lowerer<'s> {
                 ));
             } else if derived && constructor.is_none() {
                 out.push("    def __init__(self, *args):".to_string());
+                super_lines = Some((out.len(), out.len() + 1));
                 out.push(format!("        {base}.__init__(self, *args)"));
             } else if forwards {
                 out.push("    def __init__(self, *_js_args):".to_string());
@@ -21151,7 +21156,9 @@ impl<'s> Lowerer<'s> {
                     self.hoist_params(&ctor.value.params, 2, out);
                     self.block(prologue, 2, out);
                     self.super_base = Some(base.to_string());
+                    let super_at = out.len();
                     self.block(opening, 2, out);
+                    super_lines = Some((super_at, out.len()));
                     self.super_base = None;
                 }
             }
@@ -21192,6 +21199,17 @@ impl<'s> Lowerer<'s> {
                         self.refuse(init.span(), construct);
                     }
                 }
+                // J105-SY3: the field again, for a `this` a base constructor's object return made:
+                // only a public field whose initializer names no `this` and needs no lines before it.
+                rebound_fields.push((
+                    if matches!(field.key, PropertyKey::PrivateIdentifier(_)) {
+                        String::new()
+                    } else {
+                        key.clone()
+                    },
+                    value.clone(),
+                    pre.is_empty() && !mentions(&value, "self"),
+                ));
                 out.extend(pre);
                 // J105-SYX (B3): a field is [[DefineOwnProperty]]: where some class has an
                 // accessor of its name, the own dict, so no setter of the chain runs.
@@ -21207,6 +21225,44 @@ impl<'s> Lowerer<'s> {
                 }
             }
             self.block(body, 2, out);
+            // J105-SY3 (driver note after SY2X): a base constructor that returns an object makes it
+            // `this` of every class whose `super()` reaches it (`_JsClsAnswer`, raised by
+            // `_js_cls_ctor_return`): this class's fields are then defined on that object, and the
+            // object travels on to `new` (`_JsClsNew`). A field that needs `this`, a private member,
+            // or statements after `super()` would run on an object that is no instance of the class:
+            // refused at run time there (`_js_cls_rebound`), never dropped.
+            if let Some((from, to)) = super_lines
+                && derived
+                && !is_error
+                && from < to
+                && !forwards
+                && (!fields.is_empty() || !body.is_empty() || brand.is_some())
+            {
+                let simple = body.is_empty()
+                    && brand.is_none()
+                    && rebound_fields.iter().all(|(k, _, ok)| *ok && !k.is_empty());
+                let pairs = if simple {
+                    let items: Vec<String> = rebound_fields
+                        .iter()
+                        .map(|(k, v, _)| format!("({}, {v})", py_str(k)))
+                        .collect();
+                    format!(
+                        "({}{})",
+                        items.join(", "),
+                        if items.len() == 1 { "," } else { "" }
+                    )
+                } else {
+                    "None".to_string()
+                };
+                let mut wrapped = vec!["        try:".to_string()];
+                wrapped.extend(out[from..to].iter().map(|line| format!("    {line}")));
+                wrapped.push("        except _JsClsAnswer as _js_answer:".to_string());
+                wrapped.push(format!(
+                    "            _js_cls_rebound(_js_answer.value, {pairs})"
+                ));
+                wrapped.push("            raise".to_string());
+                out.splice(from..to, wrapped);
+            }
             if forwards {
                 let after = out[bind_at..].join("\n");
                 let reads: Vec<String> = params

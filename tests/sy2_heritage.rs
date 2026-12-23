@@ -394,18 +394,18 @@ fn q35_static_this_plain() {
 // the class and of every class extending it) is refused at run time, never dropped by `super()`.
 // J105-NGX (driver gate, semver): `new` of that class itself answers the object (metaclass
 // `_JsClsNew`), as Node does; `new` of a class extending it stays loud.
-const CTOR_RETURN: &str =
-    "a constructor's return of an object other than this is outside the subset";
-
+// J105-SY3 (driver note after SY2X): a class extending it takes the object as its `this` in
+// `super()` (`_js_cls_rebound`: its public fields are defined on the object), and `new` of it answers
+// the object, as Node does. Calling a method the object lacks stays loud (a plain object's method
+// call is outside the compiled dispatch).
 #[test]
-fn base_ctor_return_value_is_refused() {
-    for probe in [
-        "b1_base_ctor_return_object_shared",
-        "b1_base_ctor_return_object_literal",
+fn base_ctor_return_value_is_this_of_the_subclass() {
+    answers_as_node("b1_base_ctor_return_object_shared");
+    answers_as_node("b1_base_ctor_return_object_literal");
+    loud(
         "b1_base_ctor_return_object_method",
-    ] {
-        loud(probe, CTOR_RETURN);
-    }
+        ".m() on dict is outside the subset",
+    );
 }
 
 #[test]

@@ -6,7 +6,9 @@ from .runtime import (  # noqa: F401
     _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
+    _JS_FROZEN,
     _JS_UNDEFINED,
+    _js_define_field,
     _js_b_classmethod,
     _js_b_hasattr,
     _js_b_issubclass,
@@ -25,6 +27,7 @@ __all__ = [
     "_js_cls_ctor_return",
     "_JsClsAnswer",
     "_JsClsNew",
+    "_js_cls_rebound",
 ]
 
 
@@ -112,10 +115,11 @@ def _js_cls_ctor_return(this, value, cls=None):
     SemVer(version)` answering `version`), when `this` was made by `new` of the class `cls` itself
     (whose metaclass `_JsClsNew` answers it), it ends the constructor with `_JsClsAnswer`. For a class
     that extends `cls` it would be what that class's `super()` binds `this` to, which a Python
-    constructor cannot give: outside the subset, loudly."""
+    constructor cannot give: outside the subset, loudly. J105-SY3: a compiled class that extends `cls`
+    takes the object as its `this` too (`_js_cls_rebound`, in its constructor's `super()` branch)."""
     if value is this or value is None or _js_typeof(value) not in ("object", "function"):
         return None
-    if cls is not None and type(this) is cls:
+    if cls is not None and _js_cls_answers_through(type(this), cls):
         raise _JsClsAnswer(value)
     raise TypeError("crabpot: a constructor's return of an object other than this is outside the subset")
 
@@ -140,3 +144,42 @@ class _JsClsNew(type):
             return type.__call__(cls, *args, **kwargs)
         except _JsClsAnswer as answer:
             return answer.value
+
+
+def _js_cls_answers_through(klass, cls):
+    """J105-SY3: whether every class from `klass` up to `cls` is compiled (each has its `_js_own`):
+    each takes `cls`'s returned object in its `super()` branch. A hand-written Python subclass does
+    not, so the object stays refused for it."""
+    for each in klass.__mro__:
+        if each is cls:
+            return True
+        if "_js_own" not in each.__dict__:
+            return False
+    return False
+
+
+def _js_cls_rebound(obj, fields):
+    """J105-SY3: a derived class's fields, defined on `obj`, the object a base constructor returned,
+    which is `this` from that `super()` on (JS [[DefineOwnProperty]], in order). `fields` is `None`
+    when the class needs more of `this` than its public fields (an initializer that names `this`, a
+    private member, statements after `super()`): that would run on an object that is no instance of
+    the class, outside the subset."""
+    if fields is None:
+        raise TypeError(
+            "crabpot: a derived constructor that uses this after a base constructor returned another"
+            " object is outside the subset"
+        )
+    if type(obj) is dict:
+        for key, value in fields:
+            if id(obj) in _JS_FROZEN:
+                raise _JsTypeError(f"Cannot define property {key}, object is not extensible")
+            obj[key] = value
+        return
+    if isinstance(obj, _JS_OBJECT_CLASS) and obj._js_side is None:
+        for key, value in fields:
+            _js_define_field(obj, key, value)
+        return
+    raise TypeError(
+        "crabpot: a class field defined on an object a base constructor returned, other than a plain"
+        " object or a class instance, is outside the subset"
+    )
