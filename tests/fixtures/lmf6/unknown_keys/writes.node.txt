@@ -1,0 +1,1 @@
+[true,"aown1","kown","k|lown","k|lown","|1own","|1own","|1own","2own",1,"TypeErrorlit.hasOwnProperty is not a function","1own",1,"ff;16own;x;1,2;true;[object Object];","2:81:80:2",true,true,8,10]

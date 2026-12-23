@@ -65,3 +65,9 @@ fn a_key_that_names_no_method_declares_none() {
         assert!(!code.contains("_js_call_member("), "{write}: {code}");
     }
 }
+
+/// A key only the run knows may spell any method: every call a helper would answer wrongly asks its receiver.
+#[test]
+fn an_own_property_named_by_an_unknown_key_is_called() {
+    agree("unknown_keys");
+}

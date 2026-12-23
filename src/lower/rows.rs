@@ -698,31 +698,32 @@ impl Lowerer<'_> {
                     _ => None,
                 };
                 // J105-LM7c: the receiver may be an object that declares the name itself.
+                let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
                 if let (Phrase::Method(m, _), Some(r), Some(callee)) =
                     (call.phrase, &receiver, call.callee)
-                    && let Some(own) = self.object_method_callee(
+                    && let Some(own) = self.object_method_call(
                         (callee, call.args),
                         m,
                         r,
                         row.min_max(),
-                        |object| {
+                        &codes,
+                        |object, args| {
                             let mut all = vec![object.to_string()];
                             if dispatch {
                                 all.extend([py_str(m), py.to_string()]);
                             }
                             all.extend(row.bind.iter().cloned());
-                            all.push("*_js_a".to_string());
+                            all.extend_from_slice(args);
                             if !dispatch {
                                 all.extend(text.clone());
                             }
                             let helper = if dispatch { "_js_dispatch" } else { py };
-                            format!("lambda *_js_a: {helper}({})", all.join(", "))
+                            format!("{helper}({})", all.join(", "))
                         },
                     )
                 {
                     let top = r.top || args.iter().any(|a| a.top);
-                    let codes: Vec<String> = args.into_iter().map(|a| a.code).collect();
-                    let called = Py::atom(format!("{own}({})", codes.join(", ")));
+                    let called = Py::atom(own);
                     return if top { called.with_fact(None) } else { called };
                 }
                 if let Some(r) = receiver {
@@ -735,7 +736,6 @@ impl Lowerer<'_> {
                             && !spread
                             && args.len() <= row.min_max().1 =>
                     {
-                        let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
                         Some(dispatch_with_text(&all[0], m, py, text, &codes))
                     }
                     _ => None,

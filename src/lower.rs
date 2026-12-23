@@ -450,9 +450,10 @@ pub struct ModuleCtx {
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J105-LM7c: builtin method names an object of some compiled module declares itself (a
-    /// literal's property, `o.m = f`) and a call of which the builtin would answer wrongly for it
-    /// (`object_methods.rs`). Filled by the lowering passes; only grows.
+    /// literal's property, `o.m = f`; `object_names.rs`), and whether some module writes one through
+    /// a key not known, so that it may be any name. Filled by the lowering passes; only grows.
     pub object_methods: HashSet<String>,
+    pub any_object_method: bool,
     /// J105-SY1 (row 5): the generator methods (`*m() {}`) of any class in any compiled module,
     /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
     /// an array spread), whatever its receiver.
@@ -964,6 +965,8 @@ pub struct Lowerer<'s> {
     /// J105-LM7c (`object_methods.rs`): the builtin method names an object of this module declares
     /// itself, and those a call here would answer differently for such an object.
     object_names: HashSet<String>,
+    /// J105-LMF6 (`object_names.rs`): a key not known names a property of an object.
+    any_object_name: bool,
     /// J105-LMF6 (`object_names.rs`): the bindings an object's computed key reads, and what each
     /// `const` of this module spells as a key, where its initializer says.
     key_reads: BTreeSet<Key>,

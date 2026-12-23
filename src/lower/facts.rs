@@ -332,6 +332,7 @@ impl<'s> Lowerer<'s> {
             reflect_sites: Vec::new(),
             reflect_binds: crate::reflect::Binds::default(),
             object_names: HashSet::new(),
+            any_object_name: false,
             key_reads: BTreeSet::new(),
             const_keys: HashMap::new(),
             object_asks: HashSet::new(),

@@ -1887,27 +1887,31 @@ impl<'s> Lowerer<'s> {
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
                 let text = self.null_proto_text_arg(method, &receiver, &c.callee);
                 // J105-LM7c: the receiver may be an object that declares the name itself.
-                let own = self.object_method_callee(
+                let own = self.object_method_call(
                     (&c.callee, &c.arguments),
                     method,
                     &receiver,
                     (min, max),
-                    |object| {
-                        let helper = row.helper();
-                        let name = py_str(method);
-                        match &text {
-                            _ if class_method => format!(
-                                "lambda *_js_a: _js_dispatch({object}, {name}, {helper}, *_js_a)"
-                            ),
-                            Some(text) => {
-                                format!("lambda *_js_a: {helper}({object}, *_js_a, {text})")
-                            }
-                            None => format!("lambda *_js_a: {helper}({object}, *_js_a)"),
+                    &args,
+                    |object, args| {
+                        let mut all = vec![object.to_string()];
+                        if class_method {
+                            all.extend([py_str(method), row.helper().to_string()]);
                         }
+                        all.extend_from_slice(args);
+                        if !class_method {
+                            all.extend(text.clone());
+                        }
+                        let helper = if class_method {
+                            "_js_dispatch"
+                        } else {
+                            row.helper()
+                        };
+                        format!("{helper}({})", all.join(", "))
                     },
                 );
-                if let Some(callee) = own {
-                    let called = Py::atom(format!("{callee}({})", args.join(", ")));
+                if let Some(called) = own {
+                    let called = Py::atom(called);
                     return if optimistic {
                         called.with_fact(None)
                     } else {

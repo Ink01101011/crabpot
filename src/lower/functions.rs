@@ -1212,20 +1212,20 @@ impl<'s> Lowerer<'s> {
         };
         // J105-LM7c: an object that declares its own `call`, `apply` or `bind`.
         if !literal
-            && let Some(callee) = self.object_method_callee(
+            && let Some(called) = self.object_method_call(
                 (&c.callee, &c.arguments),
                 method,
                 &receiver,
                 (0, 0),
-                |object| {
-                    format!(
-                        "lambda *_js_a: _js_fn_{method}({object}, {}, *_js_a)",
-                        py_str(&text)
-                    )
+                &args,
+                |object, args| {
+                    let mut all = vec![object.to_string(), py_str(&text)];
+                    all.extend_from_slice(args);
+                    format!("_js_fn_{method}({})", all.join(", "))
                 },
             )
         {
-            return Py::atom(format!("{callee}({})", args.join(", ")));
+            return Py::atom(called);
         }
         let mut all = vec![receiver.code, py_str(&text)];
         all.extend(args);

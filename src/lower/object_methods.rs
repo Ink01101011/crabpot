@@ -6,18 +6,24 @@
 //! object its own method, but some helpers call it with other arguments than the call passed
 //! (`toString(16)` with none, `set(k)` with two) or do not look (`hasOwnProperty`): a wrong answer
 //! with no error. Which receiver a site has is known only at run time, so the site asks: a `dict`
-//! is called through its property (`_js_call_member`), anything else takes the builtin as before.
+//! is called through its property (`_js_call_member`), anything else takes the builtin as before. A
+//! receiver that is a name is tested where it stands (one `isinstance`); any other is bound first.
 //!
 //! The question is written only where a module of the compile declares the name on an object
 //! (`ModuleCtx::object_methods`), as a method a class declares is dispatched only then
 //! (`ModuleCtx::class_methods`). The lowering notes both sides, the names declared
 //! (`object_names`) and the names whose answer would depend on it (`object_asks`); a pass that
-//! finds a name in both lowers the unit again with it (`lib.rs`). How a name is declared is
-//! `object_names.rs`'s; one written only through a key not known (`o[k] = f`) is not seen.
+//! finds a name in both lowers the modules that asked again (`lib.rs`). How a name is declared is
+//! `object_names.rs`'s: a key not known (`o[k] = f`) declares every name.
 
 use oxc_ast::ast::{Argument, Expression};
 
-use super::{Lowerer, Py, arg_count, callee_text, callee_text_opt, py_str, strip};
+use super::{
+    Lowerer, Py, arg_count, callee_text, callee_text_opt, literals::is_name, py_str, strip,
+};
+
+/// The longest arguments (in bytes) written in both branches of the question.
+const WRITTEN_TWICE: usize = 60;
 
 /// Whether the builtin's lowering of `r.method(...)`, `count` arguments (`-1`: a spread) where its
 /// row takes `min` to `max`, answers a plain object's own `method` as JS does not.
@@ -49,18 +55,19 @@ pub(super) fn dispatch_with_text(
 }
 
 impl Lowerer<'_> {
-    /// The callee of `receiver.method(...)` where an object may declare `method` itself and
-    /// `builtin` (the builtin's call as a function of the arguments, given the receiver's name)
-    /// would answer it wrongly; `None` where the builtin's own lowering stands.
-    pub(super) fn object_method_callee(
+    /// `receiver.method(...)` (`args` lowered) where an object may declare `method` itself and
+    /// `builtin` (the builtin's call, given the receiver and the arguments) would answer it wrongly;
+    /// `None` where the builtin's own lowering stands.
+    pub(super) fn object_method_call(
         &mut self,
-        (callee, args): (&Expression<'_>, &[Argument<'_>]),
+        (callee, arguments): (&Expression<'_>, &[Argument<'_>]),
         method: &str,
         receiver: &Py,
         arity: (usize, usize),
-        builtin: impl FnOnce(&str) -> String,
+        args: &[String],
+        builtin: impl Fn(&str, &[String]) -> String,
     ) -> Option<String> {
-        let count = arg_count(args);
+        let count = arg_count(arguments);
         let fact = receiver.fact();
         // A name of a module function is a function, never a plain object.
         let function = matches!(strip(callee), Expression::StaticMemberExpression(m)
@@ -79,7 +86,7 @@ impl Lowerer<'_> {
         {
             return None;
         }
-        if !self.ctx.object_methods.contains(method) {
+        if !self.ctx.declares_object_name(method) {
             self.object_asks.insert(method.to_string());
             return None;
         }
@@ -90,13 +97,23 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| format!("(intermediate value).{method}"));
         let (name, text) = (py_str(method), py_str(&text));
         let read = |object: &str| format!("_js_call_member({object}, {name}, {text}, {count})");
+        let passed = args.join(", ");
         if fact.dict_ && !fact.top {
-            return Some(read(&receiver.code));
+            return Some(format!("{}({passed})", read(&receiver.code)));
+        }
+        // The arguments stand in both branches where that is short, and nothing is made to call one.
+        if is_name(&receiver.code) && passed.len() <= WRITTEN_TWICE {
+            let object = &receiver.code;
+            return Some(format!(
+                "({}({passed}) if isinstance({object}, dict) else {})",
+                read(object),
+                builtin(object, args)
+            ));
         }
         Some(format!(
-            "(lambda _js_o: {} if isinstance(_js_o, dict) else {})({})",
+            "(lambda _js_o: {} if isinstance(_js_o, dict) else lambda *_js_a: {})({})({passed})",
             read("_js_o"),
-            builtin("_js_o"),
+            builtin("_js_o", &["*_js_a".to_string()]),
             receiver.code
         ))
     }

@@ -1545,10 +1545,11 @@ pub fn compile_modules(
                 for ((display_path, source), program) in sources.iter().zip(&programs) {
                     if let Some((lowerer, body, rounds)) = prelowered.remove(*display_path) {
                         proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                        ctx.note_object_names(&lowerer, true);
                         settled.push((lowerer, body, rounds));
                         continue;
                     }
-                    let module_ctx = module_ctx_of(&ctx, display_path, &ordered);
+                    let mut module_ctx = module_ctx_of(&ctx, display_path, &ordered);
                     // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
                     // under the facts the last one left standing, until a round observes exactly what it
                     // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
@@ -1568,9 +1569,12 @@ pub fn compile_modules(
                         if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
                             break (lowerer, body);
                         }
+                        module_ctx.note_object_names(&lowerer, false); // J105-LMF6
                         assume = next;
                     };
                     proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                    // J105-LMF6: known to every module lowered from here on.
+                    ctx.note_object_names(&lowerer, true);
                     settled.push((lowerer, body, rounds));
                 }
                 let same = ctx
@@ -1655,21 +1659,23 @@ pub fn compile_modules(
                 }
             }
         }
-        // J105-LM7c (`lower/object_methods.rs`): a builtin method name that an object of one module
-        // declares itself and a call of some module depends on: the unit is lowered again with it.
-        // The names only grow (the notes do not depend on them), so this ends.
-        let declared: HashSet<String> = settled
+        // J105-LM7c (`lower/object_methods.rs`): a module lowered before the unit was known to declare
+        // a builtin method name that a call of it depends on is lowered again. The names only
+        // grow, so this ends.
+        let late: Vec<bool> = settled
             .iter()
-            .flat_map(|(l, _, _)| l.declared_object_names())
+            .map(|(l, _, _)| {
+                l.object_asks
+                    .iter()
+                    .any(|name| ctx.declares_object_name(name))
+            })
             .collect();
-        let own: Vec<String> = settled
-            .iter()
-            .flat_map(|(l, _, _)| &l.object_asks)
-            .filter(|name| declared.contains(*name))
-            .cloned()
-            .collect();
-        if !own.is_empty() {
-            ctx.object_methods.extend(own);
+        if late.contains(&true) {
+            for (((path, _), done), late) in sources.iter().zip(settled.drain(..)).zip(late) {
+                if !late {
+                    prelowered.insert(path, done);
+                }
+            }
             continue;
         }
         let mut grown: HashSet<String> = HashSet::new();

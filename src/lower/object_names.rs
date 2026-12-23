@@ -15,7 +15,7 @@ use oxc_ast::ast::{
     ComputedMemberExpression, Expression, VariableDeclaration, VariableDeclarationKind,
 };
 
-use super::{Lowerer, is_method_row, strip};
+use super::{Lowerer, ModuleCtx, is_method_row, strip};
 use crate::types::Key;
 
 /// What ToPropertyKey of a key expression answers.
@@ -27,6 +27,22 @@ pub enum KeyText {
     Of(Key),
     /// Never the name of a method: a number's digits, `true`, a symbol, a `typeof` answer.
     Never,
+}
+
+impl ModuleCtx {
+    /// Whether an object of the compile may have its own `name`, as far as it is lowered.
+    pub fn declares_object_name(&self, name: &str) -> bool {
+        self.any_object_method || self.object_methods.contains(name)
+    }
+
+    /// The names an object of the module `lowered` declares. Not `settled`: a round whose facts a
+    /// later one may change, so what a key's binding holds is not known yet.
+    pub fn note_object_names(&mut self, lowered: &Lowerer<'_>, settled: bool) {
+        match lowered.declared_object_names(settled) {
+            Some(names) => self.object_methods.extend(names),
+            None => self.any_object_method = true,
+        }
+    }
 }
 
 impl Lowerer<'_> {
@@ -47,37 +63,57 @@ impl Lowerer<'_> {
             Some(KeyText::Of(binding)) => {
                 self.key_reads.insert(binding);
             }
-            Some(KeyText::Never) | None => {}
+            Some(KeyText::Never) => {}
+            None => self.any_object_name = true,
         }
     }
 
     /// `o[key] = value`, a statement's or a pattern's target.
     pub(super) fn note_computed_write(&mut self, m: &ComputedMemberExpression<'_>) {
-        self.note_object_key(&m.expression);
+        if !self.never_object(&m.object) {
+            self.note_object_key(&m.expression);
+        }
+    }
+
+    /// `e` is never a plain object: an array, a Map, a primitive, an instance's `this`.
+    fn never_object(&mut self, e: &Expression<'_>) -> bool {
+        if self.typed_array(e).is_some() {
+            return true;
+        }
+        match strip(e) {
+            Expression::ThisExpression(_) => self.class_this(e),
+            Expression::Identifier(id) => self
+                .var_key(id.name.as_str())
+                .and_then(|key| self.current(&key))
+                .is_some_and(|f| f.top || f.list || f.map || f.str_ || f.num || f.match_),
+            _ => false,
+        }
     }
 
     /// `Object.<method>(...)` / `Reflect.<method>(...)` of the host's globals.
     pub(super) fn note_defining_call(&mut self, method: &str, c: &CallExpression<'_>) {
         let at = |i: usize| c.arguments.get(i).and_then(Argument::as_expression);
         match method {
-            "defineProperty" | "set" => {
-                if let Some(key) = at(1) {
-                    self.note_object_key(key);
-                }
-            }
+            "defineProperty" | "set" => match at(1) {
+                Some(key) => self.note_object_key(key),
+                None => self.any_object_name = true,
+            },
             "fromEntries" => {
                 let Some(Expression::ArrayExpression(entries)) = at(0).map(strip) else {
+                    self.any_object_name = true;
                     return;
                 };
                 for entry in &entries.elements {
-                    if let Some(Expression::ArrayExpression(pair)) =
-                        entry.as_expression().map(strip)
-                        && let Some(key) = pair
+                    let key = match entry.as_expression().map(strip) {
+                        Some(Expression::ArrayExpression(pair)) => pair
                             .elements
                             .first()
-                            .and_then(ArrayExpressionElement::as_expression)
-                    {
-                        self.note_object_key(key);
+                            .and_then(ArrayExpressionElement::as_expression),
+                        _ => None,
+                    };
+                    match key {
+                        Some(key) => self.note_object_key(key),
+                        None => self.any_object_name = true,
                     }
                 }
             }
@@ -132,7 +168,10 @@ impl Lowerer<'_> {
             e if self.is_symbol_expr(e) => Some(KeyText::Never),
             Expression::Identifier(id) => {
                 let key = self.var_key(id.name.as_str())?;
-                if self.current(&key).is_some_and(|f| !f.top && f.num) {
+                // An optimistic fact (`Fact::top`) is a number until a later round knows it.
+                if !self.const_keys.contains_key(&key)
+                    && self.current(&key).is_some_and(|f| f.top || f.num)
+                {
                     return Some(KeyText::Never);
                 }
                 Some(KeyText::Of(key))
@@ -141,8 +180,12 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Every name an object of this module declares, once the module is lowered.
-    pub fn declared_object_names(&self) -> HashSet<String> {
+    /// Every name an object of this module declares, once the module is lowered; `None`: it writes
+    /// one through a key not known, so any name may be.
+    fn declared_object_names(&self, settled: bool) -> Option<HashSet<String>> {
+        if self.any_object_name {
+            return None;
+        }
         let mut names = self.object_names.clone();
         for read in &self.key_reads {
             let mut at = read;
@@ -154,10 +197,12 @@ impl Lowerer<'_> {
                         names.insert(name.clone());
                         break;
                     }
-                    Some(KeyText::Never) | None => break,
+                    Some(KeyText::Never) => break,
+                    None if settled => return None,
+                    None => break,
                 }
             }
         }
-        names
+        Some(names)
     }
 }
