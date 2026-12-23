@@ -259,3 +259,46 @@ fn a_literal_is_not_compared_by_identity() {
         assert!(code.contains(&format!("{line}\n")), "{body}: {code}");
     }
 }
+
+/// A host's `op:==` row guarded by a literal `null` on the right answers `x == null`, `null == x` and
+/// `x == undefined`: the three are one site (5.4e). A value that is `null` is no literal.
+#[test]
+fn a_host_row_of_a_literal_null_answers_either_side_and_undefined() {
+    let guard = "when = { literal = [{ arg = 1, kind = \"null\" }] }";
+    for py in ["_js_strict_eq", "_js_loose_eq"] {
+        let rows = row(
+            "op.loose-eq.null",
+            &format!("js = \"op:==\"\n{guard}\npy = \"{py}\""),
+        );
+        for body in ["x == null", "null == x", "x == undefined", "undefined == x"] {
+            let code = hosted(body, &rows);
+            assert!(
+                code.contains(&format!("return {py}(x, None)\n")),
+                "{body}: {code}"
+            );
+            let code = hosted(&body.replace("==", "!="), &rows);
+            assert!(
+                code.contains(&format!("return not {py}(x, None)\n")),
+                "{body}: {code}"
+            );
+        }
+        let code = hosted("x == y", &rows);
+        assert!(code.contains("return _js_loose_eq(x, y)\n"), "{code}");
+    }
+    let refuse = format!(
+        "[[meaning]]\nid = \"op.loose-eq.null\"\njs = \"op:==\"\n{guard}\nstatus = \"refuse\"\nwhy = \"the host's words\"\nproof = \"p.jsonl\"\noverride = true\n"
+    );
+    let host =
+        crabpot::Host::parse_named(&refuse, std::path::Path::new("."), "t.toml", false).unwrap();
+    let src = "export const f = (x: any) => [null == x, x == undefined];\n";
+    let text = crabpot::compile_modules(&[("src/a.ts", src)], &options(host, &[]))
+        .err()
+        .unwrap();
+    assert_eq!(
+        text.iter()
+            .filter(|l| l.contains("the host's words"))
+            .count(),
+        2,
+        "{text:?}"
+    );
+}
