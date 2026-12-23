@@ -546,6 +546,8 @@ struct RawMeaning {
     bind: Option<Vec<String>>,
     /// J105-LM1b (K): the helper of the builtin named as a callback (`xs.map(String)`).
     as_callback: Option<String>,
+    /// J105-LMF6: the argument counts with which the helper hands a plain object's own method every argument.
+    own_args: Option<Vec<toml::Value>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
@@ -682,6 +684,9 @@ pub struct Meaning {
     pub bind: Vec<String>,
     /// J105-LM1b (K, spec 2.7): the helper a callback slot calls when the builtin is named there.
     pub as_callback: Option<String>,
+    /// J105-LMF6 (spec 2.7 M): with `min` to `max` arguments the helper calls a plain object's own
+    /// method of the row's name with every one of them; `None`: with no count does it.
+    pub own_args: Option<(usize, usize)>,
     /// J105-LM7: a fast form of the core (`FAST_METHODS`).
     pub fast: bool,
     /// The file the row was read from (below `dictionary/` for core rows).
@@ -1778,6 +1783,35 @@ fn check_meaning(
             )));
         }
     }
+    // J105-LMF6 (M): what the helper does with a plain object that has the method itself.
+    let own_row = verified
+        && emit == Emit::Call
+        && matches!(js, Js::Method(_))
+        && guard.position != Some(Position::Value)
+        && guard.receiver & V_OBJECT != 0;
+    let own_args = match raw.own_args.as_deref() {
+        Some(_) if !own_row => {
+            return Err(row(
+                "own_args is for verified emit = \"call\" rows of a method's call whose receiver may be a plain object".to_string(),
+            ));
+        }
+        Some([]) => None,
+        Some(counts) => {
+            let (lo, hi) = parse_arity("own_args", counts).map_err(row)?;
+            let (min, max) = arity.unwrap_or((0, 0));
+            if lo < min || hi > max {
+                return Err(row(format!(
+                    "own_args {} is not within the arity {} (the calls the row's helper is given)",
+                    shown_arity((lo, hi)),
+                    shown_arity((min, max))
+                )));
+            }
+            Some((lo, hi))
+        }
+        // `tests/lm_object_methods.rs` holds each core helper to this; `host_layer` asks the core first.
+        None if own_row => arity,
+        None => None,
+    };
     let callback = match raw.callback {
         None => None,
         Some(n) => Some(
@@ -1814,6 +1848,7 @@ fn check_meaning(
         core: layer == Layer::Core,
         bind,
         as_callback: raw.as_callback,
+        own_args,
         fast,
         file: file.to_string(),
     })
@@ -2164,7 +2199,23 @@ pub fn host_layer(
             .clone()
             .try_into()
             .map_err(|e: toml::de::Error| err(format!("row {id}: {}", one_line(&e))))?;
-        let meaning = check_meaning(raw, file, &defined, Layer::Host).map_err(&err)?;
+        let silent = raw.own_args.is_none();
+        let mut meaning = check_meaning(raw, file, &defined, Layer::Host).map_err(&err)?;
+        // J105-LMF6: a row that does not say is taken to do as the core's row of the method: the one
+        // that calls its helper, the one it replaces, or the first.
+        if silent && meaning.own_args.is_some() {
+            let of = |test: &dyn Fn(&Meaning) -> bool| {
+                core.meanings
+                    .iter()
+                    .find(|c| c.js == meaning.js && !c.is_read() && !c.fast && test(c))
+            };
+            let row = of(&|c| c.py == meaning.py)
+                .or_else(|| of(&|c| c.id == meaning.id))
+                .or_else(|| of(&|_| true));
+            if let Some(c) = row.filter(|c| c.own_args != c.arity) {
+                meaning.own_args = c.own_args;
+            }
+        }
         rows.push(HostRow {
             meaning,
             canonical: canonical_toml(item),
@@ -2308,6 +2359,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         core: false,
         bind: Vec::new(),
         as_callback: None,
+        own_args: None,
         fast: false,
         file: file.to_string(),
     })
@@ -2632,7 +2684,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `own_args`"
     );
     bad!(
         unknown_guard_key,

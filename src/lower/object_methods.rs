@@ -28,16 +28,16 @@ use super::{
 /// The longest arguments (in bytes) written in both branches of the question.
 const WRITTEN_TWICE: usize = 60;
 
-/// Whether the builtin's lowering of `r.method(...)`, `count` arguments (`-1`: a spread) where its
-/// row takes `min` to `max`, answers a plain object's own `method` as JS does not.
-fn loses(method: &str, count: i64, (min, max): (usize, usize)) -> bool {
-    match method {
-        "hasOwnProperty" | "propertyIsEnumerable" | "call" | "apply" | "bind" => true,
-        "toString" => count != 0,
-        "set" => count != 2,
-        "has" | "delete" => !(0..=1).contains(&count),
-        _ => usize::try_from(count).map_or(true, |count| !(min..=max).contains(&count)),
-    }
+/// Whether a call with `arguments` may pass a plain object's own method what its row's helper does not hand it
+/// (`Meaning::own_args`): a count outside `own`, or a spread that may reach one.
+fn loses(arguments: &[Argument<'_>], own: Option<(usize, usize)>) -> bool {
+    let spreads = arguments
+        .iter()
+        .filter(|a| matches!(a, Argument::SpreadElement(_)))
+        .count();
+    let least = arguments.len() - spreads;
+    let most = if spreads > 0 { usize::MAX } else { least };
+    own.is_none_or(|(min, max)| least < min || most > max)
 }
 
 /// The test that `object` is of the kind `owner`, and so may declare `method` itself. An accessor is
@@ -81,13 +81,13 @@ pub(super) fn dispatch_with_text(
 impl Lowerer<'_> {
     /// `receiver.method(...)` (`args` lowered) where an object may declare `method` itself and
     /// `builtin` (the builtin's call, given the receiver and the arguments) would answer it wrongly;
-    /// `None` where the builtin's own lowering stands.
+    /// `None` where the builtin's own lowering stands. `own`: what the row says of it (`Meaning::own_args`).
     pub(super) fn object_method_call(
         &mut self,
         (callee, arguments): (&Expression<'_>, &[Argument<'_>]),
         method: &str,
         receiver: &Py,
-        arity: (usize, usize),
+        own: Option<(usize, usize)>,
         args: &[String],
         builtin: impl Fn(&str, &[String]) -> String,
     ) -> Option<String> {
@@ -110,7 +110,7 @@ impl Lowerer<'_> {
             return None;
         }
         // An accessor is never the helper's to run; a plain object's own method is where it says so.
-        let plain = loses(method, count, arity);
+        let plain = loses(arguments, own);
         let owners = self.ctx.owners_of(method, plain);
         self.object_asks
             .insert((method.to_string(), plain), owners.len());

@@ -1427,3 +1427,96 @@ fn k_load_rules() {
         assert!(err.ends_with(want), "{err}");
     }
 }
+
+// ---- M: what a helper hands an object's own method ----------------------------------------------
+
+/// A module where an object declares `toString`, and a call that may meet it.
+const OWN_TO_STRING: &str = "export const o = { toString: (k: any) => k };\nexport const f = (x: any, k: any) => x.toString(k);\n";
+
+/// The host row in the place of `method.toString` (`keys`: after `js`).
+fn to_string_row(keys: &str) -> Result<crabpot::Host, String> {
+    in_place_of(
+        "method.toString",
+        &format!("js = \".toString\"\nproof = \"p.jsonl\"\nwhy = \"w of the host\"\n{keys}"),
+    )
+}
+
+/// The load rules of `own_args` (spec 2.7 M).
+#[test]
+fn m_load_rules() {
+    let shape = "own_args is for verified emit = \"call\" rows of a method's call whose receiver may be a plain object";
+    let call =
+        "arity = [0, 2]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nwhy = \"w\"\n";
+    let helper = "py = \"_js_str\"\nstatus = \"verified\"\n";
+    for (keys, want) in [
+        (
+            format!("js = \"LwThing\"\n{helper}own_args = [0, 1]\n"),
+            shape,
+        ),
+        (
+            format!("js = \"Math.lwPair\"\n{helper}own_args = []\n"),
+            shape,
+        ),
+        (
+            "js = \".lwPair\"\nstatus = \"refuse\"\nown_args = [0, 1]\n".to_string(),
+            shape,
+        ),
+        (
+            format!(
+                "js = \".lwPair\"\nwhen = {{ receiver = \"array\" }}\n{helper}own_args = [0, 1]\n"
+            ),
+            shape,
+        ),
+        (
+            format!("js = \".lwPair\"\n{helper}own_args = [0, 3]\n"),
+            "own_args [0, 3] is not within the arity [0, 2] (the calls the row's helper is given)",
+        ),
+        (
+            format!("js = \".lwPair\"\n{helper}own_args = [2, 1]\n"),
+            "own_args must be [min, max], min an integer, max an integer or \"inf\", min <= max",
+        ),
+        (
+            format!("js = \".lwPair\"\n{helper}own_args = [1]\n"),
+            "own_args must be [min, max], min an integer, max an integer or \"inf\", min <= max",
+        ),
+    ] {
+        let err = one_row(&format!("{keys}{call}")).unwrap_err();
+        assert!(err.ends_with(want), "{keys}: {err}");
+    }
+    one_row(&format!(
+        "js = \".lwPair\"\n{helper}own_args = [1, 2]\n{call}"
+    ))
+    .unwrap();
+}
+
+/// A host row takes the core row's place: its own word decides, else the core's, whatever its helper;
+/// a refused row is refused, own method or not.
+#[test]
+fn m_a_host_row_says_it_of_its_own_helper() {
+    let verified = "returns = \"any\"\nnode = \"26.13.0\"\nstatus = \"verified\"\narity = [0, 3]\n";
+    let asks = "if isinstance(x, dict) else";
+    let one = OWN_TO_STRING;
+    let none = &one.replace("x.toString(k)", "x.toString()");
+    for (py, key, source, asked) in [
+        ("_js_m_toString", "", one, true),
+        ("_js_m_toString", "", none, false),
+        ("_js_m_toString", "own_args = [0, 1]\n", one, false),
+        ("_js_m_toString", "own_args = []\n", none, true),
+        ("_js_px_revocable", "", none, false),
+        ("_js_px_revocable", "", one, true),
+        ("_js_px_revocable", "own_args = []\n", none, true),
+        ("_js_px_revocable", "own_args = [0, 0]\n", none, false),
+        ("_js_px_revocable", "own_args = [0, 0]\n", one, true),
+    ] {
+        let host = to_string_row(&format!("py = \"{py}\"\n{verified}{key}")).unwrap();
+        let out = compile(source, Arc::new(host)).unwrap();
+        assert!(out.contains(&format!("{py}(x")), "{py} {key}: {out}");
+        assert_eq!(out.contains(asks), asked, "{py} {key} {source}: {out}");
+    }
+    let refused = to_string_row("status = \"refuse\"\narity = [0, 3]\n").unwrap();
+    let err = compile(one, Arc::new(refused)).unwrap_err();
+    assert!(
+        err.join("\n").contains("unsupported w of the host"),
+        "{err:?}"
+    );
+}

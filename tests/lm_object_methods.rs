@@ -77,3 +77,78 @@ fn an_own_property_named_by_an_unknown_key_is_called() {
 fn a_class_accessor_of_a_methods_name_is_run() {
     agree("accessors");
 }
+
+/// Calls each `(row, helper, method, bound, min, max)` helper on a dict that has its own `method`, with each count of the
+/// row's `own_args`: the own method runs once with exactly those arguments, or the call raises (no silent answer).
+const CLAIMS: &str = r#"
+import sys
+sys.path.insert(0, sys.argv[1])
+import runtime
+wrong, handed = [], []
+for line in open(sys.argv[2]):
+    row, helper, method, bound, least, most = line.rstrip("\n").split("\t")
+    bound = eval(bound)
+    for count in range(int(least), min(int(most), int(least) + 3) + 1):
+        for given in ([f"a{i}" for i in range(count)], list(range(count)), [(lambda *a: a) for _ in range(count)]):
+            seen = []
+            own = {method: lambda *a: seen.append(a) or "own"}
+            try:
+                answer = getattr(runtime, helper)(own, *bound, *given)
+            except Exception:
+                continue
+            if seen == [tuple(given)] and answer == "own":
+                handed.append(row)
+            else:
+                wrong.append(f"{row}: {helper}(own {method}, {count} arguments) passed {seen}, answered {answer!r}")
+print("\n".join(wrong) or "agree " + " ".join(sorted(set(handed))))
+"#;
+
+/// What `own_args` says of a core row's helper (its arity, where the row does not say) is what the helper does.
+#[test]
+fn every_core_row_says_what_its_helper_hands_an_own_method() {
+    use crabpot::dictionary::{Emit, Js, Status};
+    let dir = std::env::temp_dir().join(format!("crabpot-lmf6-claims-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("runtime.py"), crabpot::runtime_single()).unwrap();
+    let rows: Vec<String> = crabpot::dictionary::core()
+        .meanings
+        .iter()
+        .filter(|row| row.status == Status::Verified && row.emit == Emit::Call && !row.is_read())
+        .filter_map(|row| match (&row.js, row.own_args) {
+            (Js::Method(method), Some((min, max))) => Some(format!(
+                "{}\t{}\t{method}\t[{}]\t{min}\t{}",
+                row.id,
+                row.helper(),
+                row.bind.join(", "),
+                max.min(99)
+            )),
+            _ => None,
+        })
+        .collect();
+    std::fs::write(dir.join("rows.tsv"), rows.join("\n")).unwrap();
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let run = std::process::Command::new(python)
+        .args(["-I", "-c", CLAIMS])
+        .args([&dir, &dir.join("rows.tsv")])
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let out = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(out.starts_with("agree "), "{out}");
+    for row in [
+        "method.toString",
+        "method.set",
+        "method.has",
+        "method.delete",
+    ] {
+        assert!(
+            out.split_whitespace().any(|w| w == row),
+            "{row} hands none on: {out}"
+        );
+    }
+}

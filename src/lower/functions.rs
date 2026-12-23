@@ -1216,7 +1216,7 @@ impl<'s> Lowerer<'s> {
                 (&c.callee, &c.arguments),
                 method,
                 &receiver,
-                (0, 0),
+                None,
                 &args,
                 |object, args| {
                     let mut all = vec![object.to_string(), py_str(&text)];

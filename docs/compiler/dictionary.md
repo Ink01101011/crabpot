@@ -86,6 +86,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `override` | boolean | no (default `false`); forbidden in core | The row replaces or narrows a row of a lower layer (section 4). Needs its own `proof`. | none |
 | `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row; J105-LM5c: also on an `op:instanceof` row with `when.right`, one word: the right operand (2.7, O). | none (code) |
 | `as_callback` | string, a runtime helper (`_js_[a-z0-9_]+`) | no | J105-LM1b (2.7, K): the helper a callback slot calls when the row's global is named there (`xs.map(String)`). Only on a verified `emit = "call"` row of a global's call. | `String`'s `_js_fx_string` and a list of seven names in `args_py` |
+| `own_args` | `[min, max]` as `arity`, or `[]` for none | no | J105-LMF6 (2.7, M): the argument counts with which the helper hands a plain object's own method every argument. Within the row's `arity`. Only on a verified `emit = "call"` row of a method's call. Default: in a host row, what the core's row of the same `js` says; else the `arity`. | `toString`, `set`, `has`, `delete`, `hasOwnProperty`, `propertyIsEnumerable` in `object_methods.rs` |
 
 ### 2.2 The `js` grammar
 
@@ -533,6 +534,23 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   (5.2): `[v, v, v].map(G)` for every hard value and a symbol, then `filter`, `find`, `some`, `every`,
   `flatMap`, `Array.from(xs, G)` and `reduce`, which pass other arguments. Each must select the row, and at
   least one must match Node, or the row fails.
+
+- **M — an object's own method of the name** (J105-LMF6). `own_args = [min, max]` on a method's row: given a plain
+  object that has a property of the row's name itself, the helper calls that property's function with every
+  argument, for `min` to `max` of them; `[]`: with no count does it. JS looks a name up on the receiver first,
+  so `{ toString(k) { ... } }.toString(16)` runs the object's function with 16, and a helper that calls it with
+  none answers wrongly with no error. Where an object of the compile may declare the name (`subset.md`, "an object
+  of the compile may declare itself"), a call with a count outside the range, or with a spread that may reach one,
+  asks its receiver at run time and calls a plain object's property itself; a call within it is written as ever.
+  A class's accessor of the name is asked for whatever the row says: no helper runs one.
+  A core row without the key says its `arity`, and a test calls each core helper on such an object with
+  each count (`tests/lm_object_methods.rs`): the own function gets exactly those arguments, or the call raises.
+  A host row without it is taken to do as the core's row of the same `js` says (the one that calls the same `py`, else
+  the one it replaces, else the first), or, for a method the core has no row of, to hand on every call of its `arity`.
+  A host whose helper differs there says so.
+  `dict verify` does not check a host row's claim. The key is allowed only on a `status = "verified"`, `emit = "call"` row whose
+  `js` is a method (`.name`), not at `position = "value"`, whose `when.receiver` (if any) admits a plain object,
+  and the range lies within `arity`; anything else is a load error.
 
 - **Fast forms** (J105-LM7). The core rows of `.push`, `.includes`, `.indexOf`, `.join`, `.slice`,
   `.replace`, `.startsWith`, `.endsWith`, `.toString` and `.codePointAt` with a `when.receiver` type say
