@@ -120,3 +120,101 @@ fn m02_a_binding_of_the_name_is_no_row() {
             .is_empty()
     );
 }
+
+// ---- M05: prototypes as values -------------------------------------------------------------------
+
+#[test]
+fn m05_prototypes_and_their_functions_are_rows() {
+    for (phrase, row) in [
+        ("Object.prototype", "object.prototype.value"),
+        ("Function.prototype", "function.prototype.value"),
+        (
+            "Object.prototype.toString",
+            "object.prototype.toString.value",
+        ),
+        (
+            "Object.prototype.hasOwnProperty",
+            "object.prototype.hasOwnProperty.value",
+        ),
+        (
+            "Object.prototype.propertyIsEnumerable",
+            "object.prototype.propertyIsEnumerable.value",
+        ),
+        (
+            "Function.prototype.toString",
+            "function.prototype.toString.value",
+        ),
+    ] {
+        assert_eq!(selected(&format!("export const x = [{phrase}];")), [row]);
+    }
+    let code = with_row(
+        "py      = \"_js_object_proto_tostring\"",
+        "py      = \"_js_object_proto_has_own_property\"",
+        "export const x = [Object.prototype.toString];",
+    );
+    assert!(
+        code.contains("[_js_object_proto_has_own_property]"),
+        "{code}"
+    );
+}
+
+#[test]
+fn m05_the_legacy_accessors_refusal_is_a_row() {
+    for name in [
+        "__defineGetter__",
+        "__defineSetter__",
+        "__lookupGetter__",
+        "__lookupSetter__",
+    ] {
+        let text = refused(&format!("export const x = [Object.prototype.{name}];"));
+        assert!(
+            text.contains(&format!(
+                "unsupported Object.prototype.{name} read as a value"
+            )),
+            "{text}"
+        );
+        assert_eq!(text.lines().count(), 1, "{text}");
+    }
+    assert!(
+        dictionary::core()
+            .rows_of("Object.prototype.__defineGetter__")
+            .any(|row| row.status == dictionary::Status::Refuse)
+    );
+}
+
+#[test]
+fn m05_a_builtins_stand_in_is_an_operand_of_identity_only() {
+    for name in [
+        "Number", "String", "Boolean", "Array", "Date", "RegExp", "Map", "Set",
+    ] {
+        assert_eq!(
+            selected(&format!(
+                "export const f = (v: any): any => v === {name}.prototype;"
+            )),
+            [format!("{}.prototype.value", name.to_lowercase())]
+        );
+        let text = refused(&format!("export const x = [{name}.prototype];"));
+        assert!(text.contains(&format!("global {name}")), "{text}");
+    }
+    let code = with_row(
+        "bind    = ['\"Map\"']",
+        "bind    = ['\"Mop\"']",
+        "export const f = (v: any): any => v === Map.prototype;",
+    );
+    assert!(code.contains("_js_builtin_prototype(\"Mop\")"), "{code}");
+}
+
+#[test]
+fn m05_an_alias_reads_as_before() {
+    for source in [
+        "const O = Object; export const x = [O.prototype];",
+        "const O = Object; export const x = [O.prototype.toString];",
+    ] {
+        let text = refused(source);
+        assert!(text.contains("global Object"), "{text}");
+    }
+    assert_eq!(
+        selected("const M = Map; export const f = (v: any): any => v === M.prototype;"),
+        ["global.Map.value", "map.prototype.value"]
+    );
+}

@@ -374,48 +374,36 @@ impl<'s> Lowerer<'s> {
             return self.this_member(m.property.name.as_str(), m.span);
         }
         // J105-FM3 (FM1 spec 7.3): `Object.prototype.toString` as a value tags its `this`.
-        if self.is_object_prototype(&m.object) {
-            // J105-FMX (gate: dequal, qs): `hasOwnProperty` and `propertyIsEnumerable` too, each a
-            // function that reads its `this` (`.call(o, k)`). J105-RF2 (object model 5.5):
-            // `isPrototypeOf`, `valueOf` and `toLocaleString` are values the run time answers
-            // (`_object.py`); the legacy accessors stay J105-PM1's, refused here.
-            match m.property.name.as_str() {
-                "toString" => return Py::atom("_js_object_proto_tostring"),
-                "hasOwnProperty" => return Py::atom("_js_object_proto_has_own_property"),
-                "propertyIsEnumerable" => {
-                    return Py::atom("_js_object_proto_property_is_enumerable");
-                }
-                name @ ("__defineGetter__" | "__defineSetter__" | "__lookupGetter__"
-                | "__lookupSetter__") => {
-                    return self.refuse(m.span, format!("Object.prototype.{name} read as a value"));
-                }
-                _ => {}
+        // J105-FMX (gate: dequal, qs): `hasOwnProperty` and `propertyIsEnumerable` too, each a
+        // function that reads its `this` (`.call(o, k)`). J105-RF2 (object model 5.5):
+        // `isPrototypeOf`, `valueOf` and `toLocaleString` are values the run time answers
+        // (`_object.py`); the legacy accessors stay J105-PM1's, refused. J105-RF2 (5.5, 7.2):
+        // `Function.prototype.toString` is the native-detection method value (`_object.py`).
+        // J105-LM1 (M05): each is its row of the path (`object.toml`, `function.toml`); the site
+        // claims nothing of the answer.
+        let path = if self.is_object_prototype(&m.object) {
+            Some("Object.prototype")
+        } else if self.is_function_prototype(&m.object) {
+            Some("Function.prototype")
+        } else {
+            None
+        };
+        if let Some(path) = path
+            && let Some(py) = self.member_row(path, m.property.name.as_str(), m.span)
+        {
+            return Py::atom(py.code);
+        }
+        // `Function.prototype` is a callable value, `Object.prototype` a stand-in.
+        if let Expression::Identifier(id) = strip(&m.object)
+            && m.property.name == "prototype"
+            && match id.name.as_str() {
+                "Function" => self.is_host_global("Function"),
+                "Object" => !self.is_local("Object"),
+                _ => false,
             }
-        }
-        // J105-RF2 (object model 5.5, 7.2): `Function.prototype` is a callable value, and its
-        // `toString` the native-detection method value (`_object.py`).
-        if m.property.name == "toString" && self.is_function_prototype(&m.object) {
-            return Py::atom("_js_ob_fn_proto_tostring");
-        }
-        if let Expression::Identifier(id) = strip(&m.object)
-            && id.name == "Function"
-            && m.property.name == "prototype"
-            && self.is_host_global("Function")
+            && let Some(py) = self.member_row(id.name.as_str(), "prototype", m.span)
         {
-            return Py {
-                pure: true,
-                ..Py::atom("_JS_FUNCTION_PROTOTYPE")
-            };
-        }
-        if let Expression::Identifier(id) = strip(&m.object)
-            && id.name == "Object"
-            && m.property.name == "prototype"
-            && !self.is_local("Object")
-        {
-            return Py {
-                pure: true,
-                ..Py::atom("_JS_OBJECT_PROTOTYPE")
-            };
+            return py;
         }
         // J91-3 (#341): `.length` / `.size` of a local reads it without letting it escape.
         if matches!(m.property.name.as_str(), "length" | "size") {
@@ -440,7 +428,7 @@ impl<'s> Lowerer<'s> {
             && !self.builtin_class_value(&builtin)
         {
             if m.property.name == "prototype"
-                && let Some(py) = self.builtin_prototype(&builtin)
+                && let Some(py) = self.builtin_prototype(&builtin, m.span)
             {
                 return py;
             }

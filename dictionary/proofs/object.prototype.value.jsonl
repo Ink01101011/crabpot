@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Object.prototype;"}
+{"id": "of-a-plain-object", "program": "result = [Object.getPrototypeOf({}) === Object.prototype, Object.getPrototypeOf({ a: 1 }) === Object.prototype];"}
+{"id": "identity", "program": "const a: any = Object.prototype; const b: any = Object.prototype; result = a === b;"}
+{"id": "not-an-array-s", "program": "result = Object.getPrototypeOf([]) === Object.prototype;"}
+{"id": "not-null", "program": "const p: any = Object.prototype; result = [p === null, p === undefined, p ? \"yes\" : \"no\"];"}
+{"id": "in-a-loop", "program": "let n = 0; for (const o of [{}, { b: 2 }, []] as any[]) if (Object.getPrototypeOf(o) === Object.prototype) n++; result = n;"}
+{"id": "off-shadowed-name", "program": "const Object: any = { prototype: \"mine\" }; result = Object.prototype;", "guard": false}

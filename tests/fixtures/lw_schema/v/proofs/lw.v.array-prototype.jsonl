@@ -1,8 +1,0 @@
-{"id": "of-array", "program": "result = Object.getPrototypeOf([1, 2]) === Array.prototype;"}
-{"id": "of-empty-array", "program": "result = Object.getPrototypeOf([]) === Array.prototype;"}
-{"id": "same-every-read", "program": "result = Array.prototype === Array.prototype;"}
-{"id": "not-object-prototype", "program": "result = Array.prototype === Object.prototype;"}
-{"id": "of-object", "program": "result = Object.getPrototypeOf({}) === Array.prototype;"}
-{"id": "typeof", "program": "result = typeof Array.prototype;"}
-{"id": "off-shadowed", "program": "const Array = { prototype: 5 }; result = Array.prototype;", "guard": false, "note": "a binding of the name never reaches the row"}
-{"id": "value", "note": "the stand-in prints as Node prints Array.prototype: an empty array"}

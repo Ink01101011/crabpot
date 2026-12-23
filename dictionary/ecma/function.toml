@@ -12,3 +12,30 @@ names = [
     "bind",
     "call",
 ]
+
+# J105-LM1 (M05): `Function.prototype` and its `toString` as values.
+[[meaning]]
+id      = "function.prototype.value"
+js      = "Function.prototype"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_FUNCTION_PROTOTYPE"
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/function.prototype.value.jsonl"
+status  = "verified"
+why     = "the callable prototype of every function, one object (===)"
+
+[[meaning]]
+id      = "function.prototype.toString.value"
+js      = "Function.prototype.toString"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_ob_fn_proto_tostring"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/function.prototype.toString.value.jsonl"
+status  = "verified"
+why     = "the function that answers the source text of its this, or [native code]"

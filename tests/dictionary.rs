@@ -102,7 +102,10 @@ fn appendix_a_counts() {
         ("ecma/array.toml", 28),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
-        ("ecma/object.toml", 39),
+        // J105-LM1: + Object.prototype, three of its functions, four refusals, eight stand-ins.
+        ("ecma/object.toml", 55),
+        // J105-LM1: Function.prototype and its toString.
+        ("ecma/function.toml", 2),
         ("ecma/reflect.toml", 14),
         ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 20),
@@ -148,15 +151,15 @@ fn appendix_a_counts() {
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
-    // J105-LM1: + 7 statics (the Number constants).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 147);
+    // J105-LM1: + 7 statics (the Number constants), + 18 (the prototypes and their functions).
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 165);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97 + 2);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
 /// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
-/// two constant globals.
-const LM1_ROWS: usize = 7 + 2;
+/// two constant globals, the prototypes and their functions (less four refusals).
+const LM1_ROWS: usize = 7 + 2 + 14;
 
 /// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
 const DATE_METHODS: &[&str] = &[
@@ -222,10 +225,13 @@ fn every_row_has_the_keys_the_spec_requires() {
             // J105-NG2: a `position = "value"` row of `Ns.name` (`URL.canParse` read as a value) is
             // named `<ns>.<name>.value`, as a global's is.
             Js::Static(ns, m) => {
-                let value = format!("{m}.value");
-                assert_eq!(group, ns.to_lowercase().as_str(), "{id}");
+                // J105-LM1: a path's row is `<ns>.<a>.<b>.value` (`object.prototype.toString.value`).
+                let named = format!("{}.{m}", ns.to_lowercase());
                 assert!(
-                    name == m || (row.guarded && position_value(&row.file, id) && name == value),
+                    *id == named
+                        || (row.guarded
+                            && position_value(&row.file, id)
+                            && *id == format!("{named}.value")),
                     "{id}"
                 );
             }
@@ -256,7 +262,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             }
         }
         // J105-VR2: only the position-guarded global rows (the eval class, the Error constructors) and the
-        // `spread = false` console rows are guarded, and `global.eval.value` is the one core refuse row.
+        // `spread = false` console rows are guarded, and `global.eval.value` was the one core refuse row.
         // J105-VRX (m1): every other guarded row is guarded by `spread = false` alone, so a spread argument
         // is refused as a builtin call (C12) and not as `spread argument` (C14).
         // J105-RF1: a static member read as a value (`Symbol.iterator`, the 15 well-known symbols) is guarded
@@ -282,7 +288,11 @@ fn every_row_has_the_keys_the_spec_requires() {
             "{id}: the migrated rows are unguarded"
         );
         if row.status == Status::Refuse {
-            assert_eq!(id, "global.eval.value");
+            // J105-LM1: and the legacy accessors of `Object.prototype` read as values.
+            assert!(
+                id == "global.eval.value" || id.starts_with("object.prototype.__"),
+                "{id}"
+            );
             continue;
         }
         assert_eq!(row.status, Status::Verified, "{id}");

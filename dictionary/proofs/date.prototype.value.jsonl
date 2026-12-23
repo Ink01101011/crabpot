@@ -1,0 +1,7 @@
+{"id": "of-a-value", "program": "const v: any = new Date(0); result = Object.getPrototypeOf(v) === Date.prototype;"}
+{"id": "itself", "program": "result = [Date.prototype === Date.prototype, Date.prototype !== Date.prototype];"}
+{"id": "not-a-plain-object-s", "program": "const o: any = {}; result = [Object.getPrototypeOf(o) === Date.prototype, Object.getPrototypeOf(o) !== Date.prototype];"}
+{"id": "not-another-builtin-s", "program": "const v: any = new Map(); result = Object.getPrototypeOf(v) === Date.prototype;"}
+{"id": "not-nullish", "program": "const u: any = undefined; const n: any = null; result = [Date.prototype === u, Date.prototype === n];"}
+{"id": "in-a-loop", "program": "let n = 0; for (const v of [new Date(0), {}, new Date(0)] as any[]) if (Object.getPrototypeOf(v) === Date.prototype) n++; result = n;"}
+{"id": "off-shadowed-name", "program": "const f = (Date: any): any => Date.prototype === \"mine\"; result = f({ prototype: \"mine\" });", "guard": false}

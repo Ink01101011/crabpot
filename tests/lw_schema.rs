@@ -506,12 +506,12 @@ fn toml_str(s: &str) -> String {
 
 #[test]
 fn v_getter_rows_pass_their_proofs() {
-    rows_pass("v", 2);
+    rows_pass("v", 1);
 }
 
 /// The value read is the helper's call: `navigator.languages` is `_js_node_languages()` (the core
-/// layer reads the member of the navigator object); `Array.prototype` with its bound name is the
-/// lowering's own `_js_builtin_prototype("Array")`.
+/// layer reads the member of the navigator object); `Array.prototype` is `_js_builtin_prototype("Array")`
+/// with and without the host file (a core row since J105-LM1, its name bound).
 #[test]
 fn v_the_read_is_the_call() {
     let dir = copy("v", "v-bytes");
