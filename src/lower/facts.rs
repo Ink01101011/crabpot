@@ -462,6 +462,8 @@ impl<'s> Lowerer<'s> {
             loops: Vec::new(),
             def_frames: Vec::new(),
             hot_tmp: 0,
+            item_tmp: 0,
+            item_first: None,
             for_of_raw: HashMap::new(),
             stmt_spans: Vec::new(),
             module_init: false,

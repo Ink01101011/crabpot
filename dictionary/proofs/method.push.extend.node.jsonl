@@ -6,6 +6,9 @@
 {"id": "order", "canon": "[[\"z\",\"a\",\"b\",\"c\"],[\"a\",\"b\",\"c\"]]"}
 {"id": "frozen", "canon": "[\"TypeErrorCannot add property 1, object is not extensible\",[1]]"}
 {"id": "off-one", "canon": "[1,2]"}
+{"id": "quiet-items", "canon": "[1,\"q); z\",[\"q); z\",1],null]"}
+{"id": "item-freezes", "canon": "[\"TypeError\",[1]]"}
+{"id": "off-item-reassigns", "canon": "[[9],[1,2,3]]"}
 {"id": "gen.recv.0", "canon": "undefined"}
 {"id": "gen.recv.1", "canon": "undefined"}
 {"id": "gen.recv.2", "canon": "undefined"}

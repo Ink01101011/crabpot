@@ -14,3 +14,4 @@
 {"id": "order", "program": "const log: string[] = []; const t = (s: string): number => { log.push(s); return 0; }; const r = [Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, t('a')), Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, t('b'))]; result = [log, r];"}
 {"id": "not-a-fresh-buffer", "program": "const ia = new Int32Array(new SharedArrayBuffer(4)); result = Atomics.wait(ia, 0, 0, 1);", "expect": "refused", "note": "a buffer someone could notify"}
 {"id": "not-equal", "program": "result = Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 1, 1);", "expect": "refused", "note": "the row atomics.wait: Node answers 'not-equal'", "guard": false}
+{"id": "empty-buffer", "program": "result = Atomics.wait(new Int32Array(new SharedArrayBuffer(0)), 0, 0, 1);", "expect": "refused", "note": "J105-LMF2: Node's RangeError"}

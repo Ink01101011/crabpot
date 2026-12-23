@@ -50,6 +50,10 @@
 #   sort-rows                       (J105-NG2X) no pattern: before the per-line diff, member_bantamkit.py `undo_sort_rows`
 #                                   rewrites the REFERENCE where a row loop over a sort's answer became `_js_rows` (see the
 #                                   `sort-claim` class), and the class counts the file; every other line is classified as before.
+#   push-bound, push-general, isinteger-once   (J105-LMF2b, driver ruling 2026-12-24) no pattern: before the per-line diff,
+#                                   member_bantamkit.py `undo_push` undoes exactly these rewrites in the OUTPUT, each only
+#                                   where its class's condition holds there; what is left is classified as before. A file that
+#                                   is then the reference byte for byte is listed in `undone_only_files`.
 #   only_files  (J105-TF2X)         on a `rewrite` rule: it applies only in the files listed (a narrow class names its files).
 #   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
 #                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
@@ -115,6 +119,21 @@ files = 50
 name = "sort-claim"
 reason = "J105-NG2X (NG2R B1, driver ruling 2026-12-22 'NG2X G6'): `.sort()` answers `undefined` for a URLSearchParams, so the `array` its row returns is claimed only on a receiver proven an array (`receiver_ret`). A row loop over the answer of a sort on any other receiver (graph `const sorted = entriesOf(refs).sort(...)`) is then the general `for name, raws in _js_rows(<_js_for_of wrap of sorted_>, 2, (0, 1))` where the reference iterated `sorted_` and destructured each element through a `_js_rN` temp; the typed twin `_build_strong__typed`, which differed from its base only by that loop, collapses to `_build_strong__typed = build_strong`; the module's later row temps are renumbered. Rule kind `sort-rows` (member_bantamkit.py `undo_sort_rows`) rewrites the REFERENCE by those three proven steps only (a loop over a local last bound by `_js_m_sort(...)` in the same def, the same targets, count and indices; a twin removed only when its body equals the base's other lines up to a one-to-one temp renaming; temps renamed one-to-one in order of first use), and classifies the rest as before; `--selftest` proves it red on near misses. 1 file (graph.py) at the pin."
 files = 1
+
+[[class]]
+name = "push-bound-first"
+reason = "J105-LMF2 (B2; driver ruling 2026-12-24): JS evaluates the items of a `push` before `push` tests the array. The fast form tested it first, so an item that froze the array, threw, or had an effect a frozen array must not lose answered wrongly without an error. An item that runs code is now bound on the line before (`_js_vN = f()`), then the same words read the name. `undo_push` puts the item back only where the temporary is read by that one push and nothing assigns the array's name after its declaration."
+files = 42
+
+[[class]]
+name = "push-general"
+reason = "J105-LMF2 (B2; driver ruling 2026-12-24): the same fault where the array's name is assigned after its declaration (`bucket = []`, `list_ = []`): the item could change which array is pushed to, so the general `_js_m_push(R, item)` writes the site. `undo_push` puts the fast form back only where the name is really assigned in the output's own function."
+files = 3
+
+[[class]]
+name = "isinteger-once"
+reason = "J105-LMF2 (driver ruling 2026-12-24): `Number.isInteger(v[1])` read its element three times, and a getter or a proxy answered each. It is bound at its first read (`type(_js_vN := v[1]) is int and ...`), or handed to `_js_number_is_integer` where `:=` cannot stand (a comprehension). `undo_push` writes the three reads back only where the temporary is read by that test alone, or the reference holds the test of that very element."
+files = 2
 
 [[class]]
 name = "import-order"
@@ -516,6 +535,18 @@ class = "destructure-text"
 kind = "rewrite"
 pattern = '_js_destructure\((\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)), (\d+), "[A-Za-z_$][\w$]*", True\)'
 repl = '_js_destructure(\1, \2)'
+
+[[rule]]
+class = "push-bound-first"
+kind = "push-bound"
+
+[[rule]]
+class = "push-general"
+kind = "push-general"
+
+[[rule]]
+class = "isinteger-once"
+kind = "isinteger-once"
 
 [[rule]]
 class = "sort-claim"

@@ -994,7 +994,7 @@ impl<'s> Lowerer<'s> {
                 let value = self.store_expr(&a.right);
                 let helper = self.write_helper("_js_put", a.span.start);
                 let code = format!("{helper}({}, {}, {})", object.code, key.code, value.code);
-                match self.hot_stmt(&code, &p, since) {
+                match self.hot_stmt(&code, &p, since, false) {
                     Some(lines) => out.extend(lines),
                     None => out.push(format!("{p}{code}")),
                 }

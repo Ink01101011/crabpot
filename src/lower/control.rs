@@ -221,7 +221,12 @@ impl<'s> Lowerer<'s> {
                 let since = self.fact_seq;
                 let value = self.expr_inner(other);
                 self.statement_call = false;
-                match self.hot_stmt(&value.code, &p, since) {
+                // J105-LMF2: the item of a `push` whose template tests the array first.
+                if let Some((name, item)) = self.item_first.take() {
+                    out.push(format!("{p}{name} = {item}"));
+                }
+                let fixed = self.push_to_fixed(other);
+                match self.hot_stmt(&value.code, &p, since, fixed) {
                     Some(lines) => out.extend(lines),
                     None => {
                         let value = self.hot(value, since);

@@ -12,3 +12,4 @@
 {"id": "null", "args": [null]}
 {"id": "array", "args": [[1]]}
 {"id": "bigint", "args": [{"$": "bigint", "v": "1"}]}
+{"id": "element-getter-once", "program": "let n = 0; const o: any = { get 0() { n++; return n === 1 ? 1.5 : 1; } }; const r = Number.isInteger(o[0]); result = [r, n];", "note": "J105-LMF2: the element is read once"}

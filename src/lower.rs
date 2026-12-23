@@ -47,6 +47,7 @@ mod members;
 mod module;
 mod object_methods;
 mod operators;
+mod order;
 mod patterns;
 mod reflect;
 mod reflect_values;
@@ -86,6 +87,7 @@ use members::*;
 pub use module::module_lets;
 use module::*;
 use operators::*;
+use order::*;
 pub use regex::translate_regex;
 pub(crate) use regex::{ascii_pattern, group_depth, has_bad_control_escape};
 use scope::*;
@@ -1317,6 +1319,11 @@ pub struct Lowerer<'s> {
     def_frames: Vec<DefFrame>,
     /// J90-P6: the temporaries `hot` has bound, for unique names.
     hot_tmp: usize,
+    /// J105-LMF2: the same for the values a statement binds before its fast form (`bound_item`).
+    item_tmp: usize,
+    /// J105-LMF2: the name a `push` template's items are bound to and their text, evaluated before the
+    /// template's: the statement takes it (`expr_statement`) and writes the binding first.
+    item_first: Option<(String, String)>,
     /// J105-CFX2: each declaration-head for-of line written with `_js_for_of`, mapped to the same
     /// line without it. A guarded entry whose body differs from its typed body only there (the
     /// typed body proves the operand iterates) is still one body (J90-P2): the wrapped one, right

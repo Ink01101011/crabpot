@@ -22,7 +22,7 @@ use oxc_span::Span;
 
 use super::object_methods::dispatch_with_text;
 use super::{
-    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, js_num, len_idx, py_str, receiver_ret, ret_of,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, Py, js_num, len_idx, py_str, quiet, receiver_ret, ret_of,
     returned, row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
@@ -468,6 +468,11 @@ impl Lowerer<'_> {
         if !d.has_fast_forms(method) || receiver.top || args.iter().any(|a| a.top) {
             return None;
         }
+        let mut args = args.to_vec();
+        if method == "push" {
+            self.throw_dead(call.args, &mut args);
+        }
+        let args = args.as_slice();
         let args_sites = call.args.iter().zip(args).map(|(arg, py)| {
             let literal = arg.as_expression().and_then(literal);
             let kind = literal.as_ref().map_or(V_ALL, |(kind, _)| kind.values());
@@ -507,9 +512,24 @@ impl Lowerer<'_> {
         };
         match t.need {
             Need::Nothing => true,
-            Need::PureReceiver => r.pure,
+            // J105-LMF2: the frozen test comes before the arguments in the text, and JS runs them
+            // first: they are quiet, or bound before the statement (`bound_before`).
+            Need::PureReceiver => {
+                r.pure
+                    && (args.iter().all(quiet)
+                        || !self.scopes.is_empty()
+                            && call.receiver.is_some_and(|e| self.fixed(e, r)))
+            }
             Need::NamedReceiver => super::is_name(&r.code),
-            Need::EitherPure => r.pure || args.first().is_some_and(|a| a.pure),
+            // J105-LMF2: Python evaluates the argument first. Both are quiet, or one reads the same
+            // whatever the other runs.
+            Need::EitherPure => args.first().is_some_and(|a| {
+                let fixed = |e: Option<&Expression<'_>>, py| e.is_some_and(|e| self.fixed(e, py));
+                (r.pure || a.pure)
+                    && (quiet(r) && quiet(a)
+                        || fixed(call.receiver, r)
+                        || fixed(call.args.first().and_then(|a| a.as_expression()), a))
+            }),
             Need::AsciiLiteral => matches!(
                 call.args.first().and_then(|a| a.as_expression()).and_then(literal),
                 Some((LitKind::String, Some(LitValue::Str(s)))) if s.is_ascii()
@@ -548,10 +568,7 @@ impl Lowerer<'_> {
             match (hole, &strip) {
                 ("x", _) => out.push_str(&receiver.at(min)),
                 ("0", _) => out.push_str(&args[0].at(min)),
-                ("*", _) => {
-                    let all: Vec<&str> = args.iter().map(|a| a.code.as_str()).collect();
-                    out.push_str(&all.join(", "));
-                }
+                ("*", _) => out.push_str(&tuple(args)),
                 ("strip", Some((side, _))) => out.push_str(side),
                 ("chars", Some((_, chars))) => out.push_str(&py_str(chars)),
                 _ => unreachable!("`writable` checked the template's need"),
@@ -559,6 +576,19 @@ impl Lowerer<'_> {
         }
         out.push_str(rest);
         out
+    }
+
+    /// J105-LMF2: the items of a `push` are bound before its statement (`item_first`), as JS evaluates
+    /// them before it tests the array: what the template writes for them, one name.
+    fn bound_before(&mut self, mut items: Vec<Py>) -> Vec<Py> {
+        let name = self.bound_item();
+        let code = if items.len() == 1 {
+            items.remove(0).code
+        } else {
+            tuple(&items)
+        };
+        self.item_first = Some((name.clone(), code));
+        vec![Py::atom(name)]
     }
 
     /// J105-LMF1: write the static call `ns.name(<args>)`, its arguments already lowered, with the row that
@@ -603,7 +633,7 @@ impl Lowerer<'_> {
         row: &'static Meaning,
         call: &RowCall<'_, '_>,
         receiver: Option<Py>,
-        args: Vec<Py>,
+        mut args: Vec<Py>,
     ) -> Py {
         let (min, max) = row.min_max();
         let spread = has_spread(call.args);
@@ -637,6 +667,11 @@ impl Lowerer<'_> {
         let code = match row.emit {
             Emit::Template => {
                 let r = receiver.as_ref().expect("a template's row has a receiver");
+                if dictionary::template::find(py).is_some_and(|t| t.need == Need::PureReceiver)
+                    && !args.iter().all(quiet)
+                {
+                    args = self.bound_before(args);
+                }
                 self.templated(row, call, r, &args)
             }
             // Every argument is a literal (the load rule of 2.3), so dropping them drops no
@@ -1243,6 +1278,17 @@ fn kind_py(returns: Returns, code: String) -> Py {
             ..Py::atom(code)
         },
         _ => Py::atom(code),
+    }
+}
+
+/// The hole `{*}` of a template: the tuple of the arguments, or the one name they are bound to.
+fn tuple(args: &[Py]) -> String {
+    match args {
+        [bound] => bound.code.clone(),
+        _ => {
+            let all: Vec<&str> = args.iter().map(|a| a.code.as_str()).collect();
+            format!("({},)", all.join(", "))
+        }
     }
 }
 

@@ -419,7 +419,7 @@ fn kept_export_emission() {
                 "from .drafter import _js_kept_count, _js_kept_draft, _js_kept_improve, EndpointDrafter, HostAgentDrafter, note, SamplingDrafter",
                 "__all__ = [\"render\"]",
                 "async def _approve_proposal(target, endpoint, sampler):",
-                "        chain.append(SamplingDrafter(sampler))",
+                "        _js_v1 = SamplingDrafter(sampler)",
                 "    out = (await _js_await(_js_start(_js_kept_draft(target, chain))))",
                 "    out = (await _js_await(_js_start(_js_kept_improve([\"narrow\", \"widen\"], target, chain))))",
                 "async def _js_kept_render(action_in, target_in, endpoint, sampler=_JS_UNDEFINED):",
