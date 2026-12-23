@@ -1270,15 +1270,8 @@ def _js_set_length(obj, value):
             del obj._js_hole_at[n:]
             obj._js_holes = obj._js_hole_at.count(1)
         return
-    if type(obj) is not _JS_HOLEY_CLASS:
-        raise TypeError("crabpot: growing an array through its length (holes) is outside the subset")
-    if n > _JS_HOLE_GROWTH_MAX:
-        raise TypeError(
-            "crabpot: growing an array through its length past 2**24 elements is outside the subset"
-        )
-    obj.extend([_JS_UNDEFINED] * (n - size))
-    obj._js_hole_at.extend(b"\x01" * (n - size))
-    obj._js_holes += n - size
+    _js_submodule("_rare")
+    _js_xp_grow(obj, n)
 
 
 def _js_delete(obj, key):
@@ -8840,7 +8833,7 @@ class _JsHoleyArray(list):
     some, every, indexOf, sort, slice, reverse, splice, ...) raises outside the subset while any
     hole is left; `Object.keys`, `in` and `Object.hasOwn` leave a hole out, as JS does. With none
     left it is an array like any other. Only `_js_put` writes a slot (the generated code's own
-    writes test `type(xs) is list`), and no write makes a hole, so the count only goes down."""
+    writes test `type(xs) is list`); only growing it (`_js_xp_grow`) makes a hole."""
 
     __slots__ = ("_js_holes", "_js_hole_at")
 
@@ -9011,7 +9004,8 @@ def _js_structured_clone(value):
 
 def _js_put_holey(obj, key, value):
     """ADLC B3 (#27): `xs[i] = value` on an array `new Array(n)` made: as `_js_put` writes a list
-    (an index within it or exactly its length), the slot no longer a hole."""
+    (an index within it or exactly its length), the slot no longer a hole; J105-G1CXb: one past the end leaves
+    holes before it."""
     if key == "length" and type(key) is str:
         _js_set_length(obj, value)
         return
@@ -9025,10 +9019,10 @@ def _js_put_holey(obj, key, value):
             marks[index] = 0
             obj._js_holes -= 1
         return
-    if index == len(obj):
-        obj.append(value)
-        return
-    raise TypeError("crabpot: an array write past its end (a hole) is outside the subset")
+    if index > len(obj):
+        _js_submodule("_rare")
+        _js_xp_grow(obj, index)
+    obj.append(value)
 
 
 def _js_update_at(obj, key, delta, prefix):

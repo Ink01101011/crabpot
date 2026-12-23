@@ -12,6 +12,7 @@ from .runtime import (  # noqa: F401
     _JS_FROZEN,
     _JS_GENERATOR_TYPE,
     _JS_HOLEY_CLASS,
+    _JS_HOLE_GROWTH_MAX,
     _JS_MAP_METHODS,
     _JS_NUMBER_METHODS,
     _JS_OBJECT_CLASS,
@@ -148,6 +149,7 @@ __all__ = [
     "_js_ta_set",
     "_js_ta_update",
     "_js_fdiv",
+    "_js_xp_grow",
     "_js_xp_in",
 ]
 
@@ -874,6 +876,25 @@ def _js_fdiv(left, right):
     """`left / right` for two numbers at least one of which is a float: IEEE division, and a zero
     divisor is `_js_div`'s answer (NaN or a signed Infinity, never Python's ZeroDivisionError)."""
     return left / right if right else _js_div(left, right)
+
+
+def _js_xp_grow(obj, n):
+    """The array `obj` made `n` long, `n` past its end, the new slots holes (`xs.length = n`; J105-G1CXb: `xs[n] = v`):
+    an array that can hold a hole; a plain `list` cannot. The marks are first brought to the array's length: a `push`
+    appends no mark, and a `pop` leaves one."""
+    if type(obj) is not _JS_HOLEY_CLASS:
+        raise TypeError("crabpot: growing an array through its length (holes) is outside the subset")
+    if n > _JS_HOLE_GROWTH_MAX:
+        raise TypeError(
+            "crabpot: growing an array through its length past 2**24 elements is outside the subset"
+        )
+    size = len(obj)
+    marks = obj._js_hole_at
+    del marks[size:]
+    marks.extend(_js_b_bytearray(size - len(marks)))
+    obj.extend([_JS_UNDEFINED] * (n - size))
+    marks.extend(b"\x01" * (n - size))
+    obj._js_holes += n - size
 
 
 def _js_xp_in(key, obj):

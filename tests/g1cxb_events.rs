@@ -122,3 +122,19 @@ fn in_of_an_array() {
     ]);
     loud(&[fixture!("r4_in_match_loud", "mjs")]);
 }
+
+/// Row 3, first half: `xs[n] = v` past the end of an array that can hold a hole (`new Array(n)`, a literal with a hole)
+/// leaves holes before it; growing one after a `push` or a `pop` marks the right slots. A plain array stays loud.
+#[test]
+fn write_past_the_end() {
+    agree(&[
+        fixture!("r3_write_past_end", "mjs"),
+        fixture!("r3_push_then_grow", "mjs"),
+        fixture!("r3_alias_loop", "mjs"),
+    ]);
+    loud(&[
+        fixture!("r3_plain_past_end_loud", "mjs"),
+        fixture!("r3_hole_methods_loud", "mjs"),
+        fixture!("r3_huge_loud", "mjs"),
+    ]);
+}
