@@ -504,86 +504,17 @@ impl<'s> Lowerer<'s> {
         (py, value)
     }
 
-    /// J87: a builtin method on a receiver PROVEN to be a list, a string or a regex, lowered to the
-    /// helper (or Python operation) that answers as the general one does for that receiver. None
-    /// when no fast path covers the call; the caller lowers it the general way.
-    pub(super) fn fast_method(
+    /// `s.indexOf(lit, ...)` and `s.slice(...)` where `s` has a hoisted UTF-16 view (`units_of`): the
+    /// form reads the view, not the receiver, so it is no row's (an optimizer's rewrite, J105-LM7).
+    fn units_method(
         &mut self,
         method: &str,
         receiver: &Py,
         args: &[Py],
-        as_statement: bool,
         call: &CallExpression<'_>,
         object: &Expression<'_>,
     ) -> Option<Py> {
-        let spread = args.iter().any(|a| a.code.starts_with('*'));
-        if spread {
-            return None;
-        }
-        let all = |extra: &[Py]| -> String {
-            let mut codes = vec![receiver.code.clone()];
-            codes.extend(extra.iter().map(|a| a.code.clone()));
-            codes.join(", ")
-        };
-        let one_str = args.len() == 1 && args[0].is_str;
         match method {
-            "push" if receiver.is_list && !args.is_empty() => {
-                if as_statement && args.len() == 1 {
-                    // The new length is discarded, so appending is the whole effect. ADLC B3
-                    // (#27): a frozen receiver raises Node's TypeError first (`_js_frozen_write`
-                    // answers `False` otherwise); a receiver that
-                    // reading twice could change goes through the helper, which checks it.
-                    if !receiver.pure {
-                        return Some(Py::atom(format!(
-                            "_js_m_push({}, {})",
-                            receiver.code, args[0].code
-                        )));
-                    }
-                    return Some(Py::atom(format!(
-                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.append({})",
-                        receiver.code,
-                        receiver.code,
-                        receiver.at(ATOM),
-                        args[0].code
-                    )));
-                }
-                if as_statement {
-                    // J90-PF: several items: `_js_m_push`'s own `extend` of them, in order (the
-                    // receiver is read first, then each item, as JS reads them).
-                    let items: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
-                    if !receiver.pure {
-                        return Some(Py::atom(format!(
-                            "_js_m_push({}, {})",
-                            receiver.code,
-                            items.join(", ")
-                        )));
-                    }
-                    return Some(Py::atom(format!(
-                        "_JS_FROZEN and _js_frozen_write({}, len({})); {}.extend(({},))",
-                        receiver.code,
-                        receiver.code,
-                        receiver.at(ATOM),
-                        items.join(", ")
-                    )));
-                }
-                // J91-1: a list's push answers its new length, an index (`len_idx`).
-                Some(len_idx(returned(
-                    Ret::Num,
-                    format!("_js_m_push({})", all(args)),
-                )))
-            }
-            "includes" if receiver.is_list && one_str && (receiver.pure || args[0].pure) => {
-                // SameValueZero against a `str` holds for an equal `str` element and nothing else,
-                // which is what `in` tests (no runtime value but a `str` compares equal to one).
-                Some(Py::boolean(
-                    format!("{} in {}", args[0].at(CMP + 1), receiver.at(CMP + 1)),
-                    CMP,
-                ))
-            }
-            "includes" if receiver.is_str && one_str => Some(returned(
-                Ret::Bool,
-                format!("_js_str_includes({})", all(args)),
-            )),
             // J87: a hoisted UTF-16 view answers an ASCII literal needle without a lookup.
             // The helpers take any position (and any slice bound) the general way, so only the
             // receiver (and the needle) need the proof.
@@ -614,141 +545,65 @@ impl<'s> Lowerer<'s> {
                     format!("_js_units_slice({})", codes.join(", ")),
                 ))
             }
-            "join" if receiver.is_list && args.len() <= 1 && args.iter().all(|a| a.is_str) => {
-                let separator = args.first().map_or("\",\"".to_string(), |a| a.code.clone());
-                Some(returned(
-                    Ret::Str,
-                    format!("_js_list_join({}, {separator})", receiver.code),
-                ))
-            }
-            // J94-4P: `s.replace(/^[C]+/, '')` / `s.replace(/[C]+$/, '')`, `s` a proven `str`, no
-            // flag, `C` a class of ASCII characters listed one by one (`strip_class`): the run of
-            // them that starts (ends) the string removed, which is `str.lstrip(C)` (`rstrip`). `C`
-            // is ASCII, so each unit it matches is its own code point, and taking units off an end
-            // leaves no new surrogate pair, so the answer is canonical as it stands.
-            //
-            // J94-7P (G6-16): the alternation `^[C]+|[C]+$` with the `g` flag, the same class on both sides, is
-            // `str.strip(C)`: the first branch takes the leading run, the second the trailing run
-            // (the leftmost position whose rest is all `C`), and a string all of `C` is taken
-            // whole by the first.
-            "replace"
-                if receiver.is_str
-                    && args.len() == 2
-                    && let Some((pattern, global)) = self.regex_pattern(call.arguments.first())
-                    && matches!(call.arguments.get(1).and_then(|a| a.as_expression()).map(strip),
-                        Some(Expression::StringLiteral(l)) if l.value.is_empty())
-                    && let Some((side, chars)) = strip_class(pattern.as_str(), global) =>
-            {
-                Some(returned(
-                    Ret::Str,
-                    format!("{}.{side}({})", receiver.at(ATOM), py_str(&chars)),
-                ))
-            }
-            // J90-PF: `s.endsWith(lit)` / `s.startsWith(lit)`, `lit` an ASCII string literal and
-            // the one argument: Python's own `endswith` / `startswith` on a `str` (an ASCII unit
-            // is its own code point, and no surrogate unit equals one, so comparing the last or
-            // first code units is comparing those code points), else the helper. A receiver that
-            // is not a proven `str` must be a name, read twice.
+            _ => None,
+        }
+    }
+
+    /// J87: a builtin method on a receiver PROVEN to be a list, a string or an index, lowered to the
+    /// helper (or Python operation) that answers as the general one does for that receiver: the
+    /// phrase's fast form, a row (J105-LM7). None when no fast path covers the call; the caller lowers
+    /// it the general way.
+    pub(super) fn fast_method(
+        &mut self,
+        method: &str,
+        receiver: &Py,
+        args: &[Py],
+        as_statement: bool,
+        call: &CallExpression<'_>,
+        object: &Expression<'_>,
+    ) -> Option<Py> {
+        let spread = args.iter().any(|a| a.code.starts_with('*'));
+        if spread {
+            return None;
+        }
+        if let Some(py) = self.units_method(method, receiver, args, call, object) {
+            return Some(py);
+        }
+        let site = rows::RowCall {
+            phrase: rows::Phrase::Method(method, false),
+            position: if as_statement {
+                dictionary::Position::Statement
+            } else {
+                dictionary::Position::Call
+            },
+            receiver: Some(object),
+            args: &call.arguments,
+            span: call.span,
+            callee: None,
+        };
+        if let Some(py) = self.pick_fast(&site, receiver, args) {
+            return Some(py);
+        }
+        match method {
+            // J90-PF: `r.endsWith(lit)` / `r.startsWith(lit)`, `lit` an ASCII string literal and the
+            // one argument, `r` a name not proven a `str`: the test the rows' guard makes, made at run
+            // time: Python's own word for a `str` (`method.startsWith.ascii`), else the helper. No row
+            // says it: a template needs a `when.receiver` type (spec 2.7, T).
             "endsWith" | "startsWith"
                 if args.len() == 1
-                    && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
-                        Some(Expression::StringLiteral(l)) if l.value.as_str().is_some_and(str::is_ascii))
-                    && (receiver.is_str || is_name(&receiver.code)) =>
-            {
-                let py = if method == "endsWith" {
-                    "endswith"
-                } else {
-                    "startswith"
-                };
-                let lit = &args[0].code;
-                if receiver.is_str {
-                    Some(Py::boolean(
-                        format!("{}.{py}({lit})", receiver.at(ATOM)),
-                        ATOM,
-                    ))
-                } else {
-                    let r = &receiver.code;
-                    Some(Py::boolean(
-                        format!(
-                            "({r}.{py}({lit}) if type({r}) is str else _js_m_{method}({r}, {lit}))"
-                        ),
-                        ATOM,
-                    ))
-                }
-            }
-            // J94-4P: `n.toString(R)`, `n` a proven index (an int in `[0, 2**52]`) and `R` the
-            // literal 2, 8, 10 or 16: Python's `format` of the int in that base, lower-case and
-            // unprefixed, the digits `Number.prototype.toString(R)` writes for a whole number
-            // (`_js_int_to_radix`'s own answer for one). J105-FX2: through the runtime's alias
-            // `_js_b_format`, so a source `format` (a parameter, an export) shadows nothing.
-            "toString"
-                if receiver.is_idx
-                    && !receiver.top
-                    && args.len() == 1
-                    && let Some(Expression::NumericLiteral(n)) = call
-                        .arguments
-                        .first()
-                        .and_then(|a| a.as_expression())
-                        .map(strip)
-                    && let Some(spec) = match n.value {
-                        2.0 => Some("b"),
-                        8.0 => Some("o"),
-                        10.0 => Some("d"),
-                        16.0 => Some("x"),
-                        _ => None,
-                    } =>
-            {
-                Some(returned(
-                    Ret::Str,
-                    format!("_js_b_format({}, \"{spec}\")", receiver.code),
-                ))
-            }
-            // J94-3P: `ch.codePointAt(0)`, `ch` the `const` of a for-of over a proven `str`
-            // (`code_points`): one code point, which `codePointAt(0)` answers in JS whether it
-            // is one UTF-16 unit or two. `ord(ch)`, an int in [0, 0x10FFFF] (an index).
-            "codePointAt"
-                if args.len() == 1
-                    && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
-                        Some(Expression::NumericLiteral(n)) if n.value == 0.0)
-                    && matches!(strip_parens(object), Expression::Identifier(id)
-                        if self.var_key(id.name.as_str()).is_some_and(|k| self.code_points.contains(&k))) =>
-            {
-                Some(len_idx(returned(
-                    Ret::Num,
-                    format!("ord({})", receiver.code),
-                )))
-            }
-            // J94-3P: `s.codePointAt(0)`, `s` a proven `str` held in a name (read twice): a
-            // one-code-point `s` (each for-of element of a string) is its own code point, which
-            // `codePointAt(0)` answers in JS for every such `s` (an astral one, two units, is its
-            // pair combined; a lone surrogate, one unit, is that unit). Any other `s` (empty, or
-            // longer) goes to the helper, as before.
-            "codePointAt"
-                if receiver.is_str
+                    && !receiver.is_str
                     && is_name(&receiver.code)
-                    && args.len() == 1
                     && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
-                        Some(Expression::NumericLiteral(n)) if n.value == 0.0) =>
+                        Some(Expression::StringLiteral(l)) if l.value.as_str().is_some_and(str::is_ascii)) =>
             {
-                let r = &receiver.code;
-                Some(Py::atom(format!(
-                    "(ord({r}) if len({r}) == 1 else _js_m_codePointAt({r}, 0))"
-                )))
-            }
-            "startsWith" if receiver.is_str && one_str => Some(returned(
-                Ret::Bool,
-                format!("_js_str_starts_with({})", all(args)),
-            )),
-            "indexOf"
-                if receiver.is_str && !args.is_empty() && args.len() <= 2 && args[0].is_str =>
-            {
-                Some(returned(
-                    Ret::Num,
-                    format!("_js_str_index_of({})", all(args)),
+                let py = method.to_ascii_lowercase();
+                let (r, lit) = (&receiver.code, &args[0].code);
+                Some(Py::boolean(
+                    format!(
+                        "({r}.{py}({lit}) if type({r}) is str else _js_m_{method}({r}, {lit}))"
+                    ),
+                    ATOM,
                 ))
-            }
-            "slice" if receiver.is_str && args.len() <= 2 => {
-                Some(returned(Ret::Str, format!("_js_str_slice({})", all(args))))
             }
             _ => None,
         }
@@ -1707,6 +1562,15 @@ pub(super) fn is_array_index(key: &str) -> bool {
     !key.is_empty()
         && key.bytes().all(|b| b.is_ascii_digit())
         && (key == "0" || !key.starts_with('0'))
+}
+
+impl Lowerer<'_> {
+    /// J105-LM7: what `s.replace(<arg>, '')` takes off the ends of `s`, `arg` a regex literal
+    /// (`strip_class`): `str`'s method and its characters.
+    pub(super) fn strip_run(&self, arg: Option<&Argument<'_>>) -> Option<(&'static str, String)> {
+        let (pattern, global) = self.regex_pattern(arg)?;
+        strip_class(&pattern, global)
+    }
 }
 
 /// J94-4P: `^[C]+` as `("lstrip", C)` and `[C]+$` as `("rstrip", C)`, for a class `C` that lists

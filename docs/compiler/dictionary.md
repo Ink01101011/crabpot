@@ -71,8 +71,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `id` | string, `[A-Za-z0-9][A-Za-z0-9_.:-]*` | always | Stable name of the row. Unique in the effective dictionary (all layers). Convention: `<group>.<name>` (`math.round`, `method.split`, `global.parseInt`, `op.loose-eq.same-string`). | (none: the JS name was the key) |
 | `js` | string, grammar below | always | The JS phrase this row means. | the name columns |
 | `when` | inline table (section 3) | no | The guard: when this meaning applies. Omitted = always (for its `js`). | none (code) |
-| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
-| `emit` | `"call"` \| `"value"` \| `"binop"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
+| `py` | string | unless `status = "refuse"` | How Python says it: a runtime helper (`_js_[a-z0-9_]+`, `_js_m_[A-Za-z0-9_]+`) or a runtime loanword constant (`_JS_[A-Z0-9_]+`); with `emit = "binop"`, a Python operator from the fixed list of 2.3. Never a Python builtin name. J105-LM0a (2.7): with `emit = "value"` and `returns = "number"`, a numeric literal (X1); at `position = "call"` or `"new"`, a runtime class `_Js[A-Z][A-Za-z0-9]*` (C). J105-LM7 (2.7, T): with `emit = "template"`, one text of the fixed template list. | helper column (`STATIC_CALLS`, `GLOBAL_CALLS`); for `METHODS`, `_js_m_<name>` by convention |
+| `emit` | `"call"` \| `"value"` \| `"binop"` \| `"template"` | no (default `"call"`) | How the site is written (2.3). | none (code) |
 | `arity` | `[min, max]`, `min` an integer, `max` an integer or `"inf"` | for `js` kinds method, static, global; forbidden for `op:` | How many arguments the meaning accepts. Outside it the call is refused (`argument count for ...`, section 7.3). | `min args`, `max args` (`usize::MAX` = `"inf"`) |
 | `returns` | `"boolean"` \| `"string"` \| `"number"` \| `"array"` \| `"match"` \| `"any"` \| `"function"` \| `"undefined"` \| `"bigint"` \| `"proto"` \| `"same"` \| `"index"` | if `status = "verified"` | What the compiler may assume of the answer (feeds the type facts). `"undefined"` to `"same"` are J105-LM0a's (section 2.7, R1), `"index"` is J105-LM0c's (2.7, I). | `Ret::{Bool, Str, Num, List, Match, Any}`; `"function"` is new (VR, section 2.4) |
 | `callback` | integer | no | Index of the argument that must be a callback (an inline arrow, or a module or adapter function named directly). | `Option<usize>` of `METHODS`; `Array.from`'s `1` is code today (`lower.rs` static_call) |
@@ -109,6 +109,8 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 - `"binop"`: the site becomes `left <py> right`, `py` one of `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
   `*`. Allowed only with a `when.args` guard proving both operand types (the proof must show the two
   languages agree there); a load error otherwise.
+- `"template"` (J105-LM7, 2.7 T): the site is one of a fixed list of Python texts with the operands in
+  its holes (`len({x})`, `{0} in {x}`). Method rows with a `when.receiver` type only.
 
 ### 2.4 Mapping today's tuples (mechanical, for DX2)
 
@@ -440,6 +442,44 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   and the right one is the global's name. An `op:delete` row's cases are all `program`s, none generated
   (its operand is a reference, not a value); that `&&`, `||` or `??` leaves its right operand unevaluated
   needs a `program` too.
+
+- **T — templates** (J105-LM7; owner ruling Q-LP-1). `emit = "template"`: `py` is one text of the fixed
+  list below (`src/dictionary/template.rs`; a new text is a compiler change, never data), written with
+  the receiver at `{x}`, the first argument at `{0}` and every argument at `{*}`, in parentheses where
+  Python's precedence needs them. A row says in Python's own words (`len`, `in`, `.append`) what a
+  helper says for any receiver, so it must be guarded by the receiver's type: a method row (`js = ".k"`)
+  whose `when.receiver` lies within the template's type. **A guard of `when.args` types alone is a load
+  error** (`Number.isFinite(x)`, `Array.isArray(x)`: open with the owner; the rule is in one place,
+  `template::check`). The rest of the guard must prove what the words need, or the row does not load:
+  the position, the number of arguments, and the arguments the text reads as strings or leaves out.
+
+  | Template | `receiver` | position | arguments | also needed at the site |
+  |---|---|---|---|---|
+  | `len({x})` | `array` | `value` | none | |
+  | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})` | `array` | `statement` | 1 | the receiver is a pure read (it is written more than once) |
+  | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend(({*},))` | `array` | `statement` | 2 or more | the receiver is a pure read |
+  | `{0} in {x}` | `array` | `call` | a string | the receiver or the argument is a pure read (Python evaluates the argument first) |
+  | `{x}.startswith({0})`, `{x}.endswith({0})` | `string` | `call` | a string | the argument is an ASCII literal (then a code point is a code unit) |
+  | `{x}.{strip}({chars})` | `string` | `call` | any, the literal `""` | the first argument is a regex literal that takes a run of listed ASCII characters off an end: `/^[C]+/` is `lstrip`, `/[C]+$/` is `rstrip`, `/^[C]+\|[C]+$/g` is `strip` |
+  | `_js_b_format({x}, "b")`, `"o"`, `"d"`, `"x"` | `index` | `call` | the literal `2`, `8`, `10`, `16` | |
+  | `ord({x})` | `string` | `call` | the literal `0` | the receiver is the `const` of a for-of over a proven string (one code point) |
+  | `(ord({x}) if len({x}) == 1 else _js_m_codePointAt({x}, 0))` | `string` | `call` | the literal `0` | the receiver is a name |
+
+  "Also needed at the site" is recognition, not a guard key: it reads the shape of the operands, which
+  `when` cannot say. Where it does not hold, the row does not hold, and the next less specific row (at
+  last the general one) writes the site. A hand case must select its row, as for any row; a generated
+  case whose operands lack the shape is answered by another row of the phrase, and its answer is still
+  compared with Node's. The hand `program`s of a template row with `returns = "index"` answer the phrase
+  itself, and are checked as its other cases are.
+
+- **Fast forms** (J105-LM7). The core rows of `.push`, `.includes`, `.indexOf`, `.join`, `.slice`,
+  `.replace`, `.startsWith`, `.endsWith`, `.toString` and `.codePointAt` with a `when.receiver` type say
+  what the phrase's general row means, in fewer steps, for a receiver proven that type (`emit =
+  "template"`, or `"call"` of a narrower helper). They are asked for where the general row holds, once
+  the lowering has lowered the operands its own way (`fast_method`), so they do not make the phrase a
+  typed one (section 4.3): a site whose receiver is unproven compiles as if they did not exist. A site
+  records both rows. A host row of such a phrase is held against the general row only (4.3 rule 3), and
+  where it holds it is taken before any fast form; a phrase with a typed host row uses no fast form.
 
 Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
 rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,

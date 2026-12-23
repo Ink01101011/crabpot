@@ -1,0 +1,8 @@
+{"id": "found", "receiver": ["a", "b"], "args": ["b"]}
+{"id": "not-found", "receiver": ["a"], "args": ["c"]}
+{"id": "mixed", "receiver": [1, null, "1"], "args": ["1"]}
+{"id": "number-is-no-string", "receiver": [1], "args": ["1"]}
+{"id": "empty", "receiver": [], "args": [""]}
+{"id": "negated", "program": "const xs = ['a']; result = [!xs.includes('a'), xs.includes('a') === true, xs.includes('a') ? 1 : 2];", "note": "the comparison is parenthesized"}
+{"id": "conditional", "program": "const xs = ['a', 'b']; let r = []; for (const n of [1, 2]) { r.push(xs.includes(n > 1 ? 'a' : 'c')); } result = r;"}
+{"id": "off-number", "guard": false, "receiver": [1, 2], "args": [2]}

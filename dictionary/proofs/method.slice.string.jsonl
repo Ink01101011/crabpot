@@ -1,0 +1,10 @@
+{"id": "middle", "receiver": "abcdef", "args": [1, 3]}
+{"id": "negative", "receiver": "abcdef", "args": [-3, -1]}
+{"id": "none", "receiver": "abc", "args": []}
+{"id": "start-after-end", "receiver": "abc", "args": [2, 1]}
+{"id": "cut-pair", "receiver": "a😀b", "args": [0, 2]}
+{"id": "fraction", "receiver": "abcdef", "args": [1.9, 3.9]}
+{"id": "undefined-end", "receiver": "abc", "args": [1, {"$": "undefined"}]}
+{"id": "string-bound", "receiver": "abcdef", "args": ["2"]}
+{"id": "off-array", "receiver": [1, 2, 3], "args": [1], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('\"abc\"'); result = r.slice(1);", "guard": false}

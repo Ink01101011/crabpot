@@ -424,3 +424,81 @@ node    = "26.13.0"
 proof   = "proofs/global.Array.new.one.jsonl"
 status  = "verified"
 why     = "new Array(n): n holes for a number that is an array length, Node's RangeError for any other number, the one-element array [v] for a value that is no number; past 2**24 holes, and where a hole and undefined would differ outside the subset, a refusal at run time"
+
+# J105-LM7 (M17): the fast forms of a receiver proven its type (docs/compiler/dictionary.md 2.7).
+[[meaning]]
+id      = "method.push.array"
+js      = ".push"
+when    = { receiver = "array", arity = [1, "inf"] }
+py      = "_js_m_push"
+arity   = [1, "inf"]
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/method.push.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.push on a proven array: appends in order and answers the new length, an integer index."
+
+[[meaning]]
+id      = "method.push.append"
+js      = ".push"
+when    = { receiver = "array", position = "statement", arity = [1, 1] }
+emit    = "template"
+py      = "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.push.append.jsonl"
+status  = "verified"
+why     = "a statement's push of one item on a proven array: the new length is discarded, so appending is the whole effect; a frozen array is Node's TypeError first."
+
+[[meaning]]
+id      = "method.push.extend"
+js      = ".push"
+when    = { receiver = "array", position = "statement", arity = [2, "inf"] }
+emit    = "template"
+py      = "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend(({*},))"
+arity   = [2, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.push.extend.jsonl"
+status  = "verified"
+why     = "a statement's push of several items on a proven array: Python's extend of them in order; a frozen array is Node's TypeError first."
+
+[[meaning]]
+id      = "method.includes.array"
+js      = ".includes"
+when    = { receiver = "array", args = ["string"], arity = [1, 1] }
+emit    = "template"
+py      = "{0} in {x}"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.includes.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.includes of a proven string: SameValueZero holds for an equal string element and nothing else, which is what Python's in tests."
+
+# J105-LM7 (M17): fast forms of slice and join.
+[[meaning]]
+id      = "method.join.array"
+js      = ".join"
+when    = { receiver = "array", args = ["string"], arity = [1, 1] }
+py      = "_js_list_join"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.join.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.join of a proven array with a proven string between: null, undefined and holes are empty, nested arrays join with ',', numbers print as JS prints them."
+
+[[meaning]]
+id      = "method.join.array.default"
+js      = ".join"
+when    = { receiver = "array", arity = [0, 0] }
+py      = "_js_list_join"
+bind    = ['","']
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.join.array.default.jsonl"
+status  = "verified"
+why     = "Array.prototype.join of a proven array with no argument: the separator is ','."

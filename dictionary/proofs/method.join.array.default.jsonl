@@ -1,0 +1,7 @@
+{"id": "two", "receiver": ["a", "b"], "args": []}
+{"id": "empty", "receiver": [], "args": []}
+{"id": "one", "receiver": [1], "args": []}
+{"id": "nullish", "receiver": [null, {"$": "undefined"}, 1], "args": []}
+{"id": "nested", "receiver": [[1, 2], [3, [4]]], "args": []}
+{"id": "off-separator", "receiver": [1, 2], "args": ["-"], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('[1,2]'); result = r.join();", "guard": false}
