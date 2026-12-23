@@ -518,11 +518,11 @@ impl<'s> Lowerer<'s> {
         match strip(callee) {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
-                if self.async_locals.contains(name) {
+                if self.is_async_local(id) {
                     return true;
                 }
                 // J103-UM2: an async arrow a kept function holds in a const.
-                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
+                if self.holds(&self.kept_locals, id) {
                     return true;
                 }
                 if self.is_scoped(name) {
@@ -563,7 +563,7 @@ impl<'s> Lowerer<'s> {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
                 // J103-UM2: an async arrow a kept function holds in a const.
-                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
+                if self.holds(&self.kept_locals, id) {
                     return true;
                 }
                 !self.is_scoped(name) && self.kept_callees.contains(name)
@@ -680,12 +680,7 @@ impl<'s> Lowerer<'s> {
                 }
                 matches!(name, "then" | "catch" | "finally") && self.is_promise_expr(&m.object)
             }
-            Expression::Identifier(id) => {
-                self.is_scoped(id.name.as_str())
-                    && self
-                        .promise_locals
-                        .contains(&self.local_base(id.name.as_str()))
-            }
+            Expression::Identifier(id) => self.holds(&self.promise_locals, id),
             _ => false,
         }
     }
@@ -995,7 +990,7 @@ impl<'s> Lowerer<'s> {
 
     /// J103-UM2: a promise held in a const observed here: it counts only in the block that
     /// declares it and outside any lambda (a branch, a loop or a handler may not run).
-    pub(super) fn consume_local(&mut self, name: &str) {
+    pub(super) fn consume_local(&mut self, id: &IdentifierReference<'_>) {
         let open = match self.async_fn {
             Some((_, _, open, _)) => open,
             None => 0,
@@ -1004,9 +999,9 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let indent = self.cur_indent;
-        let py = self.local_base(name);
+        let binding = self.binding_at(id.name.as_str(), id.span.start);
         self.unconsumed
-            .retain(|(n, at, _)| !(*n == py && *at == indent));
+            .retain(|(b, at, _)| !(Some(b) == binding.as_ref() && *at == indent));
     }
 
     /// J103-UM2: the end of a kept body: a promise held in a const and not observed.
@@ -1228,7 +1223,7 @@ impl<'s> Lowerer<'s> {
                     Expression::Identifier(id) => {
                         let name = id.name.as_str();
                         if self.is_scoped(name) {
-                            self.host_arrows.contains(&self.local_base(name))
+                            self.holds(&self.host_arrows, id)
                         } else {
                             self.ctx.kept_fns.contains(name)
                         }
@@ -1283,7 +1278,7 @@ impl<'s> Lowerer<'s> {
     /// J103-UM3: `callee` is a binding annotated Promise-callable (`async_locals`).
     pub(super) fn is_promise_binding(&self, callee: &Expression<'_>) -> bool {
         match strip(callee) {
-            Expression::Identifier(id) => self.async_locals.contains(id.name.as_str()),
+            Expression::Identifier(id) => self.is_async_local(id),
             // J103-UM4: a held field, in a kept method of a class that holds it.
             Expression::StaticMemberExpression(m) => {
                 self.in_kept_method

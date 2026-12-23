@@ -309,7 +309,7 @@ key"). They are lists:
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the literal names in `is_mapped_global` (optional for DX2, section 7.1) |
+| `kind` | `"builtin-methods"` \| `"object-prototype"` \| `"reserved-globals"`, or a kind of N (below) | always | `builtin-methods` = today's `JS_METHOD_NAMES`; `object-prototype` = `OBJECT_PROTO_NAMES` (and the runtime's `_JS_OBJECT_PROTO_NAMES`, which must stay equal); `reserved-globals` = the globals a binding in a nested block may not shadow (`is_mapped_global`, with the `scoped-globals` below and the globals a host file's rows mean). J105-LM2c: a core row does not reserve its name; the list does |
 | `proto` | string | for `builtin-methods` | The prototype the names belong to (`String`, `Array`, `Map/Set`, `RegExp`, `Number`, `Function`, `Object`, `Buffer`) |
 | `names` | array of strings | always | The names, in today's order |
 | `node` | string | always | The Node version the list was checked against (5.6) |
@@ -421,6 +421,14 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `protos` for its proof: `dict verify` generates for a read row only the receivers the row itself is
   selected for (J105-LM0c), and the typed row's proof has the others. The general row's `returns` is
   `"any"`, as an object may hold anything under the name.
+  J105-LM4: the core's read rows are `.constructor`, `.size` and `.length` (any receiver, a proven
+  string, a proven array: `len({x})`, T), named `method.<name>.value` and `method.<name>.<receiver>`; a
+  host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's general `.length` row
+  must replace the three rows, as rule 3 holds it against the typed ones). Three phrases over them stay
+  code, keyed by the row's id and written only where the core's own row answers (7.2):
+  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`) and `.length` of
+  a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
+  part is written by its own row.
 
 - **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts
   the lowering's `len_idx` adds (`is_int`, `is_idx`), so `.length` of a proven string written by a row
@@ -1157,6 +1165,12 @@ the base `_js_in` and `_js_delete` test for:
   J105-GEX (J105-GER m3): `tests/fixtures/host_forms/` runs the `new`, `statement` and method
   `emit = "value"` (`(receiver, py)[1]`) forms against Node v26.13.0's recordings.
 
+- **`const t = new Float64Array(n)`** (J105-LM2c): the row `global.Float64Array.new.length` is taken by id where the
+  phrase is a `const`'s initializer, which no guard key says; anywhere else `new Float64Array(...)` is refused in the
+  words of `global.Float64Array.new`. A generated case, or a hand case with `args`, of the row is
+  `const t = new Float64Array(<n>); result = [t.length, t[0], t[t.length - 1]];`. Two refusals stay in the lowering:
+  a lone spread argument (no guard key says one is there) and a binding that is no `const`.
+
 ### 5.4e What J105-OP1 built (operator rows, sections 2.2, 2.3, 3)
 
 - **The operators** (`src/dictionary.rs` `OPERATORS`): `==`, `!=` and `**` (two operands), `unary+`,
@@ -1307,7 +1321,8 @@ or it rewrites more than one call): `fast_method`; the sort comparator forms (`_
 inline comprehensions of `every/some/map/filter`; `Math.max/min` spreads; `BigInt` of a proven number;
 `parseInt` of a hash chain (an adapter); `getTime`/`toISOString` of any receiver; `matchAll`'s
 `Ret::Any` outside a for-of; a `Math` function named as a callback (`xs.map(Math.abs)`, which reads the
-row's helper and arity); `globalThis.structuredClone`. Where such code tests a JS name,
+row's helper and arity); `globalThis.structuredClone`; the reads of 2.7 P's last paragraph
+(J105-LM4). Where such code tests a JS name,
 DX2 may key it by row id; it does not change what it emits.
 
 Since job LM (owner question Q-LP-2 = A) the shape analysis is still code, and the phrase is fused only where

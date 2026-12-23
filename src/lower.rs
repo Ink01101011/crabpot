@@ -778,10 +778,11 @@ pub struct Lowerer<'s> {
     local_classes: HashSet<u32>,
     local_class: Option<u32>,
     /// J105-G1A (row 2): the bindings an annotation types (but `any` / `unknown`), by scope owner.
-    annotated: HashSet<(u32, String)>,
+    annotated: HashSet<DeclKey>,
     /// J105-G1A (row 1): each function-local class nothing reassigns, by its binding's scope
-    /// owner and Python name, with its static methods (`local_ctor`, `local_static`).
-    local_statics: HashMap<(u32, String), BTreeSet<String>>,
+    /// owner, Python name and declaration (`site_at`), with its static methods (`local_ctor`,
+    /// `local_static`).
+    local_statics: HashMap<DeclKey, BTreeSet<String>>,
     /// J105-FM2 (FM1 spec 8.2): the function about to be made is a callback a builtin method
     /// calls before it returns and does not keep (`args_py`'s callback slot).
     sync_slot: bool,
@@ -883,7 +884,7 @@ pub struct Lowerer<'s> {
     entries_aliases: HashSet<String>,
     /// J105-FM4 (FM1 spec 7.1): `const` bindings of a builtin read as a value (`const O = Object`),
     /// by binding key: the builtin's name, whose facts (statics, `new`, `instanceof`) they carry.
-    builtin_aliases: HashMap<Key, String>,
+    builtin_aliases: HashMap<Binding, String>,
     /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
     module_builtin_inits: HashMap<String, String>,
     /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through
@@ -957,13 +958,13 @@ pub struct Lowerer<'s> {
     frozen: HashSet<String>,
     /// J87: the module's interfaces and type aliases.
     types: TypeDecls,
-    /// J87: the data fields a binding's annotation declares, by (scope owner, source name).
-    declared: HashMap<(u32, String), BTreeSet<String>>,
+    /// J87: the data fields a binding's annotation declares.
+    declared: HashMap<DeclKey, BTreeSet<String>>,
     /// J103-CX: the sync-function properties a binding's annotation declares (`declared_sync`).
-    declared_sync: HashMap<(u32, String), BTreeSet<String>>,
+    declared_sync: HashMap<DeclKey, BTreeSet<String>>,
     /// J103-U5: a binding's declared type (its annotation, or what its initializer declares:
-    /// `decl_of`), by (scope owner, source name).
-    decl_tys: HashMap<(u32, String), DeclTy>,
+    /// `decl_of`).
+    decl_tys: HashMap<DeclKey, DeclTy>,
     /// J103-U5: an imported function's module and exported name, by local name.
     imported_from: HashMap<String, (String, String)>,
     /// J105-MA1 (C02): each local an import of a compiled module binds: (the module the import
@@ -1056,7 +1057,7 @@ pub struct Lowerer<'s> {
     async_fns: HashSet<String>,
     /// J103-C1: bindings (parameters, `const`s, `let`s) annotated with a function type answering
     /// a `Promise`: a call through one must be the operand of `await`; the value may be passed on.
-    async_locals: HashSet<String>,
+    async_locals: HashSet<DeclKey>,
     /// J103-C1: the call that is the operand of the `await` being lowered.
     awaited_call: Option<Span>,
     /// J103-UM1: the names (module functions and imported adapters) a call of which runs a kept
@@ -1081,17 +1082,17 @@ pub struct Lowerer<'s> {
     /// handler's expression body, the initializer of a `const`.
     promise_slots: HashSet<Span>,
     /// J103-UM2: the kept function's `const` locals bound to a promise.
-    promise_locals: HashSet<String>,
+    promise_locals: HashSet<Binding>,
     /// J103-UM2: promise locals not yet observed in the block that declares them (name, indent,
     /// declaration).
-    unconsumed: Vec<(String, usize, Span)>,
+    unconsumed: Vec<(Binding, usize, Span)>,
     /// J103-UM2: the kept function's `const f = async (...) => ...` locals (`async def`).
-    kept_locals: HashSet<String>,
+    kept_locals: HashSet<Binding>,
     /// J103-UX (F3, UM2 residual 3): the live-promise lists of the blocks being lowered (a block
     /// of a kept body that holds a promise in a `const`), innermost last; each promise local's
     /// list; and the next list's number.
     live_lists: Vec<String>,
-    live_of: HashMap<String, String>,
+    live_of: HashMap<Binding, String>,
     live_count: usize,
     /// J103-UM3: the imported registration adapters (local name) and their host-callback
     /// parameters (`ModuleCtx::callback_adapters`).
@@ -1108,7 +1109,7 @@ pub struct Lowerer<'s> {
     host_async: bool,
     /// J103-UM3: the `const` locals of a function that is not kept holding an async arrow for a
     /// host callback (each is also in `kept_locals`).
-    host_arrows: HashSet<String>,
+    host_arrows: HashSet<Binding>,
     /// J103-UM3: names (by span) handed to a Promise-callable parameter of a kept call in a kept
     /// body: an `async def` may be handed there.
     kept_args: HashSet<Span>,
@@ -1151,7 +1152,7 @@ pub struct Lowerer<'s> {
     /// J94-3P: the `const` bindings of a for-of over a proven `str`, each element one code point
     /// (Python iterates a `str` by code point, as a JS for-of does), so `ch.codePointAt(0)` is
     /// `ord(ch)`.
-    code_points: HashSet<Key>,
+    code_points: HashSet<Binding>,
     /// J94-3P: adapter functions whose row promises a `bool` (`Contract::Bool`).
     bool_fns: HashSet<String>,
     /// J88-2: `import * as fs from 'node:fs'`: local name -> the module specifier.
@@ -1258,9 +1259,9 @@ pub struct Lowerer<'s> {
     /// so `x.length === N` on the left may narrow `x` to an array of exactly N elements there.
     length_ok: bool,
     /// J89-3: `const` bindings of a `new Float64Array(n)` (SUBSET.md, *Typed arrays*).
-    typed_arrays: HashSet<Key>,
+    typed_arrays: HashSet<Binding>,
     /// J89-3: `const` bindings of an array literal: a fresh array no parameter can alias.
-    fresh_arrays: HashSet<Key>,
+    fresh_arrays: HashSet<Binding>,
     /// J89-3: the proven copy of a counted loop being lowered (`fast_loop`).
     fast: Option<FastLoop>,
     /// J89-3: `fast_loop` emitted the loop's init already; `c_for_loop` skips it once.
@@ -1587,6 +1588,15 @@ struct DefFrame {
     start: u32,
     binds: BTreeSet<String>,
 }
+
+/// J105-LM7b: one binding, not every binding of its name: the key its facts are met under and where
+/// its declaration's name starts (`Lowerer::binding_at`).
+type Binding = (Key, u32);
+
+/// J105-LM7b: the same for what a declaration's annotation or class says, whichever body (typed or
+/// guarded) is lowered: the scope's owner, the name and where the declaration's name starts
+/// (`Lowerer::declared_key`).
+type DeclKey = (u32, String, u32);
 
 /// J87: which function body a lowering is emitting.
 #[derive(Clone, Copy)]
@@ -2210,7 +2220,7 @@ impl<'s> Lowerer<'s> {
                 // J103-UM3: an async arrow held for a host callback is handed to one, or to a kept
                 // call's Promise-callable parameter in a kept body; a kept function is a value
                 // only where a host callback is.
-                if self.is_scoped(name) && self.host_arrows.contains(&self.local_base(name)) {
+                if self.holds(&self.host_arrows, id) {
                     if self.callback_slots.contains(&id.span) || self.kept_args.contains(&id.span) {
                         return self.resolve(name, id.span);
                     }
@@ -2222,21 +2232,22 @@ impl<'s> Lowerer<'s> {
                 {
                     return self.resolve(name, id.span);
                 }
-                if self.async_locals.contains(name) && self.kept_escape.contains(&id.span) {
+                if self.is_async_local(id) && self.kept_escape.contains(&id.span) {
                     return self.refuse(id.span, KEPT_BINDING_ESCAPE_REFUSAL);
                 }
                 // J103-UM2: a kept function's async arrow is only ever called; its promise held in
                 // a const is read only where it is observed.
-                if self.is_scoped(name) && self.kept_locals.contains(&self.local_base(name)) {
+                if self.holds(&self.kept_locals, id) {
                     return self.refuse(id.span, "async function used as a value (it may only be called, as the operand of await)");
                 }
-                if self.is_scoped(name) && self.promise_locals.contains(&self.local_base(name)) {
+                if self.holds(&self.promise_locals, id) {
                     if !self.promise_slots.contains(&id.span) {
                         return self.refuse(id.span, PROMISE_LOCAL_READ_REFUSAL);
                     }
-                    self.consume_local(name);
+                    self.consume_local(id);
                     // J103-UX (F3): observed here, so out of its block's live list.
-                    if let Some(list) = self.live_of.get(&self.local_base(name)).cloned() {
+                    let binding = self.binding_at(name, id.span.start);
+                    if let Some(list) = binding.and_then(|b| self.live_of.get(&b)).cloned() {
                         let held = self.resolve(name, id.span);
                         return Py::atom(format!("_js_seen({list}, {})", held.code));
                     }
@@ -2250,7 +2261,7 @@ impl<'s> Lowerer<'s> {
                 // J103-CX: a Promise-callable binding is not aliased, stored or handed on unseen.
                 // J105-AS2: in package mode it is an ordinary function value.
                 if !self.ctx.promise_model
-                    && self.async_locals.contains(name)
+                    && self.is_async_local(id)
                     && !self.async_read_ok.contains(&id.span)
                 {
                     return self.refuse(id.span, ASYNC_BINDING_REFUSAL);

@@ -1,0 +1,27 @@
+{"node": "26.13.0", "flags": []}
+{"id": "own-member", "canon": "\"mine\""}
+{"id": "class", "canon": "[true,1]"}
+{"id": "derived", "canon": "[true,false,true]"}
+{"id": "name", "canon": "[\"K\",\"Array\",\"Object\",\"String\",\"Number\",\"Boolean\",\"Map\",\"Set\",\"TypeError\"]"}
+{"id": "own-name", "canon": "[\"mine\",{\"name\":\"mine\"}]"}
+{"id": "null-proto", "canon": "[undefined,\"threw\"]"}
+{"id": "undefined-throws", "canon": "\"threw\""}
+{"id": "in-loop", "canon": "[true,false,true]"}
+{"id": "receiver-once", "canon": "[true,1]"}
+{"id": "off-indexed", "canon": "5"}
+{"id": "gen.recv.0", "canon": "<function>"}
+{"id": "gen.recv.1", "canon": "<function>"}
+{"id": "gen.recv.2", "canon": "<function>"}
+{"id": "gen.recv.3", "canon": "<function>"}
+{"id": "gen.recv.4", "canon": "<function>"}
+{"id": "gen.recv.5", "canon": "<function>"}
+{"id": "gen.recv.6", "canon": "<function>"}
+{"id": "gen.recv.7", "canon": "<function>"}
+{"id": "gen.recv.8", "canon": "<function>"}
+{"id": "gen.recv.9", "canon": "<function>"}
+{"id": "gen.recv.10", "canon": "<function>"}
+{"id": "gen.recv.11", "canon": "<function>"}
+{"id": "gen.recv.12", "canon": "<function>"}
+{"id": "gen.recv.13", "canon": "<function>"}
+{"id": "gen.recv.14", "canon": "throw(\"TypeError\",\"Cannot read properties of undefined (reading 'constructor')\")"}
+{"id": "gen.recv.15", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'constructor')\")"}

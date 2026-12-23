@@ -146,7 +146,35 @@ fn a_spread_static_call_keeps_its_refusal() {
     }
 }
 
-/// A new global row would refuse a block binding of its name: `Proxy.revocable` stays code (LM2b).
+/// `Proxy.revocable` (J105-LM2c): the row's helper, and its own count refusal, a spread counted as one.
+#[test]
+fn a_revocable_proxy_is_its_row() {
+    row_decides(
+        "Proxy.revocable(x, y)",
+        "proxy.revocable",
+        "_js_px_revocable(x, y)",
+        "_js_px_revocable",
+        "_js_px_new",
+        "_js_px_new(x, y)",
+    );
+    for (body, why) in [
+        ("(Proxy as any).revocable(x, y, 1)", None),
+        ("(Proxy as any).revocable(...x, y, 1)", None),
+        (
+            "(Proxy as any).revocable(...x)",
+            Some("spread argument: ...x"),
+        ),
+    ] {
+        let count = format!("argument count for Proxy.revocable: {body}");
+        let text = refused(body, &[]);
+        assert_eq!(
+            text.split_once("unsupported ").unwrap().1,
+            why.unwrap_or(&count)
+        );
+    }
+}
+
+/// `Proxy` has rows and stays a name a block may bind.
 #[test]
 fn a_block_binding_of_proxy_still_compiles() {
     let src =

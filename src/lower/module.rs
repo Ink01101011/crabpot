@@ -410,10 +410,7 @@ impl<'s> Lowerer<'s> {
                                         {
                                             self.fn_objects.insert(id.name.to_string(), table);
                                         }
-                                        self.declare_annotation(
-                                            id.name.as_str(),
-                                            d.type_annotation.as_deref(),
-                                        );
+                                        self.declare_annotation(id, d.type_annotation.as_deref());
                                     }
                                 }
                             }
@@ -955,10 +952,7 @@ impl<'s> Lowerer<'s> {
     fn module_statement(&mut self, stmt: &Statement<'_>, out: &mut Vec<String>) {
         let name = format!("_js_top{}", self.top_statements);
         self.top_statements += 1;
-        self.promise_locals.clear();
         self.unconsumed.clear();
-        self.kept_locals.clear();
-        self.host_arrows.clear();
         let stmts = std::slice::from_ref(stmt);
         let mut locals = HashSet::new();
         let mut stack = vec![locals.clone()];

@@ -1,9 +1,0 @@
-{"id": "ascii", "receiver": "abc"}
-{"id": "empty", "receiver": ""}
-{"id": "astral", "receiver": "a😀b"}
-{"id": "combining", "receiver": "e\u0301"}
-{"id": "sum", "program": "const s = \"ab\"; const t = s + \"cd\"; result = s.length + t.length * 10;"}
-{"id": "off-array", "program": "const xs = [1, 2]; result = xs.length;", "guard": false, "note": "an array: the general row answers"}
-{"id": "sibling-blocks", "program": "const out: number[] = []; { const t = \"ab\"; out.push(t.length - 1); } { const t = \"\"; out.push(t.length - 1); } result = out;"}
-{"id": "recursion", "program": "const f = (s: string): number => { const t = `${s}`; return t.length === 0 ? 0 : t.length + f(t.slice(1)); }; result = f(\"abcd\");"}
-{"id": "as-index", "program": "const xs = [10, 20, 30]; const t = \"ab\"; result = [xs[t.length], xs[`${t}c`.length], xs[t.trim().length - 1]];"}

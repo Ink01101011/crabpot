@@ -1,0 +1,11 @@
+{"id": "deref", "program": "const o = { a: 1 }; const w = new WeakRef(o); result = [w.deref() === o, (w.deref() as any).a];"}
+{"id": "mutated-target", "program": "const o: any = { a: 1 }; const w = new WeakRef(o); o.a = 2; result = (w.deref() as any).a;"}
+{"id": "array-target", "program": "const o = [1, 2]; const w = new WeakRef(o); result = [w.deref() === o, (w.deref() as any)[1]];"}
+{"id": "two-refs", "program": "const o = {}; const a = new WeakRef(o); const b = new WeakRef(o); result = [a === b, a.deref() === b.deref()];"}
+{"id": "bad-target", "program": "let r: unknown = 'none'; try { new WeakRef(1 as any); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "null-target", "program": "let r: unknown = 'none'; try { new WeakRef(null as any); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "no-argument", "program": "let r: unknown = 'none'; try { new (WeakRef as any)(); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "fresh-in-loop", "program": "const os = [{ i: 1 }, { i: 2 }]; const out: unknown[] = []; for (const o of os) { const w = new WeakRef(o); out.push((w.deref() as any).i); } result = out;"}
+{"id": "extra-argument", "program": "result = typeof new (WeakRef as any)({}, 1);", "expect": "refused", "note": "a second argument is refused at compile time"}
+{"id": "off-spread", "program": "const a: any[] = [{}]; result = typeof new (WeakRef as any)(...a);", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "class Own { size: number; constructor(v: number) { this.size = v; } } const mk = (WeakRef: any): unknown => new WeakRef(5).size; result = mk(Own);", "guard": false, "note": "a parameter named WeakRef is the program's value"}

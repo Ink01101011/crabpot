@@ -229,7 +229,9 @@ impl<'s> Lowerer<'s> {
                     // (`xs.map(encodeURIComponent)`): its value object, which takes the arguments
                     // its JS function declares (`_JsBuiltin`); a class is a loud stop.
                     Expression::Identifier(id)
-                        if self.builtin_named(id.name.as_str()).is_some() =>
+                        if self
+                            .builtin_named(id.name.as_str(), id.span.start)
+                            .is_some() =>
                     {
                         let value = self.expr(e);
                         if value.code == "None" {
@@ -549,8 +551,8 @@ impl<'s> Lowerer<'s> {
         match strip(callee) {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
-                self.async_locals.contains(name)
-                    || (self.is_scoped(name) && !self.kept_locals.contains(&self.local_base(name)))
+                self.is_async_local(id)
+                    || (self.is_scoped(name) && !self.holds(&self.kept_locals, id))
             }
             Expression::StaticMemberExpression(m) => {
                 if let Expression::Identifier(ns) = strip(&m.object)
@@ -1279,7 +1281,7 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-FM4 (FM1 spec 7.1): `O.keys(x)`, `const O = Object`: the builtin's own static.
                 if let Expression::Identifier(object) = strip(&m.object)
-                    && let Some(builtin) = self.builtin_alias(object.name.as_str())
+                    && let Some(builtin) = self.builtin_alias(object)
                 {
                     return self.static_call(&builtin, method, c);
                 }
@@ -1363,8 +1365,7 @@ impl<'s> Lowerer<'s> {
                         args.join(", ")
                     ));
                 }
-                let class_method = self.ctx.class_methods.contains(method)
-                    || self.imported_methods.contains(method);
+                let class_method = self.class_method(method);
                 // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Method(method, class_method),
@@ -2189,10 +2190,21 @@ impl<'s> Lowerer<'s> {
 
     /// J105-LM2 (M15): `n` refused with the text of the `refuse` row that holds at `new <name>(...)`,
     /// before its arguments are lowered.
-    fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
+    pub(super) fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
         let row = self
             .new_row(name, n.arguments.len())
             .filter(|row| row.status == Status::Refuse)?;
+        self.rows.selected.push((n.span, row.id.clone()));
+        Some(self.refuse(n.span, row.why.clone()))
+    }
+
+    /// J105-LM2c: `new Float64Array(...)` anywhere but a `const`'s initializer (which `assign.rs` writes), refused
+    /// in the words of the row `global.Float64Array.new`, whatever its arguments. `None` where a host's row answers.
+    fn refused_f64(&mut self, n: &NewExpression<'_>) -> Option<Py> {
+        self.new_row("Float64Array", n.arguments.len())?;
+        let row = dictionary::active()
+            .rows_of("Float64Array")
+            .find(|row| row.id == "global.Float64Array.new")?;
         self.rows.selected.push((n.span, row.id.clone()));
         Some(self.refuse(n.span, row.why.clone()))
     }
@@ -2223,7 +2235,7 @@ impl<'s> Lowerer<'s> {
             return self.construct_value(n);
         };
         // J105-FM4: `new A(...)`, `const A = Array`: the builtin's own `new`.
-        let alias = self.builtin_alias(id.name.as_str());
+        let alias = self.builtin_alias(id);
         let name = alias.as_deref().unwrap_or(id.name.as_str());
         if name == "Promise" && !self.is_local(name) {
             // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
@@ -2249,7 +2261,7 @@ impl<'s> Lowerer<'s> {
         }
         if name == "Float64Array"
             && !self.is_local(name)
-            && let Some(refused) = self.refused_new(name, n)
+            && let Some(refused) = self.refused_f64(n)
         {
             return refused;
         }
@@ -2266,7 +2278,16 @@ impl<'s> Lowerer<'s> {
             match name {
                 // J105-LM2 (M15), J105-LM2b: the row says what is written (`_JsMap`, `_JsSet`, `_JsError`, ...);
                 // a host's row is `pick_new`'s below.
-                "Map" | "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet" => {
+                "Map" | "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet"
+                | "WeakRef" | "Proxy" => {
+                    // J105-RF2 (object model 7.1): a proxy's target's allocation site is a reflective receiver
+                    // (rule P): a trap-less proxy forwards descriptors and integrity levels to it.
+                    if name == "Proxy"
+                        && let Some(target) = n.arguments.first().and_then(|a| a.as_expression())
+                    {
+                        let recv = self.reflect_recv(target);
+                        self.note_site(recv, n.span);
+                    }
                     // J90-P: `new Map(Object.entries(x))` (or through a module `const` arrow
                     // `(v) => Object.entries(v)`): the Map built from the object's own keys at
                     // once (`_js_map_entries`), not through the entries array it would discard.
@@ -2287,28 +2308,6 @@ impl<'s> Lowerer<'s> {
                     })
                 }
                 "RegExp" => return self.dynamic_regex(n),
-                // J105-RF2 (object model 7.1): `new Proxy(target, handler)`. The target's
-                // allocation site is a reflective receiver (rule P): a trap-less proxy forwards
-                // descriptors and integrity levels to it.
-                "Proxy" => {
-                    if n.arguments.len() > 2 {
-                        return self.refuse(n.span, "argument count for new Proxy");
-                    }
-                    if let Some(target) = n.arguments.first().and_then(|a| a.as_expression()) {
-                        let recv = self.reflect_recv(target);
-                        self.note_site(recv, n.span);
-                    }
-                    Some("_js_px_new".to_string())
-                }
-                // ADLC B3 (#27), R2.19; J105-RF2 (object model 7.3): identity-held. `Proxy` and
-                // `WeakRef` have no row: a global row makes a name one a block may not bind
-                // (`is_mapped_global`), and a block binding of either compiles today.
-                "WeakRef" => {
-                    if n.arguments.len() > 1 {
-                        return self.refuse(n.span, "argument count for new WeakRef");
-                    }
-                    Some("_JsWeakRef".to_string())
-                }
                 _ => match self.ctx.adapters.global(name) {
                     Some(adapter) if matches!(adapter.kind, AdapterKind::Class(_)) => {
                         self.imports
@@ -2409,6 +2408,11 @@ impl<'s> Lowerer<'s> {
             ..Py::atom(format!("{class}({})", args.join(", ")))
         }
     }
+    /// A compiled class (or an adapter class) declares a method `name`, so the receiver decides.
+    pub(super) fn class_method(&self, name: &str) -> bool {
+        self.ctx.class_methods.contains(name) || self.imported_methods.contains(name)
+    }
+
     /// J105-FM3: whether `e` is a name proven a string.
     /// J105-G1A (row 2): `e` is a name, not annotated (but `any` / `unknown`), nothing proves to
     /// be a string, number, boolean, array,

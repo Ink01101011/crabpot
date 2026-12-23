@@ -14,10 +14,26 @@ pub(super) fn is_ng1_scoped_global(name: &str) -> bool {
 }
 
 pub(super) fn is_mapped_global(name: &str) -> bool {
-    // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
-    // of the core dictionary (`dictionary/ecma/global.toml`).
+    // J105-LM2c: the core dictionary's lists say which names (`reserved-globals`, `scoped-globals`), not its
+    // rows: a core row of a global leaves a block free to bind the name, as it was before the row.
     let d = dictionary::active();
-    d.is_global_row(name) || d.is_namespace(name) || d.is_reserved_global(name)
+    d.is_reserved_global(name) || is_ng1_scoped_global(name) || is_host_row_global(name)
+}
+
+/// J105-LM2c: a row of a host file means the global `name` or a member of it.
+fn is_host_row_global(name: &str) -> bool {
+    use dictionary::Js;
+    let d = dictionary::active();
+    (d.is_global_row(name) || d.is_namespace(name))
+        && d.meanings.iter().any(|row| {
+            let core = dictionary::CORE_FILES.iter().any(|(f, _)| *f == row.file);
+            !core
+                && match &row.js {
+                    Js::Global(global) => global == name,
+                    Js::Static(ns, _) => ns.split('.').next() == Some(name),
+                    _ => false,
+                }
+        })
 }
 
 /// J86-R finding 3 (J105-DX2: the core dictionary's `builtin-methods` lists, formerly
@@ -148,9 +164,9 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// J105-FM4 (FM1 spec 7.1): the builtin `name` names here: the unshadowed global itself when it
+    /// J105-FM4 (FM1 spec 7.1): the builtin `name` names at `pos`: the unshadowed global itself when it
     /// has a value row, or the builtin a `const` alias of it was bound to (still unshadowed here).
-    pub(super) fn builtin_named(&self, name: &str) -> Option<String> {
+    pub(super) fn builtin_named(&self, name: &str, pos: u32) -> Option<String> {
         if self.is_host_global(name) {
             return self.builtin_value(name).then(|| name.to_string());
         }
@@ -158,8 +174,8 @@ impl<'s> Lowerer<'s> {
         if self.catch_param(name).is_some() || self.self_name(name).is_some() {
             return None;
         }
-        let key = self.var_key(name)?;
-        let builtin = match self.builtin_aliases.get(&key) {
+        let binding = self.binding_at(name, pos)?;
+        let builtin = match self.builtin_aliases.get(&binding) {
             Some(builtin) => builtin,
             None if !self.is_scoped(name) => self.module_builtin_inits.get(name)?,
             None => return None,
@@ -169,8 +185,9 @@ impl<'s> Lowerer<'s> {
 
     /// The global `x instanceof name` tests: `name` itself, unshadowed, or the builtin a `const` alias of
     /// it stands for. J105-LM5 (M21): the `op:instanceof` rows say which globals have a meaning there.
-    pub(super) fn instanceof_builtin(&self, name: &str) -> Option<String> {
-        self.builtin_alias(name)
+    pub(super) fn instanceof_builtin(&self, id: &IdentifierReference<'_>) -> Option<String> {
+        let name = id.name.as_str();
+        self.builtin_alias(id)
             .or_else(|| self.is_host_global(name).then(|| name.to_string()))
     }
 
@@ -229,7 +246,7 @@ impl<'s> Lowerer<'s> {
             },
             _ => return false,
         };
-        let alias = self.builtin_alias(root.name.as_str());
+        let alias = self.builtin_alias(root);
         let ns = alias.as_deref().unwrap_or(root.name.as_str());
         let js = match link {
             Some(link) => format!("{ns}.{link}.{}", m.property.name),
@@ -245,11 +262,12 @@ impl<'s> Lowerer<'s> {
                 })
     }
 
-    /// J105-FM4: the builtin a `const` alias `name` (not the global itself) stands for.
-    pub(super) fn builtin_alias(&self, name: &str) -> Option<String> {
+    /// J105-FM4: the builtin a `const` alias `id` (not the global itself) stands for.
+    pub(super) fn builtin_alias(&self, id: &IdentifierReference<'_>) -> Option<String> {
+        let name = id.name.as_str();
         if self.is_host_global(name) {
             return None;
         }
-        self.builtin_named(name)
+        self.builtin_named(name, id.span.start)
     }
 }

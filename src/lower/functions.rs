@@ -220,10 +220,7 @@ impl<'s> Lowerer<'s> {
         // J103-UM2: the function whose observations and hints its body gives.
         let async_fn = matches!(source, FnSource::Decl(f) if f.r#async);
         let saved_fn = self.cur_fn.replace((src.to_string(), async_fn));
-        self.promise_locals.clear();
         self.unconsumed.clear();
-        self.kept_locals.clear();
-        self.host_arrows.clear();
         self.module_function_inner(src, source, out);
         self.cur_fn = saved_fn;
     }
@@ -747,7 +744,7 @@ impl<'s> Lowerer<'s> {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
                 let fact = facts.get(i).cloned().flatten().unwrap_or_default();
                 self.bind_decl(id.name.as_str(), fact);
-                self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
+                self.declare_annotation(id, p.type_annotation.as_deref());
                 if host
                     && may_answer_promise(p.type_annotation.as_deref())
                     && let Some(key) = self.var_key(id.name.as_str())
@@ -765,7 +762,7 @@ impl<'s> Lowerer<'s> {
                 ..Fact::default()
             };
             self.bind_decl(id.name.as_str(), fact);
-            self.declare_annotation(id.name.as_str(), rest.type_annotation.as_deref());
+            self.declare_annotation(id, rest.type_annotation.as_deref());
         }
     }
 
@@ -778,7 +775,7 @@ impl<'s> Lowerer<'s> {
     ) {
         for p in &params.items {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
-                self.hoist_line(id.name.as_str(), indent, out);
+                self.hoist_line(id, indent, out);
             }
         }
     }

@@ -570,10 +570,15 @@ fn op_expr(op: &str, args: &[String]) -> Result<String, String> {
 }
 
 /// J105-GE1: a case's body: a `statement` row's call stands as a statement (its answer is
-/// discarded, so the case compares what it does: a throw, or `undefined`).
+/// discarded, so the case compares what it does: a throw, or `undefined`). J105-LM2c: a Float64Array is made only as
+/// a `const`'s initializer and is no value itself: its case answers its length and its two ends.
 fn case_body(row: &Meaning, expr: String) -> Body {
     if row.guard.position() == Some(Position::Statement) {
         Body::Program(format!("{expr};"))
+    } else if row.id == "global.Float64Array.new.length" {
+        Body::Program(format!(
+            "const t = {expr}; result = [t.length, t[0], t[t.length - 1]];"
+        ))
     } else {
         Body::Expr(expr)
     }
@@ -2874,6 +2879,24 @@ mod tests {
         assert_eq!(text_of("gen.arg4.1"), "T.five(true, 1, 1, \"abc\", 0)");
         assert!(cases.iter().all(|c| !c.id.starts_with("gen.arg5.")));
         assert!(cases.len() <= MAX_CASES);
+    }
+
+    /// J105-LM2c: a Float64Array's generated case binds it by a `const`, the only place the compiler writes one.
+    #[test]
+    fn a_float64_array_case_is_a_const() {
+        let core = dictionary::core();
+        let row = core
+            .meanings
+            .iter()
+            .find(|r| r.id == "global.Float64Array.new.length");
+        let cases = generate(row.unwrap(), core).unwrap();
+        assert!(!cases.is_empty());
+        for case in &cases {
+            let Body::Program(text) = &case.body else {
+                panic!("{}: an expression", case.id);
+            };
+            assert!(text.starts_with("const t = new Float64Array("), "{text}");
+        }
     }
 
     /// J105-LM2b: which rows, chosen at a generated case, answer it in the place of the tested one.

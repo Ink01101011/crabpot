@@ -57,7 +57,7 @@ impl<'s> Lowerer<'s> {
         if let Some(tuple) = init.and_then(|init| self.decl_of(init).tuple) {
             for (element, decl) in a.elements.iter().zip(tuple) {
                 if let Some(BindingPattern::BindingIdentifier(id)) = element {
-                    self.declare_decl(id.name.as_str(), decl);
+                    self.declare_decl(id, decl);
                 }
             }
         }

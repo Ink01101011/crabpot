@@ -1,9 +1,0 @@
-{"id": "array", "receiver": [1, 2, 3]}
-{"id": "empty", "receiver": []}
-{"id": "own-member", "receiver": {"length": "1"}}
-{"id": "no-member", "receiver": {"a": 1}}
-{"id": "in-loop", "program": "const out: number[] = []; for (const xs of [[1], [1, 2], []]) { out.push(xs.length); } result = out;"}
-{"id": "after-push", "program": "const xs = [1]; const ys = xs; ys.push(2); result = [xs.length, ys.length];"}
-{"id": "receiver-once", "program": "let n = 0; const next = () => { n += 1; return [n, n]; }; const len = next().length; result = [len, n];"}
-{"id": "off-string", "program": "const s = \"abc\"; result = s.length;", "guard": false, "note": "a proven string: the more specific row answers"}
-{"id": "off-optional", "program": "const o = [1, 2] as number[] | null; result = o?.length;", "guard": false, "note": "an optional read keeps the lowering's code"}

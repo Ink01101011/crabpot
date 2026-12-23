@@ -277,7 +277,7 @@ impl<'s> Lowerer<'s> {
             return self.instance_of_value(b, value);
         };
         let name = id.name.as_str();
-        let Some(builtin) = self.instanceof_builtin(name) else {
+        let Some(builtin) = self.instanceof_builtin(id) else {
             return self.instance_of_value(b, value);
         };
         // J105-AS1: `x instanceof Promise` in package mode: exactly a `_JsPromise`.

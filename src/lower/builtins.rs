@@ -148,7 +148,7 @@ impl<'s> Lowerer<'s> {
         };
         // J105-FM4: or a `const` alias of it.
         if id.name != "Array" {
-            return self.builtin_alias(id.name.as_str()).as_deref() == Some("Array");
+            return self.builtin_alias(id).as_deref() == Some("Array");
         }
         self.names_global("Array")
     }
@@ -330,7 +330,7 @@ impl<'s> Lowerer<'s> {
         // a function's parameter does (`bind_params`).
         for p in &a.params.items {
             if let BindingPattern::BindingIdentifier(id) = &p.pattern {
-                self.declare_annotation(id.name.as_str(), p.type_annotation.as_deref());
+                self.declare_annotation(id, p.type_annotation.as_deref());
             }
         }
         self.rets.push(None);
@@ -482,10 +482,7 @@ impl<'s> Lowerer<'s> {
         if let Some(key) = self.var_key(id.name.as_str()) {
             self.consts.insert(key);
         }
-        self.declare_annotation(
-            id.name.as_str(),
-            a.params.items[0].type_annotation.as_deref(),
-        );
+        self.declare_annotation(id, a.params.items[0].type_annotation.as_deref());
         self.rets.push(None);
         self.in_callback += 1;
         let value = self.expr(body);
@@ -583,8 +580,10 @@ impl<'s> Lowerer<'s> {
             // one argument, `r` a name not proven a `str`: the test the rows' guard makes, made at run
             // time: Python's own word for a `str` (`method.startsWith.ascii`), else the helper. No row
             // says it: a template needs a `when.receiver` type (spec 2.7, T).
+            // J105-LM7b: where a class declares the name, the receiver decides (`_js_dispatch`).
             "endsWith" | "startsWith"
                 if args.len() == 1
+                    && !self.class_method(method)
                     && !receiver.is_str
                     && is_name(&receiver.code)
                     && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
@@ -1272,20 +1271,16 @@ impl<'s> Lowerer<'s> {
                 });
             }
         }
-        // J105-RF2 (object model 7.1): `Proxy.revocable(target, handler)`.
-        if object == "Proxy" && method == "revocable" && self.is_host_global(object) {
-            if c.arguments.len() > 2 {
-                return self.refuse(c.span, "argument count for Proxy.revocable");
-            }
-            if let Some(target) = c.arguments.first().and_then(|a| a.as_expression()) {
-                let recv = self.reflect_recv(target);
-                self.note_site(recv, c.span);
-            }
-            let Some(args) = self.args_py(&c.arguments, None, false) else {
-                return Py::atom("None");
-            };
-            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
-            return Py::atom(format!("_js_px_revocable({})", args.join(", ")));
+        // J105-RF2 (object model 7.1): the target of `Proxy.revocable(target, handler)`, noted for rule P; the call
+        // is the row `proxy.revocable` (J105-LM2c).
+        if object == "Proxy"
+            && method == "revocable"
+            && c.arguments.len() <= 2
+            && self.is_host_global(object)
+            && let Some(target) = c.arguments.first().and_then(|a| a.as_expression())
+        {
+            let recv = self.reflect_recv(target);
+            self.note_site(recv, c.span);
         }
         // J88-2: a function of a namespace-imported Node module, or a Node global's static
         // (`Buffer.from`): its adapter row, called with the arguments as given.

@@ -3,7 +3,8 @@
 # proofs' Node answers are recorded by `crabpot dict verify --config <this file> --record-node`.
 
 [[meaning]]
-id      = "lw.t.length"
+id      = "method.length.array"
+override = true
 js      = ".length"
 when    = { position = "value", receiver = "array" }
 emit    = "template"
