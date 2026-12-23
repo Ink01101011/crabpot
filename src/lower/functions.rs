@@ -1189,6 +1189,23 @@ impl<'s> Lowerer<'s> {
         let Some(args) = self.args(&c.arguments, None, false) else {
             return Py::atom("None");
         };
+        // J105-LM7c: an object that declares its own `call`, `apply` or `bind`.
+        if !literal
+            && let Some(callee) = self.object_method_callee(
+                (&c.callee, &c.arguments),
+                method,
+                &receiver,
+                0,
+                |object| {
+                    format!(
+                        "lambda *_js_a: _js_fn_{method}({object}, {}, *_js_a)",
+                        py_str(&text)
+                    )
+                },
+            )
+        {
+            return Py::atom(format!("{callee}({})", args.join(", ")));
+        }
         let mut all = vec![receiver.code, py_str(&text)];
         all.extend(args);
         Py::atom(format!("_js_fn_{method}({})", all.join(", ")))

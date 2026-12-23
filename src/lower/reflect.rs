@@ -27,6 +27,20 @@ impl<'s> Lowerer<'s> {
             let init = (a.operator == AssignmentOperator::Assign).then_some(&a.right);
             self.note_bind(id.name.as_str(), init);
         }
+        // J105-LM7c: `o.toString = f`, `o['toString'] = f`.
+        match &a.left {
+            AssignmentTarget::StaticMemberExpression(m) => {
+                self.note_object_name(m.property.name.as_str(), Some(&a.right));
+            }
+            AssignmentTarget::ComputedMemberExpression(m) => {
+                if let Expression::StringLiteral(key) = strip(&m.expression)
+                    && let Some(key) = key.value.as_str()
+                {
+                    self.note_object_name(key, Some(&a.right));
+                }
+            }
+            _ => {}
+        }
         // A symbol-keyed write `o[sym] = v` is a reflective write (rule P.2).
         if let AssignmentTarget::ComputedMemberExpression(m) = &a.left
             && self.is_symbol_expr(&m.expression)
@@ -142,6 +156,10 @@ impl<'s> Lowerer<'s> {
         method: &str,
         c: &CallExpression<'_>,
     ) {
+        // J105-LM7c: `Object.defineProperty(o, 'toString', ...)`.
+        if method == "defineProperty" {
+            self.note_defined_name(c);
+        }
         let reflective = matches!(
             (object, method),
             (

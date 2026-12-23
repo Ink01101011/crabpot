@@ -1652,6 +1652,23 @@ pub fn compile_modules(
                 }
             }
         }
+        // J105-LM7c (`lower/object_methods.rs`): a builtin method name that an object of one module
+        // declares itself and a call of some module depends on: the unit is lowered again with it.
+        // The names only grow (the notes do not depend on them), so this ends.
+        let declared: HashSet<&String> = settled
+            .iter()
+            .flat_map(|(l, _, _)| &l.object_names)
+            .collect();
+        let own: Vec<String> = settled
+            .iter()
+            .flat_map(|(l, _, _)| &l.object_asks)
+            .filter(|name| declared.contains(name))
+            .cloned()
+            .collect();
+        if !own.is_empty() {
+            ctx.object_methods.extend(own);
+            continue;
+        }
         let mut grown: HashSet<String> = HashSet::new();
         for ((path, _), (lowerer, _, _)) in sources.iter().zip(&settled) {
             if !lowerer.cycle_eval_use || ordered.contains(*path) {

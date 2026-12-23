@@ -1134,6 +1134,7 @@ impl<'s> Lowerer<'s> {
         if object != "Object" || method != "defineProperty" || c.arguments.len() != 3 {
             return None;
         }
+        self.note_defined_name(c); // J105-LM7c
         let args: Vec<&Expression<'_>> = c
             .arguments
             .iter()

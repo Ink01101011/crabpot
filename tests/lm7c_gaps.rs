@@ -61,3 +61,34 @@ fn a_for_await_pattern_of_one_name_or_none_is_a_target() {
         assert!(code.contains(&line), "{head}: no `{line}` in\n{code}");
     }
 }
+
+#[test]
+fn an_objects_own_method_gets_the_calls_arguments() {
+    agree("object_methods");
+}
+
+/// The object that declares the name and the call may stand in two modules, in either order; where
+/// no object of the compile declares it, the builtin's own lowering stays.
+#[test]
+fn an_objects_own_method_is_known_in_every_module() {
+    let hex = "export function hex(r: any): any { return r.toString(16); }\n";
+    let own = "import { hex } from './hex.ts';\nexport function probe(): string { return hex({ toString: (k: any) => 'own' + k }) + hex(255); }\n";
+    for sources in [
+        [("src/hex.ts", hex), ("src/own.ts", own)],
+        [("src/own.ts", own), ("src/hex.ts", hex)],
+    ] {
+        assert_eq!(
+            b3_support::run("lm7c-two-modules", &sources, "own").trim_end(),
+            "own16ff"
+        );
+    }
+    for other in [
+        "",
+        "export const kinds: any = { toString: 5, call: [1], apply: 'x' };\n",
+        "export class K { toString(k: any): any { return 'K' + k; } }\n",
+    ] {
+        let src = format!("{hex}{other}");
+        let code = crabpot::compile(&src, "src/main.ts", &b3_support::options()).unwrap();
+        assert!(!code.contains("_js_call_member("), "{code}");
+    }
+}

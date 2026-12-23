@@ -1910,6 +1910,35 @@ impl<'s> Lowerer<'s> {
                     _ => None,
                 };
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+                let text = self.null_proto_text_arg(method, &receiver, &c.callee);
+                // J105-LM7c: the receiver may be an object that declares the name itself.
+                let own = self.object_method_callee(
+                    (&c.callee, &c.arguments),
+                    method,
+                    &receiver,
+                    max,
+                    |object| {
+                        let helper = row.helper();
+                        let name = py_str(method);
+                        match &text {
+                            _ if class_method => format!(
+                                "lambda *_js_a: _js_dispatch({object}, {name}, {helper}, *_js_a)"
+                            ),
+                            Some(text) => {
+                                format!("lambda *_js_a: {helper}({object}, *_js_a, {text})")
+                            }
+                            None => format!("lambda *_js_a: {helper}({object}, *_js_a)"),
+                        }
+                    },
+                );
+                if let Some(callee) = own {
+                    let called = Py::atom(format!("{callee}({})", args.join(", ")));
+                    return if optimistic {
+                        called.with_fact(None)
+                    } else {
+                        called
+                    };
+                }
                 if class_method {
                     // J86: a compiled class also declares this name, so the receiver decides, as
                     // JS's prototype lookup does: the instance's method, else the builtin.
@@ -1942,7 +1971,6 @@ impl<'s> Lowerer<'s> {
                 } else {
                     contents_fact(method, &receiver, &arg_facts)
                 };
-                let text = self.null_proto_text_arg(method, &receiver, &c.callee);
                 // J105-NG2X (NG2R B1): a URLSearchParams' `sort()` and `delete()` answer
                 // `undefined`, so `.sort`'s `array` and `.delete`'s `boolean` are claimed only for
                 // a receiver proven an array (`sort`) or a Map, Set or array (`delete`: `own`).
@@ -2453,7 +2481,7 @@ impl<'s> Lowerer<'s> {
 
 /// J105-FMX (B1): the number of arguments a call passes, for the runtime's arity rule
 /// (`_js_call_member`): `-1` when a spread makes it known only at run time.
-fn arg_count(args: &[Argument]) -> i64 {
+pub(super) fn arg_count(args: &[Argument]) -> i64 {
     if args.iter().any(|a| matches!(a, Argument::SpreadElement(_))) {
         -1
     } else {

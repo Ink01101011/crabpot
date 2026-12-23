@@ -535,6 +535,32 @@ impl Lowerer<'_> {
                     }
                     _ => None,
                 };
+                // J105-LM7c: the receiver may be an object that declares the name itself.
+                if let (Phrase::Method(m, _), Some(r), Some(callee)) =
+                    (call.phrase, &receiver, call.callee)
+                    && let Some(own) = self.object_method_callee(
+                        (callee, call.args),
+                        m,
+                        r,
+                        row.min_max().1,
+                        |object| {
+                            let mut all = vec![object.to_string()];
+                            if dispatch {
+                                all.extend([py_str(m), py.to_string()]);
+                            }
+                            all.extend(row.bind.iter().cloned());
+                            all.push("*_js_a".to_string());
+                            all.extend(text.clone());
+                            let helper = if dispatch { "_js_dispatch" } else { py };
+                            format!("lambda *_js_a: {helper}({})", all.join(", "))
+                        },
+                    )
+                {
+                    let top = r.top || args.iter().any(|a| a.top);
+                    let codes: Vec<String> = args.into_iter().map(|a| a.code).collect();
+                    let called = Py::atom(format!("{own}({})", codes.join(", ")));
+                    return if top { called.with_fact(None) } else { called };
+                }
                 if let Some(r) = receiver {
                     all.push(r.code);
                 }
