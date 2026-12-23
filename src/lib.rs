@@ -1670,10 +1670,40 @@ pub fn compile_modules(
             }));
             continue;
         }
+        // J105-SY3 (q14): a class member named like a Python keyword is spelled through
+        // `getattr` / `setattr` and a renamed `def` (`lower::kwattr`); a spelling it cannot rewrite
+        // keeps the member's refusal.
+        let kw_body: String;
+        // A module that only uses an imported class's member reaches it too.
+        let body: &str = match lower::kwattr::rewrite(&body) {
+            Ok(None) => &body,
+            Ok(Some(code)) => {
+                kw_body = code;
+                &kw_body
+            }
+            Err(word) => {
+                let span = lowerer
+                    .kw_members
+                    .iter()
+                    .find(|(name, _)| *name == word)
+                    .map(|(_, span)| *span);
+                errors.push(match span {
+                    Some(span) => {
+                        let (line, col) = line_col(source, span.start);
+                        format!(
+                            "{display_path}:{line}:{col}: unsupported class member named {word}: {}",
+                            snippet(source, span)
+                        )
+                    }
+                    None => format!("{display_path}:1:1: unsupported class member named {word}: {word}"),
+                });
+                continue;
+            }
+        };
         let layout = layouts.get(*display_path);
         let depth = layout.map_or(0, |l| l.package().len());
         let wrap = esm_scope.contains(*display_path);
-        let code = emit(source, display_path, options, depth, &lowerer, &body, wrap);
+        let code = emit(source, display_path, options, depth, &lowerer, body, wrap);
         let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
         let digest = Sha256::digest(source.as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();

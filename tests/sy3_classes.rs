@@ -62,24 +62,6 @@ fn loud(probe: &str, expected: &str) {
     }
 }
 
-/// A fixture whose module throws as it loads: Node recorded `THROW <Name>: <message>`; Python raises
-/// the runtime's `_Js<Name>` with that message.
-fn throws_as_node(probe: &str) {
-    let node = std::fs::read_to_string(dir(probe).join("main.node.txt")).unwrap();
-    let thrown = node
-        .trim_end()
-        .strip_prefix("THROW ")
-        .unwrap_or_else(|| panic!("{probe}: Node did not throw: {node}"));
-    let owned = sources(probe);
-    match b3_support::try_run(probe, &refs(&owned), "main") {
-        Ok(out) => panic!("{probe}: answered {out:?}, Node threw {thrown}"),
-        Err(stderr) => assert!(
-            stderr.contains(&format!("_Js{thrown}")),
-            "{probe}: {stderr}"
-        ),
-    }
-}
-
 // J105-SY3 (driver note after SY2X): a base constructor's returned object is `this` of every compiled
 // class whose `super()` reaches it: their public fields are defined on it, in order, and `new` answers
 // it. Ordinary constructors are unchanged.
@@ -161,4 +143,25 @@ fn object_literal_accessor_throws_as_node() {
         "ac20_super_in_accessor",
         "object method that uses this, super or arguments",
     );
+}
+
+// J105-SY3 (q14): class members named like a Python keyword (`static from`, `in(x)`, `get class()`,
+// fields `is` / `None` / `for`): the attribute keeps the JS name; `lower::kwattr` spells the places
+// Python syntax cannot (`getattr` / `setattr`, a `def _jsk_<name>` moved to the JS name after the
+// class), in the declaring module and in every module that reads the member.
+#[test]
+fn keyword_named_members_answer_as_node() {
+    for probe in [
+        "kw01_static_from_and_method_in",
+        "kw02_field_and_accessor_named_keywords",
+        "kw03_subclass_overrides_keyword_method",
+        "kw04_keyword_method_this_and_callbacks",
+        "kw05_compound_on_keyword_member",
+        "kw06_object_literal_keyword_keys_unchanged",
+        "kw07_static_keyword_field",
+        "kw08_imported_class_keyword_members",
+        "u06_python_named_methods",
+    ] {
+        answers_as_node(probe);
+    }
 }

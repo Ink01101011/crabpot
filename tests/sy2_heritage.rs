@@ -331,10 +331,11 @@ fn q08_class_instanceof_plain() {
     answers_as_node("q08_class_instanceof_plain");
 }
 
-/// J105-SY2 (refused): new this static.
+/// J105-SY2 (refused): new this static. J105-SY3 (q14): a member named like a Python keyword
+/// (`static from`) compiles (`lower::kwattr`), as Node answers.
 #[test]
 fn q14_new_this_static() {
-    refused("q14_new_this_static", "class member named from");
+    answers_as_node("q14_new_this_static");
 }
 
 /// J105-SY2 (refused): this constructor new. J105-PMX (merge of PM, object model 6.5): `new C`

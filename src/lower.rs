@@ -19,6 +19,7 @@ use crate::pyfmt::{
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
+pub(crate) mod kwattr;
 mod patterns;
 mod rows;
 mod temps;
@@ -1765,6 +1766,9 @@ pub struct Lowerer<'s> {
     /// J105-AS1: the module uses the promise model, so a program entry ends by running the loop
     /// (`lib.rs`, `program_trailer`).
     pub pm_used: bool,
+    /// J105-SY3 (q14): each class member named like a Python keyword, with its span: the module's
+    /// code is rewritten (`kwattr`), and one it cannot rewrite is refused at the member.
+    pub kw_members: Vec<(String, Span)>,
     /// J105-ASX: the module awaits at top level (package mode): from its first statement that
     /// does, the body is one async evaluation (`tla_block`), which a program entry hands to
     /// `_js_p_main` (`lib.rs`, `program_trailer`).
@@ -2406,6 +2410,7 @@ impl<'s> Lowerer<'s> {
             pm_yields: 0,
             pm_agen: None,
             pm_used: false,
+            kw_members: Vec::new(),
             tla_used: false,
             tla_active: false,
             tla_sites: Vec::new(),
@@ -21784,6 +21789,11 @@ impl<'s> Lowerer<'s> {
             self.refuse(span, "class member key");
             return None;
         };
+        if is_py_keyword(&name) && !name.starts_with("__") {
+            // J105-SY3 (q14): kept, spelled through `kwattr` where Python syntax cannot.
+            self.kw_members.push((name.clone(), span));
+            return Some(name);
+        }
         if is_py_keyword(&name)
             || name.starts_with("__")
             || name.to_ascii_lowercase().starts_with("_js")
