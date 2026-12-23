@@ -3,39 +3,24 @@
 //! before the move, so what is proven here is that the ROW decides: each site records its row, and a row
 //! that is changed changes the output.
 
-use std::sync::Arc;
+mod lm_support;
 
-use crabpot::dictionary::{self, CORE_FILES, HostLayer};
+use crabpot::dictionary;
 
 /// The core dictionary, with the row `id` written by the runtime helper `helper` instead.
 fn edited(id: &str, helper: &str) -> crabpot::Host {
-    let mut files: Vec<(&str, String)> = CORE_FILES
-        .iter()
-        .map(|(f, t)| (*f, t.to_string()))
-        .collect();
-    let head = format!("id      = \"{id}\"\n");
-    let (_, text) = files
-        .iter_mut()
-        .find(|(_, t)| t.contains(&head))
-        .unwrap_or_else(|| panic!("no row {id}"));
-    let at = text.find(&head).unwrap();
-    let end = text[at..].find("\nwhy").map(|n| at + n).unwrap();
-    let row: Vec<String> = text[at..end]
-        .lines()
-        .filter(|l| !l.starts_with("emit "))
-        .map(|l| match l.starts_with("py ") {
-            true => format!("py      = \"{helper}\""),
-            false => l.to_string(),
-        })
-        .collect();
-    text.replace_range(at..end, &row.join("\n"));
-    let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
-    let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
+    let change = |row: &str| {
+        let lines = row.lines().filter(|l| !l.starts_with("emit "));
+        let lines: Vec<String> = lines
+            .map(|l| match l.starts_with("py ") {
+                true => format!("py      = \"{helper}\""),
+                false => l.to_string(),
+            })
+            .collect();
+        lines.join("\n")
+    };
     crabpot::Host {
-        dictionary: Some(HostLayer {
-            dictionary: Box::leak(Box::new(loaded)),
-            rows: Vec::new(),
-        }),
+        dictionary: Some(lm_support::core_changed(&[(id, Box::new(change))])),
         ..crabpot::Host::default()
     }
 }
@@ -46,11 +31,7 @@ fn compile(stmt: &str, host: crabpot::Host) -> (String, Vec<String>) {
     let src = format!(
         "export function f(r: any, k: number): unknown {{\n  const xs = [`${{r}}`];\n  const s = `${{r}}!`;\n  const t = `${{r}}?`;\n  const n = xs.length;\n  {stmt}\n  return [xs, s, t, n];\n}}\n"
     );
-    let options = crabpot::Options {
-        runtime_module: Some("._crabpot_runtime".to_string()),
-        host: Arc::new(host),
-        ..crabpot::Options::default()
-    };
+    let options = lm_support::options(host, &[]);
     let modules = crabpot::compile_modules(&[("src/a.ts", &src)], &options)
         .unwrap_or_else(|e| panic!("{stmt}: {e:?}"));
     let ids = modules[0].selected_rows.iter().map(|r| r.2.clone());
