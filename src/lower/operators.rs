@@ -462,12 +462,12 @@ impl<'s> Lowerer<'s> {
         span: Span,
     ) -> (rows::OpPick, bool) {
         if negate {
-            match self.pick_op("!==", operands, span) {
+            match self.pick_strict_op("!==", operands, span) {
                 rows::OpPick::None => {}
                 row => return (row, false),
             }
         }
-        (self.pick_op("===", operands, span), negate)
+        (self.pick_strict_op("===", operands, span), negate)
     }
 
     fn strict_eq_parts(
@@ -499,7 +499,9 @@ impl<'s> Lowerer<'s> {
         if let Some(sentinel) = literal(right) {
             return self.write_strict([(l, left), (sentinel, Some(right))], negate, span);
         }
+        // `null === "a"`, two literals: the string's row holds as written, and answers.
         if let Some(e) = left
+            && !matches!(strip(right), Expression::StringLiteral(_))
             && let Some(sentinel) = literal(e)
         {
             return self.write_strict([(r, Some(right)), (sentinel, Some(e))], negate, span);
@@ -530,22 +532,13 @@ impl<'s> Lowerer<'s> {
                     },
                 );
             }
-            // The lowering's own text for the core's general row. Against a string, Python `==` is already
-            // exact: it never equates a str with anything that is not a str (a `binop` row needs both
-            // operands proven). Two numbers one of which is not proven a double, and two bools (J87),
-            // compare by value in both languages, through `_js_num`.
+            // The lowering's own text for the core's general row. Two numbers one of which is not proven a
+            // double, and two bools (J87), compare by value in both languages, through `_js_num`.
             rows::OpPick::Base(row)
                 if row.helper() == "_js_strict_eq"
-                    && (l.is_str
-                        || r.is_str
-                        || (l.is_num && r.is_num)
-                        || (l.is_bool && r.is_bool)) =>
+                    && ((l.is_num && r.is_num) || (l.is_bool && r.is_bool)) =>
             {
-                let (l, r) = if l.is_str || r.is_str {
-                    (l, r)
-                } else {
-                    (js_num(l), js_num(r))
-                };
+                let (l, r) = (js_num(l), js_num(r));
                 let op = if negate { "!=" } else { "==" };
                 return Py::boolean(format!("{} {op} {}", l.at(CMP + 1), r.at(CMP + 1)), CMP);
             }

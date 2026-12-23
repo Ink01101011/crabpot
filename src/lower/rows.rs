@@ -977,6 +977,33 @@ impl Lowerer<'_> {
         self.pick_op_site("==", vec![operand_site(value, Some(e)), null], None, span)
     }
 
+    /// J105-LM5d: `pick_op` of `===` / `!==`, which mean the same with their operands exchanged: a row guarded by
+    /// one string (`args = ["any", "string"]`) also answers where only the LEFT operand is proven one (two rows,
+    /// one a side, would be ambiguous). The row is written with the operands as the source has them.
+    pub(super) fn pick_strict_op(
+        &mut self,
+        op: &str,
+        operands: &[(&Py, Option<&Expression<'_>>)],
+        span: Span,
+    ) -> OpPick {
+        let mut args: Vec<ArgSite> = operands
+            .iter()
+            .map(|(py, e)| operand_site(py, *e))
+            .collect();
+        if args[0].values == V_STR && args[1].values != V_STR {
+            let guarded = |args: &[ArgSite]| {
+                row_of(dictionary::active(), op, args.to_vec()).is_some_and(|row| row.guarded)
+            };
+            if !guarded(&args) {
+                args.reverse();
+                if !guarded(&args) {
+                    args.reverse();
+                }
+            }
+        }
+        self.pick_op_site(op, args, None, span)
+    }
+
     pub(super) fn pick_op_site(
         &mut self,
         op: &str,

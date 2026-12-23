@@ -457,7 +457,7 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
         // Rule 5: a binop row without proven operand types.
         (
             "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n".to_string(),
-            e("row h.eq: emit = \"binop\" needs an op: row with when.args proving both operand types"),
+            e("row h.eq: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"),
         ),
         (
             row("h.sign", "Math.expm1", "node = \"25.0.0\"\n").replace("node = \"26.13.0\"\n", ""),

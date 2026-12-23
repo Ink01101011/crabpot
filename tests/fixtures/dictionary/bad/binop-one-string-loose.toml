@@ -1,0 +1,13 @@
+# Fixture of src/dictionary.rs: loose equality converts: "1" == 1 is true in JS, False in Python
+
+[[meaning]]
+id      = "op.loose-eq.string"
+js      = "op:=="
+when    = { args = ["any", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.string.jsonl"
+status  = "verified"
+why     = "one operand only proven"

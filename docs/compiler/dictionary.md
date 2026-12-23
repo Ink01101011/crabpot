@@ -109,6 +109,9 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 - `"binop"`: the site becomes `left <py> right`, `py` one of `==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`,
   `*`. Allowed only with a `when.args` guard proving both operand types (the proof must show the two
   languages agree there); a load error otherwise.
+  J105-LM5d (driver ruling 2026-12-24): ONE operand proven `string` is enough for `==` on `op:===` and `!=` on
+  `op:!==`: `===` never equates a string with a value of another type, nor does Python's `==` a `str`. On
+  `op:==` / `op:!=` it stays a load error: `"1" == 1` holds in JS.
   J105-LM5b (owner ruling Q-LP-3): also `is` and `is not`, Python's identity. Such a row must guard an
   operand as `null` (the type, or a literal of that kind) or `undefined`, the types with one value, which
   the runtime holds as one object (`None`, `_JS_UNDEFINED`); the other operand may be anything. Without
@@ -1209,9 +1212,12 @@ the base `_js_in` and `_js_delete` test for:
     it stands on. A value only proven `undefined` is not told to the row: it is compared by the general one.
   - Two proven strings or numbers are the `same-string` / `same-number` rows; the rest is `op.strict-eq`
     (`_js_strict_eq`). There is no general `op:!==` row: where none holds, `a !== b` is `not` of the `op:===`
-    row, as JS defines it. For the core's `op.strict-eq` the lowering writes Python `==` itself where one operand
-    is proven a string, and `_js_num(a) == _js_num(b)` for two booleans (a `binop` row needs both operands
-    proven, and writes no `_js_num` around a boolean).
+    row, as JS defines it. For the core's `op.strict-eq` the lowering writes `_js_num(a) == _js_num(b)` itself for two
+    booleans.
+  - One proven string beside anything is the row `op.strict-eq.string` / `op.strict-ne.string` (J105-LM5d), guarded
+    `args = ["any", "string"]`. A second row `["string", "any"]` would be ambiguous (4.3), so a site whose LEFT operand
+    alone is proven a string, and which no guarded row holds as written, is asked again with its operands exchanged
+    (`===` is symmetric). The operands are written, and evaluated, in the source's order.
   - `typeof x === "string"` stays one test (`isinstance(x, str)`) while both `op.typeof` and the `same-string` row
     are the core's; otherwise the two are written apart.
   - `x == null` and `x == undefined`, on either side, are the row `op.loose-eq.null` (`_js_is_nullish`, given the

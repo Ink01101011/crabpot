@@ -533,8 +533,9 @@ why     = "BigInt::bitwiseNOT: -x - 1n, exact at any size"
 # ---- strict equality: === and !== (IsStrictlyEqual) --------------------------------------------
 # J105-LM5b (M22). `null` and `undefined` written as such are asked for on the right (`null === x` is the site
 # `x === null`: reading the literal has no effect). `a !== b` with no `op:!==` row is `not` of the `op:===` row.
-# The lowering writes the general row itself as Python `==` where one operand is proven a string (a `binop`
-# row needs both) or both are booleans.
+# One proven string is enough for Python's `==` here (J105-LM5d), never for `op:==` (`"1" == 1`); the row is asked
+# with the string on the right, whichever side it stands on. The lowering writes the general row itself as Python
+# `==` where both are booleans.
 
 [[meaning]]
 id      = "op.strict-eq"
@@ -583,6 +584,18 @@ status  = "verified"
 why     = "two proven strings: JS === is Python == on the same code units"
 
 [[meaning]]
+id      = "op.strict-eq.string"
+js      = "op:==="
+when    = { args = ["any", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.string.jsonl"
+status  = "verified"
+why     = "one proven string, on either side: JS === finds a string equal to a string of the same code units only; Python == never equates a str with a value of another type"
+
+[[meaning]]
 id      = "op.strict-eq.same-number"
 js      = "op:==="
 when    = { args = ["number", "number"] }
@@ -629,6 +642,18 @@ node    = "26.13.0"
 proof   = "proofs/op.strict-ne.same-string.jsonl"
 status  = "verified"
 why     = "two proven strings: JS !== is Python != on the same code units"
+
+[[meaning]]
+id      = "op.strict-ne.string"
+js      = "op:!=="
+when    = { args = ["any", "string"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.string.jsonl"
+status  = "verified"
+why     = "one proven string, on either side: JS !== finds a string unequal to a string of the same code units only; Python != never equates a str with a value of another type"
 
 [[meaning]]
 id      = "op.strict-ne.same-number"
