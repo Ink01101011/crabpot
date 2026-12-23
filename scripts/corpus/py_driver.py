@@ -233,6 +233,10 @@ for c in plan["cases"]:
                 # picomatch's `module.exports = picomatch` with `picomatch.isMatch`).
                 if type(target) is dict:
                     target = target[part]
+                elif type(target) is getattr(runtime, "_JsObj", None):
+                    # J105-G1C: a promoted object (rule P: semver's index in a unit that names
+                    # `Symbol`) reads its property as JS does.
+                    target = runtime._js_get(target, part)
                 elif type(target).__name__ == "function" and not hasattr(target, part):
                     target = runtime._js_get(target, part)
                 else:

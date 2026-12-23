@@ -4,6 +4,7 @@
 # unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads this file only when one of
 # these helpers runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_helper,
     _Final,
     _JS_ARRAY_METHODS,
     _JS_FROZEN,
@@ -277,6 +278,11 @@ def _js_call_key(receiver, key, text, count=-1):
         builtin = _JS_COLLECTION_METHODS.get(key)
         if builtin is not None:
             return lambda *args: _js_dispatch(receiver, key, builtin(), *args)
+    if type(receiver) is str and key in ("toLowerCase", "toUpperCase", "trim", "trimEnd", "trimStart"):
+        # J105-G1C: `chr[methodName]()` (lodash's `createCaseFirst`): a string method that reads no argument,
+        # called by its call row's helper; any argument is ignored, as JS ignores it.
+        helper = _js_helper("_js_m_" + key)
+        return lambda *_args: helper(receiver)
     return _js_call_member(receiver, key, text, count)
 
 

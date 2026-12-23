@@ -30,6 +30,7 @@ mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
 mod fn_arguments;
 mod patterns;
+mod reflect_values;
 mod rows;
 mod temps;
 
@@ -1259,7 +1260,9 @@ impl Breaks {
 pub struct Lowerer<'s> {
     src: &'s str,
     /// J105-RFX (RFR B6): the module's text can make an object with no prototype
-    /// (`Object.create(`, `setPrototypeOf(`, a `__proto__: null` literal key), so a call of an `Object.prototype` method name on a receiver
+    /// (`Object.create(`, `setPrototypeOf(`, a `__proto__: null` literal key; J105-G1C row 2: or
+    /// reads the identifier `Symbol`, so an object may have its own `[Symbol.toPrimitive]`,
+    /// `note_makes_symbols`), so a call of an `Object.prototype` method name on a receiver
     /// not proven ordinary passes its callee text (`_js_text=`), which V8 prints when the receiver
     /// has no such method (`n.toString is not a function`). Other modules' output does not move.
     null_proto_text: bool,
@@ -4034,6 +4037,7 @@ impl<'s> Lowerer<'s> {
     /// Lower a whole program to the module body (everything below `__all__`).
     pub fn program(&mut self, program: &Program<'_>) -> String {
         self.comments = program.comments.iter().map(|c| c.span).collect();
+        self.note_makes_symbols(); // J105-G1C (row 5, `reflect_values.rs`)
         // J87: the module's named types, and every name an `export { ... }` list exports.
         self.types = TypeDecls::read(program);
         let lexical = lexical_names(program);
@@ -12823,6 +12827,8 @@ impl<'s> Lowerer<'s> {
                 }
                 // J105-GE1: a `position = "value"` row of the global (`rows.rs`).
                 if let Some(py) = self.pick_global_value(name, id.span) {
+                    // J105-G1C (row 1): `Object` / `Reflect` as a value (`reflect_values.rs`).
+                    self.note_reflective_value(name, id.span);
                     return py;
                 }
                 self.resolve(name, id.span)
@@ -13796,6 +13802,7 @@ impl<'s> Lowerer<'s> {
 
     fn binary(&mut self, b: &BinaryExpression<'_>) -> Py {
         use BinaryOperator as Op;
+        self.note_compared_builtins(b); // J105-G1C (row 1, `reflect_values.rs`)
         // J103-CX: a Promise-callable name or member compared with `null` / `undefined`.
         if b.operator.is_equality() {
             if is_nullish_literal(&b.right) {
@@ -14353,6 +14360,7 @@ impl<'s> Lowerer<'s> {
     }
 
     fn unary(&mut self, u: &UnaryExpression<'_>) -> Py {
+        self.note_typeof_builtin(u); // J105-G1C (row 1, `reflect_values.rs`)
         match u.operator {
             UnaryOperator::LogicalNot => {
                 self.allow_async_read(&u.argument);
@@ -18565,6 +18573,8 @@ impl<'s> Lowerer<'s> {
         {
             let recv = self.reflect_recv(&m.object);
             self.note_site(recv, a.span);
+        } else if let AssignmentTarget::ComputedMemberExpression(m) = &a.left {
+            self.note_maybe_symbol_key(m, a.span); // J105-G1C (row 5, `reflect_values.rs`)
         }
     }
 

@@ -1,3 +1,4 @@
+eager _node _JS_CONSOLE_OWN _console
 eager _node _JS_PROGRAM_STATUS _console
 eager _node _js_console_debug _console
 eager _node _js_console_dir _console

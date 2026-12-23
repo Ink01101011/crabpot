@@ -42,6 +42,8 @@ from .runtime import (  # noqa: F401
     _JsBigInt,
     _JsMap,
     _JsNullProto,
+    _JsObj,
+    _JS_OBJECT_PROTOTYPE,
     _JsRegExp,
     _JsSet,
     _JsSymbol,
@@ -67,6 +69,7 @@ __all__ = [
     "_js_insp_regexp_colors",
     "_js_insp_number",
     "_js_insp_value",
+    "_js_insp_as_dict",
     "_js_insp_raw",
     "_js_insp_array",
     "_js_insp_holes",
@@ -443,6 +446,12 @@ def _js_insp_value(ctx, value, recurse):
     return _js_insp_raw(ctx, value, recurse)
 
 
+def _js_insp_as_dict(value):
+    """J105-G1C: a promoted plain object (rule P, `_JsObj`) with no side record and its first prototype: exactly a
+    dict (docs/compiler/object-model.md 2.2), printed as one. Any other `_JsObj` keeps the loud stop."""
+    return type(value) is _JsObj and value._js_side is None and value._js_proto is _JS_OBJECT_PROTOTYPE
+
+
 def _js_insp_raw(ctx, value, recurse):
     """`formatRaw` for the values of the subset."""
     base = ""
@@ -468,7 +477,7 @@ def _js_insp_raw(ctx, value, recurse):
         open_, close = f"{name}({size}) {{", "}"
         style = f"{name} "
         kind = name
-    elif type(value) is dict:
+    elif type(value) is dict or _js_insp_as_dict(value):
         keys = _js_own_keys(value)
         if not keys:
             return "{}"
@@ -747,7 +756,7 @@ def _js_insp_inspect(value, ctx=None):
 
 def _js_insp_builtin_to_string(value):
     """`hasBuiltInToString`: whether `%s` inspects `value` (its `toString` is a built-in's) or calls `String`."""
-    if type(value) is dict or type(value) is _JsNullProto:
+    if type(value) is dict or type(value) is _JsNullProto or _js_insp_as_dict(value):
         method = value.get("toString", _JS_UNDEFINED)
         return not callable(method)
     if isinstance(value, _JS_OBJECT_CLASS):
@@ -758,7 +767,7 @@ def _js_insp_builtin_to_string(value):
 def _js_insp_circular(value, path=None):
     """Whether `JSON.stringify(value)` would meet `value` inside itself (`%j` prints `[Circular]` then)."""
     path = path or []
-    if type(value) not in (dict, list, _JsNullProto):
+    if type(value) not in (dict, list, _JsNullProto) and not _js_insp_as_dict(value):
         return False
     if any(seen is value for seen in path):
         return True

@@ -1,6 +1,8 @@
 # crabpot runtime submodule `_class` (J105-SY2, C06 class heritage): what a class that extends a compiled class
 # needs beyond Python's own inheritance. `super.x` in an instance member is [[Get]] of `x` from the base's
-# prototype on, with `this` as the receiver. A program loads this file only when one of these helpers runs.
+# prototype on, with `this` as the receiver. J105-G1C row 2: `Symbol.prototype`, an object built from `_object`'s
+# pieces as an accessor literal's is (`_object.py` is at its size limit, and a submodule of its own needs the
+# core's index). A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _js_with_this,
@@ -8,6 +10,14 @@ from .runtime import (  # noqa: F401
     _JS_OBJECT_CLASS,
     _JS_FROZEN,
     _JS_UNDEFINED,
+    _JS_OBJECT_PROTO_FACES,
+    _JS_PROTOTYPES,
+    _JS_SYM_TO_PRIMITIVE,
+    _JS_SYM_TO_STRING_TAG,
+    _JsObj,
+    _JsSymbol,
+    _js_symbol_text,
+    _js_this_fn,
     _js_define_field,
     _js_b_classmethod,
     _js_b_hasattr,
@@ -34,6 +44,10 @@ __all__ = [
     "_JsClsSet",
     "_js_cls_obj_build",
     "_JS_CLS_OB",
+    "_js_cls_symbol_method",
+    "_js_cls_symbol_proto",
+    "_js_cls_symbol_same",
+    "_js_cls_symbol_text",
 ]
 
 
@@ -252,3 +266,64 @@ def _js_cls_obj_build(*pairs):
 
 # The `_object` names `_js_cls_obj_build` uses, read once.
 _JS_CLS_OB: list = []
+
+
+def _js_cls_symbol_method(name, length, what, answer):
+    """J105-G1C row 2: a method of `Symbol.prototype`: `answer(thisSymbolValue(this))`, else V8's
+    TypeError; it takes `this` (`.call`), and its text, `name` and `length` are V8's (the core's one
+    table of builtin faces, `_JS_OBJECT_PROTO_FACES`)."""
+
+    def method(*_args, _js_this=_JS_UNDEFINED):
+        if type(_js_this) is not _JsSymbol:
+            raise _JsTypeError(f"Symbol.prototype{what} requires that 'this' be a Symbol")
+        return answer(_js_this)
+
+    _js_this_fn(method)
+    _JS_OBJECT_PROTO_FACES[method] = (name, length)
+    return method
+
+
+def _js_cls_symbol_proto():
+    """J105-G1C row 2 (docs/compiler/object-model.md 4.1): `Symbol.prototype`, which `Symbol.prototype`
+    and `Object.getPrototypeOf(symbol)` both answer: one `_JsObj` made at the first read and kept in
+    the core's table of builtin prototypes, whose own properties are V8's, defined in V8's key order
+    (`Reflect.ownKeys`), each non-enumerable and configurable: `constructor` (the `Symbol` value),
+    `toString`, `valueOf`, the getter `description`, `[Symbol.toStringTag]` and
+    `[Symbol.toPrimitive]`. Every other answer about it is `_object`'s for any `_JsObj`."""
+    proto = _JS_PROTOTYPES.get("_JsSymbol")
+    if type(proto) is _JsObj:
+        return proto
+    _js_submodule("_object")
+    core = _js_submodule.__globals__
+    desc_type, define = core["_JsObDesc"], core["_js_ob_define"]
+    proto = core["_js_ob_build"]()
+    same = _js_cls_symbol_same
+    for key, value, writable in (
+        ("constructor", core["_JS_OB_SYMBOL"], True),
+        ("toString", _js_cls_symbol_method("toString", 0, ".toString", _js_symbol_text), True),
+        ("valueOf", _js_cls_symbol_method("valueOf", 0, ".valueOf", same), True),
+        ("description", _js_cls_symbol_method("get description", 0, ".description", _js_cls_symbol_text), None),
+        (_JS_SYM_TO_STRING_TAG, "Symbol", False),
+        (_JS_SYM_TO_PRIMITIVE, _js_cls_symbol_method("[Symbol.toPrimitive]", 1, " [ @@toPrimitive ]", same), False),
+    ):
+        desc = desc_type()
+        if writable is None:
+            desc.get = value
+        else:
+            desc.value = value
+            desc.writable = writable
+        desc.enumerable = False
+        desc.configurable = True
+        define(proto, key, desc, True)
+    _JS_PROTOTYPES["_JsSymbol"] = proto
+    return proto
+
+
+def _js_cls_symbol_same(symbol):
+    """`valueOf` and `[Symbol.toPrimitive]`: the symbol itself."""
+    return symbol
+
+
+def _js_cls_symbol_text(symbol):
+    """`get description`: the symbol's description, or `undefined`."""
+    return symbol.description

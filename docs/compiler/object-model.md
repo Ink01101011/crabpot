@@ -228,6 +228,7 @@ any of these holds:
    - a symbol-keyed write `o[sym] = v`;
    - `Object.seal`/`preventExtensions`.
 3. **Unit fallback, until TF2.** The compile unit (one crabpot invocation: a package) contains a reflective write with a non-default effect whose receiver the fixpoint does not follow to its allocation sites (a parameter, a property read, a call result). Then every object literal, `new Object()` and `Object.fromEntries(...)` in the unit is promoted. The compiler reports the sites that caused it (`--explain`-style note in the build output), so TF2 can follow them.
+   - **J105-G1C row 1:** the host `Object` or `Reflect` read as a value that goes somewhere (passed, bound, stored, returned; not an operand of `==`/`===`/`!=`/`!==` or `typeof`) is such a site: through it any call of the unit may be a reflective builtin (lodash-es `func = getNative(Object, 'defineProperty'); func({}, '', {})`, events `var R = typeof Reflect === 'object' ? Reflect : null`), a write the lowering never sees (`src/lower/reflect_values.rs`). bantamkit and ex-workflow read neither as a value.
    - **J105-TF2X row 4:** a receiver written as, or a local name bound only to, a function, an arrow, a class or a `new` result is never an object literal of the unit, so it puts the unit on no fallback (a name also bound to literals promotes those, P.2). A constructor that answers an object of its own leaves a `dict` rule R stops on loudly, never a wrong answer. Corpus: p-limit leaves the fallback (2 sites), yaml 3 -> 2 sites, zod 41 -> 39.
 
 A **compile-time default descriptor** is an object literal with exactly these keys:
@@ -509,10 +510,33 @@ No corpus line needs more (ledger: 0 array receivers).
 `asyncDispose, asyncIterator, dispose, hasInstance, isConcatSpreadable, iterator, match, matchAll,
 replace, search, species, split, toPrimitive, toStringTag, unscopables`.
 
+J105-G1C row 2: `Symbol.prototype` is one promoted plain object (`_JsObj`), made at its first read, which
+`Object.getPrototypeOf(symbol)` also answers. Its own properties are V8's, in V8's key order, each
+non-enumerable and configurable: `constructor` (the `Symbol` value), `toString`, `valueOf`, the getter
+`description`, `[Symbol.toStringTag]` (`"Symbol"`) and `[Symbol.toPrimitive]`. Each method takes its `this`
+(lodash's `symbolProto.toString.call(sym)`, `symbolValueOf.call(sym)`), has V8's text, `name` and `length`, and
+throws V8's TypeError (`Symbol.prototype.valueOf requires that 'this' be a Symbol`) for any other `this`. Every
+other answer about it (keys, descriptors, JSON, `in`) is the one any `_JsObj` gives. It lives in `_class.py`
+beside the accessor literal it is built like: `_object.py` is at its 150,000 B limit, and a submodule of its own
+needs a line of the core's index (`runtime.py`, not this unit's to edit). A module that names `Symbol` passes
+`o.toString()` its callee text (`_js_text`, as a module that can make a null-prototype object does), so an object
+whose own `[Symbol.toPrimitive]` is not its `toString` answers `o.toString()` by [[Get]] of `toString` (at
+39b82ad8 `({toString() {return 'a'}, [Symbol.toPrimitive]() {return 'b'}}).toString()` answered `b`). Still
+loud: a symbol's method read as a value (`s.toString === Symbol.prototype.toString`), `s.valueOf()` called on
+the symbol, and `Object(symbol)`.
+
 ### 4.2 Symbols as keys
 
 A symbol-keyed property lives in `_js_side.props`, never in the dict storage. A symbol-keyed write
 promotes its receiver's allocation site (rule P.2).
+
+J105-G1C row 5: in a compile unit one of whose modules names `Symbol` (an identifier read, not a word in a
+string or comment), a computed-key write `o[k] = v` whose key is not proven a string or a number (a literal,
+a template without expressions, or a name whose fact says so) may be a symbol-keyed write, and is a site of
+rule P like `o[sym] = v`: P.2 when the receiver is followed, else P.3 (events' `events[type] = listener`
+on the `Object.create(null)` it keeps in `this._events`, `type` a symbol its caller made). A unit that names
+no `Symbol` makes no symbol, so such writes note nothing there (bantamkit and ex-workflow name none); a
+symbol made in another unit and written into this one's `dict` stays rule R's loud stop.
 
 | Read (o24, o32, o68) | Symbols |
 |---|---|
@@ -803,6 +827,8 @@ These are `_js_new` (6.1) on the evaluated callee:
 - `new Class(def)` with `Class` a parameter (zod's 84 `new Class` lines, o53: `factory(Map2, 3) instanceof Node` `true`);
 - `new this(...)` in a static method, where `this` is the class the method was called on (o53: `Node`, `Map2`; yaml `YAMLMap.ts:66`);
 - `new x.constructor(...)`. FM4 proves `x.constructor` for builtins and compiled classes (FM 7.2). An unproven one reads `x.constructor` along the chain (o55: `new (ctorOf(arr))(2)` is `[null,null]`, a regexp's is `/a/i`, a plain object's `{}`, a Map's size `0`; `Object.create(null).constructor` is `undefined`, so `TypeError: Object.create(...).constructor is not a constructor`).
+
+J105-G1C row 3: a builtin constructor's value (`Map`, `Set`, `Array`, `Date`, `Object`, a `_JsBuiltin`) reached through a variable or a parameter (lodash `new Set(values)`, `new (Map || ListCache)`) is constructed by its own `new` row; a builtin function whose `new` row the subset does not model (`new parseInt`) stays a loud stop.
 
 `new Array(2)` of a constructor read at run time makes holes. It is `_JsHoleyArray` through
 `_js_new` → the `Array` row, which follows today's rule (a holey array where the row makes one).
