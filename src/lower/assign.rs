@@ -569,25 +569,30 @@ impl<'s> Lowerer<'s> {
                     self.refuse(d.span, "a Float64Array bound by anything but a const");
                     continue;
                 }
-                let length = match n.arguments.as_slice() {
-                    [arg] => match arg.as_expression() {
-                        Some(e) => self.expr(e),
-                        None => {
-                            self.refuse(n.span, "new Float64Array of a spread");
-                            continue;
-                        }
-                    },
-                    _ => {
-                        self.refuse(n.span, "argument count for new Float64Array");
-                        continue;
-                    }
-                };
-                if let Some(binding) = binding {
-                    self.typed_arrays.insert(binding);
+                if matches!(n.arguments.as_slice(), [Argument::SpreadElement(_)]) {
+                    self.refuse(n.span, "new Float64Array of a spread");
+                    continue;
                 }
-                self.bind_decl(id.name.as_str(), Fact::default());
-                out.push(format!("{p}{name} = _js_f64_new({})", length.code));
-                continue;
+                // J105-LM2c: the count refusals and the helper are the rows'; a host's row is `new_expr`'s.
+                if self.refused_new("Float64Array", n).is_some() {
+                    continue;
+                }
+                if let Some(row) = rows::fused_row(
+                    "Float64Array",
+                    "global.Float64Array.new.length",
+                    dictionary::Position::New,
+                    &n.arguments,
+                ) && let Some(length) = n.arguments.first().and_then(|a| a.as_expression())
+                {
+                    let length = self.expr(length);
+                    self.rows.selected.push((n.span, row.id.clone()));
+                    if let Some(binding) = binding {
+                        self.typed_arrays.insert(binding);
+                    }
+                    self.bind_decl(id.name.as_str(), Fact::default());
+                    out.push(format!("{p}{name} = {}({})", row.helper(), length.code));
+                    continue;
+                }
             }
             // J89-3: a `const` of an array literal or of `.slice(...)`'s answer holds an array (or,
             // from `.slice`, a string) that no parameter can alias.

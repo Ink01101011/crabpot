@@ -14,10 +14,26 @@ pub(super) fn is_ng1_scoped_global(name: &str) -> bool {
 }
 
 pub(super) fn is_mapped_global(name: &str) -> bool {
-    // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
-    // of the core dictionary (`dictionary/ecma/global.toml`).
+    // J105-LM2c: the core dictionary's lists say which names (`reserved-globals`, `scoped-globals`), not its
+    // rows: a core row of a global leaves a block free to bind the name, as it was before the row.
     let d = dictionary::active();
-    d.is_global_row(name) || d.is_namespace(name) || d.is_reserved_global(name)
+    d.is_reserved_global(name) || is_ng1_scoped_global(name) || is_host_row_global(name)
+}
+
+/// J105-LM2c: a row of a host file means the global `name` or a member of it.
+fn is_host_row_global(name: &str) -> bool {
+    use dictionary::Js;
+    let d = dictionary::active();
+    (d.is_global_row(name) || d.is_namespace(name))
+        && d.meanings.iter().any(|row| {
+            let core = dictionary::CORE_FILES.iter().any(|(f, _)| *f == row.file);
+            !core
+                && match &row.js {
+                    Js::Global(global) => global == name,
+                    Js::Static(ns, _) => ns.split('.').next() == Some(name),
+                    _ => false,
+                }
+        })
 }
 
 /// J86-R finding 3 (J105-DX2: the core dictionary's `builtin-methods` lists, formerly

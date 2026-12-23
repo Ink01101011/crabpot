@@ -1,0 +1,29 @@
+{"node": "26.13.0", "flags": []}
+{"id": "deref", "canon": "[true,1]"}
+{"id": "mutated-target", "canon": "2"}
+{"id": "array-target", "canon": "[true,2]"}
+{"id": "two-refs", "canon": "[false,true]"}
+{"id": "bad-target", "canon": "[\"TypeError\",\"WeakRef: invalid target\"]"}
+{"id": "null-target", "canon": "[\"TypeError\",\"WeakRef: invalid target\"]"}
+{"id": "no-argument", "canon": "[\"TypeError\",\"WeakRef: invalid target\"]"}
+{"id": "fresh-in-loop", "canon": "[1,2]"}
+{"id": "extra-argument", "canon": "\"object\""}
+{"id": "off-spread", "canon": "\"object\""}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.6", "canon": "WeakRef{}"}
+{"id": "gen.arg0.7", "canon": "WeakRef{}"}
+{"id": "gen.arg0.8", "canon": "WeakRef{}"}
+{"id": "gen.arg0.9", "canon": "WeakRef{}"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.12", "canon": "WeakRef{}"}
+{"id": "gen.arg0.13", "canon": "WeakRef{}"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"WeakRef: invalid target\")"}

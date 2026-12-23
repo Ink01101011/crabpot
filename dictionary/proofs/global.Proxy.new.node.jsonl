@@ -1,0 +1,50 @@
+{"node": "26.13.0", "flags": []}
+{"id": "get-trap", "canon": "[1,\"none:b\"]"}
+{"id": "set-trap", "canon": "[[[\"x\",1],[\"x\",2]],2]"}
+{"id": "no-traps", "canon": "[[\"a\",\"b\"],2,true,false]"}
+{"id": "has-trap", "canon": "[true,false]"}
+{"id": "function-target", "canon": "[\"function\",20]"}
+{"id": "array-target", "canon": "[true,2,2]"}
+{"id": "bad-target", "canon": "[\"TypeError\",\"Cannot create proxy with a non-object as target or handler\"]"}
+{"id": "bad-handler", "canon": "[\"TypeError\",\"Cannot create proxy with a non-object as target or handler\"]"}
+{"id": "no-argument", "canon": "[\"TypeError\",\"Cannot create proxy with a non-object as target or handler\"]"}
+{"id": "fresh-in-loop", "canon": "[1,2]"}
+{"id": "nested", "canon": "7"}
+{"id": "argument-order", "canon": "[\"target\",\"handler\"]"}
+{"id": "extra-argument", "canon": "\"object\""}
+{"id": "off-spread", "canon": "\"object\""}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "off-block-binding", "canon": "5"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"Cannot create proxy with a non-object as target or handler\")"}

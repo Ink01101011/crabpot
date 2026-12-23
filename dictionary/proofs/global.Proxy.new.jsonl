@@ -1,0 +1,16 @@
+{"id": "get-trap", "program": "const p = new Proxy({ a: 1 } as any, { get: (t: any, k: any) => (k in t ? t[k] : 'none:' + String(k)) }); result = [p.a, p.b];"}
+{"id": "set-trap", "program": "const log: unknown[] = []; const t: any = {}; const p: any = new Proxy(t, { set: (o: any, k: any, v: any) => { log.push([k, v]); o[k] = v; return true; } }); p.x = 1; p.x = 2; result = [log, t.x];"}
+{"id": "no-traps", "program": "const t: any = { a: 1 }; const p: any = new Proxy(t, {}); p.b = 2; result = [Object.keys(p), t.b, 'a' in p, p === t];"}
+{"id": "has-trap", "program": "const p: any = new Proxy({} as any, { has: (_t: any, k: any) => k === 'yes' }); result = ['yes' in p, 'no' in p];"}
+{"id": "function-target", "program": "const f = (a: number): number => a + 1; const p: any = new Proxy(f as any, { apply: (t: any, _s: any, args: any[]) => t(args[0]) * 10 }); result = [typeof p, p(1)];"}
+{"id": "array-target", "program": "const p: any = new Proxy([1, 2] as any, {}); result = [Array.isArray(p), p.length, p[1]];"}
+{"id": "bad-target", "program": "let r: unknown = 'none'; try { new Proxy(1 as any, {}); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "bad-handler", "program": "let r: unknown = 'none'; try { new Proxy({}, null as any); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "no-argument", "program": "let r: unknown = 'none'; try { new (Proxy as any)(); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "fresh-in-loop", "program": "const out: unknown[] = []; for (const i of [1, 2]) { const p: any = new Proxy({} as any, { get: () => i }); out.push(p.any); } result = out;"}
+{"id": "nested", "program": "const wrap = (v: any, n: number): any => (n === 0 ? v : new Proxy(wrap(v, n - 1), {})); result = wrap({ a: 7 }, 3).a;"}
+{"id": "argument-order", "program": "const log: string[] = []; const o = (s: string): any => { log.push(s); return {}; }; new Proxy(o('target'), o('handler')); result = log;"}
+{"id": "extra-argument", "program": "result = typeof new (Proxy as any)({}, {}, 1);", "expect": "refused", "note": "a third argument is refused at compile time"}
+{"id": "off-spread", "program": "const a: any[] = [{}, {}]; result = typeof new (Proxy as any)(...a);", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "class Own { size: number; constructor(v: number) { this.size = v; } } const mk = (Proxy: any): unknown => new Proxy(5).size; result = mk(Own);", "guard": false, "note": "a parameter named Proxy is the program's value"}
+{"id": "off-block-binding", "program": "let r: unknown = 0; { const Proxy = 5; r = Proxy; } result = r;", "guard": false, "note": "a block may bind the name"}

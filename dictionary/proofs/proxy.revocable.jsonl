@@ -1,0 +1,9 @@
+{"id": "proxy-and-revoke", "program": "const r = Proxy.revocable({ a: 1 } as any, {}); result = [r.proxy.a, typeof r.revoke, Object.keys(r)];"}
+{"id": "revoked-get", "program": "const r = Proxy.revocable({ a: 1 } as any, {}); r.revoke(); let x: unknown = 'none'; try { x = r.proxy.a; } catch (e) { x = [(e as Error).name, (e as Error).message]; } result = x;"}
+{"id": "revoke-twice", "program": "const r = Proxy.revocable({ a: 1 } as any, {}); result = [r.revoke(), r.revoke(), typeof r.proxy];"}
+{"id": "get-trap", "program": "const r = Proxy.revocable({} as any, { get: (_t: any, k: any) => k }); result = [r.proxy.x, r.proxy.y];"}
+{"id": "two-of-one-target", "program": "const t: any = { a: 1 }; const p = Proxy.revocable(t, {}); const q = Proxy.revocable(t, {}); p.revoke(); q.proxy.a = 2; result = [t.a, q.proxy.a, p.proxy === q.proxy];"}
+{"id": "fresh-in-loop", "program": "const out: unknown[] = []; const rs: any[] = []; for (const i of [1, 2]) { rs.push(Proxy.revocable({ i } as any, {})); } rs[0].revoke(); for (const r of rs) { try { out.push(r.proxy.i); } catch (e) { out.push((e as Error).name); } } result = out;"}
+{"id": "bad-target", "program": "let r: unknown = 'none'; try { Proxy.revocable('s' as any, {}); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "no-argument", "program": "let r: unknown = 'none'; try { (Proxy as any).revocable(); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "extra-argument", "program": "result = typeof (Proxy as any).revocable({}, {}, 1);", "expect": "refused", "note": "a third argument is refused at compile time"}

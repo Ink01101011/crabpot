@@ -1277,20 +1277,16 @@ impl<'s> Lowerer<'s> {
                 });
             }
         }
-        // J105-RF2 (object model 7.1): `Proxy.revocable(target, handler)`.
-        if object == "Proxy" && method == "revocable" && self.is_host_global(object) {
-            if c.arguments.len() > 2 {
-                return self.refuse(c.span, "argument count for Proxy.revocable");
-            }
-            if let Some(target) = c.arguments.first().and_then(|a| a.as_expression()) {
-                let recv = self.reflect_recv(target);
-                self.note_site(recv, c.span);
-            }
-            let Some(args) = self.args_py(&c.arguments, None, false) else {
-                return Py::atom("None");
-            };
-            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
-            return Py::atom(format!("_js_px_revocable({})", args.join(", ")));
+        // J105-RF2 (object model 7.1): the target of `Proxy.revocable(target, handler)`, noted for rule P; the call
+        // is the row `proxy.revocable` (J105-LM2c).
+        if object == "Proxy"
+            && method == "revocable"
+            && c.arguments.len() <= 2
+            && self.is_host_global(object)
+            && let Some(target) = c.arguments.first().and_then(|a| a.as_expression())
+        {
+            let recv = self.reflect_recv(target);
+            self.note_site(recv, c.span);
         }
         // J88-2: a function of a namespace-imported Node module, or a Node global's static
         // (`Buffer.from`): its adapter row, called with the arguments as given.

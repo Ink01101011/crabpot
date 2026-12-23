@@ -868,7 +868,7 @@ impl Dictionary {
         self.node_modules.contains(module)
     }
 
-    /// `name` is in a `reserved-globals` list (`is_mapped_global`'s literal names).
+    /// `name` is in a `reserved-globals` list (the globals a nested block may not bind, `is_mapped_global`).
     pub fn is_reserved_global(&self, name: &str) -> bool {
         self.reserved_globals.contains(name)
     }
