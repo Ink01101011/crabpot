@@ -1,0 +1,6 @@
+{"id": "value"}
+{"id": "sum", "program": "result = globalThis.Math.PI + 1;"}
+{"id": "product", "program": "const r = 2; result = globalThis.Math.PI * r * r;"}
+{"id": "in-loop", "program": "let s = 0; for (const r of [1, 2, 3]) { s += globalThis.Math.PI * r; } result = s;"}
+{"id": "text", "program": "result = `${globalThis.Math.PI}`;"}
+{"id": "off-shadowed", "program": "const f = (globalThis: { Math: { PI: number } }) => globalThis.Math.PI; result = f({ Math: { PI: 3 } });", "guard": false, "note": "a parameter shadows the global: the row does not answer"}

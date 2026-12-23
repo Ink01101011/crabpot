@@ -1,0 +1,8 @@
+{"id": "int", "args": [5]}
+{"id": "fraction", "args": [-2.5]}
+{"id": "minus-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "big", "args": [1e21]}
+{"id": "length", "program": "result = String.prototype.concat(1234).length;"}
+{"id": "sum", "program": "const n = 7; result = String.prototype.concat(n + 1) + \"!\";"}
+{"id": "off-shadowed", "program": "const f = (String: { prototype: { concat(x: number): number } }) => String.prototype.concat(1); result = f({ prototype: { concat: (x) => x + 1 } });", "guard": false, "note": "a parameter shadows the global: the row does not answer"}

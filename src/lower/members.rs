@@ -461,6 +461,11 @@ impl<'s> Lowerer<'s> {
         {
             return len_idx(returned(Ret::Num, format!("len({arg})")));
         }
+        // J105-LM0b (P): a `position = "value"` row of `.k` (`rows.rs`).
+        let object = match self.pick_read(m, object) {
+            Ok(py) => return py,
+            Err(object) => object,
+        };
         // J87: a read of an optimistic value is optimistic too (`types::Fact::top`).
         if object.top {
             let read = match m.property.name.as_str() {

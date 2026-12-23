@@ -1,0 +1,6 @@
+{"id": "value"}
+{"id": "length", "program": "result = globalThis.navigator.languages.length;"}
+{"id": "same-every-read", "program": "result = globalThis.navigator.languages === globalThis.navigator.languages;"}
+{"id": "same-as-navigator", "program": "result = globalThis.navigator.languages === navigator.languages;"}
+{"id": "twice", "program": "const seen: boolean[] = []; for (let i = 0; i < 2; i++) { seen.push(Array.isArray(globalThis.navigator.languages)); } result = seen;"}
+{"id": "off-shadowed", "program": "const f = (globalThis: { navigator: { languages: string[] } }) => globalThis.navigator.languages; result = f({ navigator: { languages: [\"own\"] } });", "guard": false, "note": "a parameter shadows the global: the row does not answer"}

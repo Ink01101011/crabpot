@@ -530,6 +530,11 @@ impl Meaning {
         self.arity.unwrap_or((0, usize::MAX))
     }
 
+    /// J105-LM0b (P): a read of the property (`js = ".k"` at `position = "value"`), not a call of it.
+    pub fn is_read(&self) -> bool {
+        matches!(self.js, Js::Method(_)) && self.guard.position == Some(Position::Value)
+    }
+
     /// The helper a `call` row names.
     pub fn helper(&self) -> &str {
         self.py.as_deref().unwrap_or("")
@@ -555,6 +560,10 @@ pub struct Dictionary {
     statics: HashMap<(String, String), usize>,
     globals: HashMap<String, usize>,
     namespaces: HashSet<String>,
+    /// J105-LM0b (D): some row's `js` is a dotted path (`Ns.a.b`).
+    has_paths: bool,
+    /// J105-LM0b (P): every property some read row (`Meaning::is_read`) means.
+    reads: HashSet<String>,
     global_names: HashSet<String>,
     builtin_methods: HashSet<String>,
     object_proto: HashSet<String>,
@@ -595,10 +604,20 @@ impl Dictionary {
             .map(|&i| &self.meanings[i])
     }
 
-    /// J105-GE1: some row of `js` reads type facts (`receiver`, `args`), so the site's receiver and
-    /// arguments are lowered before a row is chosen.
+    /// J105-LM0b (P): the rows of `js` a call site may take: a property's read rows are no call's.
+    pub fn call_rows(&self, js: &str) -> impl Iterator<Item = &Meaning> {
+        self.rows_of(js).filter(|row| !row.is_read())
+    }
+
+    /// J105-GE1: some call row of `js` reads type facts (`receiver`, `args`), so the site's receiver
+    /// and arguments are lowered before a row is chosen.
     pub fn typed(&self, js: &str) -> bool {
-        self.rows_of(js).any(|row| row.guard.typed())
+        self.call_rows(js).any(|row| row.guard.typed())
+    }
+
+    /// J105-LM0b (P): some row means a read of the property `name`.
+    pub fn is_read_name(&self, name: &str) -> bool {
+        self.reads.contains(name)
     }
 
     /// The unguarded verified row of `.name` (the former `METHODS` entry).
@@ -621,6 +640,11 @@ impl Dictionary {
     /// `name` is the namespace of some `Ns.name` row.
     pub fn is_namespace(&self, name: &str) -> bool {
         self.namespaces.contains(name)
+    }
+
+    /// J105-LM0b (D): some row means a dotted path, so a site written as one is looked up.
+    pub fn has_paths(&self) -> bool {
+        self.has_paths
     }
 
     /// `name` is the `js` of some global row.
@@ -855,15 +879,22 @@ fn parse_js(js: &str) -> Result<Js, String> {
         if is_ident(name) {
             return Ok(Js::Method(name.to_string()));
         }
-    } else if let Some((ns, name)) = js.split_once('.') {
-        if is_ident(ns) && is_ident(name) {
+    } else if let Some((ns, name)) = js.rsplit_once('.') {
+        // J105-LM0b (D): `Ns.a.b`, a path of three names: the member `b` of `Ns.a`.
+        let links = ns.split('.').count();
+        if ns.split('.').all(is_ident) && is_ident(name) {
+            if links > 2 {
+                return Err(format!(
+                    "js {js:?}: a dotted path has at most three names (Ns.a.b)"
+                ));
+            }
             return Ok(Js::Static(ns.to_string(), name.to_string()));
         }
     } else if is_ident(js) {
         return Ok(Js::Global(js.to_string()));
     }
     Err(format!(
-        "js {js:?} is none of .name, Ns.name, name, op:<operator>"
+        "js {js:?} is none of .name, Ns.name, Ns.a.b, name, op:<operator>"
     ))
 }
 
@@ -1285,6 +1316,13 @@ fn check_meaning(
             "returns is required when status = \"verified\"".to_string()
         ));
     }
+    // J105-LM0b (D): no site of the lowering constructs a path, so such a row would be ignored.
+    if matches!(&js, Js::Static(ns, _) if ns.contains('.')) && guard.position == Some(Position::New)
+    {
+        return Err(row(
+            "position = \"new\" is not for a dotted path (js = \"Ns.a.b\")".to_string(),
+        ));
+    }
     // J105-LM0a (R1): "the receiver's type" needs a receiver.
     if raw.returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
         return Err(row(
@@ -1513,14 +1551,20 @@ impl Dictionary {
         for (i, row) in self.meanings.iter().enumerate() {
             self.by_js.entry(row.js_text.clone()).or_default().push(i);
             match &row.js {
+                // J105-LM0b (D): the global of a dotted path is the namespace.
                 Js::Static(ns, _) => {
-                    self.namespaces.insert(ns.clone());
+                    let root = ns.split('.').next().unwrap_or(ns);
+                    self.has_paths |= root.len() < ns.len();
+                    self.namespaces.insert(root.to_string());
                 }
                 Js::Global(name) => {
                     self.global_names.insert(name.clone());
                 }
                 Js::Node(module, _) => {
                     self.node_modules.insert(module.clone());
+                }
+                Js::Method(name) if row.is_read() => {
+                    self.reads.insert(name.clone());
                 }
                 _ => {}
             }
@@ -2172,7 +2216,7 @@ mod tests {
     bad!(
         bad_js,
         "bad-js.toml",
-        "crabpot: dictionary: bad-js.toml: row math.round: js \"Math.round()\" is none of .name, Ns.name, name, op:<operator>"
+        "crabpot: dictionary: bad-js.toml: row math.round: js \"Math.round()\" is none of .name, Ns.name, Ns.a.b, name, op:<operator>"
     );
     bad!(
         npm_row,

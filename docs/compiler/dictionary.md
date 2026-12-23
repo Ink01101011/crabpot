@@ -90,8 +90,9 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 
 | Form | Example | Meaning |
 |---|---|---|
-| `.name` | `.split` | A call of the method `name` on any receiver (`x.split(...)`). The compiler cannot type every receiver, so a method row is keyed by name, as `METHODS` is today; the helper dispatches on the receiver at run time and refuses any receiver it does not model. A receiver-specific meaning is the same `js` with a `when.receiver` guard. |
+| `.name` | `.split` | A call of the method `name` on any receiver (`x.split(...)`). The compiler cannot type every receiver, so a method row is keyed by name, as `METHODS` is today; the helper dispatches on the receiver at run time and refuses any receiver it does not model. A receiver-specific meaning is the same `js` with a `when.receiver` guard. J105-LM0b (2.7, P): with `position = "value"`, a read of the property (`x.length`), not a call. |
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
+| `Ns.a.b` | `Object.prototype.toString` | J105-LM0b (2.7, D): a dotted path of three names from a global, called or read. Four names or more is a load error. |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
 | `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
 | `node:<module>.<name>` | `node:crypto.createHash` | J105-MO1 (C02): the export `name` of the Node builtin module `node:<module>`, called through its import's local binding (`import { name as n } from 'node:<module>'`; `n(...)`). It loads from the core row group `node/<module>.toml` only (the loader checks the module against the file); in any other file, and in a host file, it is a load error as before. An import of `node:<module>` with no adapter binds each export that has a row; an export with no row keeps the refusal `import of <name> from node:<module>: no compiled module and no declared adapter`, a call no row's guard holds is `import of <name> from node:<module> (no dictionary row's guard holds here)`, and a read as a value with no `position = "value"` row is refused. A host `[[adapter]]` of the same export wins (it is the host's own module). `dict verify` writes the import first in the cases' module. The core's first `node/` group is `node/crypto.toml` (J105-G1B: `node.crypto.createHash`); the seam's test also loads `tests/fixtures/dictionary/node/buffer.toml`. |
@@ -370,6 +371,35 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   time), as the lowering's own `process.pid` read is. GE1 already wrote such a row
   (`global.self.value`); LM0a adds the arity rule and the proof rows.
 
+- **D — dotted paths** (J105-LM0b). `js = "Ns.a.b"`: a path of three names from a global `Ns`, called
+  (`position = "call"` or `"statement"`) or read (`"value"`); `Ns.name` stays the two-name form and
+  four names are a load error, as is `position = "new"` (no site of the lowering constructs a path).
+  The row is asked for only where every link is written plainly (`Ns.a.b`, through parentheses and TS
+  casts; no `?.`, no `["a"]`), `Ns` is unshadowed (no local, module binding, import or catch
+  parameter of the name; a `const` alias of a builtin counts as the builtin, as for `Ns.name`), and
+  the host declares no `[[adapter]]` of any prefix: `Ns`, `Ns.a` or `Ns.a.b`. A host adapter of a
+  prefix wins: the site is then lowered (or refused) as if the row did not exist. A
+  path is asked for before the rows of its last name alone (`.b`). The lowering has no code of its
+  own for a path's row, so an unguarded one is written by the dictionary too. `Ns` counts as a
+  namespace of the dictionary (a nested block may not bind it), as for `Ns.name`. An arm of the
+  lowering that stands before the rows in its function (`process.stdout.write(...)`,
+  `Object.prototype.toString`) keeps its sites until its unit of job LM moves it.
+
+- **P — property-read rows** (J105-LM0b). `js = ".k"` with `position = "value"`: a read `x.k` of any
+  receiver, chosen by `when.receiver` as a method row is (`.length` of a proven string is
+  `_js_str_len(x)`). The receiver is evaluated once, then the row writes `py(x)` (`py(x, <bind>)`
+  with bound literals; `emit = "value"` evaluates the receiver and answers the loanword), so a
+  verified row has `arity = [0, 0]` (V). Read rows and call rows of one name are apart: a call
+  `x.k(...)` never sees a read row, nor a read a call row, so a read row changes no call site. Where
+  no read row holds, the read is the lowering's own (`_js_get(x, "k")`, or its fast path), not a
+  refusal: that read is JS's for every key. The site is the plain member read: `x?.k`, `x["k"]`, a
+  destructured `{ k }` and the read inside `x.k += v` keep the lowering's code, as does every read an
+  arm of the lowering before the rows answers (`this.k` of a class, `super.k`, a compiled class's
+  static, a typed array's, a path's row (D)). A row with no `when.receiver` meets every receiver,
+  `null`, `undefined` and a class instance with a member `k` included: its helper must answer for
+  each as JS does, or refuse loudly. A receiver whose fact is optimistic proves nothing (section 3),
+  and the answer then claims nothing either.
+
 Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
 rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,
 `d.getTime()` as `_js_date_method(d, "getTime")`, `Array.prototype` as
@@ -390,7 +420,7 @@ reads a fact the compiler already proves; adding a key, or a type, is a compiler
 | `args` | array of type names | argument `i` is proven `args[i]`; arguments past the list are unconstrained; for `op:` rows, `[left, right]` (unary operators: `[operand]`) |
 | `arity` | `[min, max]` (`max` may be `"inf"`) | the site passes between `min` and `max` arguments (selects between rows; the row's own `arity` says what it accepts) |
 | `literal` | array of `{ arg = i, kind = K, value = V }`, `kind` one of `"string"`, `"number"`, `"boolean"`, `"null"`; `value` optional | argument `i` is written as a literal of that kind (after parentheses and TS casts are stripped) and, if `value` is given, equals it exactly (numbers as doubles: `-0` is not `0`; strings by code unit; a lone surrogate cannot be written in TOML, so cannot be a literal guard) |
-| `position` | `"call"` \| `"statement"` \| `"value"` \| `"new"` | `call`: the phrase is called (`F(...)`, `x.m(...)`), including as a statement; `statement`: called and its answer discarded (the lowering's `as_statement`); `value`: read and not called (`const g = Math.abs`, a callback by name); `new`: `new F(...)`. Default for `.name`, `Ns.name` and global rows: `call`. `op:` rows take no `position`. |
+| `position` | `"call"` \| `"statement"` \| `"value"` \| `"new"` | `call`: the phrase is called (`F(...)`, `x.m(...)`), including as a statement; `statement`: called and its answer discarded (the lowering's `as_statement`); `value`: read and not called (`const g = Math.abs`, a callback by name; a property read `x.k` for a `.k` row, 2.7 P); `new`: `new F(...)`. Default for `.name`, `Ns.name` and global rows: `call`. `op:` rows take no `position`. |
 | `spread` | `false` | no argument is a spread (`f(...xs)`) |
 
 **Type names and the `types.rs` facts they read** (`src/types.rs`, `struct Fact`):
