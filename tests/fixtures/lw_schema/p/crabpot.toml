@@ -1,33 +1,7 @@
-# J105-LM0b (P, docs/compiler/dictionary.md 2.7): host rows of a property read (`js = ".k"` at
-# `position = "value"`), each a true JS meaning the lowering writes too: `.length` of any receiver
-# and, more specific, of a proven string; `.size`. `.callee` is a refusal by name.
-# `tests/lw_schema.rs` loads it; its proofs' Node answers are recorded by
-# `crabpot dict verify --config <this file> --record-node`.
-
-[[meaning]]
-id      = "lw.p.length"
-js      = ".length"
-when    = { position = "value" }
-protos  = ["Array", "Object"]
-py      = "_js_len"
-arity   = [0, 0]
-returns = "any"
-node    = "26.13.0"
-proof   = "proofs/lw.p.length.jsonl"
-status  = "verified"
-why     = "the length of an array, or whatever the object holds under the name (undefined when nothing)"
-
-[[meaning]]
-id      = "lw.p.length.string"
-js      = ".length"
-when    = { position = "value", receiver = "string" }
-py      = "_js_str_len"
-arity   = [0, 0]
-returns = "number"
-node    = "26.13.0"
-proof   = "proofs/lw.p.length.string.jsonl"
-status  = "verified"
-why     = "a string's length in UTF-16 code units"
+# J105-LM0b (P, docs/compiler/dictionary.md 2.7): a host row of a property read (`js = ".k"` at
+# `position = "value"`): `.lwLegacy`, a refusal by name. The rows this form was first proven with
+# (`.length` of any receiver and of a proven string, `.size`) are core rows since J105-LM4.
+# `tests/lw_schema.rs` loads it.
 
 [[meaning]]
 id      = "lw.p.legacy"

@@ -574,3 +574,17 @@ node    = "26.13.0"
 proof   = "proofs/method.codePointAt.point.jsonl"
 status  = "verified"
 why     = "String.prototype.codePointAt(0) of a for-of element of a proven string, always one code point: Python's ord."
+
+# J105-LM4 (M06): `s.length` of a proven string. Where the string's UTF-16 view is hoisted the lowering
+# counts the view.
+[[meaning]]
+id      = "method.length.string"
+js      = ".length"
+when    = { position = "value", receiver = "string" }
+py      = "_js_str_len"
+arity   = [0, 0]
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/method.length.string.jsonl"
+status  = "verified"
+why     = "a string's length in UTF-16 code units: an astral character counts two, a lone surrogate one"

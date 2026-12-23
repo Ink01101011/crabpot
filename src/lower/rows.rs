@@ -734,7 +734,46 @@ impl Lowerer<'_> {
         if row.status == Status::Refuse {
             return Ok(self.refuse(m.span, row.why.clone()));
         }
+        if let Some(code) = self.fused_length(row, m, &object) {
+            return Ok(len_idx(returned(super::Ret::Num, code)));
+        }
         Ok(self.write(row, &call, Some(object), Vec::new()))
+    }
+
+    /// J105-LM4 (M06): a phrase that reads `.length` and means it in fewer steps than its row
+    /// writes (dictionary.md 7.2): code, keyed by the core row that answers the read.
+    fn fused_length(
+        &mut self,
+        row: &Meaning,
+        m: &StaticMemberExpression<'_>,
+        object: &Py,
+    ) -> Option<String> {
+        if object.top || !core_row(row) {
+            return None;
+        }
+        match row.id.as_str() {
+            // J87: a string whose UTF-16 view is hoisted: the view's count.
+            "method.length.string" => {
+                let units = self.units_of(&m.object, true)?;
+                Some(format!("len({units})"))
+            }
+            // J94-4P: `s.split(sep).length` (the call itself, the `method.split` row's helper) is
+            // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a non-empty
+            // `str` separator of a `str`, else the general call's `len`.
+            "method.length.array" => {
+                let split = dictionary::active()
+                    .method("split")
+                    .filter(|split| split.id == "method.split" && core_row(split))?;
+                let inner = object
+                    .code
+                    .strip_prefix(split.helper())?
+                    .strip_prefix('(')?
+                    .strip_suffix(')')
+                    .filter(|inner| super::one_expression(inner))?;
+                Some(format!("_js_split_len({inner})"))
+            }
+            _ => None,
+        }
     }
 
     /// J105-FM4: whether the global `name` has a verified `position = "value"` row that writes a

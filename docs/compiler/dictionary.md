@@ -416,6 +416,14 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `protos` for its proof: `dict verify` generates for a read row only the receivers the row itself is
   selected for (J105-LM0c), and the typed row's proof has the others. The general row's `returns` is
   `"any"`, as an object may hold anything under the name.
+  J105-LM4: the core's read rows are `.constructor`, `.size` and `.length` (any receiver, a proven
+  string, a proven array: `len({x})`, T), named `method.<name>.value` and `method.<name>.<receiver>`; a
+  host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's general `.length` row
+  must replace the three rows, as rule 3 holds it against the typed ones). Three phrases over them stay
+  code, keyed by the row's id and written only where the core's own row answers (7.2):
+  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`) and `.length` of
+  a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
+  part is written by its own row.
 
 - **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts
   the lowering's `len_idx` adds (`is_int`, `is_idx`), so `.length` of a proven string written by a row
@@ -1275,7 +1283,8 @@ or it rewrites more than one call): `fast_method`; the sort comparator forms (`_
 inline comprehensions of `every/some/map/filter`; `Math.max/min` spreads; `BigInt` of a proven number;
 `parseInt` of a hash chain (an adapter); `getTime`/`toISOString` of any receiver; `matchAll`'s
 `Ret::Any` outside a for-of; a `Math` function named as a callback (`xs.map(Math.abs)`, which reads the
-row's helper and arity); `Atomics.wait`; `globalThis.structuredClone`. Where such code tests a JS name,
+row's helper and arity); `Atomics.wait`; `globalThis.structuredClone`; the reads of 2.7 P's last paragraph
+(J105-LM4). Where such code tests a JS name,
 DX2 may key it by row id; it does not change what it emits.
 
 ### 7.3 Refusal strings

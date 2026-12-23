@@ -452,54 +452,29 @@ impl<'s> Lowerer<'s> {
         {
             return len_idx(returned(Ret::Num, format!("len({arg})")));
         }
-        // J105-LM0b (P): a `position = "value"` row of `.k` (`rows.rs`).
+        // J105-LM0b (P): a `position = "value"` row of `.k` (`rows.rs`). J105-LM4 (M06): `.length` and
+        // `.size` are core rows. `.length` is a known number only on a known string or list: any
+        // other receiver may hold anything under the name (`{length: '1'}`), so it is compared, added
+        // and equated through the runtime, as any unknown value is (J85-R2 L1).
         let object = match self.pick_read(m, object) {
             Ok(py) => return py,
             Err(object) => object,
         };
         // J87: a read of an optimistic value is optimistic too (`types::Fact::top`).
         if object.top {
-            let read = match m.property.name.as_str() {
-                "length" => format!("_js_len({})", object.code),
-                prop => format!("_js_get({}, {})", object.code, py_str(prop)),
-            };
+            let read = format!(
+                "_js_get({}, {})",
+                object.code,
+                py_str(m.property.name.as_str())
+            );
             return Py::atom(read).with_fact(None);
         }
-        match m.property.name.as_str() {
-            // A known number only on a known string: on any other receiver `.length` is
-            // whatever the object holds (`{length: '1'}`), so it is compared, added and
-            // equated through the runtime, as any unknown value is (J85-R2 L1).
-            // J87: a proven `str` counts UTF-16 units without the dispatch; a proven list
-            // is its Python length.
-            "length" if object.is_str => match self.units_of(&m.object, true) {
-                Some(units) => len_idx(returned(Ret::Num, format!("len({units})"))),
-                None => len_idx(returned(Ret::Num, format!("_js_str_len({})", object.code))),
-            },
-            // J94-4P: `s.split(sep).length` (the call itself, `_js_m_split(s, sep)`) is
-            // `_js_split_len(s, sep)`: the count of `sep`'s units in `s`'s plus one for a
-            // non-empty `str` separator of a `str`, else the general call's `len`.
-            "length"
-                if object.is_list
-                    && let Some(inner) = object
-                        .code
-                        .strip_prefix("_js_m_split(")
-                        .and_then(|c| c.strip_suffix(')'))
-                        .filter(|i| one_expression(i)) =>
-            {
-                len_idx(returned(Ret::Num, format!("_js_split_len({inner})")))
-            }
-            "length" if object.is_list => {
-                len_idx(returned(Ret::Num, format!("len({})", object.code)))
-            }
-            "length" => Py::atom(format!("_js_len({})", object.code)),
-            prop => {
-                // J103-U3: a receiver proven a `dict` (`dict_read`).
-                let read = self.dict_read(&object, prop).unwrap_or_else(|| {
-                    Py::atom(format!("_js_get({}, {})", object.code, py_str(prop)))
-                });
-                self.frozen_member(&object, read)
-            }
-        }
+        // J103-U3: a receiver proven a `dict` (`dict_read`).
+        let prop = m.property.name.as_str();
+        let read = self
+            .dict_read(&object, prop)
+            .unwrap_or_else(|| Py::atom(format!("_js_get({}, {})", object.code, py_str(prop))));
+        self.frozen_member(&object, read)
     }
 
     /// `o[k]` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
