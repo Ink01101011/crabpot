@@ -855,6 +855,7 @@ instances). Then, by `E`'s kind:
 - a constructor def: the Python class `C(_JsObject)` records `E`. Its prototype stand-in's own prototype is `E.prototype` (o52: `Object.getPrototypeOf(C) === P` is `true`).
   - `super(a)` is `E(a, _js_this=self, _js_new_target=C)`, so `E`'s `this.a = a` is the instance's attribute (`{"a":7,"c":1}`).
   - A method missing on `C` is found on `E.prototype` through `_JsObject.__getattr__`, with `this` = the instance (`pm7`; o57: `super.speak()` gives `rex speaks woof`, and a static `super.kind` reads `E`'s expando, `animal`).
+  - J105-G1CXb builds it as one Python class per `E` and `E.prototype` (`_js_cls_fn_base`): the properties along `E.prototype`'s chain are its members, and the chain's objects take no change afterwards (a loud stop).
 - `null`: `extends null`. `new N()` throws `TypeError: Super constructor null of N is not a constructor`, and `Object.getPrototypeOf(N.prototype)` is `null` (o52).
 - a builtin: SY2's (`Array`, `Error`, `Map`).
 - anything else: `TypeError: Class extends value 1 is not a constructor or null`. V8 renders the value as source, so an arrow gives `Class extends value () => 1 is not a constructor or null`. A constructor whose `prototype` is not an object gives `Class extends value does not have valid prototype property 1`.

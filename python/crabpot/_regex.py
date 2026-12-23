@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_regex` (J105-HP3): the JavaScript RegExp engine. The core (`runtime.py`)
+
 # imports it on first use, so a program without a regex never loads it; docs/compiler/architecture.md,
 # "The runtime's submodules". Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401

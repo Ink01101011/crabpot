@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_async` (J105-AS1, C11; docs/compiler/async-model.md): the JS promise model of package
+
 # mode. A JS promise is a `_JsPromise` (public name `JsPromise`), settled through this thread's own job queue in
 # ECMA-262 order (27.2 Promise Objects, 27.7.5.3 Await); no asyncio is involved. An async function's body is a Python
 # generator (`await x` is `yield x`) stepped by `_js_async`, which answers the function's promise. A Python caller

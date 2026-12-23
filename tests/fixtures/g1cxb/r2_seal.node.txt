@@ -1,0 +1,1 @@
+[false,true,"TypeError: Cannot add property tag, object is not extensible","TypeError: Cannot add property zz, object is not extensible"]

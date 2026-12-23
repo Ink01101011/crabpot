@@ -1,0 +1,1 @@
+export function probe() { const a = [1, , 3]; a.push(4); a.length = 6; const b = new Array(1); b[0] = 1; b.push(2, 3); b.pop(); b.pop(); b.push(9); b.length = 4; return JSON.stringify([a.length, Object.keys(a), Object.keys(b), 3 in a, 4 in a, 1 in b, 2 in b, a, b]); }

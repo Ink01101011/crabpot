@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_object` (J105-RF1, C12b; docs/compiler/object-model.md sections 2-4): property
+
 # descriptors, symbol keys, integrity levels and `Reflect`, as Node v26.13.0 answers them. A plain object whose
 # allocation site the compiler promoted is the core's `_JsObj` (a `dict` subclass): its plain own properties stay in
 # the dict storage, every other own property is a `_JsObProp` in its `_JsObSide` record (`_js_side`), which also keeps
@@ -20,6 +21,7 @@ from .runtime import (  # noqa: F401
     _JS_THIS_FNS,
     _JS_ERROR_CLASS,
     _JS_FN_PROPS,
+    _JS_ARRAY_PROPS,
     _JS_FROZEN,
     _JS_FUNCTION_PROTOTYPE,
     _JS_GENERATOR_TYPE,
@@ -588,6 +590,8 @@ def _js_ob_own(obj, key):
                 return _JsObProp(False, obj[index], None, None, not frozen, True, not frozen)
             if type(obj) is _JS_MATCH_ARRAY_CLASS:
                 raise TypeError("crabpot: a descriptor of a match array is outside the subset")
+            if _JS_ARRAY_PROPS:
+                return _js_helper("_js_xp_own")(obj, key)
         return None
     if isinstance(obj, str):
         if key == "length":
@@ -686,7 +690,7 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
     if isinstance(obj, list):
         if type(obj) is _JS_MATCH_ARRAY_CLASS:
             raise TypeError("crabpot: the own property names of a match array are outside the subset")
-        return _js_own_property_names(obj) + ["length"]
+        return _js_helper("_js_xp_own_names")(obj)
     if isinstance(obj, str):
         return [str(i) for i in range(_js_len(obj))] + ["length"]
     if isinstance(obj, (bool, int, float, _JsBigInt, _JsSymbol, _JsMap, _JsSet)):
@@ -1416,8 +1420,8 @@ def _js_ob_define_array(obj, key, desc):
         return True
     if type(key) is str and key != "length" and _js_ob_plain(result) and not frozen:
         index = _js_index_key(key)
-        if index is not None and _js_str(index) == key and index <= len(obj):
-            _js_put(obj, index, result.value)
+        if index is None or _js_str(index) == key and index <= len(obj):
+            _js_put(obj, key, result.value)
             return True
     if key == "length" and current is not None and not result.accessor and result.writable == current.writable and (
         result.enumerable == current.enumerable and result.configurable == current.configurable
@@ -3241,7 +3245,7 @@ def _js_ob_get_prototype_of(value):
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
         base = value.__mro__[1]
         if "_js_own" in base.__dict__ and base is not _JS_OBJECT_CLASS:
-            return base
+            return base.__dict__.get("_js_fn_base", base)  # J105-G1CXb: the function extended
         if base is _JS_OBJECT_CLASS:
             # J105-PMX (SY2R B3): a root class is a function: its prototype is `Function.prototype`.
             return _JS_FUNCTION_PROTOTYPE

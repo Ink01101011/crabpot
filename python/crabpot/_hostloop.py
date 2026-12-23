@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_hostloop` (J105-RTS): the erased async model and the host's event loops: the crossing from sync code into a kept
+
 # function (`_js_run_sync`), the eager task factory of 3.11, the loop a host drives (`_JsHostLoop`), and `await`,
 # `.then`, `Promise.all` and `for await` of a module compiled without package mode.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads

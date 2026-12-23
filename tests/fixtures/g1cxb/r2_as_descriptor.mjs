@@ -1,0 +1,1 @@
+export function probe() { const d = []; d.value = 7; d.enumerable = true; const o = Object.defineProperty({}, "x", d); const ps = []; ps.q = { value: 1, enumerable: true }; const o2 = Object.create({}, ps); const e = Object.create(null); e.a = d; return JSON.stringify([o, o2, e.a.value, Object.getOwnPropertyDescriptors(d)]); }

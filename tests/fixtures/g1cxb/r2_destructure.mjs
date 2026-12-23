@@ -1,0 +1,1 @@
+export function probe() { const a = [1, 2]; a.tag = 3; a.f = function (x) { return [this === a, x]; }; const { tag, zz = 4, length } = a; const { f, ...rest } = a; const z = typeof f; const [p, ...q] = a; return JSON.stringify([tag, zz, length, z, Object.keys(rest), p, q, q.tag === undefined, a.f(5), typeof a.f, a?.tag, a.tag ?? 1]); }

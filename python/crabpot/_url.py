@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_url` (J105-NG2, C12c `URL`): the WHATWG URL Standard as Node 26.13 implements it (Ada):
+
 # `new URL(input, base)`, `URL.canParse`, `URL.parse`, the getters and setters, `searchParams` and `URLSearchParams`.
 # Pure Python, NOT `urllib.parse` (its rules differ). A host is lowercased when it is ASCII (Ada validates no `xn--`
 # label then); a non-ASCII host is Ada's `to_ascii` ported (`_js_url_idna`): each code point mapped by `_JS_URL_IDNA`,

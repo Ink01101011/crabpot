@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_rare` (J105-RTS): builtins few programs use: `.shift`, `.unshift`, `.concat`, `.fill`,
+
 # `.trimStart` / `.trimEnd`, `.toExponential`, a collection's `.clear`, `Function.prototype.apply` / `bind`, the
 # `arguments` object, `typeof` of a member read, `instanceof` a builtin, `atob` and `btoa`. Moved out of the core
 # unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads this file only when one of
@@ -8,9 +9,11 @@ from .runtime import (  # noqa: F401
     _js_helper,
     _Final,
     _JS_ARRAY_METHODS,
+    _JS_ARRAY_PROPS,
     _JS_FROZEN,
     _JS_GENERATOR_TYPE,
     _JS_HOLEY_CLASS,
+    _JS_HOLE_GROWTH_MAX,
     _JS_MAP_METHODS,
     _JS_NUMBER_METHODS,
     _JS_OBJECT_CLASS,
@@ -80,6 +83,8 @@ from .runtime import (  # noqa: F401
     _js_put,
     _js_shadowing,
     _js_slice_bound,
+    _js_index_key,
+    _js_own_property_names,
     _js_str,
     _js_string_receiver,
     _js_ta_get,
@@ -147,6 +152,13 @@ __all__ = [
     "_js_ta_set",
     "_js_ta_update",
     "_js_fdiv",
+    "_js_xp_grow",
+    "_js_xp_in",
+    "_JS_XP_RESERVED",
+    "_js_xp_props",
+    "_js_xp_put",
+    "_js_xp_own",
+    "_js_xp_own_names",
 ]
 
 
@@ -872,3 +884,74 @@ def _js_fdiv(left, right):
     """`left / right` for two numbers at least one of which is a float: IEEE division, and a zero
     divisor is `_js_div`'s answer (NaN or a signed Infinity, never Python's ZeroDivisionError)."""
     return left / right if right else _js_div(left, right)
+
+
+def _js_xp_grow(obj, n):
+    """The array `obj` made `n` long, `n` past its end, the new slots holes (`xs.length = n`; J105-G1CXb: `xs[n] = v`):
+    an array that can hold a hole; a plain `list` cannot. The marks are first brought to the array's length: a `push`
+    appends no mark, and a `pop` leaves one."""
+    if type(obj) is not _JS_HOLEY_CLASS:
+        raise TypeError("crabpot: growing an array through its length (holes) is outside the subset")
+    if n > _JS_HOLE_GROWTH_MAX:
+        raise TypeError(
+            "crabpot: growing an array through its length past 2**24 elements is outside the subset"
+        )
+    size = len(obj)
+    marks = obj._js_hole_at
+    del marks[size:]
+    marks.extend(_js_b_bytearray(size - len(marks)))
+    obj.extend([_JS_UNDEFINED] * (n - size))
+    marks.extend(b"\x01" * (n - size))
+    obj._js_holes += n - size
+
+
+def _js_xp_in(key, obj):
+    """J105-G1CXb (row 4): `key in xs`, `key` a string that is no array index: `length` and what `Array.prototype` and
+    `Object.prototype` hold (`'[1]'`, `'1.5'` and `'-1'` name nothing). A match array's own keys stay outside the subset."""
+    if key == "length" or key in _JS_ARRAY_METHODS:
+        return True
+    if type(obj) not in (list, _JS_HOLEY_CLASS):
+        raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
+    return key in _js_xp_props(obj)
+
+
+# J105-G1CXb (row 2): names an array's own property does not take: the runtime reads them itself, or a method call
+# of the name takes the builtin's path.
+_JS_XP_RESERVED: _Final = _JS_ARRAY_METHODS | {"toJSON", "then", "cause", "length"}
+
+
+def _js_xp_props(obj):
+    """The properties of its own the array `obj` has beside its elements, by key in the order they were added."""
+    entry = _JS_ARRAY_PROPS.get(id(obj))
+    return {} if entry is None else entry[1]
+
+
+def _js_xp_put(obj, key, value):
+    """J105-G1CXb (row 2): `xs[key] = value` where `key` is no index up to the array's length. A property of the
+    array's own is kept beside it by identity, as a frozen one is (a Python `list` has no place for it): every
+    reference to the array sees it, and the reads, `in`, `Object.hasOwn`, `Object.keys` and what is built on them ask
+    `_js_xp_props`. A key that starts as a number does, a symbol and a reserved name stop loudly, as an index past the
+    end does (a `list` cannot hold a hole)."""
+    index = _js_index_key(key)
+    if index is not None and 0 <= index < 2**32 - 1:
+        raise TypeError("crabpot: an array write past its end (a hole) is outside the subset")
+    name = "" if type(key) is _JsSymbol else _js_str(key)
+    if not name or name[0] in "-0123456789" or name in _JS_XP_RESERVED:
+        raise TypeError("crabpot: a property write on an array is outside the subset")
+    _JS_ARRAY_PROPS.setdefault(id(obj), (obj, {}))[1][name] = value
+
+
+def _js_xp_own(obj, key):
+    """[[GetOwnProperty]] of the array `obj` for a string `key` that is neither an element nor `length`."""
+    props = _js_xp_props(obj)
+    if key not in props:
+        return None
+    open_ = id(obj) not in _JS_FROZEN
+    return _js_helper("_JsObProp")(False, props[key], None, None, open_, True, open_)
+
+
+def _js_xp_own_names(obj):
+    """`Object.getOwnPropertyNames(xs)`: the elements, `length`, then the array's own properties."""
+    names = _js_own_property_names(obj)
+    at = len(names) - len(_js_xp_props(obj))
+    return [*names[:at], "length", *names[at:]]

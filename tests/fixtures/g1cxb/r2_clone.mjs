@@ -1,0 +1,1 @@
+export function probe() { const a = [1, , [2]]; a.tag = { s: a }; const b = structuredClone(a); const c = structuredClone([a, a]); return JSON.stringify([Object.keys(b), b.tag.s === b, b.tag !== a.tag, b.length, 1 in b, c[0] === c[1], c[0].tag.s === c[1]]); }

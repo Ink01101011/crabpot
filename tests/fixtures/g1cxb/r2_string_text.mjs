@@ -1,0 +1,1 @@
+export function probe() { const a = [1, 2]; a.tag = 3; return JSON.stringify([`${a}`, a + "", a == "1,2", Array.isArray(a), Array.from(a).tag === undefined, Object.prototype.toString.call(a), a.toString(), [a].flat().tag === undefined, new Set(a).size, Object.fromEntries(Object.entries(a))]); }

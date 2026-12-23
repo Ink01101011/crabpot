@@ -1,0 +1,1 @@
+export function probe() { const a = [1, [2]]; a.tag = 3; a[1].t = 1; return JSON.stringify([JSON.stringify(a), JSON.stringify({ a }), JSON.stringify(a, (k, v) => (typeof v === "number" ? v + 1 : v)), JSON.stringify([a, a])]); }
