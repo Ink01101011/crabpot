@@ -976,7 +976,7 @@ def _js_get(obj, key):
         name = _JS_GLOBAL_THIS_KEYS[key]
         if name is None:
             return _JS_UNDEFINED
-        return _JS_GLOBAL_THIS if name == "_JS_GLOBAL_THIS" else _js_module_getattr(name)
+        return _JS_GLOBAL_THIS if name == "_JS_GLOBAL_THIS" else _js_helper(name)
     if isinstance(obj, BaseException) and not isinstance(obj, _JS_OBJECT_CLASS):
         # J88-2: a Python exception a `catch` holds (an adapter's OSError, the runtime's JS-worded
         # TypeError) or a hand-written caller passed. Its `code` is what JS reads: an fs error's is
@@ -5338,7 +5338,7 @@ _JS_BUILTIN_TABLE: _Final = {
     "Number": ("Number", 1, "_js_number", 0, 1, None, {"isInteger": "Number.isInteger", "isNaN": "Number.isNaN", "isFinite": "Number.isFinite", "isSafeInteger": "Number.isSafeInteger", "parseInt": "parseInt", "parseFloat": "parseFloat"}),
     "Boolean": ("Boolean", 1, "_js_boolean", 0, 1, None, None),
     "Array": ("Array", 1, "_js_fx_array", 0, _JS_INF, "_js_fx_array", {"isArray": "Array.isArray"}),
-    "Object": ("Object", 1, "_js_fx_object", 0, 1, "_js_fx_object", {"keys": "Object.keys", "values": "Object.values", "entries": "Object.entries", "freeze": "Object.freeze", "isFrozen": "Object.isFrozen", "getPrototypeOf": "Object.getPrototypeOf", "hasOwn": "Object.hasOwn", "fromEntries": "Object.fromEntries", "assign": "Object.assign", "is": "Object.is"}),
+    "Object": ("Object", 1, "_js_fx_object", 0, 1, "_js_fx_object", {"keys": "Object.keys", "values": "Object.values", "entries": "Object.entries", "freeze": "Object.freeze", "isFrozen": "Object.isFrozen", "getPrototypeOf": "Object.getPrototypeOf", "hasOwn": "Object.hasOwn", "fromEntries": "Object.fromEntries", "assign": "Object.assign", "is": "Object.is", "create": "_JS_OB_V_CREATE", "defineProperty": "Object.defineProperty", "getOwnPropertySymbols": "_JS_OB_V_GETOWNPROPERTYSYMBOLS"}),
     "Date": ("Date", 7, "_js_dt_call", 0, 7, "_js_dt_new", {"now": "Date.now", "parse": "Date.parse", "UTC": "Date.UTC"}),
     "RegExp": ("RegExp", 2, "_js_fx_regexp", 0, 2, "_js_regexp_new", None),
     "Map": ("Map", 0, None, 0, 0, "_js_fx_map", None),
@@ -5365,6 +5365,8 @@ _JS_BUILTIN_TABLE: _Final = {
     "Object.fromEntries": ("fromEntries", 1, "_js_object_from_entries", 1, 1, None, None),
     "Object.assign": ("assign", 2, "_js_object_assign", 1, _JS_INF, None, None),
     "Object.is": ("is", 2, "_js_object_is", 2, 2, None, None),
+    # J105-G1X (from J105-G1B): `getNative(Object, 'defineProperty')` (lodash-es) reads it off `Object`.
+    "Object.defineProperty": ("defineProperty", 3, "_js_ob_define_property", 3, 3, None, None),
     "Number.isInteger": ("isInteger", 1, "_js_number_is_integer", 1, 1, None, None),
     "Number.isNaN": ("isNaN", 1, "_js_number_is_nan", 1, 1, None, None),
     "Number.isFinite": ("isFinite", 1, "_js_number_is_finite", 1, 1, None, None),
@@ -5393,6 +5395,11 @@ class _JsBuiltinValues(dict):
     """J105-FM4: `_JS_BUILTIN_VALUES[key]`, each builtin value made at its first read."""
 
     def __missing__(self, key):
+        if key[:4] == "_JS_":
+            # J105-G1X: a static whose value row's object is a submodule's (`Object.create`, the
+            # very `_JS_OB_V_CREATE` `Object.create` reads as).
+            value = self[key] = _js_helper(key)
+            return value
         name, length, call, lo, hi, make, statics = _JS_BUILTIN_TABLE[key]
         value = self[key] = _JsBuiltin(name, length, call, lo, hi, make, statics)
         return value
@@ -6021,6 +6028,18 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
     "global": "_JS_GLOBAL_THIS",
     "globalThis": "_JS_GLOBAL_THIS",
     "self": None,
+    # J105-G1X (from J105-G1B): the builtins a package reads off the global object (lodash-es
+    # `root.Symbol`, `global.Object === Object`): the very values the global names read as.
+    "Object": "_JS_V_OBJECT",
+    "Symbol": "_JS_OB_SYMBOL",
+    "Map": "_JS_V_MAP",
+    "Set": "_JS_V_SET",
+    "Date": "_JS_V_DATE",
+    "DataView": "_JS_V_DATAVIEW",
+    "Uint8Array": "_JS_BIN_UINT8ARRAY",
+    "Buffer": "_JS_BIN_BUFFER",
+    # core-js's shared store: not a property of Node's global object.
+    "__core-js_shared__": None,
 }
 
 

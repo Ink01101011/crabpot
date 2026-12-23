@@ -281,3 +281,16 @@ fn builtin_prototype_stand_in() {
         fixture!("g1x_array_proto_stand_in_inherited_d20", "ts"),
     ]);
 }
+
+/// J105-G1X (from the G1B report, core item 2): the global object answers the builtins lodash-es reads off it
+/// (`global.Object === Object`, `root.Symbol`, `root.Map`, `root.Set`, `root.Date`, `root.DataView`,
+/// `root.Uint8Array`, `root.Buffer`: the very values the global names read as; `root['__core-js_shared__']`
+/// undefined), and `Object`'s value answers `create`, `defineProperty` and `getOwnPropertySymbols` (`create` and
+/// `getOwnPropertySymbols` the same objects `Object.create` reads as). At 9319c5da each read stopped loudly.
+#[test]
+fn global_object_builtins() {
+    agree_cjs(&[
+        fixture!("g1x_global_builtins_identity_g05", "cjs"),
+        fixture!("g1x_global_symbol_use_g08", "cjs"),
+    ]);
+}
