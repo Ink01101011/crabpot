@@ -1,6 +1,7 @@
 //! J105-G1RT: forms the runtime answered silently wrong, or stopped on with a Python error: `...rest` of an object with
 //! getters, a descriptor with inherited fields, `Reflect.apply` of an Error class, `instanceof Object` on a chain that
-//! ends in null, `concat` of the two halves of a surrogate pair, a builtin method called without an argument it reads.
+//! ends in null, `concat` of the two halves of a surrogate pair, a builtin method called without an argument it reads, the order in which
+//! `>` and `<=` convert their operands.
 //! Each probe under `tests/fixtures/g1rt/` has beside it the `.node.txt` recorded once by running Node v26.13.0 on the
 //! fixture as written; it is never edited. Every fixture but `big_bigint` (a guard) fails at a753d3d8.
 mod b3_support;
@@ -81,4 +82,10 @@ fn string_builders_join_a_surrogate_pair() {
 #[test]
 fn a_builtin_method_without_its_argument() {
     agree(&[fixture!("r4_no_argument"), fixture!("r4_missing")]);
+}
+
+/// `a > b` and `a <= b` convert `a` before `b`, as `<` and `>=` do: two `valueOf` calls run in the source's order.
+#[test]
+fn a_comparison_converts_its_left_operand_first() {
+    agree(&[fixture!("r7_relational")]);
 }

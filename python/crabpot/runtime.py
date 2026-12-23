@@ -777,7 +777,12 @@ def _js_less(left, right, swapped=False):
             return None
         return left < right
     source_left, source_right = left, right
-    left, right = _js_to_primitive(left), _js_to_primitive(right)
+    if swapped:
+        # The source's left operand is converted first.
+        right = _js_to_primitive(right)
+        left = _js_to_primitive(left)
+    else:
+        left, right = _js_to_primitive(left), _js_to_primitive(right)
     if isinstance(left, str) and isinstance(right, str):
         if left.isascii() and right.isascii():
             return left < right
