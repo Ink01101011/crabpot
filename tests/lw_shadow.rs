@@ -25,6 +25,8 @@ macro_rules! agrees {
 
 agrees!(undefined_param);
 agrees!(own_name);
+agrees!(own_name_new);
+agrees!(own_name_members);
 agrees!(alias_name);
 agrees!(alias_instance);
 agrees!(node_import);
@@ -39,6 +41,11 @@ fn a_node_import_is_never_the_builtin_of_its_name() {
     };
     for (name, body) in [
         ("TypeError", "x instanceof TypeError"),
+        ("Map", "new Map(x)"),
+        ("Error", "new Error(x)"),
+        ("RegExp", "new RegExp(x)"),
+        ("Proxy", "new Proxy(x, x)"),
+        ("Set", "[...new Set(x)].length"),
         ("Array", "Array.isArray(x)"),
         ("Array", "x.map(Array)"),
         ("Object", "Object.keys(x).length"),
@@ -47,6 +54,8 @@ fn a_node_import_is_never_the_builtin_of_its_name() {
         ("NaN", "typeof NaN"),
         ("exports", "typeof exports"),
         ("Date", "new Date().toISOString()"),
+        ("Number", "Number.MAX_SAFE_INTEGER"),
+        ("process", "process.pid"),
     ] {
         let src = format!(
             "import {{ createHash as {name} }} from 'node:crypto';\nexport function f(x: any): any {{\n  return {body};\n}}\n"

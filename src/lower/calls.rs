@@ -2237,9 +2237,9 @@ impl<'s> Lowerer<'s> {
         // J105-FM4: `new A(...)`, `const A = Array`: the builtin's own `new`.
         let alias = self.builtin_alias(id);
         let name = alias.as_deref().unwrap_or(id.name.as_str());
-        if name == "Promise" && !self.is_local(name) {
+        if name == "Promise" && self.names_global(name) {
             // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
-            if self.ctx.promise_model && !self.is_scoped(name) {
+            if self.ctx.promise_model {
                 self.pm_used = true;
                 self.next_pm_handler = true;
                 let callback = expr_arrow_first(&n.arguments).then_some(0);
@@ -2260,15 +2260,17 @@ impl<'s> Lowerer<'s> {
             self.allow_promise_args(name, &n.arguments, false, held.as_ref());
         }
         if name == "Float64Array"
-            && !self.is_local(name)
+            && self.names_global(name)
             && let Some(refused) = self.refused_f64(n)
         {
             return refused;
         }
-        let shadowed = self.scopes.iter().any(|s| s.contains(name));
+        let shadowed = self.scopes.iter().any(|s| s.contains(name))
+            || self.catch_param(name).is_some()
+            || self.self_name(name).is_some();
         let class: Option<String> = if let Some(py) = self.classes.get(name).filter(|_| !shadowed) {
             Some(py.clone())
-        } else if self.is_local(name) {
+        } else if !self.names_global(name) {
             None
         } else {
             // J105-LM2 (M15): more arguments than the constructor's row takes: its `refuse` row.
@@ -2335,12 +2337,11 @@ impl<'s> Lowerer<'s> {
             }
             // J105-PM1 (object model 6.1): a name of the program (a function constructor, a
             // parameter, an import): `new` of its value.
-            if shadowed || !self.is_host_global(name) {
+            if shadowed || !self.names_global(name) {
                 return self.construct_value(n);
             }
             // J105-GE1: a `position = "new"` row of the global (`rows.rs`).
-            if !shadowed
-                && self.is_host_global(name)
+            if self.names_global(name)
                 // J105-LM3 (M11): a phrase whose typed rows are all of a call (`BigInt`) has no `new` row to ask.
                 && dictionary::active()
                     .rows_of(name)
@@ -2352,8 +2353,7 @@ impl<'s> Lowerer<'s> {
             // J105-FM4 (FM1 spec 7.1): `new Object(v)` and `new Array(a, b, ...)` (or a `const`
             // alias): the builtin value's own `new` (`_js_new`).
             if matches!(name, "Object" | "Array")
-                && !shadowed
-                && self.is_host_global(name)
+                && self.names_global(name)
                 && let Some(ctor) = self.pick_global_value(name, id.span)
             {
                 let text = py_str(self.text(n.callee.span()));
@@ -2375,8 +2375,8 @@ impl<'s> Lowerer<'s> {
         let args: Vec<String> = lowered.iter().map(|a| a.code.clone()).collect();
         // J91-1 (#341): the builtin `Map` (not a compiled class or a local of that name, both
         // handled above) constructs a `_JsMap` itself, or raises.
-        let builtin_map = name == "Map" && !shadowed && !self.classes.contains_key(name);
-        let builtin_set = name == "Set" && !shadowed && !self.classes.contains_key(name);
+        let builtin_map = name == "Map" && self.names_global(name);
+        let builtin_set = name == "Set" && self.names_global(name);
         // J91-3 (#341): a Map or Set just made is `own`. One made empty holds nothing yet, so what
         // its entries are is vacuous (`Fact::top`); a Set made from a list proven `own` or a frozen
         // constant's elements, every one a `str`, holds exactly those `str`s (`_JsSet` keeps a
