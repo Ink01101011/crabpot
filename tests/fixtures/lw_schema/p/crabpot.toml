@@ -30,19 +30,6 @@ status  = "verified"
 why     = "a string's length in UTF-16 code units"
 
 [[meaning]]
-id      = "lw.p.size"
-js      = ".size"
-when    = { position = "value" }
-protos  = ["Map", "Object"]
-py      = "_js_size"
-arity   = [0, 0]
-returns = "any"
-node    = "26.13.0"
-proof   = "proofs/lw.p.size.jsonl"
-status  = "verified"
-why     = "the count of a Map or a Set, or whatever the object holds under the name"
-
-[[meaning]]
 id      = "lw.p.legacy"
 js      = ".lwLegacy"
 when    = { position = "value", receiver = "array" }

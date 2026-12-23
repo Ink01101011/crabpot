@@ -329,9 +329,13 @@ impl<'s> Lowerer<'s> {
         // constructor is refused at run time. J105-LM4 (M04): its row (`object.toml`).
         if m.property.name == "constructor" && !self.class_this(&m.object) {
             let object = self.expr(&m.object);
-            return self.pick_read(m, object).unwrap_or_else(|object| {
-                Py::atom(format!("_js_get({}, \"constructor\")", object.code))
-            });
+            let top = object.top;
+            return match self.pick_read(m, object) {
+                // Of an optimistic receiver the site claims nothing, not everything.
+                Ok(read) if top => Py::atom(read.code),
+                Ok(read) => read,
+                Err(object) => Py::atom(format!("_js_get({}, \"constructor\")", object.code)),
+            };
         }
         // J105-CM1 (row 3): `this.m` where the class assigns a member named like its method `m`:
         // the own value once assigned, else the method read as a value (refused at run time).
@@ -457,7 +461,6 @@ impl<'s> Lowerer<'s> {
         if object.top {
             let read = match m.property.name.as_str() {
                 "length" => format!("_js_len({})", object.code),
-                "size" => format!("_js_size({})", object.code),
                 prop => format!("_js_get({}, {})", object.code, py_str(prop)),
             };
             return Py::atom(read).with_fact(None);
@@ -489,7 +492,6 @@ impl<'s> Lowerer<'s> {
                 len_idx(returned(Ret::Num, format!("len({})", object.code)))
             }
             "length" => Py::atom(format!("_js_len({})", object.code)),
-            "size" => Py::atom(format!("_js_size({})", object.code)),
             prop => {
                 // J103-U3: a receiver proven a `dict` (`dict_read`).
                 let read = self.dict_read(&object, prop).unwrap_or_else(|| {

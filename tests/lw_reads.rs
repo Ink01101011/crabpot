@@ -41,6 +41,16 @@ fn m04_constructor_is_its_row() {
     assert_eq!(ids, [id]);
 }
 
+/// A receiver no round proves anything of (a call that never answers) leaves the read an ordinary value.
+#[test]
+fn m04_an_optimistic_receiver_claims_nothing() {
+    let src = "function rec(n: number): any { return rec(n); }\nexport const f = () => rec(1).constructor > 0;\n";
+    let options = lm_support::options(crabpot::Host::default(), &[]);
+    let modules = crabpot::compile_modules(&[("src/a.ts", src)], &options).unwrap();
+    let code = &modules[0].code;
+    assert!(code.contains("_js_gt(_js_constructor_of("), "{code}");
+}
+
 /// A host row of `.constructor` answers some receivers itself: the name is then read of what it answers.
 #[test]
 fn m04_a_host_row_ends_the_fused_name() {
@@ -49,4 +59,18 @@ fn m04_a_host_row_ends_the_fused_name() {
     assert!(code.contains(parts), "{code}");
     let code = hosted("`${x}`.constructor", ".constructor", "string");
     assert!(code.contains("_js_structured_clone("), "{code}");
+}
+
+#[test]
+fn m06_size_is_its_row() {
+    for body in ["x.size", "new Map(x).size"] {
+        row_decides(
+            body,
+            "method.size.value",
+            "return _js_size(",
+            "_js_size",
+            "_js_structured_clone",
+            "return _js_structured_clone(",
+        );
+    }
 }

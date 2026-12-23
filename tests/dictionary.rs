@@ -116,7 +116,7 @@ fn appendix_a_counts() {
         // J105-LM1: + seven constants.
         ("ecma/number.toml", 20),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
-        ("ecma/collection.toml", 19),
+        ("ecma/collection.toml", 19 + 1),
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
@@ -198,7 +198,10 @@ const FAST_FORMS: &[(&str, &str)] = &[
 ];
 
 /// J105-LM4 (M04, M06): the property-read rows (spec 2.7, P) and what each writes.
-const READS: &[(&str, &str)] = &[("method.constructor.value", "_js_constructor_of")];
+const READS: &[(&str, &str)] = &[
+    ("method.constructor.value", "_js_constructor_of"),
+    ("method.size.value", "_js_size"),
+];
 
 /// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
 /// two constant globals, the prototypes and their functions (less four refusals),

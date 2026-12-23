@@ -757,7 +757,7 @@ fn d_load_rules() {
 
 #[test]
 fn p_read_rows_pass_their_proofs() {
-    rows_pass("p", 3);
+    rows_pass("p", 2);
 }
 
 /// A read is the row its receiver's proven type chooses, each time it stands: in a loop, in sibling

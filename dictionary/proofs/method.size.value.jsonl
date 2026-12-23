@@ -1,0 +1,9 @@
+{"id": "map-receiver", "receiver": {"$": "map", "v": [["a", 1], ["b", 2], [3, 4]]}}
+{"id": "set-receiver", "receiver": {"$": "set", "v": [1, 1, 2]}}
+{"id": "own-member", "receiver": {"size": "big"}}
+{"id": "no-member", "receiver": {"a": 1}}
+{"id": "getter", "program": "class Box { get size() { return 7; } } const b: any = new Box(); result = b.size;"}
+{"id": "after-delete", "program": "const m = new Map([[1, 1], [2, 2]]); const n = m; const before = m.size; n.delete(1); result = [before, m.size];"}
+{"id": "unproven", "program": "const xs: any[] = [new Set([1]), new Map(), { size: 4 }, [1, 2], 'ab']; const out: any[] = []; for (const x of xs) { out.push(x.size); } result = out;"}
+{"id": "live-in-loop", "program": "const s = new Set([1]); const seen: number[] = []; for (const v of s) { seen.push(s.size); if (v < 3) { s.add(v + 1); } } result = seen;"}
+{"id": "off-indexed", "program": "const m: any = { size: 4 }; result = m['size'];", "guard": false, "note": "an indexed read keeps the lowering's code"}
