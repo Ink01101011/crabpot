@@ -515,6 +515,14 @@ replace, search, species, split, toPrimitive, toStringTag, unscopables`.
 A symbol-keyed property lives in `_js_side.props`, never in the dict storage. A symbol-keyed write
 promotes its receiver's allocation site (rule P.2).
 
+J105-G1C row 5: in a compile unit one of whose modules names `Symbol` (an identifier read, not a word in a
+string or comment), a computed-key write `o[k] = v` whose key is not proven a string or a number (a literal,
+a template without expressions, or a name whose fact says so) may be a symbol-keyed write, and is a site of
+rule P like `o[sym] = v`: P.2 when the receiver is followed, else P.3 (events' `events[type] = listener`
+on the `Object.create(null)` it keeps in `this._events`, `type` a symbol its caller made). A unit that names
+no `Symbol` makes no symbol, so such writes note nothing there (bantamkit and ex-workflow name none); a
+symbol made in another unit and written into this one's `dict` stays rule R's loud stop.
+
 | Read (o24, o32, o68) | Symbols |
 |---|---|
 | `JSON.stringify`, `Object.keys`, `entries`, `for-in` | skipped |

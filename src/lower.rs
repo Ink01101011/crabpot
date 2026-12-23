@@ -4031,6 +4031,7 @@ impl<'s> Lowerer<'s> {
     /// Lower a whole program to the module body (everything below `__all__`).
     pub fn program(&mut self, program: &Program<'_>) -> String {
         self.comments = program.comments.iter().map(|c| c.span).collect();
+        self.note_makes_symbols(); // J105-G1C (row 5, `reflect_values.rs`)
         // J87: the module's named types, and every name an `export { ... }` list exports.
         self.types = TypeDecls::read(program);
         let lexical = lexical_names(program);
@@ -18530,6 +18531,8 @@ impl<'s> Lowerer<'s> {
         {
             let recv = self.reflect_recv(&m.object);
             self.note_site(recv, a.span);
+        } else if let AssignmentTarget::ComputedMemberExpression(m) = &a.left {
+            self.note_maybe_symbol_key(m, a.span); // J105-G1C (row 5, `reflect_values.rs`)
         }
     }
 

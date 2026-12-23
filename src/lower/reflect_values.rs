@@ -15,11 +15,21 @@
 //! `x.constructor !== Object`) or of `typeof` hands the value to nothing and notes nothing;
 //! `x instanceof Object` and `Object.m(...)` never reach the value read. bantamkit and
 //! ex-workflow read neither name as a value, so their output does not change by one byte.
+//!
+//! Row 5 (events `event-names-order-and-symbols`): `events[type] = listener` stores a listener under
+//! a symbol its caller made, on an `Object.create(null)` the module keeps in `this._events`. A key
+//! the lowering cannot prove a string or a number may be a symbol, which a `dict` cannot hold (rule
+//! R stops loudly). In a unit one of whose modules names `Symbol`, such a write is a site of rule P
+//! like `o[sym] = v` (`reflect::Binds::keyed`): its receiver's literals are promoted (P.2), or every
+//! literal of the unit when it is not followed (P.3). A unit that names no `Symbol` cannot make one,
+//! so its writes note nothing (bantamkit and ex-workflow name none).
 
-use oxc_ast::ast::{BinaryExpression, Expression, UnaryExpression, UnaryOperator};
+use oxc_ast::ast::{
+    BinaryExpression, ComputedMemberExpression, Expression, UnaryExpression, UnaryOperator,
+};
 use oxc_span::Span;
 
-use super::{Lowerer, strip};
+use super::{Lowerer, ident_refs, strip};
 
 /// The host globals through whose value a reflective write can be reached.
 const REFLECTIVE: &[&str] = &["Object", "Reflect"];
@@ -55,6 +65,33 @@ impl Lowerer<'_> {
         if REFLECTIVE.contains(&name) && !self.reflect_binds.compared.contains(&span.start) {
             let recv = crate::reflect::Recv::Unfollowed(format!("{name} read as a value"));
             self.note_site(recv, span);
+        }
+    }
+
+    /// `program()`'s hook: whether the module names `Symbol` at all (an identifier, not a word in
+    /// a string or comment): it may then make a symbol that a write elsewhere uses as a key.
+    pub(super) fn note_makes_symbols(&mut self) {
+        self.reflect_binds.makes_symbols = !ident_refs(self.src, "Symbol").is_empty();
+    }
+
+    /// `note_assign_binds`' hook: `o[k] = v` with a key not proven a string or a number.
+    pub(super) fn note_maybe_symbol_key(&mut self, m: &ComputedMemberExpression<'_>, span: Span) {
+        let proven = match strip(&m.expression) {
+            Expression::StringLiteral(_) | Expression::NumericLiteral(_) => true,
+            Expression::TemplateLiteral(t) => t.expressions.is_empty(),
+            e @ Expression::Identifier(_) => {
+                let key = self.peek(e);
+                key.is_str || key.is_num
+            }
+            _ => false,
+        };
+        if !proven {
+            let recv = self.reflect_recv(&m.object);
+            let (line, col) = crate::line_col(self.src, span.start);
+            self.reflect_binds.keyed.push(crate::reflect::Site {
+                recv,
+                at: format!("{line}:{col}"),
+            });
         }
     }
 }

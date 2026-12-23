@@ -123,3 +123,33 @@ fn new_through_a_value() {
     ]);
     loud(&[fixture!("r3_builtin_function_loud", "js")]);
 }
+
+/// Row 5: in a unit that names `Symbol`, a computed-key write whose key is not proven a string or a number may
+/// be a symbol-keyed write (`reflect::Binds::keyed`), so its receiver's allocation sites are promoted (events'
+/// `events[type] = listener` on `Object.create(null)`, a type its caller made with `Symbol(...)`); string and
+/// number keys answer as before, and a unit that names no `Symbol` keeps its `dict`s.
+#[test]
+fn maybe_symbol_keys() {
+    agree(&[
+        fixture!("r5_symbol_key_param_write", "js"),
+        fixture!("r5_symbol_key_names_order", "js"),
+        fixture!("r5_string_keys_unchanged", "js"),
+        fixture!("r5_no_symbol_unit", "js"),
+    ]);
+    let plain = emitted(
+        "r5_plain",
+        include_str!("fixtures/g1c/r5_no_symbol_unit.js"),
+    );
+    assert!(
+        !plain.contains("_JsObj("),
+        "a unit without Symbol promoted:\n{plain}"
+    );
+    let made = emitted(
+        "r5_made",
+        include_str!("fixtures/g1c/r5_string_keys_unchanged.js"),
+    );
+    assert!(
+        made.contains("_JsObj("),
+        "a unit with Symbol did not promote:\n{made}"
+    );
+}

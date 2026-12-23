@@ -21,6 +21,10 @@
 //!   host `Object` or `Reflect` read as a value that goes somewhere (not only compared or `typeof`)
 //!   is such a site (`lower/reflect_values.rs`): a reflective builtin reached through it is a write
 //!   the lowering never sees.
+//! - J105-G1C (row 5): in a unit one of whose modules names `Symbol`, a computed-key write
+//!   `o[k] = v` whose key is not proven a string or a number may be a symbol-keyed write, so it is
+//!   a P.2 / P.3 site as `o[sym] = v` is (`Binds::keyed`); in a unit that names no `Symbol` it
+//!   notes nothing (no key can be a symbol the unit made).
 //!
 //! A receiver that is `this` in a class body, a compiled class instance or a function needs no
 //! promotion (an instance gets its side record at run time; a function's own properties are
@@ -66,6 +70,11 @@ pub struct Binds {
     /// of `==` / `===` / `!=` / `!==` (`global.Object === Object`) or of `typeof`: such a read hands the value to
     /// nothing, so it is no reflective builtin reached through a value (`lower/reflect_values.rs`).
     pub compared: HashSet<u32>,
+    /// J105-G1C (row 5): whether the module names `Symbol` (it may make a symbol) ...
+    pub makes_symbols: bool,
+    /// ... and its computed-key writes `o[k] = v` whose key is not proven a string or a number
+    /// (it may be a symbol): rule P.2 / P.3 sites only in a unit that makes symbols.
+    pub keyed: Vec<Site>,
 }
 
 impl Binds {
@@ -108,8 +117,13 @@ pub const EXPORTS_OBJECT: u32 = u32::MAX;
 /// The unit's plan from each module's notes (path, sites, binds).
 pub fn plan<'a>(modules: impl IntoIterator<Item = (&'a str, &'a [Site], &'a Binds)>) -> Plan {
     let mut out = Plan::default();
+    let modules: Vec<_> = modules.into_iter().collect();
+    // J105-G1C (row 5): a write whose key may be a symbol is a symbol-keyed write in a unit that
+    // makes symbols (events' `events[type] = listener` with `type` a `Symbol(...)` of its caller).
+    let symbols = modules.iter().any(|(_, _, binds)| binds.makes_symbols);
     for (path, sites, binds) in modules {
-        for site in sites {
+        let keyed = if symbols { &binds.keyed[..] } else { &[] };
+        for site in sites.iter().chain(keyed) {
             match &site.recv {
                 Recv::Instance => {}
                 Recv::Literal(at) => {
@@ -208,6 +222,31 @@ mod tests {
         assert!(plan([("m.ts", &[site("k")][..], &binds)]).promote_all);
         // A name the module never binds (an import, a global) is not followed.
         assert!(plan([("m.ts", &[site("z")][..], &binds)]).promote_all);
+    }
+
+    #[test]
+    fn a_maybe_symbol_key_counts_only_where_symbols_are_made() {
+        let mut binds = Binds::default();
+        binds.literal("o", 4);
+        binds.keyed.push(Site {
+            recv: Recv::Name("o".into()),
+            at: "3:1".into(),
+        });
+        binds.keyed.push(Site {
+            recv: Recv::Unfollowed("p".into()),
+            at: "5:1".into(),
+        });
+        assert_eq!(plan([("m.ts", &[][..], &binds)]), Plan::default());
+        let maker = Binds {
+            makes_symbols: true,
+            ..Binds::default()
+        };
+        let p = plan([("m.ts", &[][..], &binds), ("s.ts", &[][..], &maker)]);
+        assert!(p.promote_all);
+        assert_eq!(p.causes, vec!["m.ts:5:1: p".to_string()]);
+        binds.keyed.pop();
+        let p = plan([("m.ts", &[][..], &binds), ("s.ts", &[][..], &maker)]);
+        assert!(!p.promote_all && p.promotes("m.ts", 4));
     }
 
     #[test]
