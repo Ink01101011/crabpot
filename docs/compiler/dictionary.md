@@ -925,7 +925,8 @@ declared one; hand cases with `args` are held to it too, and some case must show
 values: `"property"` is one of a fixed list, each checked on Node's and on Python's answers over
 `repeat` runs (default 100): `{"type": "number"}` (the canonical type tag), `{"range": [0, 1]}`
 (`lo <= v < hi`), `{"integer": true}`, `{"length": n}`, `{"units-in": "<alphabet>"}`,
-`{"near-wall-clock-ms": 1000}` (within that many ms of the run's clock), `{"distinct": true}`. Both sides
+`{"near-wall-clock-ms": 1000}` (within that many ms of the time the run took, its
+start to its end), `{"distinct": true}`. Both sides
 must satisfy every listed property; Node's values are not recorded.
 
 ### 5.4 The command

@@ -1,5 +1,5 @@
 {"id": "type", "args": [], "property": {"type": "Date"}, "repeat": 20, "note": "a Date"}
-{"id": "near-clock", "program": "const d = new Date(); result = Math.abs(d.getTime() - Date.now()) < 1000;", "note": "within a second of Date.now"}
+{"id": "near-clock", "program": "const a = Date.now(); const t = new Date().getTime(); result = a <= t && t <= Date.now();", "note": "between two readings of Date.now"}
 {"id": "whole-ms", "program": "const t = new Date().getTime(); result = [typeof t, t === Math.floor(t), t > 1600000000000];"}
 {"id": "fresh", "program": "const a = new Date(); const b = new Date(); result = [a === b, b.getTime() >= a.getTime()];"}
 {"id": "valid", "program": "result = isNaN(new Date().getTime());"}
