@@ -1450,7 +1450,13 @@ impl<'s> Lowerer<'s> {
             length: Some(js_length(&f.params)),
         });
         let named = f.id.is_some();
+        // J105-LM5c: the binding its own name shadows (a local, a module's function, class or constant)
+        // is hidden in its body, as a `catch` binding's is (`try_catch`).
+        let mut hidden = None;
         if let Some(id) = &f.id {
+            if self.is_local(id.name.as_str()) {
+                hidden = Some(self.hide_name(id.name.as_str()));
+            }
             self.self_names
                 .push((id.name.to_string(), name.clone(), self.scopes.len()));
         }
@@ -1468,6 +1474,9 @@ impl<'s> Lowerer<'s> {
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
+        }
+        if let Some(hidden) = hidden {
+            self.unhide_name(hidden);
         }
         self.pre.extend(lines);
         Py {

@@ -27,6 +27,7 @@ agrees!(undefined_param);
 agrees!(own_name);
 agrees!(own_name_new);
 agrees!(own_name_members);
+agrees!(own_name_module);
 agrees!(alias_name);
 agrees!(alias_instance);
 agrees!(node_import);
