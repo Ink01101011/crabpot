@@ -539,6 +539,13 @@ fn loose_equality_with_null_is_its_row() {
 /// booleans, and the text of a right side that assigns.
 const LOGICAL: &[(&str, &str, &str, &str, &str)] = &[
     (
+        "||",
+        "op.or",
+        "_js_or",
+        "x is None or y is None",
+        "(_js_u1 if _js_truthy(_js_u1 := x) else (y := 3))",
+    ),
+    (
         "&&",
         "op.and",
         "_js_and",

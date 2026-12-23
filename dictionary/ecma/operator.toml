@@ -643,3 +643,13 @@ node    = "26.13.0"
 proof   = "proofs/op.and.jsonl"
 status  = "verified"
 why     = "the left operand where it is falsy (0, -0, NaN, '', null, undefined, 0n, false), else the right one, evaluated only then"
+
+[[meaning]]
+id      = "op.or"
+js      = "op:||"
+py      = "_js_or"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.or.jsonl"
+status  = "verified"
+why     = "the left operand where it is truthy ([] and {} are), else the right one, evaluated only then"
