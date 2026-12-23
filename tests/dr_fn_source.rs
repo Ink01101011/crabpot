@@ -244,6 +244,10 @@ fn strip_as_node() {
 /// `generate_code_hashes` (both sides' lines together).
 /// Merge of main 81d873d (AS #93) into feat/type-facts-2 (J105-TF2, driver): regenerated with
 /// `generate_code_hashes` (both sides' lines together).
+/// J105-G1CXd row 2 moved `s01_strip` (`C28`, `C37`) and `t14e_rest_params_edges` (`Box`, `Plain`):
+/// each class is read as a value or constructed with a spread, so a missing constructor argument
+/// reads `undefined`: its `__init__` parameters are `=_JS_UNDEFINED`, and its `_js_length` is
+/// written beside them. Regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
