@@ -2247,13 +2247,14 @@ impl<'s> Lowerer<'s> {
                 return refused;
             }
             match name {
-                // `new Map(...)` has no row yet: `dict verify` reads the rows chosen in a case, and
-                // its generated `new Map(...)` receivers of `.set` would no longer pass (J105-LM2).
-                "Map" => {
+                // J105-LM2 (M15), J105-LM2b: the row says what is written (`_JsMap`, `_JsSet`, `_JsError`, ...);
+                // a host's row is `pick_new`'s below.
+                "Map" | "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet" => {
                     // J90-P: `new Map(Object.entries(x))` (or through a module `const` arrow
                     // `(v) => Object.entries(v)`): the Map built from the object's own keys at
                     // once (`_js_map_entries`), not through the entries array it would discard.
-                    if let Some(object) = n.arguments.first().and_then(|a| a.as_expression())
+                    if name == "Map"
+                        && let Some(object) = n.arguments.first().and_then(|a| a.as_expression())
                         && let Some(source) = self.entries_source(object)
                     {
                         let source = self.expr(source);
@@ -2263,11 +2264,6 @@ impl<'s> Lowerer<'s> {
                             ..Py::atom(format!("_js_map_entries({})", source.code))
                         };
                     }
-                    Some("_JsMap".to_string())
-                }
-                // J105-LM2 (M15): the row says what is written (`_JsSet`, `_JsError`, ...); a host's
-                // row is `pick_new`'s below.
-                "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet" => {
                     self.new_row(name, n.arguments.len()).map(|row| {
                         self.rows.selected.push((n.span, row.id.clone()));
                         row.helper().to_string()

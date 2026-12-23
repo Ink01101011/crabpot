@@ -115,7 +115,8 @@ fn appendix_a_counts() {
         // J105-LM1: + seven constants.
         ("ecma/number.toml", 20),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
-        ("ecma/collection.toml", 19),
+        // J105-LM2b: + `new Map(...)`.
+        ("ecma/collection.toml", 20),
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
@@ -163,8 +164,8 @@ fn appendix_a_counts() {
     // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
     // J105-LM1: + 2 globals (NaN, Infinity). J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
-    // J105-LM2b: + undefined.
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2 + 2 + 1);
+    // J105-LM2b: + undefined, `new Map(...)`.
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2 + 2 + 2);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -573,6 +574,14 @@ fn every_verified_row_is_proven() {
     // J105-LM9 (M30): + `Array(n)` and `new Array(n)`; (M20): + atomics.wait.sleep.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2 + LM1_ROWS + 3
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1
+            + 4
+            + 5
+            + 6
+            + 2
+            + 2
+            + LM1_ROWS
+            + 3
+            + 1
     );
 }
