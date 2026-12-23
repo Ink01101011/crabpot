@@ -150,6 +150,35 @@ proof   = "proofs/global.structuredClone.jsonl"
 status  = "verified"
 why     = "A deep copy of numbers (-0 and NaN survive), strings, booleans, null, undefined, BigInts, arrays, plain objects, Maps and Sets; the copy is a new value, not the same object."
 
+# J105-LM3 (M18): `globalThis.structuredClone(v)`, the bare call's other form. Its count refusals keep the bare
+# call's words, so they are rows of their own.
+[[meaning]]
+id      = "globalthis.structuredClone"
+js      = "globalThis.structuredClone"
+py      = "_js_structured_clone"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/globalthis.structuredClone.jsonl"
+status  = "verified"
+why     = "the structuredClone row's function reached through globalThis: a deep copy of numbers (-0 and NaN survive), strings, BigInts, arrays, plain objects, Maps and Sets"
+
+[[meaning]]
+id      = "globalthis.structuredClone.none"
+js      = "globalThis.structuredClone"
+when    = { arity = [0, 0] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for structuredClone()"
+
+[[meaning]]
+id      = "globalthis.structuredClone.many"
+js      = "globalThis.structuredClone"
+when    = { arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for structuredClone()"
+
 # J105-VR2: the eval-class rows (owner ruling 2026-12-20 ~21:35, docs/compiler/dictionary.md 2.5). Node runs their proofs with
 # `--disallow-code-generation-from-strings`: `new Function(...)`, `Function(...)` and `eval(...)` (direct or indirect, any
 # argument, none at all) throw an EvalError after the arguments were evaluated; nothing is ever evaluated.
@@ -529,6 +558,34 @@ node    = "26.13.0"
 proof   = "proofs/global.process.value.jsonl"
 status  = "verified"
 why     = "process: typeof 'object'; env a live view of os.environ (a missing name undefined, a write stores ToString of a string, number or boolean), platform Node's name of the OS, stdout/stderr.isTTY true on a terminal else undefined, pid, version 'v26.13.0'; argv, exitCode, versions, release and any other member are refused"
+
+# J105-LM3 (M09): `process.stdout.write(chunk)` as a whole statement (J105-NGX, NGR L1). Its answer (whether the data was
+# flushed) depends on the reader, so read as a value the call has no row and stays a run-time refusal.
+[[meaning]]
+id      = "process.stdout.write"
+js      = "process.stdout.write"
+when    = { position = "statement" }
+py      = "_js_node_stream_write"
+bind    = ["1"]
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.stdout.write.jsonl"
+status  = "verified"
+why     = "process.stdout.write(chunk) as a statement: a string's UTF-8 (a lone surrogate as U+FFFD) or a typed array's bytes on descriptor 1, in order with console; null and any other chunk throw Node's TypeErrors; an encoding or a callback is refused at run time"
+
+[[meaning]]
+id      = "process.stderr.write"
+js      = "process.stderr.write"
+when    = { position = "statement" }
+py      = "_js_node_stream_write"
+bind    = ["2"]
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.stderr.write.jsonl"
+status  = "verified"
+why     = "process.stderr.write(chunk) as a statement: a string's UTF-8 (a lone surrogate as U+FFFD) or a typed array's bytes on descriptor 2, in order with console; null and any other chunk throw Node's TypeErrors; an encoding or a callback is refused at run time"
 
 [[meaning]]
 id      = "process.emitWarning"

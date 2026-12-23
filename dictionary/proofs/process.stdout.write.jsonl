@@ -1,0 +1,25 @@
+{"id": "line", "args": ["line\n"]}
+{"id": "empty", "args": [""]}
+{"id": "astral", "args": ["😄 é\n"]}
+{"id": "lone-surrogate", "args": [{"$": "units", "v": [55296, 10]}], "note": "written as U+FFFD"}
+{"id": "no-argument", "args": [], "note": "undefined is no chunk: ERR_INVALID_ARG_TYPE"}
+{"id": "null-arg", "args": [null], "note": "ERR_STREAM_NULL_VALUES"}
+{"id": "undefined-arg", "args": [{"$": "undefined"}]}
+{"id": "number", "args": [5]}
+{"id": "neg-zero", "args": [{"$": "-0"}]}
+{"id": "boolean", "args": [true]}
+{"id": "array", "args": [[1, 2]]}
+{"id": "object", "args": [{"a": 1}]}
+{"id": "typed-array", "program": "process.stdout.write(new Uint8Array([104, 105, 10]) as any); result = 1;"}
+{"id": "codes", "program": "try { process.stdout.write(null as any); result = 'wrote'; } catch (e) { result = [(e as any).code, (e as Error).name, (e as Error).message]; }"}
+{"id": "codes-number", "program": "try { process.stdout.write(1.5 as any); result = 'wrote'; } catch (e) { result = [(e as any).code, (e as Error).name, (e as Error).message]; }"}
+{"id": "in-a-loop", "program": "for (let i = 0; i < 3; i++) { process.stdout.write(`${i}\\n`); } result = 1;"}
+{"id": "mutated-between", "program": "const a = new Uint8Array([65, 10]); const b = a; process.stdout.write(a as any); b[0] = 66; process.stdout.write(a as any); result = a[0];", "note": "a second reference mutated between two writes"}
+{"id": "encoding", "args": ["a\n", "utf8"], "expect": "refused", "note": "an encoding or a callback is outside the subset"}
+{"id": "as-a-value", "program": "const f = () => process.stdout.write(null as any); try { f(); } catch (e) { result = 1; }", "note": "the answer is read: no row", "expect": "refused", "guard": false}
+{"id": "false", "args": [false]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "1"}], "expect": "refused", "note": "Node's TypeError; its text for this value is outside the subset"}
+{"id": "empty-array", "args": [[]]}
+{"id": "empty-object", "args": [{}]}
+{"id": "map", "program": "process.stdout.write(new Map([[1, 2]]) as any);", "expect": "refused", "note": "Node's TypeError; its text for this value is outside the subset"}
+{"id": "many-lines", "program": "process.stdout.write('many\\n'); result = 1;", "property": [{"type": "number"}], "repeat": 3, "note": "a property case, so the row has no generated cases: the harness prints its answers on this same stream, and a generated chunk without a line end ('abc') joins the next answer's line; process.stderr.write, the same helper, has them"}

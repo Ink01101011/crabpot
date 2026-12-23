@@ -500,7 +500,7 @@ impl Lowerer<'_> {
     /// J105-LM0b (D): `Ns.a`, where `<object>.<name>` is a dotted path `Ns.a.<name>` some row means
     /// at a site it may answer (spec 2.7): each link written plainly, `Ns` the unshadowed global (or
     /// a builtin's `const` alias), and no prefix a host adapter's (the host layer wins, spec 4.3).
-    fn path_namespace(&self, object: &Expression<'_>, name: &str) -> Option<String> {
+    pub(super) fn path_namespace(&self, object: &Expression<'_>, name: &str) -> Option<String> {
         let d = dictionary::active();
         if !d.has_paths() {
             return None;

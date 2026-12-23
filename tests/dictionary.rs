@@ -114,8 +114,11 @@ fn appendix_a_counts() {
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
-        ("ecma/global.toml", 86),
-        ("ecma/json.toml", 2),
+        // J105-LM3 (M18): + `globalThis.structuredClone` and its two count refusals; (M09): + `process.stdout.write`
+        // and `process.stderr.write` as statements.
+        ("ecma/global.toml", 91),
+        // J105-LM3 (M18): + json.stringify.with.
+        ("ecma/json.toml", 3),
         ("ecma/regexp.toml", 4),
         ("ecma/date.toml", 49),
         // J105-BY1: + 13 rows; J105-FMX: FM4's and BY's Uint8Array value rows are one row.
@@ -148,7 +151,8 @@ fn appendix_a_counts() {
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 140);
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146);
+    // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
@@ -199,6 +203,16 @@ const DATE_METHODS: &[&str] = &[
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
 const OP_ROWS: usize = 12; // J105-BIX: + op.pow.
 
+/// J105-LM3: the static rows guarded by their argument count (M18; dictionary.md 2.5's own example) or by
+/// `position = "statement"` (M09).
+const LM3_STATICS: &[&str] = &[
+    "json.stringify.with",
+    "globalthis.structuredClone.none",
+    "globalthis.structuredClone.many",
+    "process.stdout.write",
+    "process.stderr.write",
+];
+
 #[test]
 fn every_row_has_the_keys_the_spec_requires() {
     for row in &dictionary::core().meanings {
@@ -219,9 +233,14 @@ fn every_row_has_the_keys_the_spec_requires() {
             // named `<ns>.<name>.value`, as a global's is.
             Js::Static(ns, m) => {
                 let value = format!("{m}.value");
-                assert_eq!(group, ns.to_lowercase().as_str(), "{id}");
+                // J105-LM3 (M09): a dotted path's row (`Ns.a.b`, 2.7 D) is named by the path.
+                let ns = ns.to_lowercase();
+                assert_eq!(group, ns.split('.').next().unwrap(), "{id}");
+                let name = id.strip_prefix(&format!("{ns}.")).expect("<ns>.<name>");
                 assert!(
-                    name == m || (row.guarded && position_value(&row.file, id) && name == value),
+                    name == m
+                        || (row.guarded && position_value(&row.file, id) && name == value)
+                        || LM3_STATICS.contains(&id.as_str()),
                     "{id}"
                 );
             }
@@ -265,6 +284,7 @@ fn every_row_has_the_keys_the_spec_requires() {
                 || (matches!(row.js, Js::Static(..)) && id.ends_with(".value"))
                 || spread_only_guard(&row.file, id)
                 || arity_spread_guard(&row.file, id)
+                || LM3_STATICS.contains(&id.as_str())
                 // J105-TF1: the receiver-typed `.concat` rows (a proven array or string answers
                 // its own type fact) and the two-argument rows of `.split` and `.includes` (their
                 // own helper, so the one-argument helper pays nothing for the second).
@@ -282,6 +302,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             assert!(
                 id == "global.eval.value"
                     || id == "global.Float64Array.new"
+                    || LM3_STATICS.contains(&id.as_str())
                     || (id.starts_with("global.") && id.ends_with(".new.many")),
                 "{id}"
             );
@@ -526,8 +547,9 @@ fn every_verified_row_is_proven() {
     // object.getOwnPropertySymbols.value.
     // J105-LM2 (M12): + 5 (Array (two rows), RegExp, Map and Set called without `new`); (M15): + 6 (`new` of
     // Set, WeakMap, Error, TypeError and RangeError, and `new WeakSet()`).
+    // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2
     );
 }

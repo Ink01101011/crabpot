@@ -708,31 +708,23 @@ impl<'s> Lowerer<'s> {
         if c.optional {
             return self.optional_call(c);
         }
-        // J105-NGX (NGR L1): `process.stdout.write(chunk)` / `process.stderr.write(chunk)` as a whole statement:
-        // the chunk's bytes on the stream (`_js_node_stream_write`). Its answer (whether the data was flushed) is
-        // never read here; read as a value the call stays a run-time refusal (the answer depends on the reader).
-        if as_statement
-            && let Expression::StaticMemberExpression(m) = strip(&c.callee)
-            && m.property.name == "write"
+        // J105-LM3 (M09): a dotted path's row (`process.stdout.write(chunk)` as a whole statement, J105-NGX) is
+        // asked before every arm that reads the called name alone (a compiled class's own `write`, say).
+        if let Expression::StaticMemberExpression(m) = strip(&c.callee)
             && !m.optional
-            && let Expression::StaticMemberExpression(s) = strip(&m.object)
-            && !s.optional
-            && let Some(fd) = match s.property.name.as_str() {
-                "stdout" => Some(1),
-                "stderr" => Some(2),
-                _ => None,
-            }
-            && let Expression::Identifier(p) = strip(&s.object)
-            && p.name == "process"
-            && self.is_host_global("process")
-            && self.ctx.adapters.global("process.stdout").is_none()
+            && let Some(ns) = self.path_namespace(&m.object, m.property.name.as_str())
         {
-            let Some(args) = self.args_py(&c.arguments, None, false) else {
-                return Py::atom("None");
+            let call = rows::RowCall {
+                phrase: rows::Phrase::Static(&ns, m.property.name.as_str()),
+                position: self.call_position(c.span),
+                receiver: None,
+                args: &c.arguments,
+                span: c.span,
+                callee: None,
             };
-            let mut all = vec![fd.to_string()];
-            all.extend(args.into_iter().map(|a| a.code));
-            return Py::atom(format!("_js_node_stream_write({})", all.join(", ")));
+            if let rows::Pick::Done(py) = self.pick(&call) {
+                return py;
+            }
         }
         if let Some(lowered) = self.arguments_call(c) {
             return lowered;
@@ -1209,9 +1201,12 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
                     && !self.is_local("Date")
                     && n.arguments.is_empty()
+                    && let Some(now) = dictionary::active().static_call("Date", "now")
                 {
-                    // J89-4a: `new Date().toISOString()` is the clock now: `new Date(Date.now())`.
-                    return returned(Ret::Str, "_js_date_to_iso(_js_now())".to_string());
+                    // J89-4a: `new Date().toISOString()` is the clock now: `new Date(Date.now())`. J105-LM3
+                    // (M14): the fused phrase's clock is the `date.now` row's.
+                    self.rows.selected.push((c.span, now.id.clone()));
+                    return returned(Ret::Str, format!("_js_date_to_iso({}())", now.helper()));
                 }
                 if method == "toISOString"
                     && c.arguments.is_empty()

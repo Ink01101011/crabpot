@@ -1,0 +1,21 @@
+{"id": "space-2", "args": [{"a": 1, "b": [1, {"c": "x"}], "d": {}, "e": []}, null, 2], "note": "empty object and list stay {} and []"}
+{"id": "space-undefined-replacer", "args": [{"a": 1, "b": [1, {"c": "x"}], "d": {}, "e": []}, {"$": "undefined"}, 1]}
+{"id": "space-string", "args": [{"a": 1, "b": [1, {"c": "x"}], "d": {}, "e": []}, null, "\t"]}
+{"id": "space-string-long", "args": [[1], null, "abcdefghijklmnop"], "note": "the first ten units"}
+{"id": "space-clamped", "args": [[1], null, 99], "note": "ten spaces"}
+{"id": "space-fraction", "args": [[1], null, 2.9], "note": "truncated"}
+{"id": "space-zero", "args": [{"a": 1, "b": [1, {"c": "x"}], "d": {}, "e": []}, null, 0], "note": "compact"}
+{"id": "space-negative", "args": [[1], null, -3], "note": "compact"}
+{"id": "space-empty-string", "args": [[1], null, ""]}
+{"id": "space-boolean", "args": [[1], null, true], "note": "neither a number nor a string: no gap"}
+{"id": "two-arguments-null", "args": [{"a": 1, "b": [1, {"c": "x"}], "d": {}, "e": []}, null]}
+{"id": "value-undefined", "args": [{"$": "undefined"}, null, 2], "note": "the answer is undefined"}
+{"id": "neg-zero-nan", "args": [[{"$": "-0"}, {"$": "NaN"}], null, 1]}
+{"id": "lone-surrogate", "args": [{"k": {"$": "units", "v": [55357]}}, null, 1]}
+{"id": "replacer-drops", "program": "result = JSON.stringify({ a: 1, b: 'x', c: null }, (k: string, v: unknown) => (typeof v === 'number' ? undefined : v));", "note": "a member answered undefined vanishes"}
+{"id": "replacer-order", "program": "const seen: string[] = []; const text = JSON.stringify({ b: 1, a: [2, { c: 3 }] }, (k: string, v: unknown) => { seen.push(k); return v; }, 1); result = [text, seen];", "note": "the root's key is '', keys in order"}
+{"id": "replacer-maps", "program": "result = JSON.stringify([1, 2, 3], (k: string, v: any) => (typeof v === 'number' ? v * 2 : v));"}
+{"id": "same-value-twice", "program": "const o: any = { n: 1 }; const p = o; const first = JSON.stringify(o, null, 1); p.n = 2; result = [first, JSON.stringify(o, null, 1)];", "note": "a second reference mutated between two calls"}
+{"id": "in-a-loop", "program": "const out: unknown[] = []; for (let i = 0; i < 3; i++) { out.push(JSON.stringify([i], null, i)); } result = out;"}
+{"id": "replacer-list", "args": [{"a": 1, "b": 2}, ["a"]], "note": "a list of keys: outside the subset, loudly", "expect": "refused"}
+{"id": "one-argument", "program": "result = JSON.stringify([1, 2]);", "note": "the general row's site", "guard": false}

@@ -1,0 +1,26 @@
+{"node": "26.13.0", "flags": []}
+{"id": "line", "canon": "undefined"}
+{"id": "empty", "canon": "undefined"}
+{"id": "astral", "canon": "undefined"}
+{"id": "lone-surrogate", "canon": "undefined"}
+{"id": "no-argument", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined\")"}
+{"id": "null-arg", "canon": "throw(\"TypeError\",\"May not write null values to stream\")"}
+{"id": "undefined-arg", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined\")"}
+{"id": "number", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)\")"}
+{"id": "neg-zero", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (-0)\")"}
+{"id": "boolean", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)\")"}
+{"id": "array", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Array\")"}
+{"id": "object", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object\")"}
+{"id": "typed-array", "canon": "1"}
+{"id": "codes", "canon": "[\"ERR_STREAM_NULL_VALUES\",\"TypeError\",\"May not write null values to stream\"]"}
+{"id": "codes-number", "canon": "[\"ERR_INVALID_ARG_TYPE\",\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1.5)\"]"}
+{"id": "in-a-loop", "canon": "1"}
+{"id": "mutated-between", "canon": "66"}
+{"id": "encoding", "canon": "undefined"}
+{"id": "as-a-value", "canon": "1"}
+{"id": "false", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (false)\")"}
+{"id": "bigint", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)\")"}
+{"id": "empty-array", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Array\")"}
+{"id": "empty-object", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object\")"}
+{"id": "map", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Map\")"}
+{"id": "many-lines", "property": true}
