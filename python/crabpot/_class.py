@@ -28,10 +28,12 @@ __all__ = [
     "_js_cls_ctor_return",
     "_JsClsAnswer",
     "_JsClsNew",
+    "_js_cls_answers_through",
     "_js_cls_rebound",
     "_JsClsGet",
     "_JsClsSet",
     "_js_cls_obj_build",
+    "_JS_CLS_OB",
 ]
 
 
