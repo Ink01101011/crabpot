@@ -478,3 +478,31 @@ node    = "26.13.0"
 proof   = "proofs/object.is.value.jsonl"
 status  = "verified"
 why     = "the Object.is row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+# J105-G1B (row 1): `var objectCreate = Object.create` (lodash-es `_baseCreate`), `Object.getOwnPropertySymbols` as a
+# feature test (events, lodash-es `_getSymbols`): each one value object (`_object.py`, `_JsBuiltin`).
+[[meaning]]
+id      = "object.create.value"
+js      = "Object.create"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OB_V_CREATE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.create.value.jsonl"
+status  = "verified"
+why     = "the Object.create row's function as a value: one object (===), typeof 'function', truthy, called with JS's arguments (the row's answers), Node's name 'create' and length 2"
+
+[[meaning]]
+id      = "object.getOwnPropertySymbols.value"
+js      = "Object.getOwnPropertySymbols"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OB_V_GETOWNPROPERTYSYMBOLS"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.getOwnPropertySymbols.value.jsonl"
+status  = "verified"
+why     = "the Object.getOwnPropertySymbols row's function as a value: one object (===), typeof 'function', truthy, called with JS's arguments (the row's answers), Node's name and length 1"

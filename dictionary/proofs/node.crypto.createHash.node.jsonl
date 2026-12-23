@@ -1,0 +1,57 @@
+{"node": "26.13.0", "flags": []}
+{"id": "md5-empty", "canon": "\"d41d8cd98f00b204e9800998ecf8427e\""}
+{"id": "sha1-abc", "canon": "\"a9993e364706816aba3e25717850c26c9cd0d89d\""}
+{"id": "sha256-base64", "canon": "\"ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=\""}
+{"id": "upper-name", "canon": "\"ypeBEsobvcr6wjGzmiPcTaeG7_gUfE5yuYB3ha_uSLs\""}
+{"id": "astral", "canon": "\"e0010bdcf16b7271a409b3670f06d8be\""}
+{"id": "lone-surrogate", "canon": "\"9b759040321a408a5c7768b4511287a6\""}
+{"id": "buffer-digest", "canon": "[20,[17,246,173,142]]"}
+{"id": "bytes-input", "canon": "\"66a0dd91e9f922a2580721a35d41b0c9\""}
+{"id": "buffer-input", "canon": "\"aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d\""}
+{"id": "chained", "canon": "\"2d408a0717ec188158278a796c689044\""}
+{"id": "update-returns-hash", "canon": "true"}
+{"id": "large", "canon": "\"9ade661278a1e43cf14d6d1a495deb36fe40d492b2463619e32d278277f87cf2\""}
+{"id": "hex-input", "canon": "\"e0e8bfafbb0689563b2fba789c97b3cc\""}
+{"id": "hex-odd", "canon": "\"TypeError ERR_INVALID_ARG_VALUE: The argument 'encoding' is invalid for data of length 3. Received 'hex'\""}
+{"id": "digest-twice", "canon": "\"Error ERR_CRYPTO_HASH_FINALIZED: Digest already called\""}
+{"id": "update-after-digest", "canon": "\"Error ERR_CRYPTO_HASH_FINALIZED: Digest already called\""}
+{"id": "unknown-algorithm", "canon": "\"Error undefined: Digest method not supported\""}
+{"id": "number-algorithm", "canon": "\"TypeError ERR_INVALID_ARG_TYPE: The \\\"algorithm\\\" argument must be of type string. Received type number (5)\""}
+{"id": "number-data", "canon": "\"TypeError ERR_INVALID_ARG_TYPE: The \\\"data\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)\""}
+{"id": "null-data", "canon": "\"TypeError ERR_INVALID_ARG_TYPE: The \\\"data\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received null\""}
+{"id": "unknown-out-encoding", "canon": "[\"object\",16]"}
+{"id": "latin1-out", "canon": "16"}
+{"id": "sha3-refused", "canon": "\"80084bf2fba02475726feb2cab2d8215eab14bc6bdd8bfb2c8151257032ecd8b\""}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (0)\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"Error\",\"Digest method not supported\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"Error\",\"Digest method not supported\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type boolean (true)\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type boolean (false)\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received an instance of Array\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received an instance of Array\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received an instance of Object\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received an instance of Object\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type bigint (1n)\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type bigint (0n)\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received an instance of Map\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received an instance of Map\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received undefined\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received null\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received type number (1)\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"The \\\"algorithm\\\" argument must be of type string. Received undefined\")"}

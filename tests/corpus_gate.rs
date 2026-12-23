@@ -128,11 +128,12 @@ fn compiler_rows_hold_the_baseline() {
 fn a_baseline_that_claims_too_much_fails_and_unmasked_needs_update() {
     let dir = scratch("red");
     let original = std::fs::read_to_string(root().join("tests/corpus/baseline.json")).unwrap();
-    // (1) the baseline says `uuid` compiles; it does not (J105-VR1: `ms` compiles now, so it cannot be the example;
+    // (1) the baseline says `zod-v4-core` compiles; it does not (J105-G1B: `uuid` compiles now, so it cannot be the
+    // example; J105-VR1: nor `ms`;
     // J105-NGX: nor `semver`, since the Node globals)
     let claimed = original.replacen(
-        "\"name\": \"uuid\",\n   \"files\": 23,\n   \"loc\": 1241,\n   \"compiles\": false",
-        "\"name\": \"uuid\",\n   \"files\": 23,\n   \"loc\": 1241,\n   \"compiles\": true",
+        "\"name\": \"zod-v4-core\",\n   \"files\": 21,\n   \"loc\": 17253,\n   \"compiles\": false",
+        "\"name\": \"zod-v4-core\",\n   \"files\": 21,\n   \"loc\": 17253,\n   \"compiles\": true",
         1,
     );
     assert_ne!(
@@ -145,7 +146,7 @@ fn a_baseline_that_claims_too_much_fails_and_unmasked_needs_update() {
     let log = text(&out);
     assert!(!out.status.success(), "{log}");
     assert!(
-        log.contains("package uuid compiled in the baseline and does not now"),
+        log.contains("package zod-v4-core compiled in the baseline and does not now"),
         "{log}"
     );
     // (2) the baseline has 100 fewer refusal lines (the rename device): a rise, which needs --unmasked

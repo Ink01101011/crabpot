@@ -102,7 +102,7 @@ fn appendix_a_counts() {
         ("ecma/array.toml", 28),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
-        ("ecma/object.toml", 37),
+        ("ecma/object.toml", 39),
         ("ecma/reflect.toml", 14),
         ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 20),
@@ -112,7 +112,7 @@ fn appendix_a_counts() {
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
-        ("ecma/global.toml", 78),
+        ("ecma/global.toml", 79),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 3),
         ("ecma/date.toml", 49),
@@ -121,6 +121,8 @@ fn appendix_a_counts() {
         ("ecma/operator.toml", OP_ROWS),
         // J105-NG2: URL and URLSearchParams.
         ("ecma/url.toml", 10),
+        // J105-G1B row 5: the first `node:` row group, `node:crypto` `createHash`.
+        ("node/crypto.toml", 1),
     ]
     .into_iter()
     .collect();
@@ -143,7 +145,8 @@ fn appendix_a_counts() {
     // J105-RF1: + 39 statics (object 10, reflect 13, `Symbol.keyFor` and the 15 well-known symbols) and
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 137);
+    // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 140);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
@@ -510,5 +513,10 @@ fn every_verified_row_is_proven() {
     // J105-RF1: + 41 (object 10, reflect 14, symbol 17). J105-RF2: + 2 (`global.Object.call`, `.new`)
     // and + method.hasOwnProperty, method.propertyIsEnumerable. Merged in J105-RFX. J105-PM1: + 2
     // (object.create, object.setPrototypeOf).
-    assert_eq!(seen, 232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
+    // J105-G1B: + node.crypto.createHash, abortsignal.abort, object.create.value,
+    // object.getOwnPropertySymbols.value.
+    assert_eq!(
+        seen,
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4
+    );
 }

@@ -1,0 +1,11 @@
+{"id": "aborted", "program": "result = AbortSignal.abort().aborted;"}
+{"id": "default-reason", "program": "const r: any = AbortSignal.abort().reason; result = [r.name, r.message, r.code, r instanceof Error, String(r)];"}
+{"id": "given-reason", "program": "result = AbortSignal.abort('why').reason;"}
+{"id": "null-reason", "program": "result = AbortSignal.abort(null).reason;"}
+{"id": "undefined-reason", "program": "result = AbortSignal.abort(undefined).reason.name;"}
+{"id": "fresh-each-time", "program": "result = AbortSignal.abort().reason === AbortSignal.abort().reason;"}
+{"id": "throw-if-aborted", "program": "const s = AbortSignal.abort(); let same = false; try { s.throwIfAborted(); } catch (e) { same = e === s.reason; } result = same;"}
+{"id": "reason-keys-json", "program": "const r: any = AbortSignal.abort().reason; result = [Object.keys(r).length, JSON.stringify(r), Object.prototype.toString.call(r)];"}
+{"id": "signal-text", "program": "const s: any = AbortSignal.abort(); result = [String(s), typeof s, s.onabort];"}
+{"id": "late-listener", "program": "const s = AbortSignal.abort(); let n = 0; s.addEventListener('abort', () => { n++; }); result = n;"}
+{"id": "off-spread", "program": "const a: any[] = []; result = AbortSignal.abort(...a).aborted;", "guard": false, "expect": "refused", "note": "a spread argument: the row does not hold, the call is refused"}

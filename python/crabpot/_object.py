@@ -74,11 +74,14 @@ from .runtime import (  # noqa: F401
     _js_b_next,
     _js_b_StopIteration,
     _js_b_tuple,
+    _js_b_bytearray,
+    _JsBuiltin,
     _js_call_loose,
     _js_call_member,
     _js_arguments_callee,
     _js_b_property,
     _js_call_this,
+    _js_helper,
     _js_class_names,
     _js_delete,
     _js_error_text_quiet,
@@ -316,6 +319,15 @@ __all__ = [
     "_JS_OB_CJS_NS",
     "_js_ob_cjs_has_own",
     "_js_ob_cjs_ns",
+    # J105-G1B (row 3): a hole in an array literal.
+    "_js_ob_array_holes",
+    # J105-G1B (row 1): builtin statics and `Array.prototype` methods read as values.
+    "_JS_OB_V_CREATE",
+    "_JS_OB_V_GETOWNPROPERTYSYMBOLS",
+    "_JS_OB_ARRAY_METHODS",
+    "_JsObArrayMethod",
+    "_JS_OB_ARRAY_METHOD_VALUES",
+    "_js_ob_array_method",
 ]
 
 
@@ -3340,3 +3352,89 @@ def _js_ob_cjs_ns(exports, module, package, names):
             ns[name] = value
         _JS_OB_CJS_NS[key] = ns
     return ns
+
+
+# ---------------------------------------------------------------- J105-G1B (row 3): a hole in an array literal
+# `[a, , b]` / `[, -0]`: the elision's slot is a hole, as the slot `new Array(n)` makes (`_JsHoleyArray`, ADLC B3
+# #27): it reads as `undefined`, `in` / `Object.keys` / `Object.hasOwn` leave it out, JSON writes `null`, and
+# what tells a hole from `undefined` (forEach, map, ...) stops outside the subset while a hole is left.
+
+def _js_ob_array_holes(pattern, *values):
+    """The array literal whose slots `pattern` spells (`"1"` a hole, `"0"` the next of `values`)."""
+    out = _JS_HOLEY_CLASS()
+    marks = _js_b_bytearray(len(pattern))
+    holes = 0
+    for k, c in enumerate(pattern):
+        if c == "1":
+            out.append(_JS_UNDEFINED)
+            marks[k] = 1
+            holes += 1
+        else:
+            out.append(values[k - holes])
+    out._js_holes = holes
+    out._js_hole_at = marks
+    return out
+
+
+# ---------------------------------------------------------------- J105-G1B (row 1): builtins read as values
+# `var objectCreate = Object.create`, `if (Object.getOwnPropertySymbols)`: each static's one value object
+# (`_JsBuiltin`, as FM4's `_JS_V_*`), called with JS's arguments; `name` / `length` are Node v26.13.0's
+# (`Object.create`: "create", 2; `Object.getOwnPropertySymbols`: "getOwnPropertySymbols", 1).
+_JS_OB_V_CREATE: _Final = _JsBuiltin("create", 2, "_js_ob_create", 2, 2)
+_JS_OB_V_GETOWNPROPERTYSYMBOLS: _Final = _JsBuiltin(
+    "getOwnPropertySymbols", 1, "_js_ob_get_own_property_symbols", 1, 1
+)
+
+# `Array.prototype.splice` / `[].slice` read as a value (`var splice = arrayProto.splice; splice.call(xs, i, 1)`):
+# name -> (its dictionary row's helper, Node's `length`, the most arguments the helper reads).
+_JS_OB_ARRAY_METHODS: _Final = {
+    "slice": ("_js_m_slice", 2, 2),
+    "splice": ("_js_m_splice", 2, None),
+    "push": ("_js_m_push", 1, None),
+}
+
+
+@_mypyc_attr(native_class=False)
+class _JsObArrayMethod:
+    """A method of `Array.prototype` as a value: one object per method (`===` holds), `typeof` "function",
+    Node's `name` and `length`; called with `this` an array (`.call` / `.apply`, `_JS_THIS_FNS`) it is that
+    method of the array. Any other `this` (a string, an array-like object, none) and `splice` with no
+    argument are loud stops: Node answers them by the generic algorithm, which the subset does not model."""
+
+    __slots__ = ("_js_key",)
+
+    def __init__(self, key):
+        self._js_key = key
+
+    def __hash__(self):
+        return id(self)
+
+    def __eq__(self, other):
+        return self is other
+
+    def __call__(self, *args, _js_this=_JS_UNDEFINED):
+        key = self._js_key
+        helper, _length, most = _JS_OB_ARRAY_METHODS[key]
+        if not isinstance(_js_this, list) or (key == "splice" and not args):
+            raise TypeError(
+                f"crabpot: calling Array.prototype.{key} with this receiver through its value is outside the subset"
+            )
+        if most is not None and len(args) > most:
+            args = args[:most]
+        return _js_helper(helper)(_js_this, *args)
+
+    def _js_face(self, key):
+        return self._js_key if key == "name" else _JS_OB_ARRAY_METHODS[self._js_key][1]
+
+
+_JS_OB_ARRAY_METHOD_VALUES: dict = {}
+
+
+def _js_ob_array_method(key):
+    """The value of `Array.prototype[key]` (one of `_JS_OB_ARRAY_METHODS`)."""
+    value = _JS_OB_ARRAY_METHOD_VALUES.get(key)
+    if value is None:
+        value = _JS_OB_ARRAY_METHOD_VALUES[key] = _JsObArrayMethod(key)
+        _JS_THIS_FNS.add(value)
+    return value
+

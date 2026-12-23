@@ -23,6 +23,12 @@ pub(crate) mod cjs_names;
 pub(crate) mod kwattr;
 mod local_class;
 use local_class::local_class_binding;
+// J105-G1B (row 3): an array literal with a hole.
+mod array_holes;
+// J105-G1B (row 1): `Array.prototype`'s methods read as values.
+mod builtin_values;
+// J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
+mod fn_arguments;
 mod patterns;
 mod rows;
 mod temps;
@@ -1464,6 +1470,10 @@ pub struct Lowerer<'s> {
     builtin_aliases: HashMap<Key, String>,
     /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
     module_builtin_inits: HashMap<String, String>,
+    /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through
+    /// (`builtin_values.rs`), and the span starts of those `Array.prototype` initializers.
+    array_proto_aliases: HashSet<String>,
+    array_proto_inits: HashSet<u32>,
     /// J105-FM4: the expression being lowered is an operand of `===` / `!==` (`eq_operand`).
     proto_operand: bool,
     /// J89-2: module-level `let` bindings (Python module globals a function may assign).
@@ -2321,6 +2331,8 @@ impl<'s> Lowerer<'s> {
             entries_aliases: HashSet::new(),
             builtin_aliases: HashMap::new(),
             module_builtin_inits: HashMap::new(),
+            array_proto_aliases: HashSet::new(),
+            array_proto_inits: HashSet::new(),
             proto_operand: false,
             module_lets: HashSet::new(),
             module_vars: Vec::new(),
@@ -4290,6 +4302,12 @@ impl<'s> Lowerer<'s> {
                                     }
                                 }
                                 init => {
+                                    // J105-G1B (row 1): `var arrayProto = Array.prototype`.
+                                    self.note_array_proto_alias(
+                                        id.name.as_str(),
+                                        id.span.start,
+                                        init.as_ref(),
+                                    );
                                     if v.kind != VariableDeclarationKind::Const {
                                         self.module_lets.insert(id.name.to_string());
                                     }
@@ -12383,6 +12401,10 @@ impl<'s> Lowerer<'s> {
         if matches!(m.property.name.as_str(), "length" | "size") {
             self.seal_next(&m.object, Seal::Use);
         }
+        // J105-G1B (row 1): `Array.prototype`'s methods read as values (`builtin_values.rs`).
+        if let Some(py) = self.array_proto_member(m) {
+            return py;
+        }
         // J105-GE1: a `position = "value"` row of `Ns.name` (`rows.rs`).
         if let Some(py) = self.pick_static_value(m) {
             return py;
@@ -13429,6 +13451,7 @@ impl<'s> Lowerer<'s> {
         let mut facts = Vec::new();
         let mut spread = false;
         let mut single_str = None;
+        let mut holes: Vec<usize> = Vec::new();
         for element in &a.elements {
             match element {
                 // J105-FM2b (FM1 spec 5.5): `[...arguments]`.
@@ -13469,8 +13492,9 @@ impl<'s> Lowerer<'s> {
                         single_str = Some(value.at(ATOM));
                     }
                 }
-                ArrayExpressionElement::Elision(e) => {
-                    self.refuse(e.span, "array hole");
+                // J105-G1B (row 3): a hole, a slot of `_js_ob_array_holes`'s holey array (below).
+                ArrayExpressionElement::Elision(_) => {
+                    holes.push(items.len());
                 }
                 other => {
                     let e = other
@@ -13482,6 +13506,9 @@ impl<'s> Lowerer<'s> {
                     items.push(value.code);
                 }
             }
+        }
+        if !holes.is_empty() {
+            return self.array_with_holes(a, &holes, items, spread);
         }
         // J87: a fresh list; without a spread, its exact length and each element's facts.
         let tuple = if spread { None } else { Some(facts) };
@@ -22330,11 +22357,17 @@ impl<'s> Lowerer<'s> {
             let value = self.expr(c.arguments[0].as_expression().expect("not a spread"));
             return returned(Ret::Str, format!("_js_object_tag({})", value.code));
         }
-        // A function literal is a function: the text is never printed.
+        // J105-G1B (row 1): `[].slice.call(arguments)`, a new list of the function's arguments.
+        if let Some(py) = self.array_slice_of_arguments(c, m) {
+            return py;
+        }
+        // A function literal is a function: the text is never printed. J105-G1B (row 1): so is a
+        // method of `Array.prototype` read through it, an alias of it or `[]` (`builtin_values.rs`).
         let literal = matches!(
             strip(&m.object),
             Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
-        );
+        ) || matches!(strip(&m.object), Expression::StaticMemberExpression(inner)
+            if self.array_proto_method_read(inner));
         let text = callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee));
         let Some(text) = text.or_else(|| literal.then(String::new)) else {
             return self.refuse(
@@ -23237,7 +23270,7 @@ impl<'s> Lowerer<'s> {
         // J105-FM3: one that reads `this` takes it (`_js_this`); `super`, and `arguments` it does
         // not own (or beside `this`), stay refused.
         if word_count(&text, "super") > 0
-            || word_count(&text, "arguments") > 0 && !own_arguments(&text)
+            || word_count(&text, "arguments") > 0 && !arguments_attributed(&text)
         {
             return self.refuse(f.span, "function expression");
         }
@@ -27478,10 +27511,19 @@ fn arguments_unpack(names: &[(String, String)], indent: usize) -> Vec<String> {
 /// class, whose `arguments` would be theirs. An arrow in it reads its `arguments`. J105-FM3: it
 /// may read its `this` (`_js_this`, keyword-only after `*_js_args`).
 fn own_arguments(text: &str) -> bool {
-    word_count(text, "arguments") > 0
+    (word_count(text, "arguments") > 0
         && word_count(text, "function") <= 1
         && word_count(text, "class") == 0
-        && word_count(text, "super") == 0
+        && word_count(text, "super") == 0)
+        // J105-G1B (row 2): or, read as tokens, it reads `arguments` outside every nested function
+        // (a `'function'` string, a nested `function` with reads of its own).
+        || fn_arguments::own_reads(text).is_some_and(|n| n > 0)
+}
+
+/// J105-G1B (row 2): every `arguments` read in `text` (a function's source) is known to be its own
+/// or a nested function's, which lowers it in its own body (`fn_arguments::own_reads`).
+fn arguments_attributed(text: &str) -> bool {
+    own_arguments(text) || fn_arguments::own_reads(text).is_some()
 }
 
 /// J105-FM2b (FM1 spec 2.2, 5.2): a function's JS `length`: its parameters before the first one with a
@@ -27597,7 +27639,8 @@ fn nested_receiver_ok(text: &str) -> bool {
     if !names_receiver_fm2(text) {
         return true;
     }
-    word_count(text, "super") == 0 && (word_count(text, "arguments") == 0 || own_arguments(text))
+    word_count(text, "super") == 0
+        && (word_count(text, "arguments") == 0 || arguments_attributed(text))
 }
 
 /// J105-PM2 (NamedEvaluation): the name `x = <here>` / `const x = <here>` gives the expression

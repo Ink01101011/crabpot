@@ -118,7 +118,10 @@ fn arguments_read_otherwise_is_refused() {
     for (i, src) in [
         "function f() { return arguments.caller; }",
         "const f = () => arguments.length;",
-        "function f() { const g = function () { return 1; }; return g() + arguments.length; }",
+        // J105-G1B (row 2): `function f() { const g = function () { return 1; }; return g() +
+        // arguments.length; }` reads its own `arguments` beside a nested function that reads none;
+        // it now compiles (`fn_arguments::own_reads`; tests/g1b_package_rows.rs,
+        // `r2_outer_reads_beside_nested`).
     ]
     .iter()
     .enumerate()

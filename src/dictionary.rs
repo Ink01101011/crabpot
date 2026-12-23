@@ -116,6 +116,11 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         include_str!("../dictionary/ecma/symbol.toml"),
     ),
     ("ecma/url.toml", include_str!("../dictionary/ecma/url.toml")),
+    // J105-G1B: the first `node:` row group of the core (J105-MO1's seam).
+    (
+        "node/crypto.toml",
+        include_str!("../dictionary/node/crypto.toml"),
+    ),
 ];
 
 /// What the compiler may assume of a row's answer (spec 2.1 `returns`).
