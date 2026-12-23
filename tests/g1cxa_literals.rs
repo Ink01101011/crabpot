@@ -132,6 +132,28 @@ fn builtin_values_that_go_nowhere() {
     assert!(stderr.contains("is outside the subset"), "{stderr}");
 }
 
+/// Row 1: a unit that names no `Symbol` may still be handed one by its caller, compiled in another unit (events'
+/// `emitter.on(sym, f)`): the `Object.create(null)` tables that leave their function take a key given from outside;
+/// a table only ever written with strings, and every object literal, stay as they are.
+#[test]
+fn tables_take_a_symbol_of_another_unit() {
+    let store = "export function store() { return { at: Object.create(null), n: { z: 1 } }; }\n\
+        export function put(s, k, v) { const at = s.at; at[k] = v; return Reflect.ownKeys(at).length; }\n";
+    let code = emitted(&[("src/m.mjs", store)]).remove(0);
+    assert!(
+        code.contains("{\"at\": _js_ob_null_proto(), \"n\": {\"z\": 1}}"),
+        "{code}"
+    );
+    for body in [
+        "export function f(o) { const t = Object.create(null); t.a = 1; o['b'] = 2; return t.a; }",
+        "export function store() { const t = Object.create(null); t.a = 1; return t; }",
+        "export function f(k, v) { const t = Object.create(null); t.a = v; const o = {}; o.b = k; return t.a; }",
+    ] {
+        let code = emitted(&[("src/m.mjs", body)]).remove(0);
+        assert!(!promotes(&code), "{body}\n{code}");
+    }
+}
+
 /// Row 2 (E1-E4): a literal that can reach the write answers as Node, however it gets there.
 #[test]
 fn escaping_literals_are_promoted() {

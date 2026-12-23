@@ -186,6 +186,7 @@ impl<'a> Walk<'a> {
             }
             "create" => {
                 if creates_null(c) {
+                    self.tables.insert(c.span.start);
                     self.make(Some(Made::Object(c.span.start)), to);
                     return true;
                 }

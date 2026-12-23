@@ -112,6 +112,9 @@ pub struct Flow {
     /// key is never a symbol or the receiver is never a plain object). A write not here is not
     /// followed.
     writes: HashMap<(u32, u32), Vec<u32>>,
+    /// The `Object.create(null)` sites not proven to stay dicts, or written with a key that may be a
+    /// symbol, by span start: tables whose keys the callers of the unit may give.
+    pub tables: Vec<u32>,
     /// The module may read a prototype back (`Object.getPrototypeOf`, `__proto__`).
     pub reads_prototypes: bool,
     /// The module names `Symbol`: it may make a symbol.
@@ -245,6 +248,8 @@ struct Walk<'a> {
     /// Calls of a name: the name, its scope, and each argument's node.
     calls: Vec<(&'a str, usize, Vec<usize>)>,
     keyed: Vec<KeyedWrite>,
+    /// The `Object.create(null)` sites, by span start.
+    tables: HashSet<u32>,
     /// The host globals whose meaning the walk used: none may be declared in the module.
     hosts: HashSet<&'static str>,
     opaque: bool,
@@ -478,6 +483,11 @@ impl<'a> Walk<'a> {
             let flags = node.flags;
             match node.made {
                 Some(Made::Object(at))
+                    if self.tables.contains(&at) && flags & (ESC | THIS | SYM) != 0 =>
+                {
+                    flow.tables.push(at);
+                }
+                Some(Made::Object(at))
                     if flags & (ESC | THIS) == 0 && flags & (COERCE | HOOK) != COERCE | HOOK =>
                 {
                     flow.dicts.push((at, flags & (SYM | PROTO)));
@@ -501,6 +511,7 @@ impl<'a> Walk<'a> {
     /// Nothing is known: no site stays a dict, no write is followed, every value goes somewhere.
     fn opaque_flow(&self, text: &str) -> Flow {
         Flow {
+            tables: self.tables.iter().copied().collect(),
             members: self
                 .nodes
                 .iter()

@@ -32,7 +32,9 @@
 //! - J105-G1C (row 5): in a unit one of whose modules names `Symbol`, a computed-key write
 //!   `o[k] = v` whose key is not proven a string or a number may be a symbol-keyed write, so it is
 //!   a P.2 / P.3 site as `o[sym] = v` is (`Binds::keyed`); in a unit that names no `Symbol` it
-//!   notes nothing (no key can be a symbol the unit made). J105-G1CXa: nor where the key is only
+//!   notes nothing (no key can be a symbol the unit made), but J105-G1CXa: it promotes the unit's
+//!   `Object.create(null)` tables that leave their function (`Flow::tables`), whose keys a caller in
+//!   another unit may give (events' `_events`). It is no site at all where the key is only
 //!   ever a primitive that is no symbol, or the receiver only ever an array; where the receiver is
 //!   only ever literals, it is a P.2 site of those (`Flow::symbol_write`).
 //!
@@ -184,6 +186,18 @@ pub fn plan<'a>(
     }
     for (path, sites, binds) in modules {
         let flow = flows.get(path);
+        // J105-G1CXa: in a unit that makes no symbol, a key given by a caller may still be one of the
+        // caller's unit (events' `emitter.on(sym, f)`): the tables made to hold such keys take it.
+        let open = |site: &Site| {
+            flow.and_then(|f| f.symbol_write(site.span))
+                .is_none_or(|l| !l.is_empty())
+        };
+        if !symbols && binds.keyed.iter().any(open) {
+            for (path, flow) in flows {
+                let tables = flow.tables.iter().map(|at| (path.to_string(), *at));
+                out.literals.extend(tables);
+            }
+        }
         // J105-G1CXa (K1-K4): a keyed write whose key is never a symbol, or whose receiver is only
         // ever an array, is no site; one whose receiver is only ever literals is theirs (P.2).
         let mut keyed = Vec::new();
