@@ -281,6 +281,8 @@ struct KeyedWrite {
     object: usize,
     hook: bool,
     span: Option<(u32, u32)>,
+    /// J105-G1F: `o[k] = v`, not an update or a pattern's target (`Binds::updates`).
+    assigned: bool,
 }
 
 #[derive(Default)]
@@ -657,7 +659,7 @@ impl<'a> Walk<'a> {
                             | Made::Class
                     )
                 }) {
-                    open_writes = true;
+                    open_writes |= w.assigned;
                     continue;
                 }
                 literals.extend(held.iter().filter_map(|m| match m {
@@ -665,7 +667,7 @@ impl<'a> Walk<'a> {
                     _ => None,
                 }));
             }
-            open_writes |= !literals.is_empty();
+            open_writes |= w.assigned && !literals.is_empty();
             writes.insert(span, literals);
         }
         // Each node has the flags of every node its value reaches.

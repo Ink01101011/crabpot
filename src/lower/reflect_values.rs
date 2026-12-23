@@ -81,7 +81,12 @@ impl Lowerer<'_> {
     }
 
     /// `note_keyed_write`'s hook: `o[k] = v` with a key not proven a string or a number.
-    pub(super) fn note_maybe_symbol_key(&mut self, m: &ComputedMemberExpression<'_>, span: Span) {
+    pub(super) fn note_maybe_symbol_key(
+        &mut self,
+        m: &ComputedMemberExpression<'_>,
+        span: Span,
+        assigned: bool,
+    ) {
         let proven = match strip(&m.expression) {
             Expression::StringLiteral(_) | Expression::NumericLiteral(_) => true,
             Expression::TemplateLiteral(t) => t.expressions.is_empty(),
@@ -94,7 +99,12 @@ impl Lowerer<'_> {
         if !proven {
             let recv = self.reflect_recv(&m.object);
             let (line, col) = crate::line_col(self.src, span.start);
-            self.reflect_binds.keyed.push(crate::reflect::Site {
+            let sites = if assigned {
+                &mut self.reflect_binds.keyed
+            } else {
+                &mut self.reflect_binds.updates
+            };
+            sites.push(crate::reflect::Site {
                 recv,
                 span,
                 at: format!("{line}:{col}"),

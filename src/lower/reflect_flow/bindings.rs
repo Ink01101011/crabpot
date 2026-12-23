@@ -240,7 +240,8 @@ impl<'a> Walk<'a> {
         if let Some(m) = t.as_member_expression() {
             // A target of a pattern is filed under itself.
             let own = m.span();
-            self.member_write(m, hook, span.or(Some((own.start, own.end))));
+            let filed = span.unwrap_or((own.start, own.end));
+            self.member_write(m, hook, Some(filed), span.is_some());
             return Use::flag(ESC);
         }
         match t {
@@ -296,7 +297,7 @@ impl<'a> Walk<'a> {
             Expression::Identifier(id) => self.write_name(id.name.as_str()),
             e => match e.as_member_expression() {
                 Some(m) => {
-                    self.member_write(m, hook, None);
+                    self.member_write(m, hook, None, true);
                     Use::flag(ESC)
                 }
                 None => {
@@ -332,6 +333,7 @@ impl<'a> Walk<'a> {
         m: &'a MemberExpression<'a>,
         hook: bool,
         span: Option<(u32, u32)>,
+        assigned: bool,
     ) {
         match m {
             MemberExpression::StaticMemberExpression(s) => {
@@ -353,6 +355,7 @@ impl<'a> Walk<'a> {
                     object,
                     hook,
                     span,
+                    assigned,
                 });
             }
             MemberExpression::PrivateFieldExpression(p) => self.expr(&p.object, Use::SAFE),

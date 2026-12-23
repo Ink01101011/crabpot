@@ -63,7 +63,6 @@ fn an_update_and_a_pattern_target_write_a_symbol_key() {
         "s02_array_target",
         "s03_object_target",
         "s04_rest_target",
-        "s05_parameter",
         "s06_loop",
         "s07_null_prototype"
     );
@@ -127,4 +126,21 @@ fn a_reflective_write_on_an_object_of_another_unit_stops() {
             "{stderr}"
         );
     }
+}
+
+/// An update whose key may be a symbol, on a receiver the walk does not follow, promotes nothing: the unit's literals
+/// stay `dict`s, as they are without it, and a symbol key there stops loudly where Node answers.
+#[test]
+fn an_update_of_an_unknown_receiver_promotes_nothing() {
+    let source = "const ANY = Symbol('any');\n\
+        export function is(x) { return x === ANY; }\n\
+        export function bump(o, k) { o[k]++; [o[k]] = [o[k]]; return { a: 1 }; }\n";
+    let modules = [("src/main.mjs", source)];
+    let code = &crabpot::compile_modules(&modules, &b3_support::options()).unwrap()[0].code;
+    assert!(!code.contains("_JsObj("), "{code}");
+    let source = include_str!("fixtures/g1f/s05_parameter.mjs");
+    let node = include_str!("fixtures/g1f/s05_parameter.node.txt");
+    let stderr =
+        b3_support::try_run("g1f-s05", &[("src/main.mjs", source)], "main").expect_err(node);
+    assert!(stderr.contains("created as a plain dict"), "{stderr}");
 }

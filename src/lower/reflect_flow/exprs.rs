@@ -24,6 +24,7 @@ impl<'a> Walk<'a> {
                             object: site,
                             hook,
                             span: None,
+                            assigned: true,
                         });
                     } else if hook && is_hook(key_name(&p.key)) {
                         self.nodes[site].flags |= HOOK;
@@ -222,7 +223,10 @@ impl<'a> Walk<'a> {
                         self.value(Made::Primitive, target);
                     }
                     argument => match argument.as_member_expression() {
-                        Some(m) => self.member_write(m, false, Some((u.span.start, u.span.end))),
+                        Some(m) => {
+                            let span = (u.span.start, u.span.end);
+                            self.member_write(m, false, Some(span), false);
+                        }
                         None => self.opaque = true,
                     },
                 }

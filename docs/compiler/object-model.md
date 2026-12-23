@@ -549,7 +549,8 @@ symbol made in another unit and written into this one's `dict` stays rule R's lo
 J105-G1CXa: such a write is no site when its key is only ever a string, number, boolean, `null` or `undefined` (a name
 bound only to literals or to arithmetic, a for-in variable, `i++`) or its receiver only ever an array or typed array
 (a symbol write there is loud as it is); when its receiver is only ever literals (`const t = exports.t = {}`), it is a
-P.2 site of those. In a unit that names no `Symbol`, a write with a key not proven a string or a number still promotes
+P.2 site of those. J105-G1F: `o[k]++` and a destructuring target `[o[k]] = [v]` with such a key are sites only where
+the receiver is followed; elsewhere a symbol key there stays rule R's loud stop. In a unit that names no `Symbol`, a write with a key not proven a string or a number still promotes
 the unit's `Object.create(null)` sites that leave their function: such a table's keys may be given by a caller compiled
 in another unit (events' `emitter.on(sym, listener)`). An object literal there stays rule R's loud stop.
 

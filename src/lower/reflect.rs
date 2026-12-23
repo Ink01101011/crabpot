@@ -28,18 +28,24 @@ impl<'s> Lowerer<'s> {
             self.note_bind(id.name.as_str(), init);
         }
         if let AssignmentTarget::ComputedMemberExpression(m) = &a.left {
-            self.note_keyed_write(m, a.span);
+            self.note_keyed_write(m, a.span, true);
         }
     }
 
     /// A computed-key write: `o[k] = v`, `o[k]++`, a destructuring target (J105-G1F); `span` is the
-    /// one `reflect_flow.rs` files it under. A symbol-keyed one is a reflective write (rule P.2).
-    pub(super) fn note_keyed_write(&mut self, m: &ComputedMemberExpression<'_>, span: Span) {
+    /// one `reflect_flow.rs` files it under, `assigned` whether it is the first form. A symbol-keyed one
+    /// is a reflective write (rule P.2).
+    pub(super) fn note_keyed_write(
+        &mut self,
+        m: &ComputedMemberExpression<'_>,
+        span: Span,
+        assigned: bool,
+    ) {
         if self.is_symbol_expr(&m.expression) {
             let recv = self.reflect_recv(&m.object);
             self.note_site(recv, span);
         } else {
-            self.note_maybe_symbol_key(m, span); // J105-G1C (row 5, `reflect_values.rs`)
+            self.note_maybe_symbol_key(m, span, assigned); // J105-G1C (row 5, `reflect_values.rs`)
         }
     }
 
