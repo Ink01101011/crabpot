@@ -134,6 +134,110 @@ pub enum Returns {
     Match,
     Any,
     Function,
+    /// J105-LM0a (R1): always `undefined` (`_JS_UNDEFINED`).
+    Undefined,
+    /// J105-LM0a (R1): always a BigInt (a `_JsBigInt` itself).
+    Bigint,
+    /// J105-LM0a (R1): an object of the prototype model (a prototype, a stand-in): never a
+    /// primitive, never `null` or `undefined`; the site claims no Python type.
+    Proto,
+    /// J105-LM0a (R1): of the receiver's JS type (`typeof`), on method rows only.
+    Same,
+}
+
+impl Returns {
+    /// The `returns` value as written in a row.
+    pub fn name(self) -> &'static str {
+        match self {
+            Returns::Boolean => "boolean",
+            Returns::String => "string",
+            Returns::Number => "number",
+            Returns::Array => "array",
+            Returns::Match => "match",
+            Returns::Any => "any",
+            Returns::Function => "function",
+            Returns::Undefined => "undefined",
+            Returns::Bigint => "bigint",
+            Returns::Proto => "proto",
+            Returns::Same => "same",
+        }
+    }
+
+    /// J105-LM0a (R1): `dict verify` checks Node's answers against this kind (`admits`).
+    pub fn checked(self) -> bool {
+        matches!(
+            self,
+            Returns::Undefined | Returns::Bigint | Returns::Proto | Returns::Same
+        )
+    }
+
+    /// J105-LM0a (R1, spec 5.3): whether Node's answer `canon` (the harness's canonical text, the
+    /// answer of a case whose body is the row's own expression) is of the kind this `returns`
+    /// declares; `receiver` is the case's receiver's value class (`V_*`), for `same`. `None`: the
+    /// kind is not checked this way (the kinds before R1, `any`), or the answer says nothing of it
+    /// (a throw).
+    pub fn admits(self, canon: &str, receiver: Option<u16>) -> Option<bool> {
+        let got = typeof_canon(canon)?;
+        Some(match self {
+            Returns::Undefined => got == "undefined",
+            Returns::Bigint => got == "bigint",
+            Returns::Proto => matches!(got, "object" | "function") && canon != "null",
+            Returns::Same => got == typeof_class(receiver?)?,
+            _ => return None,
+        })
+    }
+}
+
+/// J105-LM0a (R1): JS's `typeof` of the value the harness printed as `canon`
+/// (`scripts/corpus/node_driver.mjs` `canon`); `None` for a throw.
+pub fn typeof_canon(canon: &str) -> Option<&'static str> {
+    if canon.starts_with("throw(") {
+        return None;
+    }
+    let number = |t: &str| {
+        let t = t.strip_prefix('-').unwrap_or(t);
+        t == "Infinity"
+            || t == "NaN"
+            || t.starts_with(|c: char| c.is_ascii_digit()) && t.parse::<f64>().is_ok()
+    };
+    Some(match canon {
+        "undefined" => "undefined",
+        "null" => "object",
+        "true" | "false" => "boolean",
+        "<function>" => "function",
+        "<symbol>" => "symbol",
+        t if t.starts_with('"') => "string",
+        t if t.strip_suffix('n').is_some_and(|d| {
+            let d = d.strip_prefix('-').unwrap_or(d);
+            !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())
+        }) =>
+        {
+            "bigint"
+        }
+        t if number(t) => "number",
+        _ => "object",
+    })
+}
+
+/// J105-LM0a (R1): JS's `typeof` of every value of the value classes `class` (`V_*`), if they share
+/// one (`None` for a class set that holds two kinds, or values no type names).
+fn typeof_class(class: u16) -> Option<&'static str> {
+    let number = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
+    let object = V_ARRAY | V_MAP | V_OBJECT | V_MATCH | V_NULL;
+    let kinds: [(u16, &str); 5] = [
+        (V_STR, "string"),
+        (number, "number"),
+        (V_BOOL, "boolean"),
+        (V_BIGINT, "bigint"),
+        (V_UNDEF, "undefined"),
+    ];
+    if class != 0 && class & !object == 0 {
+        return Some("object");
+    }
+    kinds
+        .iter()
+        .find(|(k, _)| class != 0 && class & !k == 0)
+        .map(|(_, name)| *name)
 }
 
 /// A row's status (spec 2.1, section 6): nothing else exists.
@@ -1068,6 +1172,12 @@ fn check_meaning(
     if verified && raw.returns.is_none() {
         return Err(row(
             "returns is required when status = \"verified\"".to_string()
+        ));
+    }
+    // J105-LM0a (R1): "the receiver's type" needs a receiver.
+    if raw.returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
+        return Err(row(
+            "returns = \"same\" is for method rows (js = \".name\") only".to_string(),
         ));
     }
     match raw.node.as_deref() {

@@ -344,6 +344,16 @@ impl Lowerer<'_> {
             own: r.own,
             ..Py::atom(String::new())
         });
+        // J105-LM0a (R1): `returns = "same"` claims the receiver's JS type (`typeof`), the part of
+        // its facts dict verify checks: a string, a number, a boolean or a BigInt.
+        let same = receiver.as_ref().map(|r| Py {
+            is_str: r.is_str,
+            is_num: r.is_num && r.is_double,
+            is_double: r.is_num && r.is_double,
+            is_bool: r.is_bool,
+            is_bigint: r.is_bigint,
+            ..Py::atom(String::new())
+        });
         let py = row.helper();
         let code = match row.emit {
             // Every argument is a literal (the load rule of 2.3), so dropping them drops no
@@ -396,6 +406,15 @@ impl Lowerer<'_> {
                 no_null: true,
                 no_undef: true,
                 ..Py::atom(code)
+            },
+            Some(r @ (Returns::Undefined | Returns::Bigint | Returns::Proto)) => kind_py(r, code),
+            Some(Returns::Same) => match same {
+                Some(s) => Py {
+                    code,
+                    prec: ATOM,
+                    ..s
+                },
+                None => Py::atom(code),
             },
             _ => match (call.phrase, &receiver_fact) {
                 // J105-NG2X (NG2R B1): `.sort` / `.delete` claim their type only for a receiver
@@ -658,6 +677,10 @@ impl Lowerer<'_> {
         };
         let result = match row.returns {
             Some(Returns::Boolean) => Py::boolean(code, prec),
+            Some(r @ (Returns::Undefined | Returns::Bigint | Returns::Proto)) => Py {
+                prec,
+                ..kind_py(r, code)
+            },
             other => Py {
                 prec,
                 ..returned(ret_of(other), code)
@@ -668,6 +691,25 @@ impl Lowerer<'_> {
         } else {
             result
         }
+    }
+}
+
+/// J105-LM0a (R1): the answer of a row whose `returns` is `undefined`, `bigint` or `proto`, with the
+/// facts the lowering's own code gives such an answer: `undefined` (the global's read), a BigInt
+/// (`BigInt(x)` of a proven number: a `_JsBigInt` itself), an object of the prototype model
+/// (`Object.prototype`: no Python type).
+fn kind_py(returns: Returns, code: String) -> Py {
+    match returns {
+        Returns::Undefined => Py {
+            is_undef: true,
+            ..Py::atom(code)
+        },
+        Returns::Bigint => Py {
+            is_big: true,
+            is_bigint: true,
+            ..Py::atom(code)
+        },
+        _ => Py::atom(code),
     }
 }
 

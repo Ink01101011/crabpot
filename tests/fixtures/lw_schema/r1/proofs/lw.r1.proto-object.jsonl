@@ -1,0 +1,7 @@
+{"id": "empty", "args": [{}]}
+{"id": "one-key", "args": [{"a": 1}]}
+{"id": "nested", "args": [{"a": {"b": 2}}]}
+{"id": "same", "program": "result = Object.getPrototypeOf({}) === Object.getPrototypeOf({ x: 1 });"}
+{"id": "is-object-prototype", "program": "result = Object.getPrototypeOf({ k: 'v' }) === Object.prototype;"}
+{"id": "typeof", "program": "result = typeof Object.getPrototypeOf({});"}
+{"id": "off-array", "args": [[1, 2]], "guard": false, "note": "an array is not a plain object: the core row answers"}

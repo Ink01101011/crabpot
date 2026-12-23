@@ -1,0 +1,251 @@
+//! J105-LM0a: the row forms job LM moves the lowering's meanings into (`docs/compiler/dictionary.md`
+//! sections 2 and 3): R1 (`returns` kinds `undefined`, `bigint`, `proto`, `same`), X1 (a numeric
+//! literal as `py`), C (a runtime class `_Js<Name>` as `py`), B (`bind`, bound leading literals) and
+//! V (`emit = "call"` at `position = "value"`). Each form is proven by host rows in
+//! `tests/fixtures/lw_schema/<form>/` (generic phrases, each a true JS meaning): their proofs' Node
+//! answers were recorded by `crabpot dict verify --config <file> --record-node` from Node v26.13.0,
+//! and the Python half runs here against the recording (no Node needed).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crabpot::dictverify::{self, NodeSource, Tools};
+
+fn fixture(form: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/lw_schema/{form}"))
+}
+
+/// A scratch copy of `tests/fixtures/lw_schema/<form>/` (the config and its proofs, no stamps).
+fn copy(form: &str, name: &str) -> PathBuf {
+    let from = fixture(form);
+    let to = std::env::temp_dir().join(format!("crabpot-lw-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&to);
+    std::fs::create_dir_all(to.join("proofs")).unwrap();
+    std::fs::copy(from.join("crabpot.toml"), to.join("crabpot.toml")).unwrap();
+    for entry in std::fs::read_dir(from.join("proofs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            std::fs::copy(&path, to.join("proofs").join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    to
+}
+
+fn tools() -> Tools {
+    Tools {
+        node: "node".to_string(),
+        python: std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string()),
+    }
+}
+
+/// The host file of `dir`, read without the load rule's stamps (what `dict verify --config` reads).
+fn unstamped(dir: &Path) -> Result<crabpot::Host, String> {
+    let text = std::fs::read_to_string(dir.join("crabpot.toml")).unwrap();
+    crabpot::Host::parse_named(&text, dir, "crabpot.toml", false)
+}
+
+/// Every host row of `dir` against its recording: (row id, outcome).
+fn verify_all(dir: &Path) -> Vec<(String, dictverify::Outcome)> {
+    let host = unstamped(dir).unwrap_or_else(|e| panic!("{e}"));
+    let checks = dictverify::host_checks(&host, "crabpot.toml").unwrap();
+    checks
+        .iter()
+        .map(|(row, setup, name, _)| {
+            let outcome =
+                dictverify::verify_row_with(row, dir, &tools(), NodeSource::Recorded, setup)
+                    .unwrap();
+            (name.clone(), outcome)
+        })
+        .collect()
+}
+
+/// The form's rows all pass their proofs, each with at least five hand-written cases (spec 5.3).
+fn rows_pass(form: &str, count: usize) {
+    let dir = copy(form, &format!("{form}-verify"));
+    let outcomes = verify_all(&dir);
+    assert_eq!(outcomes.len(), count, "{outcomes:?}");
+    for (id, outcome) in &outcomes {
+        assert!(outcome.ok(), "{id}: {:?}", outcome.failures);
+        assert!(outcome.matched >= 5, "{id}: {outcome:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Write every row's stamp as a passing `crabpot dict verify --config` writes it, then load the
+/// host file with the load rule.
+fn stamped_host(dir: &Path) -> Arc<crabpot::Host> {
+    let host = unstamped(dir).unwrap_or_else(|e| panic!("{e}"));
+    for (row, _, name, canonical) in dictverify::host_checks(&host, "crabpot.toml").unwrap() {
+        let proof = row.proof.unwrap();
+        let bytes = std::fs::read(dir.join(&proof)).unwrap();
+        std::fs::write(
+            crabpot::dictionary::stamp_path(dir, &proof),
+            crabpot::dictionary::stamp_text(&name, &canonical, &bytes),
+        )
+        .unwrap();
+    }
+    Arc::new(crabpot::Host::load(&dir.join("crabpot.toml")).unwrap_or_else(|e| panic!("{e}")))
+}
+
+fn compile(source: &str, host: Arc<crabpot::Host>) -> Result<String, Vec<String>> {
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        host,
+        ..crabpot::Options::default()
+    };
+    crabpot::compile(source, "src/lw.ts", &options)
+}
+
+/// A host file of one row (`body`, TOML keys after `id`) over the core layer, without stamps.
+fn one_row(body: &str) -> Result<crabpot::Host, String> {
+    let text = format!("[[meaning]]\nid = \"lw.t\"\n{body}");
+    crabpot::Host::parse_named(&text, Path::new("."), "t.toml", false)
+}
+
+// ---- R1: `returns` kinds -------------------------------------------------------------------------
+
+#[test]
+fn r1_rows_of_the_new_returns_kinds_pass_their_proofs() {
+    rows_pass("r1", 4);
+}
+
+/// A row's `returns` sets the facts its site carries: `undefined` is never a float, so an assignment
+/// of it to a binding that may hold one is not wrapped (`_js_double_out`); a BigInt is a `_JsBigInt`
+/// itself, so `+` of two adds their values; `same` keeps the receiver's string type, so `+` of it
+/// and a string is Python's `+`.
+#[test]
+fn r1_kinds_set_the_facts_of_the_site() {
+    let dir = copy("r1", "r1-facts");
+    let host = stamped_host(&dir);
+    let undefined = "export function g(n: number): unknown[] {\n  const x = new Map([[1, 2]]);\n  let v: unknown = n + 0.5;\n  const out = [v, (v = x.clear())];\n  return out;\n}\n";
+    let py = compile(undefined, host.clone()).unwrap();
+    assert!(
+        py.contains(
+            "out = [v if type(v) is not float else _js_double_out(v), (v := _js_m_clear(x))]"
+        ),
+        "{py}"
+    );
+    // The core row (`returns = "any"`) claims nothing: the assignment is wrapped.
+    let core = compile(undefined, Arc::default()).unwrap();
+    assert!(
+        core.contains("_js_double_out((v := _js_m_clear(x)))"),
+        "{core}"
+    );
+
+    let bigint = "export function h() {\n  const b = BigInt(5);\n  return b + BigInt(7);\n}\n";
+    let py = compile(bigint, host.clone()).unwrap();
+    assert!(py.contains("b = _js_bigint(5)"), "{py}");
+    assert!(
+        py.contains("_JsBigInt(b.value + _js_bigint(7).value)"),
+        "{py}"
+    );
+
+    let same = "export function k() {\n  const s = \"abc\".slice(1);\n  return s + \"x\";\n}\n";
+    let py = compile(same, host.clone()).unwrap();
+    assert!(py.contains("s = _js_m_slice(\"abc\", 1)"), "{py}");
+    assert!(py.contains("return s + \"x\""), "{py}");
+
+    let proto = "export const p = Object.getPrototypeOf({ a: 1 });\n";
+    let py = compile(proto, host).unwrap();
+    assert!(py.contains("_js_get_prototype_of({\"a\": 1})"), "{py}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// `dict verify` checks the declared kind against Node's `typeof` of each recorded answer (a case
+/// whose body is the row's phrase): a row that declares another kind fails.
+#[test]
+fn r1_dict_verify_checks_the_kind_against_nodes_answers() {
+    let dir = copy("r1", "r1-wrong");
+    let config = dir.join("crabpot.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let wrong = text
+        .replace("returns  = \"bigint\"", "returns  = \"undefined\"")
+        .replace(
+            "returns  = \"undefined\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.clear-map",
+            "returns  = \"bigint\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.clear-map",
+        )
+        .replace("returns  = \"proto\"", "returns  = \"same\"");
+    std::fs::write(&config, &wrong).unwrap();
+    // `same` is for method rows only.
+    let err = unstamped(&dir).unwrap_err();
+    assert!(
+        err.ends_with(
+            "row lw.r1.proto-object: returns = \"same\" is for method rows (js = \".name\") only"
+        ),
+        "{err}"
+    );
+    std::fs::write(
+        &config,
+        wrong.replace(
+            "returns  = \"same\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.proto-object",
+            "returns  = \"bigint\"\nnode     = \"26.13.0\"\nproof    = \"proofs/lw.r1.proto-object",
+        ),
+    )
+    .unwrap();
+    let outcomes = verify_all(&dir);
+    let reasons = |id: &str| -> Vec<String> {
+        outcomes
+            .iter()
+            .find(|(i, _)| i == id)
+            .unwrap()
+            .1
+            .failures
+            .iter()
+            .map(|f| format!("{} {}", f.case, f.reason))
+            .collect()
+    };
+    let bigint = reasons("lw.r1.bigint-int");
+    assert!(
+        bigint.contains(
+            &"five returns = \"undefined\", but Node's answer 5n is of typeof bigint".to_string()
+        ),
+        "{bigint:?}"
+    );
+    let clear = reasons("lw.r1.clear-map");
+    assert!(
+        clear.contains(
+            &"empty returns = \"bigint\", but Node's answer undefined is of typeof undefined"
+                .to_string()
+        ),
+        "{clear:?}"
+    );
+    let proto = reasons("lw.r1.proto-object");
+    assert!(
+        proto.contains(
+            &"empty returns = \"bigint\", but Node's answer NullProto{} is of typeof object"
+                .to_string()
+        ),
+        "{proto:?}"
+    );
+    // The slice row was not changed: it still passes.
+    assert!(reasons("lw.r1.slice-same").is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The canonical answers' `typeof` (`dictionary::typeof_canon`), as Node's harness prints them.
+#[test]
+fn r1_typeof_of_canonical_answers() {
+    use crabpot::dictionary::typeof_canon;
+    for (canon, want) in [
+        ("undefined", Some("undefined")),
+        ("null", Some("object")),
+        ("true", Some("boolean")),
+        ("\"abc\"", Some("string")),
+        ("5n", Some("bigint")),
+        ("-18446744073709551616n", Some("bigint")),
+        ("NaN", Some("number")),
+        ("-Infinity", Some("number")),
+        ("-0", Some("number")),
+        ("1e+21", Some("number")),
+        ("5e-324", Some("number")),
+        ("<function>", Some("function")),
+        ("<symbol>", Some("symbol")),
+        ("[1,2]", Some("object")),
+        ("NullProto{}", Some("object")),
+        ("Map[]", Some("object")),
+        ("throw(\"TypeError\",\"x\")", None),
+    ] {
+        assert_eq!(typeof_canon(canon), want, "{canon}");
+    }
+    let _ = one_row;
+}
