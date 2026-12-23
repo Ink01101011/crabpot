@@ -544,6 +544,10 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   proven. So a host row in the place of one of these, without the key, narrows nothing; nor does a
   phrase whose namespace is shadowed or that a host `[[adapter]]` answers.
 
+  `to = "array"` is a Python list, and `Array.isArray` is true of a Proxy of an array too (J105-LMR5 M1). Where no file
+  of the compile can make a Proxy (`src/proxies.rs`: no text of a module, a host's adapter or a host's row names one) the
+  site is the test `isinstance(x, list)`, which proves what it answers whoever calls the module; elsewhere it is the
+  call of the helper, and proves nothing. A Proxy from outside such a compile is then no array, never an error of Python's.
 - **T — templates** (J105-LM7; owner ruling Q-LP-1). `emit = "template"`: `py` is one text of the fixed
   list below (`src/dictionary/template.rs`; a new text is a compiler change, never data), written with
   the receiver at `{x}`, the first argument at `{0}` and the tuple of every argument at `{*}`, in parentheses where
@@ -941,7 +945,8 @@ program that ends in the phrase on an object whose own method answers another ty
 the row's `returns`, and a test (`tests/lm_facts.rs`) asks each method row's helper whether it passes such an answer on.
 A mismatch fails the row:
 `returns = "same-as-receiver", fresh = true, but Node answers false where the claim holds with true`,
-`narrows to "array", but Node's answer true is of an argument that is not an array`.
+`narrows to "array", but Node's answer true is of an argument that is not an array`. A row that
+  narrows to an array is also used on a Proxy of one (`gen.narrow.proxy`: its length, a spread, a `for`-of, `push`).
 
 **Nondeterministic rows** (`Math.random`, `Date.now`, `crypto.getRandomValues`) compare properties, not
 values: `"property"` is one of a fixed list, each checked on Node's and on Python's answers over

@@ -173,6 +173,22 @@ fn narrowed(row: &Meaning) -> Vec<Case> {
             ));
         }
     }
+    // J105-LM8b (J105-LMR5 M1): `Array.isArray` is true of a Proxy of an array, so what the lowering writes
+    // after the test must hold of one.
+    if said.to == NarrowTo::Array {
+        let mut args = vec!["1".to_string(); min];
+        args[said.arg] = "p".to_string();
+        if let Ok(call) = super::call_expr(row, None, &args) {
+            out.push(case(
+                format!("{NARROW}proxy"),
+                Body::Program(format!(
+                    "const p: any = new Proxy([1, 2], {{}}); if ({call}) {{ const seen: any[] = []; for (const x of p) seen.push(x); result = [p.length, [...p].join('-'), p.push(3), seen]; }} else {{ result = 0; }}"
+                )),
+                About::Phrase(call),
+                Vec::new(),
+            ));
+        }
+    }
     out
 }
 

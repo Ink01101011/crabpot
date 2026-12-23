@@ -462,6 +462,10 @@ pub struct ModuleCtx {
     /// J105-MA1 (C02): what `esm::desugar` rewrote in this module (namespace members and values,
     /// the `export * as` namespaces, the name exported as `default`).
     pub esm: crate::esm::Desugar,
+    /// J105-LM8b: a file of the compile can make a Proxy (`proxies.rs`), so `Array.isArray(x)` is a call of
+    /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one) that proves no list, not the inline
+    /// `isinstance(x, list)`. J105-RFX (RFR B4) asked it of the module's own text.
+    pub proxies: bool,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J105-LM7c: builtin method names an object of some compiled module declares itself (a
@@ -704,10 +708,6 @@ pub struct Lowerer<'s> {
     /// not proven ordinary passes its callee text (`_js_text=`), which V8 prints when the receiver
     /// has no such method (`n.toString is not a function`). Other modules' output does not move.
     null_proto_text: bool,
-    /// J105-RFX (RFR B4): the module's text names `Proxy`, so `Array.isArray(x)` is a call of
-    /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one), not the inline
-    /// `isinstance(x, list)`. Other modules' output does not move.
-    proxy_text: bool,
     /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
     /// order (`program.comments`), so a textual check can read code without them.
     comments: Vec<Span>,

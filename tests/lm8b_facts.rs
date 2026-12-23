@@ -30,6 +30,7 @@ fn what_another_file_makes_answers_as_in_node() {
         ("ways", vec!["maker"]),
         ("shadows", vec!["own_set"]),
         ("own_set", vec![]),
+        ("proxies", vec!["proxy_maker"]),
     ] {
         let sources: Vec<(String, String)> = std::iter::once(name)
             .chain(with)
@@ -136,4 +137,47 @@ fn a_hosts_operator_is_not_told_in_line() {
     let hosts = compiled(Some(layer));
     assert!(hosts.contains("_js_gt(_js_sub("), "{hosts}");
     assert!(!hosts.contains(" is int else _js_gt("), "{hosts}");
+}
+
+/// J105-LMR5 M1: another file of the compile makes a Proxy, so the test is asked of the runtime and proves no list.
+#[test]
+fn an_array_test_proves_a_list_where_no_file_makes_a_proxy() {
+    let user =
+        "export function f(x: any): any { if (Array.isArray(x)) return x.length; return 0; }";
+    let code = |other: &str| {
+        crabpot::compile_modules(
+            &[("src/a.ts", user), ("src/b.ts", other)],
+            &lm_support::options(crabpot::Host::default(), &[]),
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .remove(0)
+        .code
+    };
+    let alone = code("export const b = 1;");
+    assert!(
+        alone.contains("isinstance(x, list)") && alone.contains("return len(x)"),
+        "{alone}"
+    );
+    let beside = code("export const b = (x: any[]): any => new Proxy(x, {});");
+    assert!(
+        beside.contains("_js_is_array(x)") && !beside.contains("return len(x)"),
+        "{beside}"
+    );
+}
+
+/// An own `toString` may answer any value: nothing of it is claimed a string (J105-G1R3 B1).
+#[test]
+fn the_answer_of_an_unproven_to_string_is_no_string() {
+    for (body, native) in [
+        ("return x.toString() == '42';", " == \"42\""),
+        ("return x.toString() ? 1 : 2;", "!= \"\""),
+        ("return 'x' + x.toString();", "\"x\" + _js_m_toString"),
+        ("return `<${x.toString()}>`;", "+ _js_m_toString"),
+    ] {
+        let py = compile(&format!("export function f(x: any): any {{ {body} }}"));
+        assert!(
+            py.contains("_js_m_toString(x") && !py.contains(native),
+            "{body}\n{py}"
+        );
+    }
 }

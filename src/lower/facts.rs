@@ -120,7 +120,6 @@ impl<'s> Lowerer<'s> {
     pub fn with_assume(src: &'s str, ctx: ModuleCtx, assume: Assume) -> Self {
         Lowerer {
             src,
-            proxy_text: src.contains("Proxy"),
             null_proto_text: [
                 "Object.create(",
                 "setPrototypeOf(",
@@ -586,6 +585,8 @@ impl<'s> Lowerer<'s> {
                     return Vec::new();
                 };
                 match to {
+                    // J105-LM8b: or a Proxy of one, which is no Python list.
+                    NarrowTo::Array if self.ctx.proxies => Vec::new(),
                     // J90-P: x is a list.
                     NarrowTo::Array => vec![(key, Fact::list())],
                     // J103-U3: `x` is a number Number.isFinite is true of (`types::Fact::finite`),

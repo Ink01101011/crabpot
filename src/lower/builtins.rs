@@ -1467,9 +1467,9 @@ impl<'s> Lowerer<'s> {
         }
         let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
         // J90-P3: `Array.isArray(x)` is `_js_is_array`'s own test, inline (no call).
-        // J105-RFX (RFR B4): not in a module that names `Proxy`: a proxy is not a `list`, and a
+        // J105-RFX (RFR B4): not where a file of the compile can make a Proxy (J105-LM8b): a proxy is not a `list`, and a
         // revoked one throws (`_js_is_array`).
-        if helper == "_js_is_array" && args.len() == 1 && !self.proxy_text {
+        if helper == "_js_is_array" && args.len() == 1 && !self.ctx.proxies {
             return Py::boolean(format!("isinstance({}, list)", args[0]), ATOM);
         }
         // J90-P3: `Number.isInteger(x)`, `x` a name or an element read: a plain int a double holds
