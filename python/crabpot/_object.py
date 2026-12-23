@@ -2752,7 +2752,7 @@ def _js_ob_create(proto=_JS_UNDEFINED, props=_JS_UNDEFINED):
         raise TypeError(f"crabpot: an object whose prototype is {_js_ob_kind(proto)} is outside the subset")
     else:
         raise _JsTypeError(f"Object prototype may only be an Object or null: {_js_ob_text(proto)}")
-    if props is not _JS_UNDEFINED:
+    if props is not _JS_UNDEFINED and (props or type(props) is not dict):
         if props is None:
             raise _JsTypeError("Cannot convert undefined or null to object")
         _js_ob_define_properties(obj, props)

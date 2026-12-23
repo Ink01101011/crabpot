@@ -147,6 +147,12 @@ fn a_symbol_key_on_a_class_instance() {
     agree(&[fixture!("s01", "mjs"), fixture!("s05", "mjs")]);
 }
 
+/// Row 9: `Object.create(p, {})` defines nothing without walking the list; a list whose properties are an accessor or symbol keys only (a promoted object, never a plain empty dict) still defines them. A guard: right at 35d26c8b too.
+#[test]
+fn create_with_an_empty_property_list() {
+    agree(&[fixture!("t02", "mjs"), fixture!("t03", "mjs")]);
+}
+
 /// Row 1: `probe` as a Python host sees it: subclasses of a compiled Error whose `message` getter raises
 /// AttributeError (`host.py`), which `_JsObject.__getattr__` answered `undefined`; a member of the attribute bag
 /// not assigned yet still reads `undefined`.
