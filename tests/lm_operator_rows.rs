@@ -1,5 +1,6 @@
 //! J105-LM5 (M21, M23): `instanceof`, `typeof`, `delete`, `-x` and `~x` are operator rows of the meaning
-//! dictionary; J105-LM5b (M22): so are equality and the logical operators. The compiled text is the same as before the move, so what is proven here is that the ROW
+//! dictionary; J105-LM5b (M22): so are equality and the logical operators;
+//! J105-LM10 (M24): and comparison, arithmetic and the bitwise operators. The compiled text is the same as before the move, so what is proven here is that the ROW
 //! decides: each site records its row, and a row whose `py` is changed changes the output.
 
 use std::sync::Arc;
@@ -601,5 +602,52 @@ fn a_logical_operator_is_its_row() {
             )),
             "{text}"
         );
+    }
+}
+
+/// J105-LM10: `<`, `<=`, `>` and `>=`: two proven numbers are the `same-number` row, whatever wraps them; the rest
+/// is the general one.
+#[test]
+fn a_comparison_is_its_row() {
+    for (op, name, py) in [
+        ("<", "lt", "_js_lt"),
+        ("<=", "le", "_js_le"),
+        (">", "gt", "_js_gt"),
+        (">=", "ge", "_js_ge"),
+    ] {
+        let general = format!("op.{name}");
+        for (left, right) in [("x", "y"), ("\"a\"", "\"b\""), ("x", "1")] {
+            row_decides(
+                &format!("{left} {op} {right}"),
+                &general,
+                &format!("return {py}({left}, {right})\n"),
+                &format!("\"{py}\""),
+                "\"_js_loose_eq\"",
+                &format!("return _js_loose_eq({left}, {right})\n"),
+            );
+        }
+        for (left, right) in [("[x].length", "1"), ("2.5", "[y].length")] {
+            let written = |e: &str| match e {
+                "[x].length" => "len([x])".to_string(),
+                "[y].length" => "len([y])".to_string(),
+                e => e.to_string(),
+            };
+            let (l, r) = (written(left), written(right));
+            row_decides(
+                &format!("{left} {op} {right}"),
+                &format!("{general}.same-number"),
+                &format!("return {l} {op} {r}\n"),
+                &format!("\"{op}\""),
+                "\"!=\"",
+                &format!("return {l} != {r}\n"),
+            );
+        }
+        for (body, id) in [
+            ("x", general.clone()),
+            ("[x].length", format!("{general}.same-number")),
+        ] {
+            let text = refused(&format!("{body} {op} 1"), &[refusing(&id)]);
+            assert!(text.contains("unsupported the row's own words, "), "{text}");
+        }
     }
 }

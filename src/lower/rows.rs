@@ -151,6 +151,30 @@ fn operand_site(py: &Py, e: Option<&Expression<'_>>) -> ArgSite {
     ArgSite { values, literal }
 }
 
+/// The values of a JS number (spec 3, type `number`).
+pub(super) const NUMBER: u16 = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
+
+/// J105-LM10 (M24): what a binary operator's site knows of its two operands.
+pub(super) fn operand_sites(left: &Py, right: &Py, b: &BinaryExpression<'_>) -> [ArgSite; 2] {
+    [
+        operand_site(left, Some(&b.left)),
+        operand_site(right, Some(&b.right)),
+    ]
+}
+
+/// J105-LM10: `site` where the lowering takes the operand as one of `values` though its fact says less: the
+/// number model wraps it (`_js_num`), or a fixed-point round has not proven it yet.
+pub(super) fn read_as(site: ArgSite, values: u16) -> ArgSite {
+    ArgSite {
+        values: if site.values & !values == 0 {
+            site.values
+        } else {
+            values
+        },
+        ..site
+    }
+}
+
 /// The value classes (spec 3, `dictionary::V_*`) a proven fact allows; `V_ALL` for an optimistic
 /// (`top`) fact or one that proves nothing (spec 3: an optimistic value never satisfies a type key).
 fn values_of(f: &Fact) -> u16 {
@@ -881,7 +905,7 @@ impl Lowerer<'_> {
         self.pick_op_site("==", vec![operand_site(value, Some(e)), null], None, span)
     }
 
-    fn pick_op_site(
+    pub(super) fn pick_op_site(
         &mut self,
         op: &str,
         args: Vec<ArgSite>,

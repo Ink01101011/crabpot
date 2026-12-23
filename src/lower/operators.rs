@@ -134,31 +134,21 @@ impl<'s> Lowerer<'s> {
                     }
                 }
             }
+            // J105-LM10 (M24): two proven numbers compare as Python does (`js_num` of each, the row's
+            // operator); anything else is JS's Abstract Relational Comparison, in the runtime: two strings by
+            // UTF-16 code unit (Python's `<` is by code point), the rest through ToPrimitive and ToNumber.
             Op::LessThan | Op::LessEqualThan | Op::GreaterThan | Op::GreaterEqualThan => {
                 let (left, right) = (self.expr(&b.left), self.expr(&b.right));
-                if !(left.is_num && right.is_num) {
-                    // Not two known numbers: JS's Abstract Relational Comparison, in the runtime.
-                    // Two strings compare by UTF-16 code unit (Python's `<` is by code point),
-                    // and anything else goes through ToPrimitive and ToNumber (SUBSET.md).
-                    let helper = match b.operator {
-                        Op::LessThan => "_js_lt",
-                        Op::LessEqualThan => "_js_le",
-                        Op::GreaterThan => "_js_gt",
-                        _ => "_js_ge",
-                    };
-                    return Py::boolean(format!("{helper}({}, {})", left.code, right.code), ATOM);
+                let mut sites = rows::operand_sites(&left, &right, b);
+                if left.is_num && right.is_num {
+                    sites = sites.map(|site| rows::read_as(site, rows::NUMBER));
                 }
-                let left = js_num(left);
-                let right = js_num(right);
-                Py::boolean(
-                    format!(
-                        "{} {} {}",
-                        left.at(CMP + 1),
-                        b.operator.as_str(),
-                        right.at(CMP + 1)
-                    ),
-                    CMP,
-                )
+                match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
+                    rows::OpPick::None => self.refuse_operator(b),
+                    rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
+                        self.write_op(row, vec![settled(left), settled(right)], b.span)
+                    }
+                }
             }
             Op::Subtraction | Op::Addition | Op::Multiplication | Op::Division | Op::Remainder => {
                 let left = self.expr(&b.left);
@@ -262,6 +252,11 @@ impl<'s> Lowerer<'s> {
             }
             Op::Instanceof => self.instance_of(b),
         }
+    }
+
+    /// No row of the operator holds: the site is refused.
+    fn refuse_operator(&mut self, b: &BinaryExpression<'_>) -> Py {
+        self.refuse(b.span, format!("operator {}", b.operator.as_str()))
     }
 
     /// `x instanceof C`. J105-LM5 (M21): a builtin constructor's meaning is its `op:instanceof` row

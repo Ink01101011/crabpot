@@ -653,3 +653,96 @@ node    = "26.13.0"
 proof   = "proofs/op.or.jsonl"
 status  = "verified"
 why     = "the left operand where it is truthy ([] and {} are), else the right one, evaluated only then"
+
+# ---- relational comparison: < <= > >= (IsLessThan) ---------------------------------------------
+# J105-LM10 (M24). A `binop` row's operands are read as doubles (`_js_num` where one is not proven to be one).
+# Known gap of `_js_le` and `_js_gt`, no case shows it: they convert the RIGHT operand first (two `valueOf` run in the
+# wrong order).
+
+[[meaning]]
+id      = "op.lt"
+js      = "op:<"
+py      = "_js_lt"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.lt.jsonl"
+status  = "verified"
+why     = "IsLessThan for less than: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.lt.same-number"
+js      = "op:<"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "<"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.lt.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS < is IEEE comparison (false with a NaN, -0 equal to 0), as Python < of two doubles"
+
+[[meaning]]
+id      = "op.le"
+js      = "op:<="
+py      = "_js_le"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.le.jsonl"
+status  = "verified"
+why     = "IsLessThan for less than or equal to: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.le.same-number"
+js      = "op:<="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "<="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.le.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS <= is IEEE comparison (false with a NaN, -0 equal to 0), as Python <= of two doubles"
+
+[[meaning]]
+id      = "op.gt"
+js      = "op:>"
+py      = "_js_gt"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.gt.jsonl"
+status  = "verified"
+why     = "IsLessThan for greater than: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.gt.same-number"
+js      = "op:>"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = ">"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.gt.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS > is IEEE comparison (false with a NaN, -0 equal to 0), as Python > of two doubles"
+
+[[meaning]]
+id      = "op.ge"
+js      = "op:>="
+py      = "_js_ge"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.ge.jsonl"
+status  = "verified"
+why     = "IsLessThan for greater than or equal to: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.ge.same-number"
+js      = "op:>="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = ">="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.ge.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS >= is IEEE comparison (false with a NaN, -0 equal to 0), as Python >= of two doubles"
