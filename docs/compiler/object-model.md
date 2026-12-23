@@ -1171,7 +1171,7 @@ runs beside RF2 on FM3 + RF1, merges them in:
 
 1. **Q-OM-1. Rule P.3, the unit fallback, until TF2.**
    - **The choice.** A unit (package) has a reflective write on a receiver the compiler cannot follow. MEASURED: zod's 12 parameter sites, the only ones in the corpus. Then either:
-     - (A) every object literal in that unit is allocated as `_JsObj`. Exact now; about +40-60 ns per allocation and about +0-20 ns per plain read in that package only (8.1); TF2 narrows it later;
+     - (A) every object literal in that unit that can reach such a write is allocated as `_JsObj` (J105-G1CXa decides it per literal, 2.3 P.3; before, every literal of the unit was). Exact now; about +40-60 ns per allocation and about +0-20 ns per plain read in that package only (8.1); TF2 narrows it later;
      - (B) the literals stay `dict`, and rule R stops loudly at run time when one of them meets such a write, until TF2 follows the flow. zod would then fail at its first schema.
    - **Recommend (A).** Correctness first (the owner's 2026-12-22 rule). No unit of bantamkit or ex-workflow has such a site, so their output and speed do not move.
 

@@ -80,3 +80,51 @@ fn a_static_of_a_function_base_is_inherited() {
 fn a_function_base_shares_its_name() {
     agree!("b02_function_base_name");
 }
+
+/// Two compile units that share one runtime (`docs/compiler/subset.md`): a reflective write on a plain object of a
+/// unit that only reads stops loudly.
+#[test]
+fn a_reflective_write_on_an_object_of_another_unit_stops() {
+    let lib = "const R = Reflect;\n\
+        export function mk() { return { a: 1 }; }\n\
+        export function names(o) { return R.ownKeys(o); }\n";
+    let main = "const S = Symbol('s');\n\
+        export function read(mk, names) { return names(mk()).length; }\n\
+        export function define(mk) { Object.defineProperty(mk(), 'h', { value: 1 }); return 'silent'; }\n\
+        export function symbol(mk) { const o = mk(); o[S] = 1; return 'silent'; }\n";
+    let dir = std::env::temp_dir().join(format!("crabpot-g1f-units-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    let write = |file: &str, text: &str| std::fs::write(package.join(file), text).unwrap();
+    write("__init__.py", "");
+    write("_crabpot_runtime.py", crabpot::runtime_single());
+    for source in [("lib.mjs", lib), ("main.mjs", main)] {
+        let unit = crabpot::compile_modules(&[source], &b3_support::options()).unwrap();
+        write(&format!("{}.py", unit[0].py_module), &unit[0].code);
+    }
+    let run = |call: &str| {
+        let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+        let program = format!("import pkg.lib as l, pkg.main as m\nprint({call})");
+        let out = std::process::Command::new(python)
+            .current_dir(&dir)
+            .args(["-c", &program])
+            .output()
+            .unwrap();
+        (
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let read = run("m.read(l.mk, l.names)");
+    let writes = [run("m.define(l.mk)"), run("m.symbol(l.mk)")];
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(read.0, "1\n", "{}", read.1);
+    for (stdout, stderr) in writes {
+        assert_eq!(stdout, "");
+        assert!(
+            stderr.contains("created as a plain dict") && stderr.contains("outside the subset"),
+            "{stderr}"
+        );
+    }
+}
