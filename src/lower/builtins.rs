@@ -1762,20 +1762,5 @@ pub(super) fn takes_this_arg(method: &str) -> bool {
 /// J105-FM3: `String.prototype`'s legacy HTML methods (Annex B), which no other builtin
 /// prototype of the subset has.
 pub(super) fn is_legacy_html_method(name: &str) -> bool {
-    matches!(
-        name,
-        "anchor"
-            | "big"
-            | "blink"
-            | "bold"
-            | "fixed"
-            | "fontcolor"
-            | "fontsize"
-            | "italics"
-            | "link"
-            | "small"
-            | "strike"
-            | "sub"
-            | "sup"
-    )
+    dictionary::active().is_listed(dictionary::NamesKind::LegacyHtml, name)
 }

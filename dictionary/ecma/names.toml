@@ -195,7 +195,21 @@ names = [
 [[names]]
 kind  = "legacy-html"
 node  = "26.13.0"
-names = []
+names = [
+    "anchor",
+    "big",
+    "blink",
+    "bold",
+    "fixed",
+    "fontcolor",
+    "fontsize",
+    "italics",
+    "link",
+    "small",
+    "strike",
+    "sub",
+    "sup",
+]
 
 # Constants (`Math.PI`) and calls (`Array.isArray()`) of builtins that have no effect and cannot throw.
 [[names]]

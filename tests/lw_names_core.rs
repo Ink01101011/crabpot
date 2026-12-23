@@ -31,3 +31,8 @@ fn scoped_globals() {
 fn this_arg_callbacks() {
     moved(NamesKind::ThisArgCallbacks);
 }
+
+#[test]
+fn legacy_html() {
+    moved(NamesKind::LegacyHtml);
+}
