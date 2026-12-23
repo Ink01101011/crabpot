@@ -245,6 +245,8 @@ fn the_right_operand_is_the_global_only_where_nothing_shadows_it() {
     for (name, line) in [
         ("Array", "return _js_instanceof_builtin(x, \"Array\")"),
         ("TypeError", "return _js_instanceof(x, _JsTypeError)"),
+        ("Map", "return _js_instanceof(x, _JsMap)"),
+        ("Date", "return _js_is_date(x)"),
     ] {
         let src = format!("const A = {name};\nexport const f = (x: any) => x instanceof A;\n");
         let (ids, got) = instance_line(&[("src/a.ts", &src)]);

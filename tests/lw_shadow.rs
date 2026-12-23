@@ -26,6 +26,7 @@ macro_rules! agrees {
 agrees!(undefined_param);
 agrees!(own_name);
 agrees!(alias_name);
+agrees!(alias_instance);
 agrees!(node_import);
 
 /// A `node:` import read any other way than called has no row: refused, never the builtin of its name

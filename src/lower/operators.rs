@@ -285,15 +285,6 @@ impl<'s> Lowerer<'s> {
             self.pm_used = true;
             return Py::boolean(format!("_js_p_is({})", value.code), ATOM);
         }
-        // J105-FM4: through a `const` alias these two are tested by name, not as their rows say (job LM
-        // keeps the bytes).
-        if name != builtin && matches!(builtin.as_str(), "Map" | "Date") {
-            let name = py_str(&builtin);
-            return Py::boolean(
-                format!("_js_instanceof_builtin({}, {name})", value.code),
-                ATOM,
-            );
-        }
         // The right operand is not lowered: nothing is proven of it but its name.
         let unread = Py::atom(String::new());
         let operands = [(&value, Some(&b.left)), (&unread, None)];
