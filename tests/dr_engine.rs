@@ -3,7 +3,9 @@
 //! case runs twice, as the runtime plans it and forced onto the engine, and both must answer as Node.
 mod dr_support;
 
-use dr_support::{case_lines, exec_cases, exec_cases_engine, expects_refused, lines_of, rt};
+use dr_support::{
+    case_lines, exec_cases, exec_cases_engine, expects_refused, lines_of, rt, rt_single,
+};
 
 const CORPUS: &str = include_str!("fixtures/dr/engine_core.json");
 const NODE: &str = include_str!("fixtures/dr/engine_core.node.jsonl");
@@ -134,7 +136,9 @@ print(len(m[0]))
 #[test]
 fn stack_is_capped_and_loud() {
     // DR4: past the cap the run refuses (uncatchable `crabpot:` TypeError), it never answers wrongly.
-    let out = rt(r#"
+    // J105-RTS: it sets `rt._JS_RE_STACK_CAP`, which only the inlined layout's engine reads.
+    let out = rt_single(
+        r#"
 rt._JS_RE_STACK_CAP = 600
 r = rt._js_regexp_new("(?:a|b)*c", "s")
 try:
@@ -144,7 +148,8 @@ except TypeError as error:
     print(str(error).startswith("crabpot:"), "backtracks" in str(error))
 rt._js_regexp_exec(r, "ab" * 20 + "c")
 print("small ok")
-"#)
+"#,
+    )
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     assert_eq!(out, "True True\nsmall ok\n");
 }
