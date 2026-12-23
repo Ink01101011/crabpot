@@ -171,3 +171,32 @@ fn other_constructors_keep_their_text() {
         assert!(!head(body), "{body}");
     }
 }
+
+/// Row 3: the pre-pass lowers a module under the plan the syntax expects, so its lowerings are the first pass's where
+/// the notes agree (events' `_events` table), and stops a guess that cannot be: the pass lowers under the plan the
+/// notes give either way. Whether a key is open or proven, a module compiles to the same text beside a module that
+/// says nothing, and a site only the settled facts reach is still found.
+#[test]
+fn the_plan_the_notes_give_decides() {
+    let table = "export function store() { return { at: Object.create(null) }; }\n";
+    // The key is a caller's: the table takes a symbol.
+    let open = format!("{table}export function put(s, k) {{ s[k] = 1; }}\n");
+    let code = emitted(&[("src/m.mjs", &open)]).remove(0);
+    assert!(code.contains("{\"at\": _js_ob_null_proto()}"), "{code}");
+    // The syntax leaves the key open, the facts prove it a string: the expected plan was wrong.
+    let proven = "export function store(): any { return { at: Object.create(null) }; }\n\
+        export function put(s: any, a: string[]): void { const k = a.join('.'); s[k] = 1; }\n";
+    let code = emitted(&[("src/m.ts", proven)]).remove(0);
+    let beside = emitted(&[("src/m.ts", proven), ("src/n.ts", "export const n = 1;\n")]).remove(0);
+    assert!(code.contains("_JsNullProto()"), "{code}");
+    assert_eq!(code, beside);
+    // A second module's site joins a guess that promotes something already.
+    let first = "export function f() { const o = {}; Object.defineProperty(o, 'h', { value: 1 }); return o; }\n";
+    let second = "export function g(n) { const p = {}; let i = 0; while (i < n) { i++; } \
+        if (i > 0) { Object.defineProperty(p, 'h', { value: i }); } return [p, { z: 1 }]; }\n";
+    let code = emitted(&[("src/a.mjs", first), ("src/b.mjs", second)]);
+    assert!(code[0].contains("o = _JsObj({})"), "{}", code[0]);
+    assert!(code[1].contains("p = _JsObj({})"), "{}", code[1]);
+    assert!(code[1].contains("{\"z\": 1}"), "{}", code[1]);
+    assert_eq!(code[1].matches("_JsObj(").count(), 1, "{}", code[1]);
+}

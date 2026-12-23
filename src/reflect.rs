@@ -282,6 +282,24 @@ pub fn plan<'a>(
     out
 }
 
+/// J105-G1CXd: the plan the syntax alone expects (`flows`), before anything is lowered: what `plan`
+/// answers when the lowering notes no reflective write and a computed-key write wherever the syntax
+/// leaves the key open. The pre-pass lowers under it (`lib.rs`), so that its lowerings are the first
+/// pass's when the notes agree (events, whose `_events` tables take a key of the caller).
+pub fn expected(flows: &BTreeMap<&str, Flow>) -> Plan {
+    let mut out = plan([], flows);
+    if !out.promote_all
+        && flows.values().any(|f| f.open_writes)
+        && !flows.values().any(|f| f.makes_symbols)
+    {
+        for (path, flow) in flows {
+            let tables = flow.tables.iter().map(|at| (path.to_string(), *at));
+            out.literals.extend(tables);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

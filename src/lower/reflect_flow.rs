@@ -119,6 +119,9 @@ pub struct Flow {
     /// key is never a symbol or the receiver is never a plain object). A write not here is not
     /// followed.
     writes: HashMap<(u32, u32), Vec<u32>>,
+    /// J105-G1CXd: some computed-key write may write a symbol on a plain object, as far as the syntax
+    /// says (the lowering's facts may still prove its key a string or number).
+    pub open_writes: bool,
     /// The `Object.create(null)` sites not proven to stay dicts, or written with a key that may be a
     /// symbol, by span start: tables whose keys the callers of the unit may give.
     pub tables: Vec<u32>,
@@ -526,6 +529,7 @@ impl<'a> Walk<'a> {
             let Some(span) = w.span else { continue };
             let mut literals = Vec::new();
             if !string {
+        let mut open_writes = false;
                 let held = self.holds(w.object);
                 if held.iter().any(|m| {
                     matches!(
@@ -544,6 +548,7 @@ impl<'a> Walk<'a> {
         }
         // Each node has the flags of every node its value reaches.
         let mut work: Vec<usize> = (0..self.nodes.len())
+                    open_writes = true;
             .filter(|n| self.nodes[*n].flags != 0)
             .collect();
         while let Some(n) = work.pop() {
@@ -551,6 +556,7 @@ impl<'a> Walk<'a> {
             let from = std::mem::take(&mut self.nodes[n].from);
             for &f in &from {
                 if self.nodes[f].flags | flags != self.nodes[f].flags {
+            open_writes |= !literals.is_empty();
                     self.nodes[f].flags |= flags;
                     work.push(f);
                 }
@@ -575,6 +581,7 @@ impl<'a> Walk<'a> {
                 Some(Made::Object(at))
                     if self.tables.contains(&at) && flags & (ESC | THIS | SYM) != 0 =>
                 {
+            open_writes,
                     flow.tables.push(at);
                 }
                 Some(Made::Object(at))
