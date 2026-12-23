@@ -514,6 +514,7 @@ impl Lowerer<'_> {
         let put = self.write_helper("_js_put", target.span().start);
         let (write, object, key) = match place(target) {
             Place::Static(m) if !m.optional => {
+                self.note_object_name(m.property.name.as_str()); // J105-LMF6
                 if matches!(strip(&m.object), Expression::ThisExpression(_)) {
                     // The declared-member check, as the statement makes it.
                     self.this_member(m.property.name.as_str(), m.span);
@@ -529,6 +530,7 @@ impl Lowerer<'_> {
                 }
             }
             Place::Computed(m) if !m.optional => {
+                self.note_computed_write(m); // J105-LMF6
                 let (write, o) = match self.typed_array(&m.object) {
                     Some(name) => ("_js_ta_put", self.local_py(&name)),
                     None => {

@@ -371,6 +371,7 @@ impl<'s> Lowerer<'s> {
                                     }
                                     if v.kind == VariableDeclarationKind::Const {
                                         self.module_consts.insert(id.name.to_string());
+                                        self.note_const_key(id.name.as_str(), init.as_ref()); // J105-LMF6
                                         // J105-FM4: `const O = Object` at module level (checked
                                         // unshadowed where it is used, `builtin_named`).
                                         if let Some(Expression::Identifier(b)) =

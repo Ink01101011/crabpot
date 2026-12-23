@@ -5,6 +5,7 @@ use super::*;
 impl<'s> Lowerer<'s> {
     /// J105-RF1 (`reflect.rs`): how a declaration binds each of its names.
     pub(super) fn note_decl_binds(&mut self, v: &VariableDeclaration<'_>) {
+        self.note_const_keys(v); // J105-LMF6
         for d in &v.declarations {
             match &d.id {
                 BindingPattern::BindingIdentifier(id) => {
@@ -30,15 +31,9 @@ impl<'s> Lowerer<'s> {
         // J105-LM7c: `o.toString = f`, `o['toString'] = f`.
         match &a.left {
             AssignmentTarget::StaticMemberExpression(m) => {
-                self.note_object_name(m.property.name.as_str(), Some(&a.right));
+                self.note_object_name(m.property.name.as_str());
             }
-            AssignmentTarget::ComputedMemberExpression(m) => {
-                if let Expression::StringLiteral(key) = strip(&m.expression)
-                    && let Some(key) = key.value.as_str()
-                {
-                    self.note_object_name(key, Some(&a.right));
-                }
-            }
+            AssignmentTarget::ComputedMemberExpression(m) => self.note_computed_write(m),
             _ => {}
         }
         // A symbol-keyed write `o[sym] = v` is a reflective write (rule P.2).
@@ -156,10 +151,7 @@ impl<'s> Lowerer<'s> {
         method: &str,
         c: &CallExpression<'_>,
     ) {
-        // J105-LM7c: `Object.defineProperty(o, 'toString', ...)`.
-        if method == "defineProperty" {
-            self.note_defined_name(c);
-        }
+        self.note_defining_call(method, c); // J105-LM7c, J105-LMF6
         let reflective = matches!(
             (object, method),
             (

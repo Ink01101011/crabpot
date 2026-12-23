@@ -1,0 +1,67 @@
+//! J105-LMF6: a call `r.m(...)` of a builtin method's name where the receiver has its own `m`
+//! (`src/lower/object_methods.rs`): what the own property holds, how its name is written, a class's accessor, and
+//! what a row says of its helper (`own_args`).
+//!
+//! Each `tests/fixtures/lmf6/<group>/<name>.ts` has a `probe()`; the `.node.txt` beside it is Node v26.13.0's
+//! answer, recorded once by running Node on the fixture (`runp.py --record` of the unit), never edited.
+mod b3_support;
+
+use std::path::Path;
+
+/// Every fixture of `group` answers as Node.
+fn agree(group: &str) {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/lmf6")
+        .join(group);
+    let mut paths: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "ts"))
+        .collect();
+    paths.sort();
+    assert!(!paths.is_empty(), "no fixture in {}", dir.display());
+    let mut wrong = Vec::new();
+    for path in paths {
+        let name = path.file_stem().unwrap().to_str().unwrap().to_string();
+        let src = std::fs::read_to_string(&path).unwrap();
+        let node = std::fs::read_to_string(path.with_extension("node.txt")).unwrap();
+        let file = format!("src/{name}.ts");
+        let run = std::panic::catch_unwind(|| {
+            b3_support::try_run(&format!("lmf6-{name}"), &[(&file, &src)], &name)
+        });
+        match run {
+            Ok(Ok(got)) if got.trim_end() == node.trim_end() => {}
+            Ok(Ok(got)) => wrong.push(format!("{name}: SILENT {got} where Node answers {node}")),
+            Ok(Err(e)) => wrong.push(format!("{name}: {}", e.lines().last().unwrap_or_default())),
+            Err(_) => wrong.push(format!("{name}: refused")),
+        }
+    }
+    assert!(wrong.is_empty(), "{group}:\n{}", wrong.join("\n"));
+}
+
+/// The own value decides, whatever it is written as.
+#[test]
+fn an_own_property_that_is_no_function_is_called_as_node_does() {
+    agree("not_a_function");
+}
+
+/// The name of an own property may be written by a constant key, a pattern's target or a builtin that defines it.
+#[test]
+fn an_own_property_named_by_a_constant_key_is_seen() {
+    agree("known_keys");
+}
+
+/// A binding that shadows the `const` a key names, or a key that never spells a method, declares nothing.
+#[test]
+fn a_key_that_names_no_method_declares_none() {
+    for write in [
+        "const K = 'size'; export function f(o: any): any { o[K] = 1; return o; }",
+        "export function f(o: any): any { for (let i = 0; i < 3; i++) o[i] = 'toString'; o[1 * 2] = 1; o[Symbol.iterator] = 1; return o; }",
+        "const K = 'toString'; export function f(o: any): any { const K = 'size'; o[K] = 1; return o; }",
+    ] {
+        let src =
+            format!("{write}\nexport function hex(r: any): any {{ return r.toString(16); }}\n");
+        let code = crabpot::compile(&src, "src/main.ts", &b3_support::options()).unwrap();
+        assert!(!code.contains("_js_call_member("), "{write}: {code}");
+    }
+}

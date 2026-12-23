@@ -12,12 +12,12 @@
 //! (`ModuleCtx::object_methods`), as a method a class declares is dispatched only then
 //! (`ModuleCtx::class_methods`). The lowering notes both sides, the names declared
 //! (`object_names`) and the names whose answer would depend on it (`object_asks`); a pass that
-//! finds a name in both lowers the unit again with it (`lib.rs`). A name written only through a
-//! key that is no literal (`o[k] = f`) is not seen.
+//! finds a name in both lowers the unit again with it (`lib.rs`). How a name is declared is
+//! `object_names.rs`'s; one written only through a key not known (`o[k] = f`) is not seen.
 
-use oxc_ast::ast::{Argument, CallExpression, Expression};
+use oxc_ast::ast::{Argument, Expression};
 
-use super::{Lowerer, Py, arg_count, callee_text, callee_text_opt, is_method_row, py_str, strip};
+use super::{Lowerer, Py, arg_count, callee_text, callee_text_opt, py_str, strip};
 
 /// Whether the builtin's lowering of `r.method(...)`, `count` arguments (`-1`: a spread) where its
 /// row takes `min` to `max`, answers a plain object's own `method` as JS does not.
@@ -29,24 +29,6 @@ fn loses(method: &str, count: i64, (min, max): (usize, usize)) -> bool {
         "has" | "delete" => !(0..=1).contains(&count),
         _ => usize::try_from(count).map_or(true, |count| !(min..=max).contains(&count)),
     }
-}
-
-/// Whether `e` is written as something that is never a function.
-fn never_function(e: &Expression<'_>) -> bool {
-    matches!(
-        strip(e),
-        Expression::NullLiteral(_)
-            | Expression::BooleanLiteral(_)
-            | Expression::NumericLiteral(_)
-            | Expression::StringLiteral(_)
-            | Expression::TemplateLiteral(_)
-            | Expression::ArrayExpression(_)
-            | Expression::ObjectExpression(_)
-            | Expression::RegExpLiteral(_)
-            | Expression::BinaryExpression(_)
-            | Expression::UnaryExpression(_)
-            | Expression::NewExpression(_)
-    )
 }
 
 /// `_js_dispatch(receiver, method, helper, args)` where the receiver may be an object without a prototype, whose
@@ -67,29 +49,6 @@ pub(super) fn dispatch_with_text(
 }
 
 impl Lowerer<'_> {
-    /// An object of this module has its own `name`, holding `value` (`None`: not known).
-    pub(super) fn note_object_name(&mut self, name: &str, value: Option<&Expression<'_>>) {
-        if (is_method_row(name) || matches!(name, "call" | "apply" | "bind"))
-            && !value.is_some_and(never_function)
-            && !self.object_names.contains(name)
-        {
-            self.object_names.insert(name.to_string());
-        }
-    }
-
-    /// `Object.defineProperty(o, 'name', ...)` declares `name` on an object.
-    pub(super) fn note_defined_name(&mut self, c: &CallExpression<'_>) {
-        if let Some(Expression::StringLiteral(key)) = c
-            .arguments
-            .get(1)
-            .and_then(|a| a.as_expression())
-            .map(strip)
-            && let Some(key) = key.value.as_str()
-        {
-            self.note_object_name(key, None);
-        }
-    }
-
     /// The callee of `receiver.method(...)` where an object may declare `method` itself and
     /// `builtin` (the builtin's call as a function of the arguments, given the receiver's name)
     /// would answer it wrongly; `None` where the builtin's own lowering stands.
