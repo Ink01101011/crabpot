@@ -233,7 +233,20 @@ fn every_list_fact_source_through_every_inline_sink_answers_as_node_or_is_refuse
 /// table above, so a new one must join it (and answer as Node or be refused for a holey array).
 #[test]
 fn the_rule_table_covers_every_named_list_sink() {
-    let lower = std::fs::read_to_string("src/lower.rs").unwrap();
+    // J105-LS: the lowering is src/lower.rs and its submodules src/lower/*.rs.
+    let mut paths = vec![std::path::PathBuf::from("src/lower.rs")];
+    let mut subs: Vec<_> = std::fs::read_dir("src/lower")
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "rs"))
+        .collect();
+    subs.sort();
+    paths.extend(subs);
+    let lower: String = paths
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut named = Vec::new();
     for owner in ["receiver", "object"] {
         let guard = format!("\" if {owner}.is_list");
