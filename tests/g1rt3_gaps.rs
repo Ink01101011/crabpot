@@ -58,3 +58,9 @@ fn a_regexp_getter_reads_its_receiver() {
 fn sort_keeps_what_its_comparator_pushed() {
     agree(&[fixture!("sort_pushes")]);
 }
+
+/// `a[o]` where `o.toString()` answers a symbol or a string; an own `toString` that is no function.
+#[test]
+fn an_object_as_a_key_may_be_a_symbol() {
+    agree(&[fixture!("object_keys")]);
+}

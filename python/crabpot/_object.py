@@ -812,7 +812,7 @@ def _js_ob_get(obj, key, receiver):
     """[[Get]] of `obj` (a `_JsObj` or a class instance with a side record, or any object for a
     symbol key) with a getter run as `receiver`'s: own, then `Object.prototype` (no symbol there)."""
     if type(key) is not _JsSymbol and type(key) is not str:
-        key = _js_str(key)
+        key = _js_ob_key(key)
     if isinstance(obj, _JsProxyBase):
         return obj._px_get(key, receiver)
     kind = type(obj)
@@ -875,7 +875,7 @@ def _js_ob_put(obj, key, value, receiver=None):
     key is added unless the object is not extensible. A plain `dict` meeting a symbol key follows
     rule R."""
     if type(key) is not _JsSymbol and type(key) is not str:
-        key = _js_str(key)
+        key = _js_ob_key(key)
     kind = type(obj)
     if kind is _JsObj:
         side = obj._js_side
@@ -1024,7 +1024,7 @@ def _js_ob_delete(obj, key):
     if type(obj) is _JsObj and (type(obj._js_side) is _JsObClassSide or _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj):
         _js_ob_locked(obj)
     if type(key) is not _JsSymbol and type(key) is not str:
-        key = _js_str(key)
+        key = _js_ob_key(key)
     kind = type(obj)
     if kind is _JsObj and obj._js_side is not None:
         side = obj._js_side
@@ -1601,7 +1601,7 @@ def _js_ob_build(*pairs):
                 prop.value = value
         else:
             if type(key) is not str:
-                key = _js_str(key)
+                key = _js_ob_key(key)
             if key not in obj and obj._js_side is not None:
                 obj._js_side.order.append(key)
             dict.__setitem__(obj, key, value)
@@ -2435,7 +2435,7 @@ def _js_ob_define_data(obj, key, value):
                 return _js_ob_define_property(
                     obj, key, {"value": value, "writable": True, "enumerable": True, "configurable": True}
                 )
-            key = _js_str(key)
+            key = _js_ob_key(key)
         if _JS_FROZEN and id(obj) in _JS_FROZEN:
             if key in obj:
                 raise _JsTypeError(f"Cannot redefine property: {key}")
@@ -2828,7 +2828,7 @@ def _js_ob_fn_get(fn, key):
     if holder is None:
         return _JS_OB_MISSING
     if type(key) is not str and type(key) is not _JsSymbol:
-        key = _js_str(key)
+        key = _js_ob_key(key)
     prop = _js_ob_own(holder, key)
     if prop is None:
         return _JS_OB_MISSING
@@ -2841,7 +2841,7 @@ def _js_ob_fn_put(fn, key, value):
     """`fn.key = value` (6.7, o48, o22): an expando, or a constructor's new `prototype`; `name` and
     `length` are read-only (V8's text names the function by its source)."""
     if type(key) is not str and type(key) is not _JsSymbol:
-        key = _js_str(key)
+        key = _js_ob_key(key)
     if key == "name" or key == "length":
         holder = _JS_FN_PROPS.get(fn)
         prop = None if holder is None else _js_ob_own(holder, key)

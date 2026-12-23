@@ -900,6 +900,9 @@ def _js_get(obj, key):
             if type(key) is _JsSymbol:
                 # A namespace's @@toStringTag (J105-RFX, mo1 r2_tag).
                 return "Module" if key is _JS_SYM_TO_STRING_TAG and type(obj) is _JsModuleNs else _JS_UNDEFINED
+            if type(key) is not int and type(key) is not float:
+                # J105-G1RT3: an object's ToPropertyKey may be a symbol.
+                return _js_get(obj, _js_helper("_js_ob_key")(key))
             key = _js_str(key)
         value = obj.get(key, _JS_UNDEFINED)
         if value is _JS_UNDEFINED and key in _JS_OBJECT_PROTO_NAMES and key not in obj:
@@ -919,6 +922,8 @@ def _js_get(obj, key):
             return _js_get_symbol(obj, key)
         index = _js_index_key(key)
         if index is None:
+            if type(key) is not str:
+                return _js_get(obj, _js_helper("_js_ob_key")(key))
             if key in _JS_STRING_METHODS:
                 raise _js_method_value(key)
             return _JS_UNDEFINED
@@ -934,6 +939,8 @@ def _js_get(obj, key):
         index = _js_index_key(key)
         if index is not None and 0 <= index < len(obj):
             return obj[index]
+        if index is None and type(key) is not str:
+            return _js_get(obj, _js_helper("_js_ob_key")(key))
         if key in ("index", "input") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
             return getattr(obj, key)
         if key in ("groups", "indices") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
@@ -994,7 +1001,7 @@ def _js_get(obj, key):
     if isinstance(obj, _JS_OBJECT_CLASS):
         if obj._js_side is not None:
             return _js_ob_get(obj, key, obj)
-        return _js_object_get(obj, key if isinstance(key, str) else _js_str(key))
+        return _js_object_get(obj, key) if isinstance(key, str) else _js_get(obj, _js_helper("_js_ob_key")(key))
     if type(obj) is _JsBuiltin:
         # J105-FM4 (FM1 spec 7.1): a builtin read as a value answers its face and its statics.
         return obj._js_read(key)
@@ -1187,7 +1194,10 @@ def _js_put(obj, key, value):
         _js_submodule("_object")
         _js_ob_put(obj, key, value)
         return
-    key = key if isinstance(key, str) else _js_str(key)
+    if not isinstance(key, str):
+        if type(key) is not int and type(key) is not float:
+            return _js_put(obj, _js_helper("_js_ob_key")(key), value)
+        key = _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
             raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
@@ -4071,9 +4081,13 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
-        if args and kind is dict and callable(own := receiver.get("toString")):
-            # J105-G6E
-            return _js_call_this(own, receiver, args)
+        if isinstance(receiver, dict) and "toString" in receiver:
+            own = receiver["toString"]
+            if not callable(own):
+                raise _JsTypeError("{" + "(intermediate value)" * len(receiver) + "}.toString is not a function")
+            if args and kind is dict:
+                # J105-G6E
+                return _js_call_this(own, receiver, args)
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 
