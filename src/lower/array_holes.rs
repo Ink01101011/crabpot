@@ -2,7 +2,7 @@
 //! `_js_ob_array_holes` (`_object.py`), the `_JsHoleyArray` that `new Array(n)` makes (ADLC B3 #27): a hole
 //! reads as `undefined`, `in` / `Object.keys` / `Object.hasOwn` leave it out, JSON writes `null`, and what
 //! tells a hole from `undefined` stops outside the subset at run time while one is left. As `new Array(n)`'s,
-//! the value carries no list fact of its own. A literal with a hole beside a spread element
+//! the value carries the list fact (a `_JsHoleyArray` is a `list`). A literal with a hole beside a spread element
 //! is refused (`array hole`).
 
 use oxc_ast::ast::ArrayExpression;
@@ -39,8 +39,12 @@ impl Lowerer<'_> {
         }
         let mut args = vec![py_str(&pattern)];
         args.extend(items);
+        // The list fact (`isinstance(v, list)`, which a `_JsHoleyArray` meets): every inline path for a list
+        // either tests `type(xs) is list` or is hole-correct (`array_holey`'s note), so a method row guarded
+        // on an array receiver is chosen as for any array.
         Py {
             pure: false,
+            is_list: true,
             ..Py::atom(format!("_js_ob_array_holes({})", args.join(", ")))
         }
     }

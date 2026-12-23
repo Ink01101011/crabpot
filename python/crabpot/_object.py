@@ -3310,7 +3310,6 @@ def _js_ob_array_holes(pattern, *values):
     """The array literal whose slots `pattern` spells (`"1"` a hole, `"0"` the next of `values`)."""
     out = _JS_HOLEY_CLASS()
     marks = _js_b_bytearray(len(pattern))
-    it = iter(values)
     holes = 0
     for k, c in enumerate(pattern):
         if c == "1":
@@ -3318,7 +3317,7 @@ def _js_ob_array_holes(pattern, *values):
             marks[k] = 1
             holes += 1
         else:
-            out.append(next(it))
+            out.append(values[k - holes])
     out._js_holes = holes
     out._js_hole_at = marks
     return out

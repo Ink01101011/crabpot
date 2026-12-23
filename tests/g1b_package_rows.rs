@@ -158,6 +158,9 @@ fn array_literal_holes() {
         fixture!("r3_write_index", "ts"),
         fixture!("r3_set_from_holes", "ts"),
         fixture!("r3_nested_holes", "ts"),
+        fixture!("r3_some_holes", "ts"),
+        fixture!("r3_filter_holes", "ts"),
+        fixture!("r3_find_blind", "ts"),
     ]);
     loud(&[
         fixture!("r3_for_each_loud", "ts"),
