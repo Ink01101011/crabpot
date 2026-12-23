@@ -260,3 +260,24 @@ fn mapped_arguments() {
         "the arguments object of a sloppy function that assigns a parameter (mapped arguments)",
     );
 }
+
+/// J105-G1X (G1R M1): the stand-in `Object.getPrototypeOf` answers for a builtin's values (`=== Array.prototype`)
+/// reads as that prototype does (`_rare.py` `_js_member_stand_in`): `slice`, `splice` and `push` are the very
+/// values `Array.prototype.m` reads as, `typeof` of any listed method is "function", `length` is 0 and a key Node
+/// does not find is `undefined`; any other member Node finds stops loudly. At 9319c5da d07 read `undefined` for
+/// `splice` / `slice` (SILENT), and so did the String, Map, Number and `length` neighbours.
+#[test]
+fn builtin_prototype_stand_in() {
+    agree(&[
+        fixture!("g1x_array_proto_getprototypeof_d07", "ts"),
+        fixture!("g1x_proto_stand_in_values_d14", "ts"),
+        fixture!("g1x_string_proto_stand_in_d16", "ts"),
+        fixture!("g1x_map_proto_stand_in_d17", "ts"),
+        fixture!("g1x_number_bool_proto_stand_in_d18", "ts"),
+        fixture!("g1x_array_proto_stand_in_length_d19", "ts"),
+    ]);
+    loud(&[
+        fixture!("g1x_proto_stand_in_other_method_value_d15", "ts"),
+        fixture!("g1x_array_proto_stand_in_inherited_d20", "ts"),
+    ]);
+}

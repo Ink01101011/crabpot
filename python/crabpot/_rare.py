@@ -9,9 +9,13 @@ from .runtime import (  # noqa: F401
     _JS_FROZEN,
     _JS_GENERATOR_TYPE,
     _JS_HOLEY_CLASS,
+    _JS_MAP_METHODS,
+    _JS_NUMBER_METHODS,
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTOTYPE,
     _JS_OBJECT_PROTO_NAMES,
+    _JS_REGEXP_METHODS,
+    _JS_SET_METHODS,
     _JS_STRING_METHODS,
     _JS_UNDEFINED,
     _JS_VIEW_KINDS,
@@ -25,6 +29,7 @@ from .runtime import (  # noqa: F401
     _JsNullProto,
     _JsObj,
     _JsProtoMethod,
+    _JsPrototype,
     _JsSet,
     _JsSymbol,
     _JsTimeBase,
@@ -48,6 +53,7 @@ from .runtime import (  # noqa: F401
     _js_from_units,
     _js_frozen_array,
     _js_get,
+    _js_helper,
     _js_importlib,
     _js_is_number,
     _js_is_primitive,
@@ -111,6 +117,8 @@ __all__ = [
     "_js_weak_set_new",
     "_js_arguments_at",
     "_js_typeof_get",
+    "_js_member_stand_in_methods",
+    "_js_member_stand_in",
     "_js_typeof_opt_get",
     "_js_m_fill",
     "_js_m_trimStart",
@@ -476,10 +484,42 @@ def _js_typeof_get(obj, key):
         elif isinstance(obj, list):
             if key in _JS_ARRAY_METHODS:
                 return "function"
+        elif type(obj) is _JsPrototype and key in _js_member_stand_in_methods.get(obj.name, ()):
+            # J105-G1X (G1R M1): a method of a builtin's prototype stand-in.
+            return "function"
         elif obj is not None and obj is not _JS_UNDEFINED and key in _js_methods_of(obj):
             if not isinstance(obj, dict):
                 return "function"
     return _js_typeof(_js_get(obj, key))
+
+
+# J105-G1X (G1R M1): the methods each builtin prototype stand-in has (Node finds every one).
+_js_member_stand_in_methods: _Final = {
+    "Array.prototype": _JS_ARRAY_METHODS,
+    "String.prototype": _JS_STRING_METHODS,
+    "Number.prototype": _JS_NUMBER_METHODS,
+    "Boolean.prototype": _JS_OBJECT_PROTO_NAMES,
+    "Map.prototype": _JS_MAP_METHODS,
+    "Set.prototype": _JS_SET_METHODS,
+    "RegExp.prototype": _JS_REGEXP_METHODS,
+}
+
+
+def _js_member_stand_in(proto, key):
+    """J105-G1X (G1R M1): `p.key` of a builtin's prototype stand-in (`Object.getPrototypeOf([])`,
+    `=== Array.prototype`): `Array.prototype`'s methods that are values (`slice`, `splice`, `push`)
+    are the very values `Array.prototype.m` reads as; `Array.prototype.length` and `String.prototype.length`
+    are 0. A key Node finds there (any other method,
+    `constructor`, `length`, a symbol) stops loudly; any other key is `undefined`, as in Node. A
+    stand-in whose members are not listed stops for every key."""
+    methods = _js_member_stand_in_methods.get(proto.name)
+    if proto.name == "Array.prototype" and key in ("slice", "splice", "push"):
+        return _js_helper("_js_ob_array_method")(key)
+    if key == "length" and proto.name in ("Array.prototype", "String.prototype"):
+        return 0
+    if methods is None or not isinstance(key, str) or key in methods or key in ("constructor", "length"):
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of {proto.name} is outside the subset")
+    return _JS_UNDEFINED
 
 
 def _js_typeof_opt_get(obj, key):

@@ -1004,6 +1004,11 @@ def _js_get(obj, key):
         if key == "constructor":
             return _JS_V_OBJECT
         return _js_inherited_read(key)
+    if type(obj) is _JsPrototype and obj is not _JS_OBJECT_PROTOTYPE:
+        # J105-G1X (G1R M1): a builtin's prototype stand-in (`Object.getPrototypeOf([])`) reads as
+        # `Array.prototype.<key>` does, or stops loudly (`_rare.py`).
+        _js_submodule("_rare")
+        return _js_member_stand_in(obj, key)
     if obj is _JS_FUNCTION_PROTOTYPE and key == "toString":
         # J105-RF2 (7.2): `Function.prototype.toString` read off the prototype value.
         _js_submodule("_object")
