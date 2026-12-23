@@ -46,16 +46,24 @@ impl<'s> Lowerer<'s> {
         matches!((strip(e), &self.fast), (Expression::Identifier(id), Some(fast)) if id.name == fast.var.as_str())
     }
 
-    /// J90-P3: `e` may be evaluated twice: a local name, or a literal index into one (a read
-    /// of a list or a dict element runs no code).
-    pub(super) fn twice_safe(&self, e: &Expression<'_>) -> bool {
+    /// J90-P3: `e` (lowered to `code`) as a test reads it first and as it reads it again: a local
+    /// name twice; J105-LMF2: a literal index into one, bound at its first read (a getter or a
+    /// proxy may answer it, once). `None` for anything else, and where `:=` cannot stand.
+    pub(super) fn read_once(&mut self, e: &Expression<'_>, code: &str) -> Option<(String, String)> {
         match strip(e) {
-            Expression::Identifier(id) => self.is_scoped(id.name.as_str()),
-            Expression::ComputedMemberExpression(m) => {
-                matches!(strip(&m.object), Expression::Identifier(id) if self.is_scoped(id.name.as_str()))
-                    && matches!(strip(&m.expression), Expression::NumericLiteral(_))
+            Expression::Identifier(id) if self.is_scoped(id.name.as_str()) => {
+                Some((code.to_string(), code.to_string()))
             }
-            _ => false,
+            Expression::ComputedMemberExpression(m)
+                if matches!(strip(&m.object), Expression::Identifier(id) if self.is_scoped(id.name.as_str()))
+                    && matches!(strip(&m.expression), Expression::NumericLiteral(_))
+                    && self.no_walrus == 0
+                    && self.in_callback == 0 =>
+            {
+                let name = self.bound_item();
+                Some((format!("{name} := {code}"), name))
+            }
+            _ => None,
         }
     }
 

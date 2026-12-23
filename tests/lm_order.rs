@@ -37,6 +37,15 @@ fn an_includes_evaluates_the_array_before_the_argument() {
     );
 }
 
+#[test]
+fn a_fused_phrase_evaluates_each_operand_once_and_in_order() {
+    answers_as_node(
+        "lm_order_phrases",
+        include_str!("fixtures/lm_order/phrases.ts"),
+        include_str!("fixtures/lm_order/phrases.node.txt"),
+    );
+}
+
 /// The Python of `stmt` in a function of an unproven `r` and a function `g`.
 fn body(stmt: &str) -> String {
     let src = format!(
@@ -114,5 +123,18 @@ fn a_default_parameter_is_not_dropped() {
             error.contains("unsupported default parameter in a callback"),
             "{error}"
         );
+    }
+}
+
+/// The sleep's buffer length is written as a literal that holds an Int32: any other is evaluated.
+#[test]
+fn a_sleep_reads_the_length_of_its_buffer() {
+    let sleep = |n: &str| {
+        let args = format!("new Int32Array(new SharedArrayBuffer({n})), 0, 0, 1");
+        compile(&format!("Atomics.wait({args})"), &[])
+    };
+    assert!(sleep("8").unwrap().0.contains("_js_sleep_ms(1)"));
+    for n in ["0", "3", "x()", ""] {
+        assert!(sleep(n).unwrap_err().contains("fresh buffer"), "{n}");
     }
 }

@@ -1340,6 +1340,10 @@ its core rows answer:
   `method.every` / `.some` / `.map` / `.filter` (`every_test` also `number.isInteger`), the wrap of a float sum
   asks `method.reduce`. The site claims the row's `returns`. The forms' own helpers (`_js_sort_*`,
   `_js_sorted_keys`, `_js_every_*`, `_js_bounded*`) stay in code: no guard of section 3 says a callback's shape.
+- J105-LMF2: a fused phrase reads each operand once, in JS's order, and drops no parameter form. A default makes
+  `every_test` and the `Object.entries` alias not fuse; `new Array(n).fill(v)` is fused where `v` is quiet or `n` is
+  written as a length (Node's RangeError comes before `v`); an element read under `Number.isInteger` is bound by
+  `:=`; the sleep's buffer length is a literal. A sort key's getter is still assumed to have no effect (J90-P).
 
 ### 7.3 Refusal strings
 
