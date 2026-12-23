@@ -3,19 +3,20 @@
 //! quiet (evaluating it runs no code and cannot throw), or where the binding it reads is fixed
 //! (nothing the other operands run can change it). Neither: the site is written the general way.
 
+use super::inline::Push;
 use super::*;
 
-/// Evaluating `py` runs no code and cannot throw: a pure expression, or names and literals and the
-/// arrays and plain objects written of them (`quiet_text`).
-pub(super) fn quiet(py: &Py) -> bool {
+/// Evaluating `py` runs no code and cannot throw, its names bound: a pure expression, or names and literals and
+/// the arrays and plain objects written of them (`quiet_text`).
+fn quiet(py: &Py) -> bool {
     py.pure || quiet_text(&py.code)
 }
 
 /// `code` holds only names, literals, displays of them (`[a, 1]`, `{"k": [b]}`), comparisons and
 /// `+ - *` of two (written bare for proven operands only), and `len(<name>)` / `ord(<name>)` (a proven
 /// array or string, a proven code point): no other call, no member read, index, operator or formatted
-/// string. A name in its temporal dead zone is a call
-/// (`_js_tdz_read`), so reading one of these names cannot throw.
+/// string. A name that may be in its temporal dead zone reads the same
+/// (one that must be is a call, `_js_tdz`): a site asks `Lowerer::settled` too.
 pub(super) fn quiet_text(code: &str) -> bool {
     let bytes = code.as_bytes();
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
@@ -104,41 +105,21 @@ impl Lowerer<'_> {
                 | Expression::NumericLiteral(_)
                 | Expression::BooleanLiteral(_)
                 | Expression::NullLiteral(_) => true,
-                Expression::Identifier(id) => self.fixed_name(id.name.as_str()),
+                Expression::Identifier(id) => self.fixed_name(id.name.as_str()) && self.settled(e),
                 _ => false,
             }
     }
 
-    /// J105-LMF2b: `e` is a name read before its `let` / `const` / class declaration, directly (no
-    /// function made in between, which may run later): its dead zone, Node's ReferenceError.
-    fn dead(&self, e: &Expression<'_>) -> Option<String> {
-        let Expression::Identifier(id) = strip(e) else {
-            return None;
-        };
-        let (name, pos) = (id.name.as_str(), id.span.start);
-        let at = self.scope_of(name, pos)?;
-        let vars = self.scope_vars.get(at)?;
-        if vars.iter().any(|v| v == name) {
-            return None;
-        }
-        let site = DeclSite::resolve(self.scope_all_sites.get(at)?.get(name)?, pos)?;
-        let made_between = self.def_frames.iter().any(|f| at < f.scope)
-            || self
-                .lambda_caps
-                .iter()
-                .zip(&self.lambda_start)
-                .any(|((opened, _), start)| start.is_some() && at < *opened);
-        (pos < site.at && !made_between).then(|| name.to_string())
+    /// The operand `e`, lowered to `py`, is quiet here: `quiet`, and no name it reads may be in its dead zone.
+    pub(super) fn quiet_here(&self, e: Option<&Expression<'_>>, py: &Py) -> bool {
+        quiet(py) && e.is_some_and(|e| self.settled(e))
     }
 
-    /// The items `args` of a `push`, lowered to `items`: one read in its dead zone throws before the
-    /// array is tested, so it is written as the throw (which is not quiet).
-    pub(super) fn throw_dead(&self, args: &[Argument<'_>], items: &mut [Py]) {
-        for (arg, item) in args.iter().zip(items) {
-            if let Some(name) = arg.as_expression().and_then(|e| self.dead(e)) {
-                *item = Py::atom(format!("_js_tdz({})", py_str(&name)));
-            }
-        }
+    /// Every argument of a call is (`quiet_here`).
+    pub(super) fn quiet_args(&self, args: &[Argument<'_>], items: &[Py]) -> bool {
+        args.iter()
+            .zip(items)
+            .all(|(arg, py)| self.quiet_here(arg.as_expression(), py))
     }
 
     /// Nothing assigns the binding `name` after its declaration.
@@ -147,16 +128,26 @@ impl Lowerer<'_> {
             .is_some_and(|key| self.narrowable_key(&key))
     }
 
-    /// The receiver `x` of the statement `x.push(...)`, a name nothing assigns: the item may be
-    /// evaluated, and bound, before the statement reads `x` again.
-    pub(super) fn push_to_fixed(&self, e: &Expression<'_>) -> bool {
+    /// What the guarded store of the statement `x.push(item)` must know (`Push`): `x` is a name nothing assigns, so
+    /// the item may be evaluated, and bound, before the statement reads `x` again; the item's names are bound.
+    pub(super) fn push_of(&self, e: &Expression<'_>) -> Push {
         let Expression::CallExpression(c) = strip(e) else {
-            return false;
+            return Push::default();
         };
         let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
-            return false;
+            return Push::default();
         };
-        matches!(strip(&m.object), Expression::Identifier(id) if self.fixed_name(id.name.as_str()))
+        if m.property.name != "push" {
+            return Push::default();
+        }
+        Push {
+            fixed: matches!(strip(&m.object), Expression::Identifier(id) if self.fixed_name(id.name.as_str()))
+                && self.settled(&m.object),
+            settled: c
+                .arguments
+                .iter()
+                .all(|a| a.as_expression().is_some_and(|e| self.settled(e))),
+        }
     }
 
     /// A new name for a value a statement binds before it writes its fast form.

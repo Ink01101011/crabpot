@@ -927,6 +927,7 @@ impl<'s> Lowerer<'s> {
                 if !self.is_scoped(name)
                     && let Some(sig) = self.sigs.get(name).cloned()
                 {
+                    self.note_early_read(name, id.span.start);
                     return self.module_call(name, &sig, c);
                 }
                 // J91-3 (#341): a direct call of a local function (`Seal::Call`).
@@ -2325,7 +2326,9 @@ impl<'s> Lowerer<'s> {
             || self.catch_param(name).is_some()
             || self.self_name(name).is_some();
         let class: Option<String> = if let Some(py) = self.classes.get(name).filter(|_| !shadowed) {
-            Some(py.clone())
+            let py = py.clone();
+            self.note_early_read(name, id.span.start);
+            Some(py)
         } else if !self.names_global(name) {
             None
         } else {

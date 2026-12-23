@@ -994,7 +994,7 @@ impl<'s> Lowerer<'s> {
                 let value = self.store_expr(&a.right);
                 let helper = self.write_helper("_js_put", a.span.start);
                 let code = format!("{helper}({}, {}, {})", object.code, key.code, value.code);
-                match self.hot_stmt(&code, &p, since, false) {
+                match self.hot_stmt(&code, &p, since, Default::default()) {
                     Some(lines) => out.extend(lines),
                     None => out.push(format!("{p}{code}")),
                 }
@@ -1085,7 +1085,7 @@ impl<'s> Lowerer<'s> {
         // J105-SCX (SCR M4): a write in the shadowing declaration's dead zone is Node's
         // ReferenceError once JS puts the value (after evaluating it), or reads the binding (a
         // compound assignment, an update, before): `_JS_TDZ[name]` raises it on either.
-        if self.shadow_tdz(name, index, span) {
+        if self.shadow_tdz(name, index, span) || self.dead_local(name, index, span.start) {
             return Py::atom(tdz_target(name));
         }
         // J105-SCX (SCR M3): JS throws if its clause has not run, after evaluating the value.

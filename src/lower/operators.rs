@@ -337,6 +337,9 @@ impl<'s> Lowerer<'s> {
         let value = self.expr(&b.left);
         // J86: a compiled class. J90-P7: through `_js_instanceof`, which mypyc compiles as the builtin.
         if let Some(class) = self.compiled_class(&b.right) {
+            if let Expression::Identifier(id) = strip(&b.right) {
+                self.note_early_read(id.name.as_str(), id.span.start);
+            }
             return Py::boolean(format!("_js_instanceof({}, {class})", value.code), ATOM);
         }
         let Expression::Identifier(id) = strip(&b.right) else {
@@ -1011,7 +1014,9 @@ impl<'s> Lowerer<'s> {
                 } else {
                     "unary+"
                 };
-                let value = self.expr(&u.argument);
+                let mut value = self.expr(&u.argument);
+                // J105-LMX1: a row may drop a pure operand; a name that may be in its dead zone throws.
+                value.pure &= self.settled(&u.argument);
                 match self.pick_op(op, &[(&value, Some(&u.argument))], u.span) {
                     rows::OpPick::None => {
                         let construct = format!("operator {}", u.operator.as_str());

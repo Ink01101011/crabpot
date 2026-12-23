@@ -1034,6 +1034,7 @@ impl<'s> Lowerer<'s> {
                 }
             } else {
                 self.collect_decl_end = v.span.end;
+                self.collect_value = (v.span.end, body.span().start);
                 for d in &v.declarations {
                     self.declare_pattern(
                         &d.id,
@@ -1042,6 +1043,7 @@ impl<'s> Lowerer<'s> {
                         all,
                     );
                 }
+                self.collect_value = (0, 0);
             }
         }
         self.collect_nested(body, stack, all);
@@ -1072,6 +1074,7 @@ impl<'s> Lowerer<'s> {
                     self.note_local_class_methods(c);
                 }
                 for d in &v.declarations {
+                    self.collect_value = value_range(d);
                     self.declare_pattern(
                         &d.id,
                         v.kind == VariableDeclarationKind::Const,
@@ -1079,6 +1082,7 @@ impl<'s> Lowerer<'s> {
                         all,
                     );
                 }
+                self.collect_value = (0, 0);
             }
             Statement::BlockStatement(b) => self.collect_block(&b.body, stack, all),
             Statement::IfStatement(i) => {
@@ -1111,6 +1115,7 @@ impl<'s> Lowerer<'s> {
                 } else if let Some(ForStatementInit::VariableDeclaration(v)) = &f.init {
                     self.collect_decl_end = v.span.end;
                     for d in &v.declarations {
+                        self.collect_value = value_range(d);
                         self.declare_pattern(
                             &d.id,
                             v.kind == VariableDeclarationKind::Const,
@@ -1118,6 +1123,7 @@ impl<'s> Lowerer<'s> {
                             all,
                         );
                     }
+                    self.collect_value = (0, 0);
                 }
                 self.collect_nested(&f.body, stack, all);
                 stack.pop();
@@ -1182,6 +1188,7 @@ impl<'s> Lowerer<'s> {
                     self.local_classes.insert(c.span.start);
                     self.note_local_class_methods(c);
                     self.collect_decl_end = c.span.end;
+                    self.collect_value = (0, 0);
                     self.declare_ident(id, true, stack, all);
                 }
             }
@@ -1496,6 +1503,7 @@ impl<'s> Lowerer<'s> {
                 block,
                 in_loop: self.collect_loops > 0,
                 at: id.span.start,
+                value: self.collect_value,
             });
         stack
             .last_mut()
@@ -1559,8 +1567,8 @@ impl<'s> Lowerer<'s> {
                     frame.reads.insert(name.to_string());
                 }
             }
-            // J105-SC1: a shadowing binding read in its TDZ.
-            if self.shadow_tdz(name, at, span) {
+            // J105-SC1: a shadowing binding read in its TDZ. J105-LMX1: any other.
+            if self.shadow_tdz(name, at, span) || self.dead_local(name, at, span.start) {
                 return Py::atom(format!("_js_tdz({})", py_str(name)));
             }
             // J105-SCX (SCR M3): a read in another clause of the `switch` whose body declares it.
@@ -1612,7 +1620,7 @@ impl<'s> Lowerer<'s> {
             return self.node_import_value(&module, &export, span);
         }
         if self.globals.contains_key(name) {
-            self.note_alias_read(name, span.start);
+            self.note_early_read(name, span.start);
             return self.global_read(name, span, true);
         }
         // J86: `undefined` and the two non-finite number globals. J105-LM1 (M02): their rows.
@@ -2078,6 +2086,13 @@ pub(super) fn statement_vars<'b, 'a>(
 }
 
 /// ADLC B3 (#27), R2.13: every name a binding pattern binds.
+/// The source range of a declarator's value (`DeclSite::value`).
+fn value_range(d: &VariableDeclarator<'_>) -> (u32, u32) {
+    d.init
+        .as_ref()
+        .map_or((0, 0), |init| (init.span().start, init.span().end))
+}
+
 pub(super) fn binding_names(pattern: &BindingPattern<'_>, out: &mut Vec<String>) {
     match pattern {
         BindingPattern::BindingIdentifier(id) => out.push(id.name.to_string()),

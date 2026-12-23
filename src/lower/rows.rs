@@ -22,8 +22,8 @@ use oxc_span::Span;
 
 use super::object_methods::dispatch_with_text;
 use super::{
-    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, js_num, len_idx, py_str, quiet,
-    ret_of, returned, row_ret, strip,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, js_num, len_idx, py_str, ret_of,
+    returned, row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
@@ -475,11 +475,6 @@ impl Lowerer<'_> {
         if !d.has_fast_forms(method) || receiver.top || args.iter().any(|a| a.top) {
             return None;
         }
-        let mut args = args.to_vec();
-        if method == "push" {
-            self.throw_dead(call.args, &mut args);
-        }
-        let args = args.as_slice();
         let args_sites = call.args.iter().zip(args).map(|(arg, py)| {
             let literal = arg.as_expression().and_then(literal);
             let kind = literal.as_ref().map_or(V_ALL, |(kind, _)| kind.values());
@@ -523,7 +518,7 @@ impl Lowerer<'_> {
             // first: they are quiet, or bound before the statement (`bound_before`).
             Need::PureReceiver => {
                 r.pure
-                    && (args.iter().all(quiet)
+                    && (self.quiet_args(call.args, args)
                         || !self.scopes.is_empty()
                             && call.receiver.is_some_and(|e| self.fixed(e, r)))
             }
@@ -533,7 +528,8 @@ impl Lowerer<'_> {
             Need::EitherPure => args.first().is_some_and(|a| {
                 let fixed = |e: Option<&Expression<'_>>, py| e.is_some_and(|e| self.fixed(e, py));
                 (r.pure || a.pure)
-                    && (quiet(r) && quiet(a)
+                    && (self.quiet_here(call.receiver, r)
+                        && self.quiet_here(call.args.first().and_then(|a| a.as_expression()), a)
                         || fixed(call.receiver, r)
                         || fixed(call.args.first().and_then(|a| a.as_expression()), a))
             }),
@@ -674,7 +670,7 @@ impl Lowerer<'_> {
             Emit::Template => {
                 let r = receiver.as_ref().expect("a template's row has a receiver");
                 if dictionary::template::find(py).is_some_and(|t| t.need == Need::PureReceiver)
-                    && !args.iter().all(quiet)
+                    && !self.quiet_args(call.args, &args)
                 {
                     args = self.bound_before(args);
                 }
