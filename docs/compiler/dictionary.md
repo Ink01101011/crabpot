@@ -360,7 +360,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   or a builtin iterator, which the runtime answers as a list; `match` is `null` or an array, and the
   row's cases must show one of each. A `program` that ends in `result = <phrase>;`, the phrase a site
   that chose the row, is a case of the phrase too, and a `{"type": <t>}` property says the kind. A
-  `position = "statement"` row needs no such case: its answer is discarded.
+  `position = "statement"` row has no such case, as its answer is discarded: it says `"any"`.
 - **X1 — numeric literal as `py`.** `py` may be a decimal or float literal (`"9007199254740991"`,
   `"3.141592653589793"`, `"-1"`) for a constant with `emit = "value"`: the site is the literal itself,
   no helper, no runtime bytes. Allowed only with `returns = "number"` (the site is a proven double:

@@ -2191,16 +2191,13 @@ pub fn verify_row_with(
             let reason = "returns = \"match\": no case answers null, or none a match".to_string();
             fail(&mut outcome, "-", reason);
         }
-        // A statement's answer is discarded: no site reads its `returns`.
-        if row.returns_checked()
-            && kinds_checked == 0
-            && row.guard.position() != Some(Position::Statement)
-        {
+        // A statement's answer is discarded, so its row has nothing to claim but `any`.
+        if row.returns_checked() && kinds_checked == 0 {
             fail(
                 &mut outcome,
                 "-",
                 format!(
-                    "returns = {:?}: no case's answer shows the kind (a case that is the row's own phrase, or a program that ends in `result = <phrase>;`)",
+                    "returns = {:?}: no case's answer shows the kind (a case that is the row's own phrase, or a program that ends in `result = <phrase>;`); a row of statements says \"any\"",
                     row.returns_name()
                 ),
             );

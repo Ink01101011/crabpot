@@ -25,7 +25,7 @@ js       = "parseInt"
 when     = { position = "statement" }
 py       = "_js_parse_int"
 arity    = [1, 2]
-returns  = "number"
+returns  = "any"
 node     = "26.13.0"
 proof    = "proofs/f.parseInt.statement.jsonl"
 status   = "verified"
