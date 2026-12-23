@@ -108,7 +108,7 @@ if [ $DRY -eq 1 ]; then
   echo "     $SHIM/cargo: the g3self / g8self compiler (crabpot)"
   echo "  5. gates (each under timeout -k 30, PID in $PIDS, line in $G/summary.txt, sentinel $G/done):"
   for g in "${GATES[@]}"; do IFS='|' read -r n lim cmd <<<"$g"; echo "       $n  ${lim}s  $cmd"; done
-  echo "  6. restore the tracked files, delete the generated sidecars, git worktree remove $WT (no --force)"
+  echo "  6. restore the tracked files, delete the files we generated, git worktree remove $WT (no --force)"
   echo "  7. verdict: trial_verdict.py --expected bantamkit-expected.toml --gates $G (exit 0 green, 1 red)"
   exit 0
 fi
@@ -156,7 +156,8 @@ touch "$G/done"
 step "restore and remove the worktree"
 [ -n "$OVERLAY" ] && git apply -R "$OVERLAY"
 git restore --worktree --source=HEAD -- . 2>/dev/null
-find "$GEN" -name '*.crabpot-src.json' -delete
+# The worktree was fresh, so what is untracked under $GEN is what we wrote: the sidecars and the new submodules.
+git ls-files -z --others --exclude-standard -- "$GEN" | xargs -0 rm -f --
 LEFT=$(git status --porcelain --untracked-files=all)
 cd "$ROOT" || exit 2
 if [ -z "$LEFT" ] && git -C "$CLONE" worktree remove "$WT"; then echo "worktree removed (no --force)"
