@@ -61,6 +61,7 @@ from .runtime import (  # noqa: F401
     _js_dispatch,
     _js_div,
     _js_double_out,
+    _js_cat,
     _js_from_units,
     _js_frozen_array,
     _js_get,
@@ -142,6 +143,7 @@ __all__ = [
     "_js_member_stand_in",
     "_js_member_extra",
     "_js_member_arity",
+    "_js_member_missing",
     "_js_member_user",
     "_js_typeof_opt_get",
     "_js_m_fill",
@@ -381,15 +383,18 @@ def _js_fn_bind(fn, text, *args):
 
 def _js_instanceof_builtin(value, name) -> bool:
     """J105-FM4 (FM1 spec 7.3): `value instanceof <name>`, `name` an unshadowed builtin
-    constructor. A primitive is no instance; `Object` is every object but a null-prototype one;
-    `Function` every function."""
+    constructor. A primitive is no instance; `Object` is every object whose prototype chain ends at
+    `Object.prototype`, not at null; `Function` every function."""
     if name == "Object":
-        return not (
-            _js_is_primitive(value)
-            or type(value) is _JsSymbol
-            or type(value) is _JsNullProto
-            or value is _JS_OBJECT_PROTOTYPE
-        )
+        end = value
+        while type(end) is _JsObj:
+            end = end._js_proto
+        kind = type(end)
+        if kind is dict or kind is list or end is _JS_OBJECT_PROTOTYPE:
+            return value is not _JS_OBJECT_PROTOTYPE
+        if isinstance(end, _JsProxyBase):
+            return _js_helper("_js_ob_chain_ends_at_object")(end)
+        return not (_js_is_primitive(end) or kind is _JsSymbol or kind is _JsNullProto)
     if name == "Function":
         return _js_typeof(value) == "function"
     if _js_is_primitive(value) or type(value) is _JsSymbol:
@@ -688,6 +693,24 @@ def _js_member_arity(builtin):
     return max(_js_b_sum(1 for p in params if p.kind in positional) - 1, 0)
 
 
+def _js_member_missing(receiver, builtin, passed):
+    """The `undefined`s for the parameters the helper `builtin` requires past the `passed` arguments of a call
+    (`new Map().get()`); a missing callback is V8's TypeError, thrown even where nothing would call it."""
+    code = getattr(builtin, "__code__", None)
+    if code is not None:
+        names = code.co_varnames[1 : code.co_argcount - len(builtin.__defaults__ or ())]
+    else:
+        import inspect
+
+        params = inspect.signature(builtin).parameters.values()
+        names = [p.name for p in params if p.default is p.empty and p.kind is not p.VAR_POSITIONAL][1:]
+    names = names[passed:]
+    each = (list, _JsMap, _JsSet) if builtin.__name__ == "_js_m_forEach" else list
+    if "callback" in names and isinstance(receiver, each):
+        raise _JsTypeError("undefined is not a function")
+    return [_JS_UNDEFINED] * len(names)
+
+
 def _js_member_user(receiver, name):
     """J105-G6E: the function `receiver.name` is when the program itself put it there: on a plain object, on a class
     instance whose class has no method of the name, along a prototype chain, on a function or behind a proxy; else
@@ -785,11 +808,9 @@ def _js_m_concat(receiver, *items):
             return _js_concat_holey(receiver, items)
         out = list(receiver)
     elif isinstance(receiver, str):
-        if not items:
-            return receiver
-        return receiver + "".join(
-            item if type(item) is str else _js_to_string(item) for item in items
-        )
+        for item in items:
+            receiver = _js_cat(receiver, item if type(item) is str else _js_to_string(item))
+        return receiver
     elif receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'concat')")
     else:

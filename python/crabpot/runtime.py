@@ -777,7 +777,12 @@ def _js_less(left, right, swapped=False):
             return None
         return left < right
     source_left, source_right = left, right
-    left, right = _js_to_primitive(left), _js_to_primitive(right)
+    if swapped:
+        # The source's left operand is converted first.
+        right = _js_to_primitive(right)
+        left = _js_to_primitive(left)
+    else:
+        left, right = _js_to_primitive(left), _js_to_primitive(right)
     if isinstance(left, str) and isinstance(right, str):
         if left.isascii() and right.isascii():
             return left < right
@@ -4153,26 +4158,17 @@ def _js_bigint(value):
     # J103-D7: a safe int is its own ToPrimitive and an integral number (the branch below).
     if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
         return _JsBigInt(value)
-    value = _js_to_primitive(value)
-    if isinstance(value, _JsBigInt):
-        return value
-    if isinstance(value, bool):
-        return _JsBigInt(int(value))
-    if _js_is_number(value):
-        value = _js_num(value)
-        if value != value or value in (_js_math.inf, -_js_math.inf) or value != int(value):
-            raise _JsRangeError(
-                f"The number {_js_num_str(value)} cannot be converted to a BigInt"
-                " because it is not an integer"
-            )
-        return _JsBigInt(int(value))
-    if isinstance(value, str):
-        number = _js_string_to_bigint(value)
-        if number is None:
-            raise _JsSyntaxError(f"Cannot convert {value} to a BigInt")
-        return _JsBigInt(number)
-    text = _js_symbol_text(value) if type(value) is _JsSymbol else _js_str(value)
-    raise _JsTypeError(f"Cannot convert {text} to a BigInt")
+    if type(value) is not str:
+        value = _js_to_primitive(value)
+        if _js_is_number(value):
+            value = _js_num(value)
+            if value != value or value in (_js_math.inf, -_js_math.inf) or value != int(value):
+                raise _JsRangeError(
+                    f"The number {_js_num_str(value)} cannot be converted to a BigInt"
+                    " because it is not an integer"
+                )
+            return _JsBigInt(int(value))
+    return _js_to_bigint(value)
 
 
 def _js_string_to_bigint(value):
@@ -4827,7 +4823,14 @@ def _js_dispatch(receiver, name, builtin, *args):
             size = _JS_DISPATCH_ARITY[builtin] = _js_helper("_js_member_arity")(builtin)
         if len(args) > size:
             args = args[:size]
-    return builtin(receiver, *args)
+    try:
+        return builtin(receiver, *args)
+    except TypeError:
+        # A helper called with too few arguments never ran: JS passes `undefined`.
+        missing = _js_helper("_js_member_missing")(receiver, builtin, len(args))
+        if not missing:
+            raise
+    return builtin(receiver, *args, *missing)
 
 
 def _js_call_member(receiver, key, text, count=-1, read=_js_get):
@@ -5939,25 +5942,16 @@ class _JsTypeError(_JsError, TypeError):
     name = "TypeError"
 
 
-_JS_TYPE_ERROR_CLASS: type = _JsTypeError
-
-
 @_mypyc_attr(native_class=False)
 class _JsRangeError(_JsError, ValueError):
     _js_name = "RangeError"
     name = "RangeError"
 
 
-_JS_RANGE_ERROR_CLASS: type = _JsRangeError
-
-
 @_mypyc_attr(native_class=False)
 class _JsSyntaxError(_JsError, ValueError):
     _js_name = "SyntaxError"
     name = "SyntaxError"
-
-
-_JS_SYNTAX_ERROR_CLASS: type = _JsSyntaxError
 
 
 @_mypyc_attr(native_class=False)
@@ -6994,11 +6988,12 @@ def _js_for_of(value, text, call):
 def _js_object_rest(value, taken):
     """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
     enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`
-    order. The subset has no symbol keys and no own accessors, so there is nothing else to copy."""
-    if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
-        # J105-RF1: the rest would copy an enumerable symbol key too, which a `dict` cannot hold.
-        if any(type(key) is _JsSymbol for key, _ in _js_ob_enumerable_entries(value)):
-            raise _js_ob_rule_r()
+    order."""
+    if type(value) is not dict and (
+        ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
+        or isinstance(value, _JsProxyBase)
+    ):
+        return _js_ob_spread(value, taken)
     return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
 
 
@@ -7243,7 +7238,9 @@ def _js_in(key, obj):
     if isinstance(obj, _JsHostObject):
         # J105-NG1: `name in process.env` (a host object answers what it models).
         return obj._js_has(key)
-    if not _js_is_subset_leaf(obj) and not isinstance(obj, str):
+    if isinstance(obj, _JsRegExp):
+        return _js_get(obj, key) is not _JS_UNDEFINED
+    if not _js_is_primitive(obj) and type(obj) is not _JsSymbol:
         # J103-U1: JS answers `in` over any object; a Python object outside the subset is refused
         # rather than given JS's primitive-receiver TypeError, which a `catch` could take.
         raise _js_python_object(obj, f"{key!r} in")
@@ -7469,10 +7466,12 @@ def _js_trunc(value):
     return _js_double_out(whole)
 
 
-def _js_m_splice(receiver, start, *rest):
+def _js_m_splice(receiver, start=_JS_ABSENT, *rest):
     """`a.splice(start, deleteCount?, ...items)`: in place; returns the removed elements. `start`
     and `deleteCount` are ToIntegerOrInfinity, clamped as JS clamps them."""
     items = _js_array("splice", receiver)
+    if start is _JS_ABSENT:
+        start, rest = 0, (0,)
     if _JS_FROZEN and id(items) in _JS_FROZEN:
         _js_frozen_array("splice", items, (start, *rest))
     length = len(items)
@@ -7562,9 +7561,6 @@ class _JsJsonParseError(_JsSyntaxError):
 
     def __str__(self):
         return self._js_python_message
-
-
-_JS_JSON_PARSE_ERROR_CLASS: type = _JsJsonParseError
 
 
 def _js_json_int(text):

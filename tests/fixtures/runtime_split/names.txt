@@ -60,8 +60,7 @@ unguarded _js_object_has_own _js_ob_has_own _object
 unguarded _js_object_has_own _js_ob_key _object
 unguarded _js_object_has_own _js_regexp_bare _regex
 unguarded _js_object_has_own _js_xp_props _rare
-unguarded _js_object_rest _js_ob_enumerable_entries _object
-unguarded _js_object_rest _js_ob_rule_r _object
+unguarded _js_object_rest _js_ob_spread _object
 unguarded _js_own_callable _js_ob_get_own_value _object
 unguarded _js_own_property_names _js_regexp_bare _regex
 unguarded _js_own_property_names _js_xp_props _rare

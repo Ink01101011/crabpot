@@ -15,7 +15,6 @@ from .runtime import (  # noqa: F401
     _js_json_quote,
     _js_loosen,
     _js_method_value,
-    _js_own_keys,
     _js_str,
     _js_b_bytearray,
     _js_b_bytes,

@@ -75,11 +75,9 @@ from .runtime import (  # noqa: F401
     _js_b_issubclass,
     _js_b_next,
     _js_b_StopIteration,
-    _js_b_tuple,
     _js_b_bytearray,
     _JsBuiltin,
     _JS_BUILTIN_PROTO_LABELS,
-    _js_call_loose,
     _js_call_member,
     _js_arguments_callee,
     _js_b_property,
@@ -158,7 +156,6 @@ __all__ = [
     "_js_ob_call",
     "_js_ob_text",
     "_js_ob_builtin_text",
-    "_js_ob_obj_text",
     "_js_ob_ctor_text",
     "_js_ob_key",
     "_js_ob_key_text",
@@ -174,7 +171,6 @@ __all__ = [
     "_js_ob_ordinary_to_primitive",
     "_js_ob_chain_to_primitive",
     "_js_ob_pairs",
-    "_js_ob_json_keys",
     "_js_ob_in",
     "_js_ob_get",
     "_js_ob_class_symbol",
@@ -187,7 +183,6 @@ __all__ = [
     "_JsObDesc",
     "_JsObAbsent",
     "_JS_OB_ABSENT",
-    "_js_ob_has_property",
     "_js_ob_to_descriptor",
     "_js_ob_callable",
     "_js_ob_same_value",
@@ -493,17 +488,6 @@ def _js_ob_builtin_text(value):
     raise TypeError(f"crabpot: naming a {type(value).__name__} in a TypeError is outside the subset")
 
 
-def _js_ob_obj_text(obj):
-    """How V8 names the receiver in `... of object '<text>'` and `... of #<Object>`."""
-    if isinstance(obj, list):
-        return "[object Array]"
-    if isinstance(obj, _JS_OBJECT_CLASS):
-        return f"#<{obj._js_name}>"
-    if isinstance(obj, dict):
-        return "#<Object>"
-    return _js_ob_builtin_text(obj)
-
-
 def _js_ob_ctor_text(obj):
     """J105-PMX (PMR B6): how V8 names a promoted object in a TypeError (JSReceiver::
     GetConstructorName): `#<Name>` of the first own `constructor` data property along its chain (not
@@ -705,13 +689,14 @@ def _js_ob_keys(obj):
     return _js_ob_own_keys(obj, True, False, True)
 
 
-def _js_ob_enumerable_entries(obj):
+def _js_ob_enumerable_entries(obj, taken=()):
     """The own enumerable properties, strings then symbols, each read with [[Get]] at its turn (so
     a getter runs): what spread and `Object.assign` copy (3.3, o24, o68). A key deleted by an
-    earlier getter is skipped, as CopyDataProperties re-reads each descriptor."""
+    earlier getter is skipped, as CopyDataProperties re-reads each descriptor; so is one in `taken`
+    (a pattern's `...rest`), unread."""
     out = []
     for key in _js_ob_own_keys(obj, True, True, True):
-        prop = _js_ob_own(obj, key)
+        prop = None if key in taken else _js_ob_own(obj, key)
         if prop is not None and prop.enumerable:
             out.append((key, _js_ob_get(obj, key, obj)))
     return out
@@ -815,14 +800,6 @@ def _js_ob_pairs(source):
     ):
         return _js_ob_enumerable_entries(source)
     return [(key, _js_get(source, key)) for key in _js_own_property_names(source)]
-
-
-def _js_ob_json_keys(obj):
-    """The keys `JSON.stringify` writes for `obj` (a `_JsObj` or class instance with a side record,
-    or a class instance): its own enumerable string keys."""
-    if obj._js_side is not None:
-        return _js_ob_own_keys(obj, True, False, True)
-    return _js_own_property_names(obj)
 
 
 def _js_ob_in(key, obj):
@@ -1117,34 +1094,29 @@ class _JsObAbsent:
 _JS_OB_ABSENT: _Final = _JsObAbsent()
 
 
-def _js_ob_has_property(obj, key):
-    """HasProperty of a descriptor object's field name: own, then `Object.prototype` (which has none
-    of the six fields)."""
-    if type(obj) is dict:
-        return key in obj
-    return _js_ob_own(obj, key) is not None
-
-
 def _js_ob_to_descriptor(desc):
-    """ToPropertyDescriptor(desc) (ECMA-262 6.2.6.5), V8's texts (o04)."""
+    """ToPropertyDescriptor(desc) (ECMA-262 6.2.6.5), V8's texts (o04); a field may be inherited."""
     if not _js_ob_is_object(desc):
         raise _JsTypeError(f"Property description must be an object: {_js_ob_text(desc)}")
     out = _JsObDesc()
-    read = (lambda k: desc[k]) if type(desc) is dict else (lambda k: _js_ob_get(desc, k, desc))
-    if _js_ob_has_property(desc, "enumerable"):
+    if type(desc) is dict:
+        has, read = desc.__contains__, desc.__getitem__
+    else:
+        has, read = (lambda k: _js_in(k, desc)), (lambda k: _js_ob_get(desc, k, desc))
+    if has("enumerable"):
         out.enumerable = _js_truthy(read("enumerable"))
-    if _js_ob_has_property(desc, "configurable"):
+    if has("configurable"):
         out.configurable = _js_truthy(read("configurable"))
-    if _js_ob_has_property(desc, "value"):
+    if has("value"):
         out.value = read("value")
-    if _js_ob_has_property(desc, "writable"):
+    if has("writable"):
         out.writable = _js_truthy(read("writable"))
-    if _js_ob_has_property(desc, "get"):
+    if has("get"):
         getter = read("get")
         if getter is not _JS_UNDEFINED and not _js_ob_callable(getter):
             raise _JsTypeError(f"Getter must be a function: {_js_ob_text(getter)}")
         out.get = getter
-    if _js_ob_has_property(desc, "set"):
+    if has("set"):
         setter = read("set")
         if setter is not _JS_UNDEFINED and not _js_ob_callable(setter):
             raise _JsTypeError(f"Setter must be a function: {_js_ob_text(setter)}")
@@ -2245,9 +2217,12 @@ def _js_ob_reflect_apply(fn=_JS_UNDEFINED, this=_JS_UNDEFINED, args=_JS_UNDEFINE
     """`Reflect.apply(fn, this, args)`."""
     if isinstance(fn, _JsProxyBase) and callable(fn):
         return fn._px_call(this, _js_ob_array_like(args))
-    if not _js_ob_callable(fn) or isinstance(fn, type):
-        if isinstance(fn, type):
-            raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
+    if isinstance(fn, type):
+        # A builtin Error class (`_JsTypeError` of `TypeError`) makes its error without `new` too.
+        if fn.__name__.lower() == f"_js{fn._js_name}".lower():
+            return fn(*_js_ob_array_like(args))
+        raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
+    if not _js_ob_callable(fn):
         raise _JsTypeError(
             f"Function.prototype.apply was called on {_js_ob_text(fn)}, which is {_js_ob_a_type(fn)} and not a function"
         )
@@ -2502,12 +2477,15 @@ def _js_ob_json_own(value):
     return "{" + ",".join(parts) + "}"
 
 
-def _js_ob_spread(value):
+def _js_ob_spread(value, taken=()):
     """J105-RF1 (object model 3.3, o24, o68) / RF2 (7.1): `{...value}` of an object with a side
     record (getters run, values copied) or a proxy (CopyDataProperties, each enumerable own key
     read in turn); an enumerable symbol key would be copied too, which a plain `dict` cannot hold
     (rule R). (J105-RFX: moved from the core's `_js_spread`.)"""
-    pairs = value._px_enumerable_entries() if isinstance(value, _JsProxyBase) else _js_ob_enumerable_entries(value)
+    if isinstance(value, _JsProxyBase):
+        pairs = value._px_enumerable_entries(taken)
+    else:
+        pairs = _js_ob_enumerable_entries(value, taken)
     if any(type(key) is _JsSymbol for key, _ in pairs):
         raise _js_ob_rule_r()
     return dict(pairs)

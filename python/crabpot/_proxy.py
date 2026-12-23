@@ -477,12 +477,12 @@ class _JsPxObject(_JsProxyBase):
         keys = [k for k in self._px_own_keys() if type(k) is str]
         return [k for k in keys if (prop := self._px_own(k)) is not None and prop.enumerable]
 
-    def _px_enumerable_entries(self):
+    def _px_enumerable_entries(self, taken=()):
         """CopyDataProperties / EnumerableOwnProperties(key+value): each own key's
         [[GetOwnProperty]] and, when enumerable, its [[Get]] at once (spread, `Object.entries`)."""
         out = []
         for key in self._px_own_keys():
-            prop = self._px_own(key)
+            prop = None if key in taken else self._px_own(key)
             if prop is not None and prop.enumerable:
                 out.append((key, self._px_get(key, self)))
         return out
