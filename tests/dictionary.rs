@@ -101,7 +101,8 @@ fn appendix_a_counts() {
         // `Set(...)` and `RegExp(...)` called without `new`; (M15): + `new` of Set, WeakMap, WeakSet (empty),
         // Error, TypeError and RangeError, and 8 `refuse` rows of `new X(...)`.
         ("ecma/string.toml", 35),
-        ("ecma/array.toml", 30),
+        // J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
+        ("ecma/array.toml", 32),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
         // `.hasOwnProperty` and `.propertyIsEnumerable`; J105-PM1: + object.create, object.setPrototypeOf.
         ("ecma/object.toml", 39),
@@ -154,7 +155,8 @@ fn appendix_a_counts() {
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 146);
     // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116);
+    // J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 118);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -548,8 +550,9 @@ fn every_verified_row_is_proven() {
     // J105-LM2 (M12): + 5 (Array (two rows), RegExp, Map and Set called without `new`); (M15): + 6 (`new` of
     // Set, WeakMap, Error, TypeError and RangeError, and `new WeakSet()`).
     // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
+    // J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6 + 2 + 2 + 2
     );
 }

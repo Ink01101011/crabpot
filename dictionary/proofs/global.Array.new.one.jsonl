@@ -1,0 +1,20 @@
+{"id": "length", "program": "const a = new Array(3); result = [a.length, a[0] === undefined, Array.isArray(a)];"}
+{"id": "zero", "program": "const a = new Array(0); result = [a, a.length];"}
+{"id": "string", "args": ["x"]}
+{"id": "numeric-string", "args": ["3"], "note": "a string is an element, not a length"}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "nested", "args": [[1, 2]]}
+{"id": "fraction", "args": [1.5], "note": "RangeError: Invalid array length"}
+{"id": "negative", "args": [-1]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "negative-zero", "args": [{"$": "-0"}]}
+{"id": "past-max", "args": [4294967296]}
+{"id": "catchable", "program": "const n: number = -1; try { new Array(n); result = 'none'; } catch (e) { result = [(e as Error).name, (e as Error).message, e instanceof RangeError]; }"}
+{"id": "written", "program": "const a: unknown[] = new Array(2); a[0] = 'x'; a[1] = undefined; result = a;"}
+{"id": "grown", "program": "const a: unknown[] = new Array(1); a[0] = 1; a.push(2); result = [a, a.length];"}
+{"id": "fresh", "program": "const f = (): unknown[] => new Array(1); const a = f(); const b = f(); a[0] = 1; b[0] = 2; result = [a === b, a, b];"}
+{"id": "loop", "program": "const out: unknown[] = []; for (const i of [1, 2, 3]) { const a: unknown[] = new Array(i); out.push(a.length); } result = out;"}
+{"id": "alias-kept", "program": "const o = { n: 1 }; const a = new Array(o as unknown as number) as unknown as { n: number }[]; o.n = 2; result = [a[0] === o, a[0].n];"}
+{"id": "once", "program": "let n = 0; const t = (): number => { n += 1; return n; }; const a = new Array(t()); result = [n, a.length];"}
+{"id": "off-two", "program": "result = new Array(1, 2);", "guard": false, "note": "two arguments are the elements"}

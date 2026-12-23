@@ -1,0 +1,37 @@
+{"node": "26.13.0", "flags": []}
+{"id": "length", "canon": "[3,true,true]"}
+{"id": "zero", "canon": "[[],0]"}
+{"id": "string", "canon": "[\"x\"]"}
+{"id": "numeric-string", "canon": "[\"3\"]"}
+{"id": "null", "canon": "[null]"}
+{"id": "undefined", "canon": "[undefined]"}
+{"id": "nested", "canon": "[[1,2]]"}
+{"id": "fraction", "canon": "throw(\"RangeError\",\"Invalid array length\")"}
+{"id": "negative", "canon": "throw(\"RangeError\",\"Invalid array length\")"}
+{"id": "nan", "canon": "throw(\"RangeError\",\"Invalid array length\")"}
+{"id": "negative-zero", "canon": "[]"}
+{"id": "past-max", "canon": "throw(\"RangeError\",\"Invalid array length\")"}
+{"id": "catchable", "canon": "[\"RangeError\",\"Invalid array length\",true]"}
+{"id": "written", "canon": "[\"x\",undefined]"}
+{"id": "grown", "canon": "[[1,2],2]"}
+{"id": "fresh", "canon": "[false,[1],[2]]"}
+{"id": "loop", "canon": "[1,2,3]"}
+{"id": "alias-kept", "canon": "[true,2]"}
+{"id": "once", "canon": "[1,1]"}
+{"id": "off-two", "canon": "[1,2]"}
+{"id": "gen.arg0.0", "canon": "[<hole>]"}
+{"id": "gen.arg0.1", "canon": "[]"}
+{"id": "gen.arg0.2", "canon": "[\"abc\"]"}
+{"id": "gen.arg0.3", "canon": "[\"\"]"}
+{"id": "gen.arg0.4", "canon": "[true]"}
+{"id": "gen.arg0.5", "canon": "[false]"}
+{"id": "gen.arg0.6", "canon": "[[1,2,3]]"}
+{"id": "gen.arg0.7", "canon": "[[]]"}
+{"id": "gen.arg0.8", "canon": "[{\"a\":1}]"}
+{"id": "gen.arg0.9", "canon": "[{}]"}
+{"id": "gen.arg0.10", "canon": "[1n]"}
+{"id": "gen.arg0.11", "canon": "[0n]"}
+{"id": "gen.arg0.12", "canon": "[Map[[1,2]]]"}
+{"id": "gen.arg0.13", "canon": "[Map[]]"}
+{"id": "gen.arg0.14", "canon": "[undefined]"}
+{"id": "gen.arg0.15", "canon": "[null]"}

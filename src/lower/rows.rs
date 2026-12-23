@@ -827,6 +827,31 @@ fn syntactic_args(args: &[Argument<'_>]) -> Vec<ArgSite> {
     out
 }
 
+/// J105-LM9 (owner question Q-LP-2 = A): the core row `id` of `js` where it is the row that answers
+/// `js` written with `args`: the row a phrase the lowering recognises by its shape (dictionary.md 7.2)
+/// takes its helper from, or fuses. `None` when the count is not the row's, or a host's row replaces
+/// it or reads a type fact: the phrase is then not fused, and each of its parts asks `pick`.
+pub(super) fn fused_row(
+    js: &str,
+    id: &str,
+    position: Position,
+    args: &[Argument<'_>],
+) -> Option<&'static Meaning> {
+    let d = dictionary::active();
+    if d.typed(js) {
+        return None;
+    }
+    let site = Site {
+        position,
+        receiver: V_ALL,
+        args: syntactic_args(args),
+        spread: has_spread(args),
+    };
+    let row = d.select(js, &site).filter(|row| row.id == id)?;
+    let (min, max) = row.min_max();
+    (min..=max).contains(&args.len()).then_some(row)
+}
+
 fn has_spread(args: &[Argument<'_>]) -> bool {
     args.iter().any(|a| matches!(a, Argument::SpreadElement(_)))
 }
