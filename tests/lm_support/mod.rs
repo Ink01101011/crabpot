@@ -1,17 +1,23 @@
 //! J105-LM9: what the tests of job LM share: a compile under an edited core dictionary, so a test sees that the ROW
 //! decides what is written.
 
+// Each test binary uses its part of this.
+#![allow(dead_code)]
+
 use std::sync::Arc;
 
 use crabpot::dictionary::{self, CORE_FILES, HostLayer};
 
-/// A host layer whose dictionary is the core with `edits` made: in the row `id`, the first `from` is `to`.
-pub fn core_with(edits: &[(&str, &str, &str)]) -> HostLayer {
+/// A change to the text of one core row.
+type Change<'a> = Box<dyn Fn(&str) -> String + 'a>;
+
+/// A host layer whose dictionary is the core with the text of each row `id` changed.
+pub fn core_changed(edits: &[(&str, Change<'_>)]) -> HostLayer {
     let mut files: Vec<(&str, String)> = CORE_FILES
         .iter()
         .map(|(f, t)| (*f, t.to_string()))
         .collect();
-    for (id, from, to) in edits {
+    for (id, change) in edits {
         let head = format!("id      = \"{id}\"\n");
         let (_, text) = files
             .iter_mut()
@@ -20,8 +26,7 @@ pub fn core_with(edits: &[(&str, &str, &str)]) -> HostLayer {
         let at = text.find(&head).unwrap();
         let end = text[at..].find("\n[[").map_or(text.len(), |n| at + n);
         let row = text[at..end].to_string();
-        assert!(row.contains(from), "{id}: no {from} in {row}");
-        text.replace_range(at..end, &row.replacen(from, to, 1));
+        text.replace_range(at..end, &change(&row));
     }
     let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
     let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
@@ -29,6 +34,21 @@ pub fn core_with(edits: &[(&str, &str, &str)]) -> HostLayer {
         dictionary: Box::leak(Box::new(loaded)),
         rows: Vec::new(),
     }
+}
+
+/// A host layer whose dictionary is the core with `edits` made: in the row `id`, the first `from` is `to`.
+pub fn core_with(edits: &[(&str, &str, &str)]) -> HostLayer {
+    let edits: Vec<(&str, Change<'_>)> = edits
+        .iter()
+        .map(|&(id, from, to)| {
+            let change: Change<'_> = Box::new(move |row| {
+                assert!(row.contains(from), "{id}: no {from} in {row}");
+                row.replacen(from, to, 1)
+            });
+            (id, change)
+        })
+        .collect();
+    core_changed(&edits)
 }
 
 /// The options of a compile with `host`, its core dictionary edited.

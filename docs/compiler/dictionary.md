@@ -430,8 +430,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `"any"`, as an object may hold anything under the name.
   J105-LM4: the core's read rows are `.constructor`, `.size` and `.length` (any receiver, a proven
   string, a proven array: `len({x})`, T), named `method.<name>.value` and `method.<name>.<receiver>`; a
-  host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's general `.length` row
-  must replace the three rows, as rule 3 holds it against the typed ones). Three phrases over them stay
+  host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's `.length` row in the place of
+  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Three phrases over them stay
   code, keyed by the row's id and written only where the core's own row answers (7.2):
   `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`) and `.length` of
   a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
@@ -666,6 +666,12 @@ refuses (exit 2, nothing written) on any of these, naming both rows:
 3. **Shadowing across layers**: a higher-layer row with another `id`, the same `js`, and a guard that
    overlaps a lower-layer row's, without `override = true`, or with a guard less specific than the row it
    shadows: `crabpot: dictionary: <file>: row <id> overlaps the <layer> row <id2> (both apply to <js> <guard>): set override = true with a more specific guard, or narrow it`.
+   J105-LMF1: a row that replaces a core row by its id (rule 2) stands where that row stood, so a core row
+   of the phrase more specific than both is no conflict: **the narrower core sibling keeps answering
+   its own guard**. A host's `op.unary-minus` answers `-x` except of a proven BigInt, which stays
+   `op.unary-minus.bigint`'s; a host's `global.Map.new` leaves the refusal of two arguments
+   (`global.Map.new.many`); a host's `method.includes` leaves `x.includes(v, i)`. A host that means every
+   site of the phrase replaces each row.
 4. **Ambiguity within a layer**: two rows with the same `js` whose guards overlap and neither is more
    specific: `crabpot: dictionary: <file>: rows <id> and <id2> both apply to <js> <guard> (make one guard more specific)`.
 5. Schema errors (unknown key, wrong type, a `py` that is not a helper or loanword name the runtime
@@ -681,6 +687,15 @@ values, different positions). Both questions are decidable on the fixed vocabula
 
 **Selection at a site.** Among the rows for the site's `js` whose guard holds, the most specific is
 taken (rules 3 and 4 guarantee there is exactly one); with none, the site is refused as today (section 7.3).
+
+**Code that writes a row's meaning in its own words** (J105-LMF1; the phrases of 7.2, the inline forms of an
+operator) does so only where the core's own verified row answers (`Meaning::is_cores_own`). An id does not say
+that: a host row may have it. With a host row in a part's place, a `refuse` row refuses the site with its text,
+a verified row's helper is written, and its `warn` is printed. Where the parts can be written apart, each asks
+its own rows. Four phrases ask the host's row themselves: `Object.prototype.hasOwnProperty.call(o, k)` of
+a proven string or number `k` gives `object.hasOwn`'s helper `(o, k)`; `BigInt(Math.trunc(y))` of a proven finite float
+gives the row of `BigInt` of an integer `int(y)`; the sleep on a fresh buffer gives `atomics.wait.sleep`'s helper the
+timeout alone; `new Date().toISOString()` reads the clock of `date.now`'s helper, or is refused by it.
 
 ### 4.4 K2's facade rows (Q6 = yes)
 

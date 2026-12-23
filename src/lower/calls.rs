@@ -155,15 +155,21 @@ impl<'s> Lowerer<'s> {
                     Expression::StaticMemberExpression(m)
                         if matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Math")
                             && self.names_global("Math")
-                            && let Some(helper) = dictionary::active()
-                                .static_call("Math", m.property.name.as_str())
-                                .filter(|row| row.min_max() == (1, 1))
-                                .map(|row| row.helper()) =>
+                            // J105-LMF1: a host's row in the core row's place answers, or refuses, too.
+                            && let Some(row) = dictionary::active()
+                                .rows_of(&format!("Math.{}", m.property.name))
+                                .find(|row| {
+                                    matches!(
+                                        row.guard.position(),
+                                        None | Some(dictionary::Position::Call)
+                                    ) && !row.guard.typed()
+                                })
+                                .filter(|row| {
+                                    row.status == Status::Refuse || row.min_max() == (1, 1)
+                                }) =>
                     {
-                        out.push(Py::new(
-                            format!("lambda _js_a0=_JS_UNDEFINED, *_: {helper}(_js_a0)"),
-                            LAMBDA,
-                        ));
+                        let name = format!("Math.{}", m.property.name);
+                        out.push(self.builtin_callback(row, &name, m.span)?);
                     }
                     // J105-FM2 row 3 (FM1 spec 3.4): a builtin function by name (`xs.map(String)`,
                     // `xs.map(parseInt)`), called with as many of the callback's arguments as the
@@ -599,6 +605,7 @@ impl<'s> Lowerer<'s> {
             Expression::StaticMemberExpression(m)
                 if m.property.name == "reduceRight"
                     || m.property.name == "reduce"
+                        && rows::core_only(".reduce")
                         && dictionary::active()
                             .method("reduce")
                             .is_some_and(|row| row.id == "method.reduce") =>
@@ -1147,12 +1154,12 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
                     && self.names_global("Date")
                     && n.arguments.is_empty()
-                    && let Some(now) = dictionary::active().static_call("Date", "now")
+                    && rows::core_only("Date")
+                    && let Some(now) = self.ask_static("Date", "now", (&[], Vec::new()), c.span)
                 {
                     // J89-4a: `new Date().toISOString()` is the clock now: `new Date(Date.now())`. J105-LM3
-                    // (M14): the fused phrase's clock is the `date.now` row's.
-                    self.rows.selected.push((c.span, now.id.clone()));
-                    return returned(Ret::Str, format!("_js_date_to_iso({}())", now.helper()));
+                    // (M14): the fused phrase's clock is the `date.now` row's, a host's in its place included.
+                    return returned(Ret::Str, format!("_js_date_to_iso({})", now.code));
                 }
                 if method == "toISOString"
                     && c.arguments.is_empty()
@@ -1160,6 +1167,7 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
                     && self.names_global("Date")
                     && n.arguments.len() == 1
+                    && rows::core_only("Date")
                 {
                     let Some(args) = self.args(&n.arguments, None, false) else {
                         return Py::atom("None");
@@ -1184,6 +1192,8 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&n.callee), Expression::Identifier(d) if d.name == "Date")
                     && self.names_global("Date")
                     && n.arguments.len() == 1
+                    && rows::core_only("Date")
+                    && rows::core_only(&format!(".{method}"))
                 {
                     let Some(args) = self.args(&n.arguments, None, false) else {
                         return Py::atom("None");
@@ -1426,7 +1436,7 @@ impl<'s> Lowerer<'s> {
                 // row in its place is written the general way) and takes the site's one argument as
                 // its callback; what the site claims is the row's `returns`. The forms' own helpers
                 // (`_js_bounded`, `_js_every_*`, `_js_sort_*`) stay in code: no row can name them.
-                let fused = if c.arguments.len() == 1 && callback == Some(0) {
+                let fused = if c.arguments.len() == 1 && callback == Some(0) && row.is_cores_own() {
                     row.id.as_str()
                 } else {
                     ""
@@ -1843,7 +1853,8 @@ impl<'s> Lowerer<'s> {
                     };
                 }
                 let optimistic = receiver.top || args.iter().any(|a| a.top);
-                if !optimistic
+                if row.is_cores_own()
+                    && !optimistic
                     && !spread
                     && (class_method || (args.len() >= min && args.len() <= max))
                     && let Some(fast) =
@@ -2107,8 +2118,8 @@ impl<'s> Lowerer<'s> {
     /// J103-U3 (J103-D9 design (d)): `BigInt(Math.trunc(y))`, `y` a name proven a finite float
     /// (`types::Fact::{f64, finite}`): `int(y)`, Python's exact truncation toward zero, is the integer
     /// `Math.trunc` keeps and `BigInt` takes (a `-0` truncation is `0n`, as `int(-0.5)` is `0`). J105-LM3
-    /// (M11): the fused argument is a proven int, so what is written of it is the row `global.BigInt.int`,
-    /// and nothing is fused where that is not the row that answers `BigInt` of a proven int (a host's is).
+    /// (M11): the fused argument is a proven int, so what is written of it is the row `global.BigInt.int`.
+    /// J105-LMF1: a host's row that answers `BigInt` of a proven int is given the same `int(y)`, or refuses it.
     fn bigint_trunc(&mut self, c: &CallExpression<'_>) -> Option<Py> {
         let int = Site {
             position: self.call_position(c.span),
@@ -2122,14 +2133,27 @@ impl<'s> Lowerer<'s> {
         };
         let row = dictionary::active()
             .select("BigInt", &int)
-            .filter(|row| row.id == "global.BigInt.int")?;
+            .filter(|row| !row.core || row.id == "global.BigInt.int" && row.is_cores_own())
+            .filter(|row| {
+                let (min, max) = row.min_max();
+                (min..=max).contains(&1) && rows::core_only("Math.trunc")
+            })?;
         let y = self.finite_float_trunc(&c.arguments)?;
-        self.rows.selected.push((c.span, row.id.clone()));
-        Some(Py {
-            is_big: true,
-            is_bigint: true,
-            ..Py::atom(format!("{}(int({y}))", row.helper()))
-        })
+        self.rows.chose(c.span, row);
+        if row.is_cores_own() {
+            return Some(Py {
+                is_big: true,
+                is_bigint: true,
+                ..Py::atom(format!("{}(int({y}))", row.helper()))
+            });
+        }
+        if row.status == dictionary::Status::Refuse {
+            return Some(self.refuse(c.span, row.why.clone()));
+        }
+        let mut all = row.bind.clone();
+        all.push(format!("int({y})"));
+        let code = format!("{}({})", row.helper(), all.join(", "));
+        Some(returned(ret_of(row.returns), code))
     }
 
     /// J105-LM2 (M15): the core row of `new <name>(...)` written with `args` arguments (a spread
@@ -2189,7 +2213,12 @@ impl<'s> Lowerer<'s> {
             let Some(args) = self.args(&n.arguments, None, false) else {
                 return Py::atom("None");
             };
-            let mut all = vec![format!("_js_constructor_of({})", object.code), text];
+            // J105-LMF1: a host's row of the read `.constructor` answers here too.
+            let ctor = match self.pick_read(m, object) {
+                Ok(read) => read.code,
+                Err(object) => format!("_js_constructor_of({})", object.code),
+            };
+            let mut all = vec![ctor, text];
             all.extend(args);
             return Py::atom(format!("_js_new({})", all.join(", ")));
         }
@@ -2258,6 +2287,7 @@ impl<'s> Lowerer<'s> {
                     // `(v) => Object.entries(v)`): the Map built from the object's own keys at
                     // once (`_js_map_entries`), not through the entries array it would discard.
                     if name == "Map"
+                        && rows::core_only("Map")
                         && let Some(object) = n.arguments.first().and_then(|a| a.as_expression())
                         && let Some(source) = self.entries_source(object)
                     {
@@ -2269,7 +2299,7 @@ impl<'s> Lowerer<'s> {
                         };
                     }
                     self.new_row(name, n.arguments.len()).map(|row| {
-                        self.rows.selected.push((n.span, row.id.clone()));
+                        self.rows.chose(n.span, row);
                         row.helper().to_string()
                     })
                 }

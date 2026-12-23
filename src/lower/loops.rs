@@ -587,10 +587,11 @@ impl<'s> Lowerer<'s> {
         let refusals = self.refusals.len();
         if plan.carried.is_empty() || !self.fast_copy(f, &plan, true, indent, out) {
             out.truncate(start);
+            self.refusals.truncate(refusals);
             self.fast_copy(f, &plan, false, indent, out);
         }
-        // A refusal in the copy is one the general loop below records too.
-        self.refusals.truncate(refusals);
+        // J105-LMF1: a refusal in the copy is kept (each site prints once, `lib.rs`): a `refuse` row guarded by a
+        // type may hold under the copy's facts only.
         out.push(format!("{}else:", pad(indent)));
         self.fast_init_done = true;
         self.in_fallback += 1;
