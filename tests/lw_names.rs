@@ -150,3 +150,21 @@ fn a_list_that_disagrees_with_node_fails() {
         assert!(found[0].contains(&want.to_string()), "{name}: {found:?}");
     }
 }
+
+/// What `dict verify` cannot say of the core's lists: a `scoped-globals` name is a claim about the lowering, and a
+/// constant `pure-builtins` leaves out is only slower. The core holds what the lowering's Rust lists held.
+#[test]
+fn the_lists_node_cannot_check_are_the_lowerings_own() {
+    let full = load(FULL).unwrap();
+    for kind in [NamesKind::ScopedGlobals, NamesKind::PureBuiltins] {
+        let names = |d: &Dictionary| {
+            d.names
+                .iter()
+                .find(|l| l.kind == kind)
+                .unwrap()
+                .names
+                .clone()
+        };
+        assert_eq!(names(dictionary::core()), names(&full), "{kind:?}");
+    }
+}
