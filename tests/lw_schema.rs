@@ -133,13 +133,15 @@ fn r1_kinds_set_the_facts_of_the_site() {
         "{core}"
     );
 
-    let bigint = "export function h() {\n  const b = BigInt(5);\n  return b + BigInt(7);\n}\n";
+    let bigint = "export function h() {\n  const b = BigInt.asIntN(8, 5n);\n  return b + BigInt.asIntN(8, 7n);\n}\n";
     let py = compile(bigint, host.clone()).unwrap();
-    assert!(py.contains("b = _js_bigint(5)"), "{py}");
-    assert!(
-        py.contains("_JsBigInt(b.value + _js_bigint(7).value)"),
-        "{py}"
-    );
+    let call = "_js_bigint_as_int_n(8, _JsBigInt(5))";
+    assert!(py.contains(&format!("b = {call}")), "{py}");
+    let sum = "return _JsBigInt(b.value + _js_bigint_as_int_n(8, _JsBigInt(7)).value)";
+    assert!(py.contains(sum), "{py}");
+    // The core row (`returns = "any"`) claims nothing: the operands are not known to be BigInts.
+    let core = compile(bigint, Arc::default()).unwrap();
+    assert!(core.contains("_js_add(b, _js_bigint_as_int_n("), "{core}");
 
     let same = "export function k() {\n  const s = \"abc\".slice(1);\n  return s + \"x\";\n}\n";
     let py = compile(same, host.clone()).unwrap();
@@ -195,7 +197,7 @@ fn r1_dict_verify_checks_the_kind_against_nodes_answers() {
             .map(|f| format!("{} {}", f.case, f.reason))
             .collect()
     };
-    let bigint = reasons("lw.r1.bigint-int");
+    let bigint = reasons("lw.r1.as-int-n");
     assert!(
         bigint.contains(
             &"five returns = \"undefined\", but Node's answer 5n is of typeof bigint".to_string()
@@ -354,19 +356,20 @@ fn c_class_loanword_rows_pass_their_proofs() {
     rows_pass("c", 3);
 }
 
-/// The site calls the class with the site's arguments; the BigInt row writes the lowering's own
-/// bytes for `BigInt(<int>)` (`_JsBigInt(5)`), and its answer's facts let `+` add the values.
+/// The site calls the class with the site's arguments. J105-LM2b: `BigInt(<int>)` is such a row of the
+/// core now (`_JsBigInt(5)`), and its answer's facts let `+` add the values.
 #[test]
 fn c_the_site_calls_the_class() {
     let dir = copy("c", "c-bytes");
     let host = stamped_host(&dir);
-    let source = "export const a = BigInt(5);\nexport const b = new WeakSet([]);\nexport const c = new SyntaxError(\"x\");\nexport const d = a + BigInt(2);\n";
+    let source = "export const a = BigInt(5);\nexport const b = new WeakSet([]);\nexport const c = new SyntaxError(\"x\");\nexport const d = a + BigInt(2);\nexport const e = Error(\"m\");\n";
     let py = compile(source, host).unwrap();
     for line in [
         "a: _JsAny = _JsBigInt(5)",
         "b: _JsAny = _JsWeakSet([])",
         "c: _JsAny = _JsSyntaxError(\"x\")",
         "d: _JsAny = _JsBigInt(a.value + 2)",
+        "e: _JsAny = _JsError(\"m\")",
     ] {
         assert!(py.contains(line), "{line}\n{py}");
     }
@@ -375,6 +378,8 @@ fn c_the_site_calls_the_class() {
         "a: _JsAny = _JsBigInt(5)",
         "b: _JsAny = _js_weak_set_new([])",
         "c: _JsAny = _js_make_syntax_error(\"x\")",
+        "d: _JsAny = _JsBigInt(a.value + 2)",
+        "e: _JsAny = _js_make_error(\"m\")",
     ] {
         assert!(core.contains(line), "{line}\n{core}");
     }

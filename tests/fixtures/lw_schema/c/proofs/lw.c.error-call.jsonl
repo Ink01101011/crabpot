@@ -1,0 +1,7 @@
+{"id": "message", "program": "const e = Error('x'); result = [e.name, e.message, String(e)];"}
+{"id": "empty", "program": "const e = Error(''); result = [e.message, String(e)];"}
+{"id": "instanceof", "program": "const e: unknown = Error('x'); result = [e instanceof Error, e instanceof TypeError];"}
+{"id": "thrown", "program": "throw Error('boom');"}
+{"id": "in-a-loop", "program": "const out: string[] = []; for (const m of ['a', 'b']) { out.push(Error(m + '!').message); } result = out;"}
+{"id": "two-errors", "program": "const a = Error('m'); const b = Error('m'); const c = a; result = [a === b, a === c];"}
+{"id": "off-number", "program": "result = (Error as any)(5).message;", "guard": false, "note": "a number is not a proven string: the core row's ToString"}

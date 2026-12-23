@@ -1,0 +1,11 @@
+{"id": "fraction", "args": [1.5], "note": "RangeError"}
+{"id": "nan", "args": [{"$": "NaN"}], "note": "RangeError"}
+{"id": "huge", "args": [1e+21], "note": "an integral double converts exactly"}
+{"id": "infinity", "args": [{"$": "Infinity"}], "note": "RangeError"}
+{"id": "neg-huge", "args": [-1e+21]}
+{"id": "half-below-zero", "args": [-0.5], "note": "RangeError, not 0n"}
+{"id": "tiny", "args": [5e-324], "note": "RangeError"}
+{"id": "float-in-a-loop", "program": "const out: any[] = []; for (let i = 0; i < 3; i++) { const y = (i + 0.5) * 2; out.push(BigInt(y)); } result = out;"}
+{"id": "typeof", "program": "result = typeof BigInt(1e21);"}
+{"id": "arithmetic", "program": "result = BigInt(1e21) + 1n;", "note": "the answer is a BigInt to the operators"}
+{"id": "a-string", "program": "result = BigInt('7');", "note": "the general row's", "guard": false}

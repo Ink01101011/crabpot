@@ -13,6 +13,31 @@ proof   = "proofs/global.BigInt.jsonl"
 status  = "verified"
 why     = "BigInt of an integral number, a string (decimal, hex, trimmed; empty is 0n), a boolean or a BigInt; a fraction or NaN is a RangeError, a bad string a SyntaxError, null and undefined a TypeError, with Node's messages."
 
+# J105-LM3 (M11): of a proven number the answer is a `_JsBigInt` itself; of a proven int, the class around it.
+[[meaning]]
+id      = "global.BigInt.number"
+js      = "BigInt"
+when    = { args = ["number"] }
+py      = "_js_bigint"
+arity   = [1, 1]
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/global.BigInt.number.jsonl"
+status  = "verified"
+why     = "BigInt of a proven number: the BigInt of an integral double, exactly; a fraction, NaN or an infinity is a RangeError"
+
+[[meaning]]
+id      = "global.BigInt.int"
+js      = "BigInt"
+when    = { args = ["int"] }
+py      = "_JsBigInt"
+arity   = [1, 1]
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/global.BigInt.int.jsonl"
+status  = "verified"
+why     = "BigInt of a proven safe integer: the BigInt class around the same integer (the first branch of the general helper), no check left to make"
+
 # J105-BI1 (docs/compiler/bigint.md): `BigInt` read as a value (get-intrinsic's and object-inspect's capability probes),
 # and its two static methods.
 [[meaning]]

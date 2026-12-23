@@ -5,17 +5,17 @@
 # are recorded by `crabpot dict verify --config <this file> --record-node`.
 
 [[meaning]]
-id       = "lw.c.bigint-int"
-js       = "BigInt"
-when     = { args = ["int"] }
-py       = "_JsBigInt"
+id       = "lw.c.error-call"
+js       = "Error"
+when     = { position = "call", args = ["string"], spread = false }
+py       = "_JsError"
 arity    = [1, 1]
-returns  = "bigint"
+returns  = "any"
 node     = "26.13.0"
-proof    = "proofs/lw.c.bigint-int.jsonl"
+proof    = "proofs/lw.c.error-call.jsonl"
 status   = "verified"
 override = true
-why      = "BigInt of a proven safe integer: the runtime's BigInt of that integer, as _js_bigint's first branch makes it"
+why      = "Error(message) of a proven string: the runtime's Error of that message, as _js_make_error makes it"
 
 [[meaning]]
 id       = "lw.c.weakset-new"

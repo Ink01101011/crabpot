@@ -122,8 +122,9 @@ fn appendix_a_counts() {
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
         // J105-LM3 (M18): + `globalThis.structuredClone` and its two count refusals; (M09): + `process.stdout.write`
         // and `process.stderr.write` as statements. J105-LM1: + NaN, Infinity, process.env and process.pid.
-        // J105-LM9 (M20): + `Atomics.wait` as a sleep, and its refusal. J105-LM2b: + undefined.
-        ("ecma/global.toml", 98),
+        // J105-LM9 (M20): + `Atomics.wait` as a sleep, and its refusal. J105-LM2b: + undefined,
+        // `BigInt` of a number and of an int.
+        ("ecma/global.toml", 100),
         // J105-LM3 (M18): + json.stringify.with.
         ("ecma/json.toml", 3),
         ("ecma/regexp.toml", 4),
@@ -164,8 +165,8 @@ fn appendix_a_counts() {
     // J105-LM3: + 6 statics (json.stringify.with, globalThis.structuredClone and its two refusals, two stream writes).
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
     // J105-LM1: + 2 globals (NaN, Infinity). J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
-    // J105-LM2b: + undefined, `new Map(...)`.
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2 + 2 + 2);
+    // J105-LM2b: + undefined, `new Map(...)`, `BigInt` of a number and of an int.
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2 + 2 + 4);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -572,6 +573,7 @@ fn every_verified_row_is_proven() {
     // Set, WeakMap, Error, TypeError and RangeError, and `new WeakSet()`).
     // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
     // J105-LM9 (M30): + `Array(n)` and `new Array(n)`; (M20): + atomics.wait.sleep.
+    // J105-LM2b: + `new Map(...)`, `BigInt` of a number and of an int.
     assert_eq!(
         seen,
         232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1

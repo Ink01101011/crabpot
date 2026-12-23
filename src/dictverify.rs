@@ -2831,6 +2831,10 @@ mod tests {
             // a less specific row of the phrase answered: the tested row's guard did not hold
             ("method.set.one", &["method.set"], false),
             ("method.set.one", &["global.Set.new", "method.set"], false),
+            // a guarded row whose sibling's types lie inside its own: an int at `BigInt` of a number
+            ("global.BigInt.number", &["global.BigInt.int"], true),
+            ("global.BigInt.int", &["global.BigInt.number"], false),
+            ("global.BigInt.number", &["global.BigInt"], false),
         ] {
             assert_eq!(
                 narrower_answered(row(tested), chosen),

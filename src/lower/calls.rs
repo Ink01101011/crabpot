@@ -1,7 +1,7 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::*;
-use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL};
+use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
 
 impl<'s> Lowerer<'s> {
     /// `o.k` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
@@ -904,6 +904,19 @@ impl<'s> Lowerer<'s> {
                         }
                     };
                 }
+                if !self.is_local(name) {
+                    // J105-LM3 (M11): a phrase whose rows read type facts has its arguments lowered before a
+                    // row is chosen; a count no row of it takes is refused first (a spread counts as one).
+                    if self.no_row_takes(name, c.arguments.len()) {
+                        let construct = format!("argument count for {name}()");
+                        return self.refuse(c.span, construct);
+                    }
+                    if name == "BigInt"
+                        && let Some(fused) = self.bigint_trunc(c)
+                    {
+                        return fused;
+                    }
+                }
                 // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Global(name),
@@ -926,43 +939,9 @@ impl<'s> Lowerer<'s> {
                         let construct = format!("argument count for {name}()");
                         return self.refuse(c.span, construct);
                     }
-                    // J103-U3 (J103-D9 design (d)): `BigInt(Math.trunc(y))`, `y` a name proven a
-                    // finite float (`types::Fact::{f64, finite}`): `int(y)`, Python's exact
-                    // truncation toward zero, is the integer `Math.trunc` keeps and `BigInt` takes
-                    // (a `-0` truncation is `0n`, as `int(-0.5)` is `0`), so `_JsBigInt(int(y))`.
-                    if helper == "_js_bigint"
-                        && let Some(y) = self.finite_float_trunc(&c.arguments)
-                    {
-                        return Py {
-                            is_big: true,
-                            is_bigint: true,
-                            ..Py::atom(format!("_JsBigInt(int({y}))"))
-                        };
-                    }
                     let Some(args) = self.args_py(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
-                    // J103-U2: `BigInt(x)`, `x` a proven number: `_js_bigint` answers a fresh
-                    // `_JsBigInt` itself (or raises RangeError), so the value is `big`; `x` a safe
-                    // int: `_JsBigInt(x)`, the helper's J103-D7 first branch, inline.
-                    if helper == "_js_bigint"
-                        && let [x] = args.as_slice()
-                        && x.is_num
-                        && x.is_double
-                        && !x.top
-                        && !x.code.starts_with('*')
-                    {
-                        let code = if x.is_int {
-                            format!("_JsBigInt({})", x.code)
-                        } else {
-                            format!("_js_bigint({})", x.code)
-                        };
-                        return Py {
-                            is_big: true,
-                            is_bigint: true,
-                            ..Py::atom(code)
-                        };
-                    }
                     let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
                     return returned(ret, format!("{helper}({})", args.join(", ")));
                 }
@@ -2150,6 +2129,47 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-LM3 (M11): `name(...)` has rows that read type facts, and no row of a call of it takes `count`
+    /// arguments.
+    fn no_row_takes(&self, name: &str, count: usize) -> bool {
+        let d = dictionary::active();
+        d.typed(name)
+            && d.rows_of(name)
+                .filter(|row| matches!(row.guard.position(), None | Some(Position::Call)))
+                .all(|row| {
+                    let (min, max) = row.min_max();
+                    count < min || count > max
+                })
+    }
+
+    /// J103-U3 (J103-D9 design (d)): `BigInt(Math.trunc(y))`, `y` a name proven a finite float
+    /// (`types::Fact::{f64, finite}`): `int(y)`, Python's exact truncation toward zero, is the integer
+    /// `Math.trunc` keeps and `BigInt` takes (a `-0` truncation is `0n`, as `int(-0.5)` is `0`). J105-LM3
+    /// (M11): the fused argument is a proven int, so what is written of it is the row `global.BigInt.int`,
+    /// and nothing is fused where that is not the row that answers `BigInt` of a proven int (a host's is).
+    fn bigint_trunc(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let int = Site {
+            position: self.call_position(c.span),
+            receiver: V_ALL,
+            args: vec![ArgSite {
+                values: V_INDEX | V_INT,
+                literal: None,
+            }],
+            spread: false,
+            right: None,
+        };
+        let row = dictionary::active()
+            .select("BigInt", &int)
+            .filter(|row| row.id == "global.BigInt.int")?;
+        let y = self.finite_float_trunc(&c.arguments)?;
+        self.rows.selected.push((c.span, row.id.clone()));
+        Some(Py {
+            is_big: true,
+            is_bigint: true,
+            ..Py::atom(format!("{}(int({y}))", row.helper()))
+        })
+    }
+
     /// J105-LM2 (M15): the core row of `new <name>(...)` written with `args` arguments (a spread
     /// counts as one: `args_py` refuses it). `None` when a host's row replaces it or reads what
     /// only `pick` knows: `pick_new` chooses and writes that one.
@@ -2325,6 +2345,10 @@ impl<'s> Lowerer<'s> {
             // J105-GE1: a `position = "new"` row of the global (`rows.rs`).
             if !shadowed
                 && self.is_host_global(name)
+                // J105-LM3 (M11): a phrase whose typed rows are all of a call (`BigInt`) has no `new` row to ask.
+                && dictionary::active()
+                    .rows_of(name)
+                    .any(|row| row.guard.position() == Some(Position::New))
                 && let Some(py) = self.pick_new(name, n)
             {
                 return py;

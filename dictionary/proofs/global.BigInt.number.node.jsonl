@@ -1,0 +1,27 @@
+{"node": "26.13.0", "flags": []}
+{"id": "fraction", "canon": "throw(\"RangeError\",\"The number 1.5 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "nan", "canon": "throw(\"RangeError\",\"The number NaN cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "huge", "canon": "1000000000000000000000n"}
+{"id": "infinity", "canon": "throw(\"RangeError\",\"The number Infinity cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "neg-huge", "canon": "-1000000000000000000000n"}
+{"id": "half-below-zero", "canon": "throw(\"RangeError\",\"The number -0.5 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "tiny", "canon": "throw(\"RangeError\",\"The number 5e-324 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "float-in-a-loop", "canon": "[1n,3n,5n]"}
+{"id": "typeof", "canon": "\"bigint\""}
+{"id": "arithmetic", "canon": "1000000000000000000001n"}
+{"id": "a-string", "canon": "7n"}
+{"id": "gen.arg0.0", "canon": "1n"}
+{"id": "gen.arg0.1", "canon": "0n"}
+{"id": "gen.arg0.2", "canon": "0n"}
+{"id": "gen.arg0.3", "canon": "throw(\"RangeError\",\"The number 0.5 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"RangeError\",\"The number -0.5 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"RangeError\",\"The number 2.5 cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "gen.arg0.6", "canon": "-1n"}
+{"id": "gen.arg0.7", "canon": "throw(\"RangeError\",\"The number NaN cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"RangeError\",\"The number Infinity cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"RangeError\",\"The number -Infinity cannot be converted to a BigInt because it is not an integer\")"}
+{"id": "gen.arg0.10", "canon": "9007199254740991n"}
+{"id": "gen.arg0.11", "canon": "9007199254740992n"}
+{"id": "gen.arg0.12", "canon": "-9007199254740991n"}
+{"id": "gen.arg0.13", "canon": "1000000000000000000000n"}
+{"id": "gen.arg0.14", "canon": "throw(\"RangeError\",\"The number 5e-324 cannot be converted to a BigInt because it is not an integer\")"}
