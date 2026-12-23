@@ -344,3 +344,59 @@ fn a_refused_new_expression_is_its_refuse_row() {
     let text = refused("new (Map as any)(x, import.meta)", &[]);
     assert!(!text.contains('\n'), "{text}");
 }
+
+/// J105-LM2c: `const t = new Float64Array(n)` writes its row's helper and takes its count refusals from their rows. The
+/// same phrase anywhere else is refused in the general row's words, whatever its arguments.
+#[test]
+fn a_const_float64_array_is_its_row() {
+    let id = "global.Float64Array.new.length";
+    let run = |decl: &str, edits: &[(&str, &str, &str)]| {
+        let src = format!(
+            "export function f(x: any, y: any): unknown {{\n  {decl}\n  return t.length;\n}}\n"
+        );
+        crabpot::compile_modules(&[("src/a.ts", &src)], &options(edits))
+            .map(|m| {
+                let ids: Vec<String> = m[0].selected_rows.iter().map(|r| r.2.clone()).collect();
+                (m[0].code.clone(), ids)
+            })
+            .map_err(|lines| lines.join("\n"))
+    };
+    let (code, ids) = run("const t = new Float64Array(x);", &[]).unwrap();
+    assert!(code.contains("    t = _js_f64_new(x)\n"), "{code}");
+    assert_eq!(ids, [id]);
+    let edit = [(id, "\"_js_f64_new\"", "\"_js_trunc\"")];
+    let (code, _) = run("const t = new Float64Array(x);", &edit).unwrap();
+    assert!(code.contains("    t = _js_trunc(x)\n"), "{code}");
+    let count = "argument count for new Float64Array";
+    for (args, id, why) in [
+        ("", Some("global.Float64Array.new.none"), count),
+        ("x, y", Some("global.Float64Array.new.many"), count),
+        ("...x, y", Some("global.Float64Array.new.many"), count),
+        ("...x", None, "new Float64Array of a spread"),
+    ] {
+        let construct = format!("new (Float64Array as any)({args})");
+        let decl = format!("const t = {construct};");
+        let first = |text: String| text.lines().next().unwrap().to_string();
+        let text = first(run(&decl, &[]).unwrap_err());
+        assert_eq!(
+            text,
+            format!("src/a.ts:2:13: unsupported {why}: {construct}")
+        );
+        if let Some(id) = id {
+            let text = first(run(&decl, &[(id, why, "the row's own words")]).unwrap_err());
+            assert!(text.contains("unsupported the row's own words: "), "{text}");
+        }
+        // Not a const's initializer: the general row, before any count.
+        let text = refused(&construct, &[]);
+        let why = "new Float64Array anywhere but a const's initializer";
+        assert_eq!(
+            text,
+            format!("src/a.ts:2:10: unsupported {why}: {construct}")
+        );
+    }
+    let text = run("let t = new Float64Array(x);", &[]).unwrap_err();
+    assert!(
+        text.contains("unsupported a Float64Array bound by anything but a const"),
+        "{text}"
+    );
+}

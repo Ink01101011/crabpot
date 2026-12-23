@@ -1233,7 +1233,36 @@ arity   = [0, "inf"]
 status  = "refuse"
 why     = "argument count for new Error"
 
-# J105-LM2 (M15): `const t = new Float64Array(n)` is the lowering's own statement (`_js_f64_new`); anywhere else.
+# J89-3: `const t = new Float64Array(n)`. J105-LM2c: a guard cannot say "a const's initializer", so `assign.rs` tests
+# where the phrase stands and takes this row by id; anywhere else the phrase is refused in `global.Float64Array.new`'s words.
+[[meaning]]
+id      = "global.Float64Array.new.length"
+js      = "Float64Array"
+when    = { position = "new", spread = false, arity = [1, 1] }
+py      = "_js_f64_new"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Float64Array.new.length.jsonl"
+status  = "verified"
+why     = "new Float64Array(length) bound by a const: ToIndex of the length (a fraction truncated, NaN 0), every element +0; a negative or infinite length is V8's RangeError, a BigInt its TypeError; an object argument (an array to copy) and more than 2**26 elements are refused at run time"
+
+[[meaning]]
+id      = "global.Float64Array.new.none"
+js      = "Float64Array"
+when    = { position = "new", arity = [0, 0] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Float64Array"
+
+[[meaning]]
+id      = "global.Float64Array.new.many"
+js      = "Float64Array"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Float64Array"
+
 [[meaning]]
 id      = "global.Float64Array.new"
 js      = "Float64Array"

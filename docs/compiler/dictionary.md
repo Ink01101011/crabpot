@@ -1155,6 +1155,12 @@ the base `_js_in` and `_js_delete` test for:
   J105-GEX (J105-GER m3): `tests/fixtures/host_forms/` runs the `new`, `statement` and method
   `emit = "value"` (`(receiver, py)[1]`) forms against Node v26.13.0's recordings.
 
+- **`const t = new Float64Array(n)`** (J105-LM2c): the row `global.Float64Array.new.length` is taken by id where the
+  phrase is a `const`'s initializer, which no guard key says; anywhere else `new Float64Array(...)` is refused in the
+  words of `global.Float64Array.new`. A generated case, or a hand case with `args`, of the row is
+  `const t = new Float64Array(<n>); result = [t.length, t[0], t[t.length - 1]];`. Two refusals stay in the lowering:
+  a lone spread argument (no guard key says one is there) and a binding that is no `const`.
+
 ### 5.4e What J105-OP1 built (operator rows, sections 2.2, 2.3, 3)
 
 - **The operators** (`src/dictionary.rs` `OPERATORS`): `==`, `!=` and `**` (two operands), `unary+`,

@@ -1,0 +1,22 @@
+{"id": "zeros", "program": "const t = new Float64Array(3); result = [t.length, t[0], t[1], t[2]];"}
+{"id": "write-read", "program": "const t = new Float64Array(2); t[0] = 1.5; t[1] = -0; result = [t[0], t[1], t[0]! + 1];"}
+{"id": "past-the-end", "program": "const t = new Float64Array(1); t[1] = 5; result = [t.length, t[1], t[2]];"}
+{"id": "stores-numbers", "program": "const t = new Float64Array(2); t[0] = '7' as any; t[1] = undefined as any; result = [t[0], t[1]];"}
+{"id": "sum-loop", "program": "const t = new Float64Array(4); for (let i = 0; i < t.length; i++) { t[i] = i / 2; } let s = 0; for (let i = 0; i < t.length; i++) { s += t[i]!; } result = s;"}
+{"id": "fraction", "program": "const t = new Float64Array(2.7); result = t.length;"}
+{"id": "nan-and-null", "program": "const a = new Float64Array(NaN); const b = new Float64Array(null as any); const c = new Float64Array(undefined as any); result = [a.length, b.length, c.length];"}
+{"id": "string-length", "program": "const t = new Float64Array('3' as any); result = t.length;"}
+{"id": "negative", "program": "let r: unknown = 'none'; try { const t = new Float64Array(-1); r = t.length; } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "infinite", "program": "let r: unknown = 'none'; try { const t = new Float64Array(Infinity); r = t.length; } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "bigint", "program": "let r: unknown = 'none'; try { const t = new Float64Array(3n as any); r = t.length; } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "two-in-one-declaration", "program": "const n = 2; const a = new Float64Array(n), b = new Float64Array(n + 1); a[0] = 4; result = [a.length, b.length, b[0]];"}
+{"id": "fresh-in-loop", "program": "const out: unknown[] = []; for (const i of [1, 2]) { const t = new Float64Array(i); out.push(t.length, t[0]); t[0] = 9; } result = out;"}
+{"id": "recursion", "program": "const f = (n: number): number => { if (n === 0) return 0; const t = new Float64Array(n); t[0] = n; const deeper = f(n - 1); return t[0]! + deeper; }; result = f(3);"}
+{"id": "evaluated-once", "program": "let n = 0; const size = (): number => { n += 1; return n; }; const t = new Float64Array(size()); result = [n, t.length];"}
+{"id": "array-copied", "program": "const t = new Float64Array([1, 2] as any); result = t.length;", "expect": "refused", "note": "an array to copy is refused at run time"}
+{"id": "no-argument", "program": "const t = new (Float64Array as any)(); result = t.length;", "expect": "refused", "note": "the row global.Float64Array.new.none"}
+{"id": "two-arguments", "program": "const t = new (Float64Array as any)(1, 2); result = t.length;", "expect": "refused", "note": "the row global.Float64Array.new.many"}
+{"id": "off-spread", "program": "const a = [2]; const t = new (Float64Array as any)(...a); result = t.length;", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-let", "program": "let t = new Float64Array(2); result = t.length;", "expect": "refused", "note": "bound by anything but a const: refused at compile time"}
+{"id": "off-value", "program": "result = [new Float64Array(2)].length;", "expect": "refused", "note": "anywhere but a const's initializer: the row global.Float64Array.new"}
+{"id": "off-shadowed-name", "program": "class Own { size: number; constructor(v: number) { this.size = v; } } const mk = (Float64Array: any): unknown => { const t = new Float64Array(5); return t.size; }; result = mk(Own);", "guard": false, "note": "a parameter named Float64Array is the program's value"}

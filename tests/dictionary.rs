@@ -124,8 +124,9 @@ fn appendix_a_counts() {
         // J105-LM3 (M18): + `globalThis.structuredClone` and its two count refusals; (M09): + `process.stdout.write`
         // and `process.stderr.write` as statements. J105-LM1: + NaN, Infinity, process.env and process.pid.
         // J105-LM9 (M20): + `Atomics.wait` as a sleep, and its refusal. J105-LM2b: + undefined,
-        // `BigInt` of a number and of an int. J105-LM2c: + `new Proxy(...)`, its count refusal and `Proxy.revocable`.
-        ("ecma/global.toml", 103),
+        // `BigInt` of a number and of an int. J105-LM2c: + `new Proxy(...)`, its count refusal and `Proxy.revocable`,
+        // and `const t = new Float64Array(n)` with its two count refusals.
+        ("ecma/global.toml", 106),
         // J105-LM3 (M18): + json.stringify.with.
         ("ecma/json.toml", 3),
         ("ecma/regexp.toml", 4),
@@ -170,8 +171,12 @@ fn appendix_a_counts() {
     // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`, 8 of its refusals).
     // J105-LM1: + 2 globals (NaN, Infinity). J105-LM9 (M30): + `Array(n)` and `new Array(n)`.
     // J105-LM2b: + undefined, `new Map(...)`, `BigInt` of a number and of an int.
-    // J105-LM2c: + `Proxy.revocable` above; + `new Proxy(...)`, `new WeakRef(...)` and their count refusals here.
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 116 + 2 + 2 + 4 + 4);
+    // J105-LM2c: + `Proxy.revocable` above; + `new Proxy(...)`, `new WeakRef(...)` and their count refusals,
+    // `new Float64Array(n)` and its two, here.
+    assert_eq!(
+        kinds(|j| matches!(j, Js::Global(_))),
+        116 + 2 + 2 + 4 + 4 + 3
+    );
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -357,6 +362,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             assert!(
                 id == "global.eval.value"
                     || id == "global.Float64Array.new"
+                    || id == "global.Float64Array.new.none"
                     || LM_STATICS.contains(&id.as_str())
                     || id.starts_with("object.prototype.__")
                     || (id.starts_with("global.") && id.ends_with(".new.many")),
@@ -616,7 +622,7 @@ fn every_verified_row_is_proven() {
     // J105-LM3 (M18): + json.stringify.with, globalthis.structuredClone; (M09): + process.stdout.write, process.stderr.write.
     // J105-LM9 (M30): + `Array(n)` and `new Array(n)`; (M20): + atomics.wait.sleep.
     // J105-LM2b: + `new Map(...)`, `BigInt` of a number and of an int.
-    // J105-LM2c: + `new Proxy(...)`, `Proxy.revocable`, `new WeakRef(...)`.
+    // J105-LM2c: + `new Proxy(...)`, `Proxy.revocable`, `new WeakRef(...)`, `const t = new Float64Array(n)`.
     assert_eq!(
         seen,
         232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1
@@ -627,7 +633,7 @@ fn every_verified_row_is_proven() {
             + 2
             + LM1_ROWS
             + 6
-            + 3
+            + 4
             + FAST_FORMS.len()
     );
 }

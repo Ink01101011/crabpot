@@ -2194,10 +2194,21 @@ impl<'s> Lowerer<'s> {
 
     /// J105-LM2 (M15): `n` refused with the text of the `refuse` row that holds at `new <name>(...)`,
     /// before its arguments are lowered.
-    fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
+    pub(super) fn refused_new(&mut self, name: &str, n: &NewExpression<'_>) -> Option<Py> {
         let row = self
             .new_row(name, n.arguments.len())
             .filter(|row| row.status == Status::Refuse)?;
+        self.rows.selected.push((n.span, row.id.clone()));
+        Some(self.refuse(n.span, row.why.clone()))
+    }
+
+    /// J105-LM2c: `new Float64Array(...)` anywhere but a `const`'s initializer (which `assign.rs` writes), refused
+    /// in the words of the row `global.Float64Array.new`, whatever its arguments. `None` where a host's row answers.
+    fn refused_f64(&mut self, n: &NewExpression<'_>) -> Option<Py> {
+        self.new_row("Float64Array", n.arguments.len())?;
+        let row = dictionary::active()
+            .rows_of("Float64Array")
+            .find(|row| row.id == "global.Float64Array.new")?;
         self.rows.selected.push((n.span, row.id.clone()));
         Some(self.refuse(n.span, row.why.clone()))
     }
@@ -2254,7 +2265,7 @@ impl<'s> Lowerer<'s> {
         }
         if name == "Float64Array"
             && !self.is_local(name)
-            && let Some(refused) = self.refused_new(name, n)
+            && let Some(refused) = self.refused_f64(n)
         {
             return refused;
         }
