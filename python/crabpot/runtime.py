@@ -270,104 +270,6 @@ def _js_strict_eq(left, right):
     return left is right
 
 
-def _js_big_eq_decimal(value, text):
-    """J105-OPX: `value == StringToBigInt(text)` for a signed decimal `text`, the answer `int(text)`
-    gives without its limit: Python refuses to convert more than 4,300 digits (`ValueError`), JS
-    answers. A value whose bit length cannot match the digit count is not equal (no conversion); a
-    long one that can is read in chunks."""
-    negative = text[0] == "-"
-    digits = text.lstrip("+-").lstrip("0")
-    if not digits or not value:
-        return not digits and not value
-    if (value < 0) != negative:
-        return False
-    magnitude = abs(value)
-    if len(digits) <= 4000:
-        return magnitude == int(digits)
-    # 10**(n-1) <= magnitude < 10**n: its bit length lies between those of the two powers.
-    bits = magnitude.bit_length()
-    if not (len(digits) - 1) * 3.3219280948873623 - 1 < bits < len(digits) * 3.3219280948873623 + 2:
-        return False
-    total = 0
-    for start in range(0, len(digits), 4000):
-        chunk = digits[start : start + 4000]
-        total = total * 10 ** len(chunk) + int(chunk)
-    return magnitude == total
-
-
-def _js_loose_eq(left, right):
-    """`left == right`, IsLooselyEqual: `null == undefined` and nothing else is; a number against
-    a string or a boolean by ToNumber; a BigInt by its exact value (a string read as StringToBigInt,
-    false where it is none); an object against a primitive through ToPrimitive (hint default); two
-    objects by identity."""
-    # J105-OP1: the exact types first, each the answer of the general path below.
-    kind_l, kind_r = type(left), type(right)
-    if kind_l is str and kind_r is str:
-        return left == right
-    if (kind_l is int or kind_l is float) and (kind_r is int or kind_r is float):
-        return _js_num(left) == _js_num(right)
-    nullish_l = left is None or left is _JS_UNDEFINED
-    nullish_r = right is None or right is _JS_UNDEFINED
-    if nullish_l or nullish_r:
-        return nullish_l and nullish_r
-    if kind_l is _JsSymbol or kind_r is _JsSymbol:
-        # J105-TF1X (B3): a Symbol is a primitive equal only to itself; against an object, that
-        # object's ToPrimitive (hint default), which may answer a Symbol.
-        other = right if kind_l is _JsSymbol else left
-        if type(other) is _JsSymbol or _js_is_primitive(other):
-            return left is right
-        other = _js_to_primitive(other, "default")
-        return (left is other) if kind_l is _JsSymbol else (other is right)
-    prim_l, prim_r = _js_is_primitive(left), _js_is_primitive(right)
-    if not prim_l and not prim_r:
-        return left is right
-    if isinstance(left, bool):
-        return _js_loose_eq(int(left), right)
-    if isinstance(right, bool):
-        return _js_loose_eq(left, int(right))
-    if not prim_l:
-        return _js_loose_eq(_js_to_primitive(left, "default"), right)
-    if not prim_r:
-        return _js_loose_eq(left, _js_to_primitive(right, "default"))
-    big_l, big_r = isinstance(left, _JsBigInt), isinstance(right, _JsBigInt)
-    if big_l and big_r:
-        return left.value == right.value
-    if big_l or big_r:
-        big, other = (left, right) if big_l else (right, left)
-        if isinstance(other, str):
-            text = other.strip(_JS_WHITESPACE)
-            if text == "":
-                return big.value == 0
-            if not _JS_BIGINT_TEXT.match(text):
-                return False
-            if text[:2].lower() in ("0x", "0o", "0b"):
-                return big.value == int(text[2:], {"x": 16, "o": 8, "b": 2}[text[1].lower()])
-            return _js_big_eq_decimal(big.value, text)
-        other = _js_num(other)
-        if other != other or other in (_js_math.inf, -_js_math.inf):
-            return False
-        return big.value == other
-    if isinstance(left, str) and isinstance(right, str):
-        return left == right
-    return _js_num(_js_to_number(left)) == _js_num(_js_to_number(right))
-
-
-def _js_loose_ne(left, right):
-    """`left != right`: not IsLooselyEqual."""
-    return not _js_loose_eq(left, right)
-
-
-def _js_pos(value):
-    """Unary `+`: ToNumber after ToPrimitive (hint number); a BigInt is JS's TypeError. An integral
-    double within 2^53 is answered as an int (crabpot's spelling), -0 stays a float."""
-    kind = type(value)
-    if kind is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
-        return value
-    if kind is not float:
-        value = _js_to_number(_js_to_primitive(value))
-    return _js_double_out(value) if isinstance(value, float) else value
-
-
 def _js_is_number(value):
     # J103-D7: the exact types first, each the `isinstance` test's answer.
     kind = type(value)
@@ -476,15 +378,6 @@ class _JsModuleNs(_JsNullProto):
 
     def setdefault(self, key, value=None):
         self.__setitem__(key, value)
-
-
-def _js_module_ns(module, entries):
-    """J105-MO1: the namespace object of the compiled `module` (`import * as ns`), made once from
-    `entries` and kept on the module, so that every importer reads the same object, as Node's."""
-    ns = module.__dict__.get("_js_ns_object")
-    if ns is None:
-        ns = module._js_ns_object = _JsModuleNs(entries)
-    return ns
 
 
 def _js_is_primitive(value):
@@ -1194,33 +1087,6 @@ def _js_set(obj, key, value):
     return value
 
 
-def _js_update_with(obj, key, combine):
-    """J105-EX1: `obj[key] op= v` used as a value where the lowering cannot hold a temporary (a
-    callback, a lambda): the member read once, `combine(current)` (which evaluates `v` after the
-    read), written with `_js_put`; the answer is the value assigned."""
-    value = combine(_js_get(obj, key))
-    _js_put(obj, key, value)
-    return value
-
-
-def _js_logical_with(obj, key, op, right):
-    """J105-EX1: `obj[key] ??= v` / `||=` / `&&=` used as a value where the lowering cannot hold a
-    temporary: the member read once; `right()` evaluated and written only where JS writes (not
-    nullish / falsy / truthy); the answer is the value assigned or the member kept."""
-    current = _js_get(obj, key)
-    if op == "??":
-        writes = current is None or current is _JS_UNDEFINED
-    elif op == "||":
-        writes = not _js_truthy(current)
-    else:
-        writes = _js_truthy(current)
-    if not writes:
-        return current
-    value = right()
-    _js_put(obj, key, value)
-    return value
-
-
 def _js_put_error(obj, key):
     """J105-OPX: the TypeError a write `obj[key] = value` throws in strict code where `obj` is
     `null`, `undefined`, a primitive or a `Map` / `Set` (writing `size`), with Node's sentence; `None`
@@ -1354,82 +1220,6 @@ def _js_put(obj, key, value):
         # `o.__proto__ = v` sets the prototype in JS; a null-prototype object's is an own key (o35).
         raise TypeError("crabpot: assigning __proto__ is outside the subset")
     obj[key] = value
-
-
-def _js_write_fails(obj, key):
-    """J105-MOX (owner ruling Q-MOR-1 (A)): whether `obj[key] = value` fails in a way strict code
-    throws Node's TypeError for and sloppy code ignores: a primitive receiver (a string, number,
-    boolean or BigInt), a `Map` / `Set`'s `size`, a frozen object or array, a module namespace
-    object, a getter-only accessor of a class instance. A `null` / `undefined` receiver throws in
-    both modes, and a write outside the subset stays outside it: `False` for those."""
-    if isinstance(obj, (str, int, float, _JsBigInt)):
-        return True
-    if isinstance(obj, (_JsMap, _JsSet)):
-        return key == "size" and type(key) is str
-    if isinstance(obj, (dict, list)):
-        return bool(_JS_FROZEN) and id(obj) in _JS_FROZEN or isinstance(obj, _JsModuleNs)
-    if isinstance(obj, _JS_OBJECT_CLASS):
-        key = key if isinstance(key, str) else _js_str(key)
-        accessor = _js_b_next(
-            (k.__dict__[key] for k in type(obj).__mro__ if key in k.__dict__), None
-        )
-        return type(accessor) is _js_b_property and accessor.fset is None
-    return False
-
-
-def _js_put_sloppy(obj, key, value):
-    """J105-MOX (Q-MOR-1 (A)): `obj.key = value` in sloppy code: `_js_put`, except that a write
-    that fails (`_js_write_fails`) is ignored, as sloppy mode ignores it."""
-    if not _js_write_fails(obj, key):
-        _js_put(obj, key, value)
-
-
-def _js_set_sloppy(obj, key, value):
-    """J105-MOX (Q-MOR-1 (A)): `_js_set` in sloppy code: the value assigned, a failed write
-    ignored."""
-    if not _js_write_fails(obj, key):
-        _js_put(obj, key, value)
-    return value
-
-
-def _js_prop_update_sloppy(obj, key, delta, prefix):
-    """J105-MOX (Q-MOR-1 (A)): `_js_prop_update` in sloppy code: the same read and answer, a failed
-    write ignored."""
-    if not _js_write_fails(obj, key):
-        return _js_prop_update(obj, key, delta, prefix)
-    old = _js_to_numeric(_js_get(obj, key))
-    if isinstance(old, _JsBigInt):
-        new = _JsBigInt(old.value + delta)
-    else:
-        old = _js_num(old)
-        new = _js_num(old + delta)
-    return new if prefix else old
-
-
-def _js_update_at_sloppy(obj, key, delta, prefix):
-    """J105-MOX (Q-MOR-1 (A)): `_js_update_at` in sloppy code: the same read and answer, a failed
-    write ignored."""
-    if not _js_write_fails(obj, key):
-        return _js_update_at(obj, key, delta, prefix)
-    old = _js_to_numeric(_js_get(obj, key))
-    if isinstance(old, _JsBigInt):
-        new = _JsBigInt(old.value + delta)
-    else:
-        new = _js_num(old + delta)
-    return new if prefix else old
-
-
-def _js_delete_sloppy(obj, key):
-    """J105-MOX (Q-MOR-1 (A)): `delete obj[key]` in sloppy code: `false` where strict code throws
-    Node's TypeError (an own key of a frozen object, an export of a module namespace object),
-    else `_js_delete`."""
-    if isinstance(obj, dict):
-        name = key if isinstance(key, str) else _js_str(key)
-        if name in obj and (
-            isinstance(obj, _JsModuleNs) or (_JS_FROZEN and id(obj) in _JS_FROZEN)
-        ):
-            return False
-    return _js_delete(obj, key)
 
 
 # ADLC B3 (#27): the most a hole array may grow to through `length` (V8 allows 2**32 - 1; filling
@@ -2012,14 +1802,6 @@ def _js_m_set(receiver, key, value=_JS_UNDEFINED):
         # J105-VR3: `typed.set(source, offset)` (`_binary`): copies into it, answers `undefined`.
         return receiver._js_set_from(key, value)
     return _js_chain_method(receiver, "set", (key, value))
-
-
-def _js_m_set1(receiver, key):
-    """J105-NG2X (NG2R M1): `x.set(key)`, one argument (row `method.set.one`): a URLSearchParams
-    (`_url`) throws Node's ERR_MISSING_ARGS; anything else is `x.set(key, undefined)`."""
-    if isinstance(receiver, _JsViewBase) and receiver._js_params:
-        return receiver._js_method("set")(key)
-    return _js_m_set(receiver, key, _JS_UNDEFINED)
 
 
 def _js_m_add(receiver, item):
@@ -2642,46 +2424,6 @@ def _js_m_slice(receiver, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
     items = _js_array("slice", receiver)
     length = len(items)
     return items[_js_slice_bound(start, length, 0) : _js_slice_bound(end, length, length)]
-
-
-def _js_clamp_index(value, length):
-    """ToIntegerOrInfinity of `value` (missing or NaN is 0) clamped into 0..`length`: the position
-    `substring`, `substr`'s length and `charAt` read (J105-VR1)."""
-    if type(value) is not int:
-        value = _js_to_integer(value)
-    return 0 if value < 0 else length if value > length else value
-
-
-def _js_m_substring(receiver, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
-    """`s.substring(start, end)` (J105-VR1): both bounds ToIntegerOrInfinity (NaN is 0), clamped
-    into 0..length, and the smaller one is the start, so `substring(3, 1)` is `substring(1, 3)`
-    and a negative bound is 0 (not counted from the end, unlike `slice`). Positions are UTF-16
-    code units: an astral character can be cut between its two."""
-    text = _js_string_receiver("substring", receiver)
-    ascii_ = text.isascii()
-    units = text if ascii_ else _js_code_units(text)
-    length = len(units)
-    first = _js_clamp_index(start, length)
-    last = length if end is _JS_UNDEFINED else _js_clamp_index(end, length)
-    if first > last:
-        first, last = last, first
-    return units[first:last] if ascii_ else _js_from_units(units[first:last])
-
-
-def _js_m_substr(receiver, start=_JS_UNDEFINED, length=_JS_UNDEFINED):
-    """`s.substr(start, length)` (J105-VR1, Annex B): a negative start counts from the end
-    (clamped to 0), the length is ToIntegerOrInfinity clamped into 0..(size - start) and a
-    missing one reads to the end; a length of 0 or less is the empty string. Positions are UTF-16
-    code units."""
-    text = _js_string_receiver("substr", receiver)
-    ascii_ = text.isascii()
-    units = text if ascii_ else _js_code_units(text)
-    size = len(units)
-    begin = start if type(start) is int else _js_to_integer(start)
-    begin = max(size + begin, 0) if begin < 0 else min(begin, size)
-    count = size if length is _JS_UNDEFINED else _js_clamp_index(length, size)
-    cut = units[begin : min(begin + count, size)]
-    return cut if ascii_ else _js_from_units(cut)
 
 
 def _js_m_charAt(receiver, position=_JS_UNDEFINED):
@@ -3439,22 +3181,6 @@ def _js_loosen(function, count):
     return pad
 
 
-def _js_callback(function):
-    """J105-FM2 row 3: a function value handed to a builtin that calls back (`xs.map(f)`): cut
-    to the arguments it declares (`_js_loosen`). A non-function (or a class) is a loud stop."""
-    if not callable(function) or isinstance(function, type):
-        raise TypeError("crabpot: a callback that is not a function is outside the subset")
-    return _js_loosen(function, 3)
-
-
-def _js_callback_member(function, undefined_ok):
-    """J105-FM2b row 5: a member's value handed to a builtin that calls back (`keys.sort(o.sort)`):
-    as `_js_callback`; `undefined` in a comparator slot (`undefined_ok`) is the default order."""
-    if undefined_ok and function is _JS_UNDEFINED:
-        return function
-    return _js_callback(function)
-
-
 def _js_replace_build(text, units, hits, plan):
     """DR-TX1: the string `replace` / `replaceAll` make of `text` from `hits`, each
     `(start, end, caps, groups)` over `units` (the matches are all found before any replacer
@@ -3753,70 +3479,6 @@ def _js_mod(left, right):
     return _js_double_out(_js_math.fmod(a, b))
 
 
-def _js_pow(base, exponent):
-    """`base ** exponent` (J105-OP2, `**=`): Number::exponentiate on doubles (a NaN exponent, `±1 **
-    ±Infinity` and a negative base to a non-integer power are NaN; a zero base to a negative power
-    and an overflow are a signed Infinity); two BigInts exactly (a negative exponent and an answer
-    wider than V8's limit are its RangeErrors)."""
-    # J105-BIX: two doubles (a float, or an int in the exact range) are their own ToNumeric: the
-    # number answer straight away (`**` of any operands compiles to this helper since the owner
-    # ruling of 2026-12-22).
-    kind_b, kind_e = type(base), type(exponent)
-    if (kind_b is float or kind_b is int and _JS_SAFE_MIN <= base <= _JS_SAFE_MAX) and (
-        kind_e is float or kind_e is int and _JS_SAFE_MIN <= exponent <= _JS_SAFE_MAX
-    ):
-        return _js_pow_double(float(base), float(exponent))
-    base, exponent = _js_to_numeric(base), _js_to_numeric(exponent)
-    if isinstance(base, _JsBigInt) or isinstance(exponent, _JsBigInt):
-        a, b = _js_bigint_operands(base, exponent)
-        if b < 0:
-            raise _JsRangeError("Exponent must be positive")
-        if abs(a) > 1 and b > 0 and (
-            (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS
-            # J105-BIX (M3): b * log2|a| is the answer's width to well within one bit (a double's
-            # log2 of an int is exact to 1e-15), so past the limit plus one it is V8's RangeError
-            # before any work; only a width within a bit or two of the limit is computed.
-            or b * _js_math.log2(abs(a)) > _JS_BIG_MAX_BITS + 2
-        ):
-            raise _JsRangeError("Maximum BigInt size exceeded")
-        power = a**b
-        if power.bit_length() > _JS_BIG_MAX_BITS:
-            raise _JsRangeError("Maximum BigInt size exceeded")
-        return _JsBigInt(power)
-    return _js_pow_double(*_js_float_pair(base, exponent))
-
-
-def _js_pow_double(x, y):
-    """Number::exponentiate of two floats, as V8's `math::pow` answers it (`_js_pow`)."""
-    if y != y:
-        return _js_math.nan
-    if y == 0:
-        return 1
-    if x != x or (abs(x) == 1 and y in (_js_math.inf, -_js_math.inf)):
-        return _js_math.nan
-    # J105-BIX: V8's `math::pow` (src/numbers/ieee754.cc, Node v26.13.0 = V8 14.6.202.34, default
-    # `--use-std-math-pow`) answers `x ** 2` as `x * x` and `x ** 0.5` as `sqrt(x + 0)` (`Infinity`
-    # for -Infinity) before `std::pow`, which can differ from pow in the last bit (proof:
-    # docs/compiler/bigint.md section 4, 1.8M pairs by bits).
-    if y == 2:
-        return _js_double_out(x * x)
-    if y == 0.5:
-        if x in (_js_math.inf, -_js_math.inf):
-            return _js_math.inf
-        return _js_double_out(_js_math.sqrt(x + 0)) if x >= 0 else _js_math.nan
-    odd = y.is_integer() and abs(y) < 2**53 and int(y) % 2 == 1
-    if x == 0:
-        negative = odd and _js_math.copysign(1.0, x) < 0
-        if y > 0:
-            return -0.0 if negative else 0
-        return -_js_math.inf if negative else _js_math.inf
-    try:
-        return _js_double_out(_js_math.pow(x, y))
-    except _js_b_OverflowError:
-        return -_js_math.inf if x < 0 and odd else _js_math.inf
-    except ValueError:
-        return _js_math.nan
-
 def _js_neg(value):
     """Unary `-`: `-0` is a float (an int has no negative zero); a BigInt negates exactly."""
     if type(value) is int and value and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:
@@ -3860,13 +3522,6 @@ def _js_floor(value):
     return _js_num(_js_math.floor(value))
 
 
-def _js_random():
-    """`Math.random()` (J105-VR1): a double in [0, 1), a fresh one on every call (Python's
-    Mersenne Twister, seeded from the system as V8's generator is). Nondeterministic: a proof
-    compares properties, not values."""
-    return _js_double_out(_js_importlib.import_module("random").random())
-
-
 def _js_ceil(value):
     """`Math.ceil` (J105-VR1): toward +Infinity; NaN, the infinities and -0 come back unchanged and
     a result in (-1, 0) is -0 (`Math.ceil(-0.5)` is -0). An integral answer within +-2^53 is an int."""
@@ -3891,12 +3546,6 @@ def _js_sign(value):
     if value != value or value == 0:
         return _js_double_out(value)
     return 1 if value > 0 else -1
-
-
-def _js_clz32(value):
-    """`Math.clz32` (J105-VR1): the leading zero bits of ToUint32 of the argument (NaN and the
-    infinities are 0, so 32; a BigInt is a TypeError)."""
-    return 32 - (_js_to_int32(value) & 0xFFFFFFFF).bit_length()
 
 
 def _js_math_pow(base, exponent):
@@ -4715,18 +4364,6 @@ class _JsProtoMethod:
         return _js_helper(helper)(this, *args)
 
 
-def _js_member_fn(obj, key):
-    """J105-FMX: `obj.key` as the callee of `.call(...)` / `.apply(...)`: the value read, or for a
-    builtin method of a builtin value (read in JS before any argument runs) a `_JsProtoMethod`."""
-    try:
-        return _js_get(obj, key)
-    except TypeError as refusal:
-        kind = _js_builtin_kind(obj)
-        if kind is None or not str(refusal).startswith("crabpot: reading the method "):
-            raise
-        return _JsProtoMethod(kind, key)
-
-
 def _js_inherited(key):
     """A read that would reach `Object.prototype` in JS (`o.constructor`, `o["toString"]`): JS
     answers with an inherited function, which the subset does not model, so it raises instead."""
@@ -4826,84 +4463,6 @@ def _js_private_brand(obj, attr, write):
     return _JsTypeError(
         f"Cannot read private member {name} from an object whose class did not declare it"
     )
-
-
-def _js_private_get(obj, attr):
-    """`o.#x` of a private field (instance or static)."""
-    own = getattr(obj, "__dict__", None)
-    if own is not None and attr in own:
-        return own[attr]
-    raise _js_private_brand(obj, attr, False)
-
-
-def _js_private_set(obj, attr, value):
-    """`o.#x = value` of a private field (instance or static), answering `value`."""
-    own = getattr(obj, "__dict__", None)
-    if own is None or attr not in own:
-        raise _js_private_brand(obj, attr, True)
-    if isinstance(obj, type):
-        setattr(obj, attr, value)
-    else:
-        own[attr] = value
-    return value
-
-
-def _js_private_update(obj, attr, delta, prefix):
-    """`o.#x++` / `--o.#x` ...: ToNumeric of the field, plus or minus one written back; the new
-    value (prefix) or the old one as a number."""
-    old = _js_to_numeric(_js_private_get(obj, attr))
-    new = _js_inc(old) if delta > 0 else _js_dec(old)
-    _js_private_set(obj, attr, new)
-    return new if prefix else old
-
-
-def _js_private_in(obj, attr, cls, brand=None):
-    """`#x in obj`: a field's slot (`cls` None), else an instance of `cls` (a method or accessor);
-    V8's TypeError for a primitive."""
-    if obj is None or obj is _JS_UNDEFINED or isinstance(
-        obj, (bool, int, float, str, _JsBigInt, _JsSymbol)
-    ):
-        # J105-SYX (B5): a symbol is a primitive too, printed as V8 prints it (`Symbol(s)`).
-        text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
-        raise _JsTypeError(f"Cannot use 'in' operator to search for '#{attr[15:]}' in {text}")
-    if cls is not None:
-        return isinstance(obj, cls) and (brand is None or brand in obj.__dict__)
-    own = getattr(obj, "__dict__", None)
-    return own is not None and attr in own
-
-
-def _js_private_receiver(obj, cls, attr):
-    """V8's TypeError for a private method or accessor of `cls` reached through `obj`."""
-    if obj is None or obj is _JS_UNDEFINED:
-        # V8 names the class's brand here, not the member.
-        return _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{cls._js_name}')")
-    return _JsTypeError(f"Receiver must be an instance of class {cls._js_name}")
-
-
-def _js_private_method(obj, cls, attr, brand=None):
-    """`obj.#m` of an instance method, to be called. `brand`: the slot a class that extends a
-    compiled class writes once its constructor has added the methods (none: an instance is)."""
-    if isinstance(obj, cls) and (brand is None or brand in obj.__dict__):
-        return getattr(obj, attr)
-    raise _js_private_receiver(obj, cls, attr)
-
-
-def _js_private_static_method(obj, cls, attr):
-    """`obj.#m` of a static method of `cls` (only `cls` itself has it), to be called."""
-    if obj is cls:
-        return getattr(cls, attr)
-    raise _JsTypeError(f"Receiver must be class {cls._js_name}")
-
-
-def _js_private_accessor(op, obj, cls, attr, brand, *value):
-    """`obj.#x` of a private accessor, read (`op` is `getattr`) or written (`setattr`, answering
-    the value written); `brand` as for `_js_private_method`."""
-    if not (isinstance(obj, cls) and (brand is None or brand in obj.__dict__)):
-        raise _js_private_receiver(obj, cls, attr)
-    if value:
-        setattr(obj, attr, value[0])
-        return value[0]
-    return getattr(obj, attr)
 
 
 def _js_error_data(obj, key):
@@ -5215,41 +4774,6 @@ def _js_invoke(receiver, name, *args):
     raise _js_outside(name, receiver)
 
 
-def _js_invoke_kept(receiver, name, *args):
-    """J103-UM5: `receiver.name(...args)` for a kept method some compiled class answers under its
-    private name (`_js_kept_<name>`: a public method of an exported class, whose Python public
-    name is a sync wrapper or absent). The class nearest the receiver's own that defines either
-    name answers: with its private kept body, else with its method under the public name (a class
-    whose kept method keeps its name, or a hand-written override). The answer is always a
-    coroutine: what a sync override answers is wrapped, as JS awaits a value that is no promise."""
-    if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
-        type(receiver), "_js_own_methods"
-    ):
-        kept = "_js_kept_" + name
-        method = name
-        for cls in type(receiver).__mro__:
-            names = cls.__dict__
-            if kept in names:
-                method = kept
-                break
-            if name in names:
-                break
-        answer = getattr(receiver, method)(*args)
-        import asyncio
-
-        if asyncio.iscoroutine(answer):
-            return answer
-        return _js_kept_value(answer)
-    if receiver is None or receiver is _JS_UNDEFINED:
-        raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
-    raise _js_outside(name, receiver)
-
-
-async def _js_kept_value(value):
-    """J103-UM5: the coroutine of a kept method's answer that was no coroutine."""
-    return value
-
-
 _JS_DISPATCH_ARITY: dict = {}
 
 
@@ -5361,38 +4885,6 @@ def _js_this_call_star(fn, this, *args):
     return _js_call_this(fn, this, args)
 
 
-def _js_call_key(receiver, key, text, count=-1):
-    """J105-FM2b (FM1 spec 6.1): the function of `receiver['key'](...)`: a compiled instance's
-    method, a Map/Set/WeakMap/WeakSet builtin method, else `_js_call_member`'s."""
-    if isinstance(receiver, _JS_OBJECT_CLASS) and key in _js_class_names(
-        type(receiver), "_js_own_methods"
-    ):
-        method = (
-            _js_shadowing(receiver, key) if key in receiver.__dict__ else getattr(receiver, key)
-        )
-        return lambda *args: _js_call_loose(method, args)
-    if isinstance(receiver, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet)):
-        builtin = _JS_COLLECTION_METHODS.get(key)
-        if builtin is not None:
-            return lambda *args: _js_dispatch(receiver, key, builtin(), *args)
-    return _js_call_member(receiver, key, text, count)
-
-
-# J105-FM2b: each read when called (the helpers are defined further down the module).
-_JS_COLLECTION_METHODS = {
-    "get": lambda: _js_m_get,
-    "set": lambda: _js_m_set,
-    "has": lambda: _js_m_has,
-    "delete": lambda: _js_m_delete,
-    "add": lambda: _js_m_add,
-    "clear": lambda: _js_m_clear,
-    "forEach": lambda: _js_m_forEach,
-    "keys": lambda: _js_m_keys,
-    "values": lambda: _js_m_values,
-    "entries": lambda: _js_m_entries,
-}
-
-
 def _js_call_value(fn, text, *args):
     """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
     `<text> is not a function` unless it is one; a compiled class called without `new` is outside
@@ -5462,13 +4954,6 @@ def _js_call_this(fn, this, args):
         raise TypeError("crabpot: calling a class without new is outside the subset")
     # J105-FM4: any other callable (a bound method, a builtin value) as JS calls it too.
     return _js_call_loose(fn, args)
-
-
-def _js_sloppy_this(this):
-    """J105-FMX: `this` in a sloppy-mode function; Node's `globalThis` or boxed primitive is a loud stop."""
-    if this is None or this is _JS_UNDEFINED or isinstance(this, (str, int, float, _JsBigInt, _JsSymbol)):
-        raise TypeError("crabpot: `this` of a sloppy-mode function called without an object receiver is outside the subset")
-    return this
 
 
 def _js_with_this(fn, this):
@@ -5621,32 +5106,6 @@ def _js_fn_call(fn, text, this=_JS_UNDEFINED, *args):
     return _js_call_member(fn, "call", text)(this, *args)
 
 
-def _js_fn_apply(fn, text, this=_JS_UNDEFINED, items=_JS_UNDEFINED, *_rest):
-    """J105-FM3 (FM1 spec 3.2, 9.4): `fn.apply(this, items)`, the arguments
-    CreateListFromArrayLike(items) (none for nullish, a hole `undefined`, an array-like's indices
-    below `length`); a primitive is V8's TypeError."""
-    if _js_typeof(fn) != "function":
-        return _js_call_member(fn, "apply", text)(this, items)
-    return _js_call_this(fn, this, _js_list_from_array_like(items))
-
-
-def _js_list_from_array_like(items):
-    if items is None or items is _JS_UNDEFINED:
-        return []
-    if type(items) is list:
-        return items
-    if isinstance(items, list):
-        return [_js_get(items, i) for i in range(len(items))]
-    if type(items) is dict or type(items) is _JsObj:
-        length = _js_to_length(_js_get(items, "length"))
-        if length > 1 << 24:
-            raise TypeError("crabpot: .apply with more than 2**24 arguments is outside the subset")
-        return [_js_get(items, i) for i in range(length)]
-    if _js_is_primitive(items):
-        raise _JsTypeError("CreateListFromArrayLike called on non-object")
-    raise TypeError("crabpot: .apply with arguments that are not an array is outside the subset")
-
-
 def _js_to_length(value):
     """ToLength (an array-like's `length`): ToIntegerOrInfinity clamped to [0, 2**53 - 1]."""
     number = _js_to_number(value)
@@ -5655,16 +5114,6 @@ def _js_to_length(value):
     if number == _js_math.inf:
         return 2**53 - 1
     return min(int(number), 2**53 - 1)
-
-
-def _js_fn_bind(fn, text, this=_JS_UNDEFINED, *partials):
-    """J105-FM3 (FM1 spec 3.2, 5.1): `fn.bind(this, ...partials)`: a new bound function (`bound <name>`,
-    `length` less the partial arguments); its `this` wins over any later one."""
-    if _js_typeof(fn) != "function":
-        return _js_call_member(fn, "bind", text)(this, *partials)
-    if isinstance(fn, type):
-        raise TypeError("crabpot: binding a class is outside the subset")
-    return _JsBound(fn, this, partials)
 
 
 # J105-FM3 (FM1 spec 2.3): one method value per (class that defines it, name).
@@ -5988,7 +5437,6 @@ _JS_V_MATH_SIGN: _Final = _JS_BUILTIN_VALUES["Math.sign"]
 _JS_V_MATH_POW: _Final = _JS_BUILTIN_VALUES["Math.pow"]
 
 
-
 def _js_builtin_prototype(name):
     """J105-FM4: `<name>.prototype` compared by identity (`o === Array.prototype`): the stand-in
     `Object.getPrototypeOf` answers for that builtin's values, which no other value is."""
@@ -6029,33 +5477,6 @@ _JS_VIEW_KINDS: _Final = {
     "_JsBinUint8Array": "Uint8Array",
     "_JsBinUint32Array": "Uint32Array",
 }
-
-
-def _js_instanceof_builtin(value, name) -> bool:
-    """J105-FM4 (FM1 spec 7.3): `value instanceof <name>`, `name` an unshadowed builtin
-    constructor. A primitive is no instance; `Object` is every object but a null-prototype one;
-    `Function` every function."""
-    if name == "Object":
-        return not (
-            _js_is_primitive(value)
-            or type(value) is _JsSymbol
-            or type(value) is _JsNullProto
-            or value is _JS_OBJECT_PROTOTYPE
-        )
-    if name == "Function":
-        return _js_typeof(value) == "function"
-    if _js_is_primitive(value) or type(value) is _JsSymbol:
-        return False
-    if isinstance(value, _JsViewBase):
-        # J105-FMX (merge of BY #89): a subclass's instance is its base's too (a Buffer is a
-        # Uint8Array, as Node's `Buffer extends Uint8Array`).
-        return any(_JS_VIEW_KINDS.get(c.__name__) == name for c in type(value).__mro__)
-    kind = _js_builtin_kind(value)
-    if kind is None and getattr(type(value), "_js_unwrap", None) is not None:
-        # J105-RFX: a wrapper (J105-RF2 5.6) is an instance of its primitive's builtin.
-        inner = value._js_unwrap()
-        kind = "BigInt" if type(inner) is _JsBigInt else _js_builtin_kind(inner)
-    return kind == name
 
 
 def _js_new(ctor, text, *args):
@@ -6588,206 +6009,6 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
 }
 
 
-def _js_function_return_this(_source):
-    """`Function('return this')`, the fixed phrase: a NEW function on every evaluation (so two
-    evaluations are not `===`, as in Node), which takes any arguments and answers the global object."""
-
-    def anonymous(*_args):
-        return _JS_GLOBAL_THIS
-
-    return anonymous
-
-
-def _js_make_error(message=_JS_UNDEFINED):
-    """`Error(message)` and `new Error(message)`: the message is ToString of the argument, none
-    when it is `undefined`."""
-    return _JsError(message)
-
-
-def _js_make_type_error(message=_JS_UNDEFINED):
-    """`TypeError(message)` and `new TypeError(message)`, as `_js_make_error`."""
-    return _JsTypeError(message)
-
-
-def _js_make_range_error(message=_JS_UNDEFINED):
-    """`RangeError(message)` and `new RangeError(message)`, as `_js_make_error`."""
-    return _JsRangeError(message)
-
-
-def _js_make_syntax_error(message=_JS_UNDEFINED):
-    """`SyntaxError(message)` and `new SyntaxError(message)`, as `_js_make_error`."""
-    return _JsSyntaxError(message)
-
-
-def _js_make_eval_error(message=_JS_UNDEFINED):
-    """`EvalError(message)` and `new EvalError(message)`, as `_js_make_error`."""
-    return _JsEvalError(message)
-
-
-def _js_make_reference_error(message=_JS_UNDEFINED):
-    """`ReferenceError(message)` and `new ReferenceError(message)`, as `_js_make_error`."""
-    return _JsReferenceError(message)
-
-
-def _js_tdz(name):
-    """J105-SC1: a read of a block-scoped binding before its declaration has run (its temporal
-    dead zone), which the compiler proves statically: Node's ReferenceError."""
-    raise _JsReferenceError(f"Cannot access '{name}' before initialization")
-
-
-class _JsTdzMark:
-    """J105-SCX: what a shadowing local holds before its declaration has run, when a function
-    made before it may read it (`_js_tdz_read`)."""
-
-    __slots__ = ()
-
-
-_JS_TDZ_MARK: _Final = _JsTdzMark()
-
-
-def _js_tdz_read(value, name):
-    """J105-SCX: a closure's read of a shadowing local that may be in its dead zone."""
-    if value is _JS_TDZ_MARK:
-        _js_tdz(name)
-    return value
-
-
-def _js_cell_put(cell, value):
-    """J105-SCX: `x = value` as an expression, `x` a loop binding's per-iteration cell."""
-    cell[0] = value
-    return value
-
-
-def _js_tdz_after(value, name):
-    """J105-SCX: `x = value` in `x`'s dead zone: JS evaluates the value, then throws."""
-    _js_tdz(name)
-
-
-class _JsTdzRef:
-    """J105-SCX: the target of a write in a shadowing declaration's dead zone (`_JS_TDZ["x"]`):
-    reading it (a compound assignment, an update) or storing to it is Node's ReferenceError."""
-
-    __slots__ = ()
-
-    def __getitem__(self, name):
-        _js_tdz(name)
-
-    def __setitem__(self, name, value):
-        _js_tdz(name)
-
-
-_JS_TDZ: _Final = _JsTdzRef()
-
-
-def _js_not_defined(name):
-    """J105-MO1: a read of `name`, a global an ES module does not have (`module`, `exports`,
-    `require`): Node's ReferenceError."""
-    raise _JsReferenceError(f"{name} is not defined")
-
-
-def _js_loaded_module(package, ref):
-    """J105-MO1: the loaded module the relative reference `ref` (`.x`, `..a.x`) names from
-    `package`, or `None` when it is not loaded (yet)."""
-    dots = len(ref) - len(ref.lstrip("."))
-    parts = package.split(".")
-    base = ".".join(parts[: len(parts) - dots + 1])
-    return _js_sys.modules.get(f"{base}.{ref[dots:]}" if ref[dots:] else base)
-
-
-def _js_cycle_getattr(module_globals, names, live):
-    """J105-MO1: the `__getattr__` of a module of an ordered import cycle, for a name it does not
-    hold yet. A re-export (`live`: Python name -> (relative module reference, attribute)) reads
-    the module it names among the loaded modules, whoever loaded it (one not loaded yet has not
-    initialized it); an export not initialized yet (`names`: Python name -> JS name) is Node's
-    ReferenceError."""
-
-    def __getattr__(name):
-        if name in live:
-            ref, attr = live[name]
-            module = _js_loaded_module(module_globals["__package__"], ref)
-            if module is not None:
-                try:
-                    return getattr(module, attr)
-                except (_JsReferenceError, AttributeError):
-                    if name not in names:
-                        raise
-        if name in names:
-            raise _JsReferenceError(f"Cannot access '{names[name]}' before initialization")
-        raise AttributeError(f"module {module_globals['__name__']!r} has no attribute {name!r}")
-
-    return __getattr__
-
-
-class _JsPendingModule:
-    """J105-MO1: a module of an ordered import cycle, read before this module's import of it has
-    bound it (the cycle is still loading): each read looks it up among the loaded modules; one not
-    loaded yet has initialized nothing (`names`: Python name -> JS name, Node's ReferenceError).
-    The import then binds the module itself in its place."""
-
-    __slots__ = ("_js_pkg", "_js_ref", "_js_names")
-
-    def __init__(self, package, ref, names):
-        self._js_pkg = package
-        self._js_ref = ref
-        self._js_names = names
-
-    def __getattr__(self, attr):
-        module = _js_loaded_module(self._js_pkg, self._js_ref)
-        if module is not None:
-            return getattr(module, attr)
-        raise _JsReferenceError(
-            f"Cannot access '{self._js_names.get(attr, attr)}' before initialization"
-        )
-
-
-_JS_CJS_GLOBAL_LIKE = ("require", "module", "exports", "__filename", "__dirname")
-
-
-def _js_esm_scope(error):
-    """J105-MOX (MOR M3): Node's decoration of an error that escapes a module's evaluation
-    (`explainCommonJSGlobalLikeNotDefinedError`, Node 26): a JS error whose `name` reads
-    `ReferenceError` and whose `message` is exactly `<g> is not defined`, `g` a CommonJS global,
-    gets ` in ES module scope` (and `, you can use import instead` for `require`), on the same
-    object; the decorated text no longer matches, so an outer module leaves it. Node's further
-    hint for a root `.js` file under `"type": "module"` names the host's package.json path: not
-    reproduced (docs/compiler/subset.md)."""
-    if not isinstance(error, _JS_ERROR_CLASS):
-        return
-    if _js_get(error, "name") != "ReferenceError":
-        return
-    message = _js_get(error, "message")
-    if not isinstance(message, str) or message not in [f"{g} is not defined" for g in _JS_CJS_GLOBAL_LIKE]:
-        return
-    message += " in ES module scope"
-    if message.startswith("require "):
-        message += ", you can use import instead"
-    _js_put(error, "message", message)
-    error.args = (message,)
-
-
-def _js_tdz_put(module_globals, name, js_name, value):
-    """J105-MOX (MOR M1): a write of a module-level `let` from a function a cycle partner may run
-    before the declaration does: Node's ReferenceError (after the value is evaluated, as PutValue
-    throws) while the binding is unbound, else `value`."""
-    if name not in module_globals:
-        raise _JsReferenceError(f"Cannot access '{js_name}' before initialization")
-    return value
-
-
-def _js_cycle_get(module, attr, name):
-    """J105-MO1: `module.attr` for an importer whose local name is `name`: Node's ReferenceError
-    names the importer's binding."""
-    try:
-        return getattr(module, attr)
-    except _JsReferenceError:
-        raise _JsReferenceError(f"Cannot access '{name}' before initialization") from None
-
-
-def _js_make_uri_error(message=_JS_UNDEFINED):
-    """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
-    return _JsUriError(message)
-
-
 @_mypyc_attr(native_class=False)
 def _js_receiver_text(obj):
     """J105-SYX (B7): how V8 names an instance receiver in `Cannot set property ... which has only
@@ -6818,74 +6039,6 @@ _JS_BUILTIN_ERRORS: _Final = frozenset(
         _JsUriError,
     }
 )
-
-
-class _JsInvalidCharacterError(_JsError):
-    """J105-VR2: the `DOMException` `atob` and `btoa` throw: `name` is `InvalidCharacterError`, its
-    constructor `DOMException`, `code` 5. It is no other DOMException: only these two functions
-    make one."""
-
-    _js_name = "DOMException"
-    _js_own = frozenset({"code"})
-    name = "InvalidCharacterError"
-    code = 5
-
-
-_JS_BASE64_VALUES: _Final = {
-    char: index
-    for index, char in enumerate(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    )
-}
-_JS_BASE64_SPACE: _Final = " \t\n\f\r"
-
-
-def _js_atob(data):
-    """`atob(data)`: ToString of the argument, ASCII whitespace (space, tab, LF, FF, CR) dropped, then
-    forgiving-base64 as Node answers it (24,000 random inputs checked against Node 26.13.0): a
-    character outside the alphabet, `=` before the end or more than two `=` is `Invalid character`;
-    a count of 1 mod 4 once the `=` are left out has its own message; `=` with a total count that is
-    not a multiple of four is `Invalid character`. The answer is a string of the decoded bytes, one
-    character each; bits left over in the last group are dropped."""
-    text = _js_str(data)
-    count = equals = 0
-    for char in text:
-        if char in _JS_BASE64_SPACE:
-            continue
-        count += 1
-        if char == "=":
-            equals += 1
-            if equals > 2:
-                raise _JsInvalidCharacterError("Invalid character")
-        elif equals or char not in _JS_BASE64_VALUES:
-            raise _JsInvalidCharacterError("Invalid character")
-    if (count - equals) % 4 == 1:
-        raise _JsInvalidCharacterError("The string to be decoded is not correctly encoded.")
-    if equals and count % 4:
-        raise _JsInvalidCharacterError("Invalid character")
-    out = []
-    bits = held = 0
-    for char in text:
-        value = _JS_BASE64_VALUES.get(char)
-        if value is None:
-            continue
-        held = (held << 6) | value
-        bits += 6
-        if bits >= 8:
-            bits -= 8
-            out.append(chr((held >> bits) & 255))
-            held &= (1 << bits) - 1
-    return "".join(out)
-
-
-def _js_btoa(data):
-    """`btoa(data)`: ToString of the argument, every character within U+0000 to U+00FF (any other,
-    an astral one and a lone surrogate included, is an `InvalidCharacterError`), then the base64
-    of those bytes."""
-    text = _js_str(data)
-    if not text.isascii() and max(text) > "\xff":
-        raise _JsInvalidCharacterError("Invalid character")
-    return _js_base64.b64encode(text.encode("latin-1")).decode("ascii")
 
 
 class _JsThrownValue(Exception):
@@ -7174,123 +6327,7 @@ def _js_destructure_guard(value, text, key):
         raise _JsTypeError(f"Cannot destructure property '{key}' of '{text}' as it is {what}.")
 
 
-def _js_read_guard(value, key):
-    """J105-EX1: an object pattern (nested, or whose first property has a default) given `null` /
-    `undefined`: V8's TypeError, worded as the read of its first `key` (`_js_get`'s sentence), before
-    any key or target of the pattern is evaluated."""
-    if value is None or value is _JS_UNDEFINED:
-        _js_get(value, key)
-
-
-class _JsPatternWalk:
-    """J105-EX1: the iterator an array assignment pattern steps one element at a time
-    (`_js_pattern_next`, `_js_pattern_rest`): an array read live by index (a write of an earlier
-    element is seen; once past its end it stays done), a string by code point, a Map, Set or
-    iterator lazily; once done, every step reads `undefined` without another call."""
-
-    __slots__ = ("items", "at", "walk")
-
-    def __init__(self, items, walk):
-        self.items = items
-        self.at = 0
-        self.walk = walk
-
-
-def _js_iterable_guard(value, text):
-    """J105-EX1: an array pattern that is a property of an assignment's own object pattern
-    (`({ a: [b] } = s)`), given what does not iterate: V8's TypeError worded with the object
-    pattern's source text (`text`; None when the subset does not model how V8 prints it, which
-    raises the subset's refusal), not by the value's kind."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)) or _js_rf_iterable(value):
-        return
-    try:
-        _js_not_iterable(value)
-    except _JsTypeError:
-        # A kind V8 does not iterate: its sentence names the source instead.
-        if text is None:
-            raise TypeError(
-                "crabpot: destructuring a value that does not iterate, from this expression, is outside the subset"
-            ) from None
-        if value is None or value is _JS_UNDEFINED:
-            raise _JsTypeError(
-                f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{text}' as it is {_js_str(value)}."
-            ) from None
-        raise _JsTypeError(
-            f"{text} is not iterable (cannot read property Symbol(Symbol.iterator))"
-        ) from None
     # Any other kind: the walk that follows refuses it, as `_js_destructure` does.
-
-
-def _js_null_guard(value):
-    """J105-EXX: a nested object pattern V8 words without a key (deeper than the assignment's own
-    pattern, or a rest only) given `null` / `undefined`: `Cannot read properties of null`."""
-    if value is None or value is _JS_UNDEFINED:
-        raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
-
-
-def _js_iterable_named(value, text):
-    """J105-EXX: an array pattern with a default that is a binding or a member chain, given what
-    does not iterate: V8 names the default (`n is not iterable`), applied or not; `text` None (a
-    default whose text the subset does not model) raises the subset's refusal."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)) or _js_rf_iterable(value):
-        return
-    try:
-        _js_not_iterable(value)
-    except _JsTypeError:
-        if text is None:
-            raise TypeError(
-                "crabpot: destructuring a value that does not iterate, from this default, is outside the subset"
-            ) from None
-        raise _JsTypeError(f"{text} is not iterable") from None
-
-
-def _js_pattern_walk(value):
-    """J105-EX1: `_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
-    `_js_destructure` does."""
-    if isinstance(value, list):
-        return _JsPatternWalk(value, None)
-    if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)):
-        return _JsPatternWalk(None, iter(value))
-    if _js_rf_iterable(value):
-        return _JsPatternWalk(None, iter(_js_iterable(value)))
-    _js_not_iterable(value)
-    raise TypeError("crabpot: destructuring this value is outside the subset")
-
-
-def _js_pattern_next(walk):
-    """J105-EX1: one IteratorStep of an array pattern: the next item, or `undefined` once done."""
-    items = walk.items
-    if items is not None:
-        at = walk.at
-        if at < len(items):
-            walk.at = at + 1
-            return items[at]
-        walk.items = None
-        return _JS_UNDEFINED
-    if walk.walk is None:
-        return _JS_UNDEFINED
-    try:
-        return _js_b_next(walk.walk)
-    except _js_b_StopIteration:
-        walk.walk = None
-        return _JS_UNDEFINED
-
-
-def _js_pattern_rest(walk):
-    """J105-EX1: `...rest` of an array pattern: a new array of every item left, stepped as JS
-    steps them (an array read live by index)."""
-    out = []
-    items = walk.items
-    if items is not None:
-        while walk.at < len(items):
-            out.append(items[walk.at])
-            walk.at += 1
-        walk.items = None
-        return out
-    if walk.walk is not None:
-        out.extend(walk.walk)
-        walk.walk = None
-    return out
 
 
 def _js_destructure_param_guard(value, key):
@@ -7575,19 +6612,6 @@ class _JsTimeBase(_JsViewBase):
         raise TypeError("crabpot: a Date without a time value is outside the subset")
 
 
-def _js_no_generator(value, text):
-    """J105-SYX (M3): the value of a call `x.m(...)`, `m` a name some compiled class declares a
-    generator method for, used anywhere but as a for-of's iterable or an array spread. A JS
-    `break` out of a for-of closes a generator; a Python one leaves it open, so a held generator
-    object is outside the subset. Any other value (a Map's `entries()`) is answered as it is."""
-    if type(value) is _JS_GENERATOR_TYPE:
-        raise TypeError(
-            f"crabpot: the generator {text}() answers, used anywhere but as a for-of's iterable"
-            " or an array spread, is outside the subset"
-        )
-    return value
-
-
 class _JsIterable:
     """J105-SY1 (row 5): the mixin of a compiled class with `*[Symbol.iterator]()` (its
     `__iter__`): for-of, spread, `Array.from` and destructuring of an instance iterate what a
@@ -7599,205 +6623,10 @@ class _JsIterable:
 _JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase, _JsIterable)
 
 
-# J105-NG1 (C12c): the console's calls and the base of the Node host objects. The host objects themselves
+# J105-NG1 (C12c): the base of the Node host objects (the console's calls are `_console.py`'s, J105-RTS). The host objects themselves
 # (`process`, `process.env`, `navigator`, `console` as a value), Node's `getColorDepth`, `escape` / `unescape` and
 # `crypto.randomUUID` are the lazy submodule `_node.py`'s, and `util.inspect` is `_inspect.py`'s, so a program that
 # reads none of them imports neither.
-
-
-_JS_CONSOLE_TTY: dict = {}
-
-
-def _js_console_tty(stream):
-    """Whether `stream` is a terminal (`isatty()`); a stream without one, or a closed one, is not. Asked once per
-    stream object, as Node fixes `isTTY` when it creates `process.stdout` (the console asks at every call)."""
-    key = id(stream)
-    hit = _JS_CONSOLE_TTY.get(key)
-    if hit is not None and hit[0] is stream:
-        return hit[1]
-    try:
-        tty = stream is not None and bool(stream.isatty())
-    except (AttributeError, ValueError, OSError):
-        tty = False
-    if len(_JS_CONSOLE_TTY) > 8:
-        _JS_CONSOLE_TTY.clear()
-    _JS_CONSOLE_TTY[key] = (stream, tty)
-    return tty
-
-
-# `"FORCE_COLOR" in os.environ` as os.environ itself answers it (its own key encoding, its own live mapping), without
-# the encoding at each console call.
-_JS_ENV_DATA: _Final = getattr(_js_os.environ, "_data", None)
-_JS_FORCE_COLOR_KEY: _Final = (
-    _js_os.environ.encodekey("FORCE_COLOR")
-    if _JS_ENV_DATA is not None and hasattr(_js_os.environ, "encodekey")
-    else "FORCE_COLOR"
-)
-# The mapping `_JS_FORCE_COLOR_KEY` is looked up in: os.environ's own data, else os.environ itself.
-_JS_ENV_LOOKUP: _Final = _JS_ENV_DATA if _JS_ENV_DATA is not None else _js_os.environ
-
-
-def _js_console_colors(stream):
-    """Node's `shouldColorize(stream)`: whether the console prints `util.inspect` text in color (`FORCE_COLOR` set,
-    or a terminal, and more than 4 colors). `FORCE_COLOR` beside `NO_COLOR` or `NODE_DISABLE_COLORS` makes Node print
-    a warning at start-up, which a Python program does not: refused."""
-    env = _js_os.environ
-    if _JS_FORCE_COLOR_KEY in _JS_ENV_LOOKUP:
-        depth = _js_module_getattr("_js_node_color_depth")(env)
-        if depth > 1 and (env.get("NO_COLOR", "") != "" or env.get("NODE_DISABLE_COLORS", "") != ""):
-            # J105-NGX (NGR L5): Node prints its warning once, on a later tick; `_node` schedules it when the event
-            # loop's tick queue is there (AS's `_js_p_next_tick`), else this stays a refusal.
-            if not _js_module_getattr("_js_node_force_color_warning")(env):
-                raise TypeError("crabpot: FORCE_COLOR beside NO_COLOR (Node's start-up warning) is outside the subset")
-        return depth > 2
-    return _js_console_tty(stream) and _js_module_getattr("_js_node_color_depth")(env) > 2
-
-
-def _js_console_prim(item):
-    """`util.inspect`'s text of an argument that is a primitive other than a string, or None for anything else."""
-    if item is None:
-        return "null"
-    if item is _JS_UNDEFINED:
-        return "undefined"
-    kind = type(item)
-    if kind is bool:
-        return "true" if item else "false"
-    if kind is int or kind is float:
-        return "-0" if item == 0 and _js_math.copysign(1.0, item) < 0 else _js_num_str(item)
-    if kind is _JsBigInt:
-        # J105-BI1: base 10 past CPython's `str(int)` digit cap, as JS prints any BigInt.
-        return _js_int_to_radix(item.value, 10) + "n"
-    if kind is _JsSymbol:
-        return _js_symbol_text(item)
-    return None
-
-
-def _js_console_format(args, stream):
-    """The line `console.log(...args)` writes on `stream`: Node's `formatWithOptions`. A lone string is itself;
-    strings and primitives without a format string are joined here; anything else is `_inspect`'s."""
-    if _JS_FORCE_COLOR_KEY in _JS_ENV_LOOKUP:
-        # J105-NGX (B3): Node decides the colors at every call, a lone string included, and FORCE_COLOR beside
-        # NO_COLOR is its warning then (`_js_console_colors` refuses it).
-        colors = _js_console_colors(stream)
-    else:
-        colors = None
-    if len(args) == 1 and type(args[0]) is str:
-        return args[0]
-    if not (len(args) > 1 and type(args[0]) is str and "%" in args[0]):
-        # J105-NGX (m5): strings only are joined as they are, without building a list. (Its loop
-        # name is `arg`: j94_9p mutates `_js_every_string`'s walk, which must be in the runtime once.)
-        for arg in args:
-            if type(arg) is not str:
-                break
-        else:
-            return " ".join(args)
-        parts = []
-        for item in args:
-            kind = type(item)
-            if kind is str:
-                parts.append(item)
-                continue
-            # J105-NGX (m5): the common primitives inline; `_js_console_prim` for the rest.
-            if item is None:
-                text = "null"
-            elif kind is bool:
-                text = "true" if item else "false"
-            elif kind is int and -9007199254740992 <= item <= 9007199254740992:
-                text = str(item)
-            elif kind is float and item:
-                # Not zero, so not -0: Number::toString.
-                text = _js_num_str(item)
-            else:
-                text = _js_console_prim(item)
-                if text is None:
-                    break
-            if colors is None:
-                # J105-NGX (m5): without FORCE_COLOR, a stream already known not to be a terminal prints no
-                # colors; asked inline, without a call.
-                hit = _JS_CONSOLE_TTY.get(id(stream))
-                if hit is not None and hit[0] is stream and not hit[1]:
-                    colors = False
-                else:
-                    colors = _js_console_colors(stream)
-            if colors:
-                break
-            parts.append(text)
-        else:
-            return " ".join(parts)
-    if colors is None:
-        colors = _js_console_colors(stream)
-    return _js_module_getattr("_js_insp_format")(args, colors)
-
-
-def _js_console_write(stream, text):
-    """Write `text` and a newline to `stream` as Node does: UTF-8, a lone surrogate as U+FFFD."""
-    text = (text + "\n").encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
-    buffer = getattr(stream, "buffer", None)
-    if buffer is None:
-        stream.write(text)
-        stream.flush()
-        return
-    stream.flush()
-    buffer.write(text.encode("utf-8"))
-    buffer.flush()
-
-
-def _js_console_log(*args):
-    """`console.log(...)`: one line on stdout (`_js_console_format`)."""
-    stream = _js_sys.stdout
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
-
-
-def _js_console_info(*args):
-    """`console.info(...)`: `console.log`'s line on stdout."""
-    stream = _js_sys.stdout
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
-
-
-def _js_console_debug(*args):
-    """`console.debug(...)`: `console.log`'s line on stdout."""
-    stream = _js_sys.stdout
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
-
-
-def _js_console_error(*args):
-    """`console.error(...)`: one line on stderr (`_js_console_format`)."""
-    stream = _js_sys.stderr
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
-
-
-def _js_console_warn(*args):
-    """`console.warn(...)`: `console.error`'s line on stderr."""
-    stream = _js_sys.stderr
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
-
-
-def _js_console_dir(value=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
-    """`console.dir(value, options)`: `util.inspect(value, { customInspect: false, ...options })` on stdout."""
-    stream = _js_sys.stdout
-    text = _js_module_getattr("_js_insp_dir")(value, options, _js_console_colors(stream))
-    _js_console_write(stream, text)
-    return _JS_UNDEFINED
-
-
-# J105-NGX (Q-NGR-1 = A): the exit status `process.exitCode` set in a compiled program entry (`_node`), which the
-# entry's trailer applies.
-_JS_PROGRAM_STATUS: _Final = [0]
-
-
-def _js_program_end():
-    """The end of a compiled program entry (`if __name__ == "__main__":`, after the module ran): Node exits with
-    `process.exitCode` (modulo 256) when its loop ends; an uncaught exception never reaches here (status 1)."""
-    status = _JS_PROGRAM_STATUS[0]
-    if status:
-        _js_sys.stdout.flush()
-        _js_sys.stderr.flush()
-        raise SystemExit(status)
 
 
 @_mypyc_attr(native_class=False)
@@ -7846,11 +6675,6 @@ class _JsHostObject(_JsViewBase):
         raise self._js_outside(f"Object.hasOwn {key!r}")
 
 
-def _js_weak_set_new(items=_JS_UNDEFINED):
-    """`new WeakSet(iterable)`: each item added (`Invalid value used in weak set` for a value that cannot be held
-    weakly, as `add` throws); `null` and `undefined` give an empty set; a value that does not iterate is V8's
-    TypeError. J105-RFX: through RF2's constructor (any iterable)."""
-    return _JsWeakSet(items)
 # J105-CFX2: the exact types a declaration-head for-of iterates as they are, tested inline before
 # `_js_for_of` (`for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, "xs", False)):`).
 _JS_FOR_OF_TYPES: _Final = (list, str, _JsMap, _JsSet, _JS_GENERATOR_TYPE, _JsLiveIter)
@@ -8361,117 +7185,6 @@ def _js_destructure_rest(value, count, text=None, call=False):
     return _js_destructure(value, count, text, call)
 
 
-@_mypyc_attr(native_class=False)
-class _JsPatternIter:
-    """J105-SC1: an array pattern with a default or a nested pattern, stepped as V8 steps it: one
-    `next` per element, each element's default or nested pattern done before the next `next` (a
-    default may change the array, a generator may change what a default reads). An array is read
-    by index against its live length, as V8's array iterator reads it. `close` is V8's
-    IteratorClose: a generator left before its end is closed (its `finally` runs)."""
-
-    __slots__ = ("_js_list", "_js_at", "_js_walk", "_js_done")
-
-    def __init__(self, value):
-        self._js_list = value if isinstance(value, list) else None
-        self._js_at = 0
-        self._js_walk = None if self._js_list is not None else iter(value)
-        self._js_done = False
-
-    def step(self):
-        if self._js_done:
-            return _JS_UNDEFINED
-        items = self._js_list
-        if items is not None:
-            if self._js_at < len(items):
-                self._js_at += 1
-                return items[self._js_at - 1]
-            self._js_done = True
-            return _JS_UNDEFINED
-        try:
-            return _js_b_next(self._js_walk)
-        except _js_b_StopIteration:
-            self._js_done = True
-            return _JS_UNDEFINED
-
-    def rest(self):
-        out = []
-        while True:
-            item = self.step()
-            if self._js_done:
-                return out
-            out.append(item)
-
-    def close(self):
-        if not self._js_done and type(self._js_walk) is _JS_GENERATOR_TYPE:
-            self._js_walk.close()
-        self._js_done = True
-
-
-def _js_destructure_nested(value, count, rest=False, text=None, how=None):
-    """J105-SC1: `_js_destructure` for an array pattern nested in an object pattern, where V8
-    words a value that does not iterate as `_js_nested_not_iterable` says (J105-SCX)."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)) or _js_rf_iterable(value):
-        if rest:
-            return _js_destructure_rest(value, count)
-        return _js_destructure(value, count)
-    _js_nested_not_iterable(value, text, how)
-
-
-def _js_destructure_empty(value):
-    """J105-SCX (SCR m1): an empty object pattern nested in a nested object pattern (or in an
-    array pattern's object element), given `null` / `undefined`: V8 words it as a property read
-    with no property."""
-    if value is None or value is _JS_UNDEFINED:
-        raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
-
-
-def _js_nested_not_iterable(value, text, how):
-    """J105-SCX (SCR m1, m3): V8's TypeError for a nested array pattern's value that does not
-    iterate. Directly in a declaration's object pattern it is worded with the initializer's
-    source `text`; in a parameter's (`how == "param"`), `null` / `undefined` by its kind; deeper
-    (`how == "deep"`) and in a parameter, any other value by its kind (`_js_destructure`). The
-    rest (`how` None, or `null` / `undefined` deeper) is a run-time refusal."""
-    nullish = value is None or value is _JS_UNDEFINED
-    if how == "forof":
-        raise _JsTypeError(".for is not iterable")
-    if text is not None:
-        if nullish:
-            raise _JsTypeError(
-                f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{text}' as it is"
-                f" {_js_str(value)}."
-            )
-        raise _JsTypeError(f"{text} is not iterable (cannot read property Symbol(Symbol.iterator))")
-    if nullish and how == "param":
-        what = "undefined" if value is _JS_UNDEFINED else "object null"
-        raise _JsTypeError(
-            f"Cannot destructure property 'Symbol(Symbol.iterator)' of '{what}' as it is"
-            f" {_js_str(value)}."
-        )
-    if not nullish and how is not None:
-        _js_destructure(value, 0)
-    raise TypeError(
-        "crabpot: an array pattern nested in an object pattern, given a value that does not"
-        " iterate, is outside the subset"
-    )
-
-
-def _js_destructure_open(value, text=None, call=False, param=None, nested=False, how=None):
-    """J105-SC1: the iteration an array pattern with a default or a nested pattern steps
-    (`_JsPatternIter`), or V8's TypeError for a value that does not iterate, worded as
-    `_js_destructure` words a declaration's (`text`, `call`) or, for a parameter (`param` is
-    whether an object pattern parameter comes before it), as `_js_destructure_param` does."""
-    if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
-        return _JsPatternIter(value)
-    if _js_rf_iterable(value):
-        return _JsPatternIter(iter(_js_iterable(value)))
-    if nested:
-        _js_nested_not_iterable(value, text, how)
-    if param is not None:
-        _js_destructure_param(value, 0, param)
-    _js_destructure(value, 0, text, call)
-    raise TypeError("crabpot: destructuring this value is outside the subset")
-
-
 # ------------------------------------------------------------ J87-3 (#316 G1): pricing, jobbudget
 
 
@@ -8653,56 +7366,12 @@ def _js_opt_then(obj, then):
     return then(obj)
 
 
-def _js_arguments_at(args, key):
-    """J105-FM2b (FM1 spec 5.5): `arguments[key]`: an index in range is that argument, any
-    other number `undefined`, a canonical index string the index; any other key a loud stop."""
-    if isinstance(key, str) and key.isdigit() and (key == "0" or key[0] != "0"):
-        key = int(key)
-    if isinstance(key, bool) or not isinstance(key, (int, float)):
-        raise TypeError("crabpot: reading arguments[key] with a key that is not an index is outside the subset")
-    if key == int(key) and 0 <= key < len(args):
-        return args[int(key)]
-    return _JS_UNDEFINED
-
-
 def _js_arguments_callee():
     """J105-FM2b (FM1 spec 5.5, 9.3): `arguments.callee` in a strict function, V8's words."""
     raise _JsTypeError(
         "'caller', 'callee', and 'arguments' properties may not be accessed on strict mode "
         "functions or the arguments objects for calls to them"
     )
-
-
-def _js_typeof_get(obj, key):
-    """J105-FM2b: `typeof obj.key`, `key` a method name somewhere: a compiled class's, builtin
-    prototype's or `Object.prototype` method is `function` (found without reading it); an own
-    property is its value's type."""
-    if type(key) is str:
-        if isinstance(obj, _JS_OBJECT_CLASS):
-            own = obj.__dict__
-            if not (key in own and (key[:1] != "_" or key in _js_class_names(type(obj), "_js_own"))):
-                if key in _js_class_names(type(obj), "_js_own_methods"):
-                    return "function"
-        elif type(obj) is dict:
-            if key not in obj and key in _JS_OBJECT_PROTO_NAMES:
-                return "function"
-        elif isinstance(obj, str):
-            if key in _JS_STRING_METHODS:
-                return "function"
-        elif isinstance(obj, list):
-            if key in _JS_ARRAY_METHODS:
-                return "function"
-        elif obj is not None and obj is not _JS_UNDEFINED and key in _js_methods_of(obj):
-            if not isinstance(obj, dict):
-                return "function"
-    return _js_typeof(_js_get(obj, key))
-
-
-def _js_typeof_opt_get(obj, key):
-    """`typeof obj?.key` (`_js_typeof_get`): `undefined` when `obj` is null or undefined."""
-    if obj is None or obj is _JS_UNDEFINED:
-        return "undefined"
-    return _js_typeof_get(obj, key)
 
 
 def _js_opt_get(obj, key):
@@ -8972,26 +7641,6 @@ def _js_m_subarray(receiver, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
     return _js_b_memoryview(receiver)[lo : max(lo, hi)]
 
 
-def _js_m_fill(receiver, value=_JS_UNDEFINED, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
-    """`a.fill(value, start, end)` (J105-VR3): an array's slots from `start` to `end` (bounds as
-    `slice`: negative from the end, ToIntegerOrInfinity, clamped) set to `value`, a hole included;
-    the array itself is the answer. Each slot is written as `a[i] = value` (`_js_put`), so a frozen
-    array throws as V8 does. A typed array converts the value once, then fills (`_binary`)."""
-    if isinstance(receiver, _JsViewBase):
-        return receiver._js_fill(value, start, end)
-    items = _js_array("fill", receiver)
-    length = len(items)
-    lo = _js_slice_bound(start, length, 0)
-    hi = _js_slice_bound(end, length, length)
-    if type(items) is list and not (_JS_FROZEN and id(items) in _JS_FROZEN):
-        if lo < hi:
-            items[lo:hi] = [value] * (hi - lo)
-        return items
-    for index in range(lo, hi):
-        _js_put(items, index, value)
-    return items
-
-
 def _js_m_endsWith(receiver, suffix, end=_JS_UNDEFINED):
     """`s.endsWith(suffix)`, by UTF-16 code unit (as `_js_m_startsWith`)."""
     # J90-P4: two `str`s, the branch below's answer for exactly them, ahead of its calls.
@@ -9142,22 +7791,6 @@ def _js_m_trim(receiver):
     if isinstance(receiver, str):
         return receiver.strip(_JS_WHITESPACE)
     raise _js_outside("trim", receiver)
-
-
-def _js_m_trimStart(receiver):
-    """`s.trimStart()` (J105-VR1): WhiteSpace and LineTerminator off the front only
-    (`_JS_WHITESPACE`: U+FEFF and U+2028 are in it, U+180E and U+200B are not)."""
-    if isinstance(receiver, str):
-        return receiver.lstrip(_JS_WHITESPACE)
-    raise _js_outside("trimStart", receiver)
-
-
-def _js_m_trimEnd(receiver):
-    """`s.trimEnd()` (J105-VR1): WhiteSpace and LineTerminator off the end only
-    (`_JS_WHITESPACE`: U+FEFF and U+2028 are in it, U+180E and U+200B are not)."""
-    if isinstance(receiver, str):
-        return receiver.rstrip(_JS_WHITESPACE)
-    raise _js_outside("trimEnd", receiver)
 
 
 def _js_m_values(receiver):
@@ -9327,17 +7960,6 @@ def _js_to_int32(value):
     return n - 0x100000000 if n >= 0x80000000 else n
 
 
-def _js_shl(left, right):
-    """`left << right`: ToInt32 of the left, the count mod 32, the result wrapped to Int32."""
-    kind_l, kind_r = type(left), type(right)
-    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
-        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
-    ):
-        return _js_bitwise_slow(left, right, _js_shl, _js_big_shl)
-    n = (_js_to_int32(left) << (_js_to_int32(right) & 31)) & 0xFFFFFFFF
-    return n - 0x100000000 if n >= 0x80000000 else n
-
-
 def _js_sar(left, right):
     """`left >> right` (J89-4a): ToInt32 of the left, ToUint32 of the count mod 32 (the low five
     bits, which ToInt32's carry too), and the sign-propagating shift: a Python `>>` of an int in
@@ -9348,11 +7970,6 @@ def _js_sar(left, right):
     ):
         return _js_bitwise_slow(left, right, _js_sar, _js_big_sar)
     return _js_to_int32(left) >> (_js_to_int32(right) & 31)
-
-
-# J103-U6 (B4): the bitwise operators on numbers, each operand ToInt32 (`>>>`'s left ToUint32) as
-# `<<` and `>>` take them (J88-2, J89-4a); a BigInt operand is outside these (the compiler lowers
-# an operator with a proven BigInt operand to the `_js_big_*` helpers below instead).
 
 
 # J105-BI1: the types of a primitive that is not a BigInt, whose ToNumeric is its ToNumber: the
@@ -9370,82 +7987,11 @@ def _js_bitwise_slow(left, right, number_op, big_op):
     return number_op(left, right)
 
 
-def _js_bitwise_int32(left, right):
-    """The two operands as Int32, or `None` where one is a BigInt or an object (J105-OPX, J105-BI1:
-    the caller answers through `_js_bitwise_slow`: ToNumeric once, then the `_js_big_*` operator
-    for a BigInt, exact for two, JS's TypeError for a mix)."""
-    kind_l, kind_r = type(left), type(right)
-    if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
-        kind_l not in _JS_BIT_PLAIN or kind_r not in _JS_BIT_PLAIN
-    ):
-        return None
-    return _js_to_int32(left), _js_to_int32(right)
-
-
-def _js_band(left, right):
-    """`left & right`: ToInt32 of each, their AND (an int in Int32 range)."""
-    pair = _js_bitwise_int32(left, right)
-    if pair is None:
-        return _js_bitwise_slow(left, right, _js_band, _js_big_and)
-    return pair[0] & pair[1]
-
-
-def _js_bor(left, right):
-    """`left | right`: ToInt32 of each, their OR (an int in Int32 range)."""
-    pair = _js_bitwise_int32(left, right)
-    if pair is None:
-        return _js_bitwise_slow(left, right, _js_bor, _js_big_or)
-    return pair[0] | pair[1]
-
-
-def _js_bxor(left, right):
-    """`left ^ right`: ToInt32 of each, their XOR (an int in Int32 range)."""
-    pair = _js_bitwise_int32(left, right)
-    if pair is None:
-        return _js_bitwise_slow(left, right, _js_bxor, _js_big_xor)
-    return pair[0] ^ pair[1]
-
-
-def _js_ushr(left, right):
-    """`left >>> right`: ToUint32 of the left, the count mod 32, the zero-filling shift (an int in
-    [0, 2**32))."""
-    pair = _js_bitwise_int32(left, right)
-    if pair is None:
-        return _js_bitwise_slow(left, right, _js_ushr, _js_big_ushr)
-    return (pair[0] & 0xFFFFFFFF) >> (pair[1] & 31)
-
-
-def _js_bnot(value):
-    """`~value`: ToInt32, its complement (an int in Int32 range); J105-BI1: ToNumeric first, so a
-    BigInt (or an object whose `valueOf` answers one) is complemented exactly."""
-    kind = type(value)
-    if kind is not int and kind is not float and kind not in _JS_BIT_PLAIN:
-        value = _js_to_numeric(value)
-        if isinstance(value, _JsBigInt):
-            return _JsBigInt(~value.value)
-    return ~_js_to_int32(value)
-
-
 # J103-U6 (B4): an operator with a proven BigInt operand. Two BigInts answer exactly (Python's ints
 # are two's complement of unbounded width, as BigInt's bitwise operators define them); a BigInt and
 # anything else throw JS's TypeError (`_js_bigint_operands`). J103-UX2 (e6): a shift whose answer
 # is wider than V8's `BigInt::kMaxLengthBits` (2**30 bits of magnitude) throws V8's RangeError.
 _JS_BIG_MAX_BITS: _Final = 1 << 30
-
-
-def _js_big_and(left, right):
-    a, b = _js_bigint_operands(left, right)
-    return _JsBigInt(a & b)
-
-
-def _js_big_or(left, right):
-    a, b = _js_bigint_operands(left, right)
-    return _JsBigInt(a | b)
-
-
-def _js_big_xor(left, right):
-    a, b = _js_bigint_operands(left, right)
-    return _JsBigInt(a ^ b)
 
 
 def _js_big_shift(value, count):
@@ -9459,26 +8005,9 @@ def _js_big_shift(value, count):
     return _JsBigInt(value >> -count)
 
 
-def _js_big_shl(left, right):
-    a, b = _js_bigint_operands(left, right)
-    return _js_big_shift(a, b)
-
-
 def _js_big_sar(left, right):
     a, b = _js_bigint_operands(left, right)
     return _js_big_shift(a, -b)
-
-
-def _js_big_ushr(left, right):
-    _js_bigint_operands(left, right)
-    raise _JsTypeError("BigInts have no unsigned right shift, use >> instead")
-
-
-def _js_big_not(value):
-    value = _js_to_numeric(value)
-    if not isinstance(value, _JsBigInt):
-        raise TypeError("crabpot: ~ of a value proven a BigInt that is not one is outside the subset")
-    return _JsBigInt(~value.value)
 
 
 # J103-U6 (B2): deterministic builtin functions.
@@ -9592,90 +8121,7 @@ def _js_object_is(left, right):
     return _js_strict_eq(left, right)
 
 
-def _js_fround(value):
-    """`Math.fround`: the nearest float32 (ties to even), as a double; past the float32 range an
-    infinity, NaN NaN, -0 -0."""
-    number = float(_js_num(_js_number_arg(value)))
-    try:
-        rounded = _js_struct.unpack("<f", _js_struct.pack("<f", number))[0]
-    except _js_b_OverflowError:
-        rounded = _js_math.copysign(_js_math.inf, number)
-    return _js_double_out(rounded)
-
-
 # J103-U6 (B3): deterministic builtin methods.
-
-
-def _js_m_unshift(receiver, *items):
-    """`xs.unshift(...items)`: the items put in front, in order; the new length."""
-    items_list = _js_array("unshift", receiver)
-    if _JS_FROZEN and id(items_list) in _JS_FROZEN:
-        _js_frozen_array("unshift", items_list, items)
-    items_list[0:0] = items
-    return len(items_list)
-
-
-def _js_m_concat(receiver, *items):
-    """J105-TF1: `x.concat(...items)`. An array (Array.prototype.concat): a new array of its
-    elements, then each item's elements when it is an array (IsConcatSpreadable: no value of the
-    subset carries `Symbol.isConcatSpreadable`, so exactly the arrays spread), else the item
-    itself as one element (`undefined`, `null`, a string, an array-like object). J105-TF1X (M2):
-    an operand with holes left keeps them: the answer is then a `_JsHoleyArray` (`_js_concat_holey`).
-    A string (String.prototype.concat): each item's ToString appended. `null` / `undefined`: Node's
-    TypeError for the read. Any other receiver calls its own `concat`, as Node does; none is
-    outside the subset (Node's `... is not a function` names the source text)."""
-    if type(receiver) is list:
-        if len(items) == 1 and type(items[0]) is list:
-            return receiver + items[0]
-        out = receiver[:]
-    elif isinstance(receiver, list):
-        if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes:
-            return _js_concat_holey(receiver, items)
-        out = list(receiver)
-    elif isinstance(receiver, str):
-        if not items:
-            return receiver
-        return receiver + "".join(
-            item if type(item) is str else _js_to_string(item) for item in items
-        )
-    elif receiver is None or receiver is _JS_UNDEFINED:
-        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'concat')")
-    else:
-        return _js_own_method_call(receiver, "concat", items)
-    for item in items:
-        if type(item) is list:
-            out.extend(item)
-        elif isinstance(item, list):
-            if type(item) is _JS_HOLEY_CLASS and item._js_holes:
-                return _js_concat_holey(receiver, items)
-            out.extend(item)
-        else:
-            out.append(item)
-    return out
-
-
-def _js_concat_holey(receiver, items):
-    """J105-TF1X (M2): `_js_m_concat` of the array `receiver` and `items` when an array among them
-    has holes left: the same elements, each spread array's holes kept at their new indices (its
-    marks, padded to its length), as a `_JsHoleyArray`."""
-    out = _JsHoleyArray()
-    marks = _js_b_bytearray()
-    for index, part in enumerate((receiver, *items)):
-        if index == 0 or isinstance(part, list):
-            size = len(part)
-            out.extend(part)
-            if type(part) is _JS_HOLEY_CLASS and part._js_holes:
-                held = part._js_hole_at[:size]
-                marks += held
-                marks += _js_b_bytearray(size - len(held))
-            else:
-                marks += _js_b_bytearray(size)
-        else:
-            out.append(part)
-            marks.append(0)
-    out._js_holes = marks.count(1)
-    out._js_hole_at = marks
-    return out
 
 
 def _js_own_method_call(receiver, key, args):
@@ -9697,53 +8143,6 @@ def _js_other_receiver(receiver, key, args):
     if isinstance(receiver, _JsViewBase):
         raise _js_outside(key, receiver)
     return _js_own_method_call(receiver, key, args)
-
-
-def _js_m_shift(receiver):
-    """J105-TF1: `x.shift()`. An array (Array.prototype.shift): its first element removed and
-    answered, `undefined` for an empty one; a frozen one is Node's TypeError at the first write;
-    holes move down with the elements (a hole first answers `undefined`). `null` / `undefined`:
-    Node's TypeError for the read. Any other receiver calls its own `shift`, as Node does; none is
-    outside the subset."""
-    if type(receiver) is list:
-        if _JS_FROZEN and id(receiver) in _JS_FROZEN:
-            _js_frozen_array("shift", receiver, ())
-        return receiver.pop(0) if receiver else _JS_UNDEFINED
-    if isinstance(receiver, list):
-        if _JS_FROZEN and id(receiver) in _JS_FROZEN:
-            _js_frozen_array("shift", receiver, ())
-        if not receiver:
-            return _JS_UNDEFINED
-        if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes:
-            marks = receiver._js_hole_at
-            first = receiver.pop(0)
-            if marks:
-                if marks[0] == 1:
-                    receiver._js_holes -= 1
-                del marks[0]
-            return first
-        return receiver.pop(0)
-    if receiver is None or receiver is _JS_UNDEFINED:
-        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'shift')")
-    return _js_own_method_call(receiver, "shift", ())
-
-
-def _js_m_clear(receiver):
-    """`m.clear()` on a Map or a Set: every entry removed (in place, so a loop over it ends)."""
-    if isinstance(receiver, _JsMap):
-        if getattr(receiver, "_watch", None) is not None:
-            for gone in receiver._watch:
-                gone.update(receiver._entries)
-        receiver._entries.clear()
-        receiver._keys = None
-        return _JS_UNDEFINED
-    if isinstance(receiver, _JsSet):
-        if getattr(receiver, "_watch", None) is not None:
-            for gone in receiver._watch:
-                gone.update(receiver._items)
-        receiver._items.clear()
-        return _JS_UNDEFINED
-    return _js_chain_method(receiver, "clear", ())
 
 
 def _js_m_matchAll(receiver, pattern):
@@ -9783,31 +8182,6 @@ def _js_m_replaceAll(receiver, pattern, replacement):
         hits.append((at, at + len(needle), [], None))
         at = units.find(needle, at + step)
     return _js_replace_build(text, units, hits, plan)
-
-
-def _js_m_toExponential(receiver):
-    """`x.toExponential()`, no digits argument: the shortest digits that read back as `x` (the
-    ones `repr` and `Number.prototype.toString` write), as `d.ddde+N`."""
-    if not _js_is_number(receiver):
-        raise _js_outside("toExponential", receiver)
-    value = float(_js_num(receiver))
-    if value != value:
-        return "NaN"
-    if value in (_js_math.inf, -_js_math.inf):
-        return "Infinity" if value > 0 else "-Infinity"
-    sign = "-" if value < 0 else ""
-    value = abs(value)
-    if value == 0:
-        return "0e+0"
-    mantissa, _, exponent = repr(value).partition("e")
-    whole, _, fraction = mantissa.partition(".")
-    raw = whole + fraction
-    stripped = raw.lstrip("0")
-    point = len(whole) + (int(exponent) if exponent else 0) - (len(raw) - len(stripped))
-    digits = stripped.rstrip("0")
-    power = point - 1
-    head = digits if len(digits) == 1 else digits[0] + "." + digits[1:]
-    return sign + head + "e" + ("+" if power >= 0 else "-") + str(abs(power))
 
 
 def _js_now():
@@ -9856,21 +8230,6 @@ def _js_date_method(value, method):
     raise TypeError(
         f"crabpot: .{method}() of {type(value).__name__} is outside the subset (a Date value)"
     )
-
-
-def _js_m_valueOf(receiver, _js_text=None):
-    """J105-DT1: `x.valueOf()`: a Date's time value; a number, string or boolean is itself (its
-    wrapper's `valueOf`). Any other receiver is outside the subset; J105-RFX (RFR B6): `_js_text`."""
-    if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
-        return _js_call_member(receiver, "valueOf", _js_text)()
-    if isinstance(receiver, _JsTimeBase):
-        return receiver._js_time()
-    if isinstance(receiver, (bool, str)) or _js_is_number(receiver):
-        return receiver
-    if isinstance(receiver, _JsBigInt):
-        # J105-BI1: a BigInt is itself too (`BigInt.prototype.valueOf`).
-        return receiver
-    raise _js_outside("valueOf", receiver)
 
 
 def _js_date_to_iso(value):
@@ -10555,8 +8914,6 @@ def _js_m_charCodeAt(receiver, position=_JS_UNDEFINED):
     return _js_math.nan
 
 
-
-
 def _js_m_match(receiver, pattern):
     """`s.match(re)` for a `_JsRegExp`: `@@match` (`_js_regexp_matches`)."""
     text = _js_string_receiver("match", receiver)
@@ -10791,32 +9148,6 @@ def _js_ta_put(array, key, value):
     at = _js_f64_index(array, key)
     if at >= 0:
         array[at] = number
-
-
-def _js_ta_set(array, key, value):
-    """J105-EX1: `array[key] = value` used as a value on a Float64Array: stored as `_js_ta_put`
-    stores it; the answer is `value` itself, as JS answers an assignment."""
-    _js_ta_put(array, key, value)
-    return value
-
-
-def _js_ta_update(array, key, delta, prefix):
-    """J105-EX1: `ta[k]++` / `++ta[k]` / `ta[k]--` / `--ta[k]` on a Float64Array: the element read
-    once (`undefined` past the end, so NaN), ToNumeric, plus `delta`, stored at a valid index
-    (nothing otherwise); the new number (prefix) or the old one (postfix)."""
-    old = _js_to_numeric(_js_ta_get(array, key))
-    if isinstance(old, _JsBigInt):
-        raise _JsTypeError("Cannot convert a BigInt value to a number")
-    old = _js_num(old)
-    new = _js_num(old + delta)
-    _js_ta_put(array, key, new)
-    return new if prefix else old
-
-
-def _js_fdiv(left, right):
-    """`left / right` for two numbers at least one of which is a float: IEEE division, and a zero
-    divisor is `_js_div`'s answer (NaN or a signed Infinity, never Python's ZeroDivisionError)."""
-    return left / right if right else _js_div(left, right)
 
 
 def _js_doubles(items, start, stop):
@@ -11559,758 +9890,6 @@ def _js_lifted(value):
     raise TypeError(f"crabpot: dumpJsValue of a {kind.__name__} is outside the subset")
 
 
-# J103-UM1 (owner ruling 2026-12-12, mixed mode 3): the one crossing from erased (sync) code into a
-# kept function (`async def`), written only where a host `[[async_boundary]]` row names the caller.
-# `asyncio`, `threading` and `contextvars` are imported at the crossing: a module that never crosses
-# pays nothing at import.
-def _js_run_sync(coro):
-    """J103-UM1: run the coroutine of a kept function to its end and answer its value; its
-    exception leaves as itself. With no event loop running in this thread: `asyncio.Runner`, the
-    eager task factory installed (JS runs an async function up to its first `await` at the call).
-    With one running (a kept function reached this boundary through erased code): a private loop
-    on a worker thread, this thread blocked until it settles (`asyncio.run` inside a running loop
-    raises `RuntimeError`). The coroutine sees the caller's context variables (a copy), in both.
-    Interrupted while blocked (`KeyboardInterrupt`), it cancels the coroutine's tasks and waits
-    for the worker before the interruption leaves, so no thread outlives the call."""
-    import asyncio
-
-    running = True
-    host = None
-    try:
-        host = asyncio.get_running_loop()
-    except _js_b_RuntimeError:
-        running = False
-    # Outside the `except`: an exception of the coroutine gets no `__context__` from the probe.
-    if not running:
-        with asyncio.Runner() as runner:
-            _js_jobs_first(runner.get_loop())
-            runner.get_loop().set_task_factory(_js_eager_factory())
-            return runner.run(_js_run_main(coro))
-    import contextvars
-    import threading
-
-    loops = []
-    box = []
-    # The caller waits on `done`, not on `join()`: CPython 3.12's `join()` interrupted by a
-    # signal marks a thread that still runs as stopped (`_wait_for_tstate_lock`).
-    done = threading.Event()
-
-    def work():
-        try:
-            with asyncio.Runner() as runner:
-                loop = runner.get_loop()
-                _js_jobs_first(loop)
-                loop.set_task_factory(_js_eager_factory())
-                loops.append(loop)
-                box.append((True, runner.run(_js_run_main(coro))))
-        except BaseException as error:  # noqa: BLE001 -- handed to the caller as itself
-            box.append((False, error))
-        finally:
-            done.set()
-
-    worker = threading.Thread(
-        target=contextvars.copy_context().run, args=(work,), name="crabpot-run-sync"
-    )
-    # Snapshot before starting the worker: its first hand-off can already be queued
-    # before Thread.start() returns. Sampling afterwards loses that hand-off.
-    base = len(getattr(host, "_ready", ()))
-    worker.start()
-    try:
-        # J103-UX3 (review 2, minor): the kept body may wait on work only this thread's loop can
-        # do (`asyncio.run_coroutine_threadsafe(..., host)`), which cannot run until this call
-        # answers. Seen from here (`_js_run_sync_stalled`) and refused after
-        # `_JS_RUN_SYNC_STALL` seconds of it, instead of waiting for ever.
-        import time
-
-        since = None
-        while not done.wait(0.25):
-            if loops and _js_run_sync_stalled(host, base, loops[0]):
-                now = time.monotonic()
-                if since is None:
-                    since = now
-                elif now - since >= _JS_RUN_SYNC_STALL[0]:
-                    raise TypeError(_JS_RUN_SYNC_DEADLOCK)
-            else:
-                since = None
-    except BaseException:
-        if loops:
-            try:
-                # Not a macrotask (`_js_jobs_first`): the interruption cancels at once.
-                asyncio.BaseEventLoop.call_soon_threadsafe(loops[0], _js_run_sync_cancel, loops[0])
-            except _js_b_RuntimeError:
-                pass
-        while not done.is_set():
-            try:
-                done.wait()
-            except BaseException:  # noqa: BLE001 -- the first one leaves below
-                continue
-        worker.join()
-        raise
-    worker.join()
-    ok, value = box[0]
-    if ok:
-        return value
-    raise value
-
-
-# J103-UX3: seconds a boundary called on a running loop's thread may stay stalled on that loop
-# before it is refused (a list: a host may set `[0]`).
-_JS_RUN_SYNC_STALL: list = [10.0]
-
-_JS_RUN_SYNC_DEADLOCK: _Final = (
-    "crabpot: a sync wrapper called on the thread of a running event loop, whose kept body waits"
-    " on work handed to that loop, is outside the subset (the loop cannot run until the wrapper"
-    " answers: call the wrapper from another thread, as asyncio.to_thread does)"
-)
-
-
-def _js_run_sync_stalled(host, base, loop):
-    """J103-UX3: the boundary's private `loop` has nothing it could do by itself (nothing ready,
-    no timer, no descriptor watched, none of its executor jobs in flight) while the blocked
-    `host` loop holds a hand-off from another thread that arrived after the block began (its
-    ready queue grew past `base`; only another thread can add to it now). Read-only on both
-    loops; a host loop that is not asyncio's own shows nothing (False)."""
-    try:
-        ready = getattr(host, "_ready", None)
-        if ready is None or len(ready) <= base:
-            return False
-        if loop._ready or loop._js_threads[0]:
-            return False
-        for handle in list(loop._scheduled):
-            if not handle._cancelled:
-                return False
-        return len(loop._selector.get_map()) <= 1
-    except Exception:  # noqa: BLE001 -- a loop read from another thread mid-change: not stalled
-        return False
-
-
-_JS_ERASED_AWAIT: _Final = (
-    "crabpot: awaiting what an async def answers in a function no host row keeps is outside the"
-    " subset (an erased function cannot wait: name it in an [[async_kept]] row, or its caller"
-    " in an [[async_boundary]] row)"
-)
-
-_JS_CROSS_AWAITABLE: _Final = (
-    "crabpot: a boundary awaiting an awaitable that is not a coroutine (a future, a task) is"
-    " outside the subset (it belongs to an event loop the boundary does not run)"
-)
-
-
-def _js_cross(value):
-    """J103-UX3 (review 2, M2): `await f(...)` in a boundary, where `f` is a value (a
-    Promise-callable parameter, a field, a local): the call itself when it answered a plain value
-    (the erased protocol), and one more crossing when it answered a coroutine: the caller handed
-    an `async def`, as it does for the kept chain this boundary serves."""
-    if getattr(value, "__await__", None) is None:
-        return value
-    if getattr(value, "close", None) is None:
-        raise TypeError(_JS_CROSS_AWAITABLE)
-    return _js_run_sync(value)
-
-
-def _js_erased(value):
-    """J103-UX3 (review 2, M2): `await f(...)` of a value `f` in an erased function that is no
-    boundary: the call itself; a coroutine or any other awaitable it answered is refused (and a
-    coroutine closed, so nothing is left never awaited): it used to flow on as the value."""
-    if getattr(value, "__await__", None) is None:
-        return value
-    close = getattr(value, "close", None)
-    if close is not None:
-        close()
-    raise TypeError(_JS_ERASED_AWAIT)
-
-
-def _js_run_sync_cancel(loop):
-    """J103-UM1: cancel every task of `_js_run_sync`'s worker loop (called on that loop)."""
-    import asyncio
-
-    for task in asyncio.all_tasks(loop):
-        task.cancel()
-
-
-async def _js_run_main(coro):
-    """J103-UM2: `_js_run_sync`'s main task: the kept call. J103-UX (F3, UM2 residual 2): a task
-    the call left running when it settles (a member of a `Promise.all` that rejected, the loser of
-    a `Promise.race`) is outside the subset: Node runs it on after its caller resumes, which a
-    synchronous caller cannot let happen; it is cancelled and the crossing refuses
-    (`_js_left_running`). Cancelled (an interruption), it leaves at once."""
-    import asyncio
-
-    try:
-        value = await coro
-    except asyncio.CancelledError:
-        raise
-    except BaseException as error:
-        await _js_left_running(error)
-        if not (isinstance(error, TypeError) and str(error).startswith("crabpot: ")):
-            _js_rejected_late()
-        raise
-    await _js_left_running(None)
-    _js_rejected_late()
-    return value
-
-
-def _js_rejected_late():
-    """J103-UX3 (M4): a promise a throw left pending and unobserved (`_js_unobserved`) rejected
-    before the kept call settled: refused here, as Node reports the rejection and exits."""
-    import asyncio
-
-    late = getattr(asyncio.get_running_loop(), "_js_rejected", None)
-    if late:
-        raise TypeError(_JS_UNOBSERVED) from late[0]
-
-
-def _js_quiet(loop, task):
-    """J103-UX3 (M4): `task` left running can be dropped with no difference a JS program sees:
-    a HOST's coroutine (a timer, a read: no generated code runs when it settles), observed only
-    as a member of combinators that have all settled (so its rejection is handled, as on Node),
-    with no `.then` on it. The timeout idiom's timer: `Promise.race([work(), wait(ms)])`."""
-    outs = loop._js_members.get(task)
-    if not outs or task in loop._js_reacted:
-        return False
-    for out in outs:
-        if not out.done():
-            return False
-    return not _js_is_kept(task.get_coro())
-
-
-_JS_LEFT_RUNNING: _Final = (
-    "crabpot: a kept call that leaves work running when its boundary answers is outside the subset"
-    " (Node runs that work on after the caller resumes; a synchronous caller cannot)"
-)
-
-
-async def _js_left_running(error):
-    """J103-UX (F3): cancel every task but the current one left on this loop and wait for each to
-    end; when there was one, refuse (`_JS_LEFT_RUNNING`), unless the call already raised a
-    refusal of its own (`error`), which then leaves as itself. J103-UX3 (M4): not when every one
-    left is a host's coroutine nothing waits on any more (`_js_quiet`): those are cancelled and
-    the call answers, as Node answers while the timer runs out unobserved."""
-    import asyncio
-
-    me = asyncio.current_task()
-    rest = [task for task in asyncio.all_tasks() if task is not me]
-    if not rest:
-        return
-    loop = asyncio.get_running_loop()
-    quiet = True
-    for task in rest:
-        if not _js_quiet(loop, task):
-            quiet = False
-            break
-    for task in rest:
-        task.cancel()
-    await asyncio.wait(rest)
-    for task in rest:
-        if not task.cancelled():
-            task.exception()
-    if quiet or (isinstance(error, TypeError) and str(error).startswith("crabpot: ")):
-        return
-    raise TypeError(_JS_LEFT_RUNNING)
-
-
-@_mypyc_attr(native_class=False)
-class _JsMacrotask:
-    """J103-UX (F3, UM2 residual 1): a timer's or an I/O event's callback on a loop that runs JS
-    jobs first (`_js_jobs_first`): it runs only when no JS job (any other ready callback: a task's
-    step, a future's done callback) is ready, else it waits behind them, as Node runs every
-    microtask before a timer or an I/O callback, and the jobs a timer makes before the next.
-    `pending` (an I/O event's): the loop's set of reader/writer handles already waiting, so a
-    descriptor that stays ready while its callback waits is not queued again at every poll.
-    `context` (J103-UX3): the context the caller gave the timer or the hand-off; a callback that
-    waits is queued again in that same context, not in a copy of it."""
-
-    def __init__(self, loop, callback, args, handle, pending=None, context=None):
-        self.loop = loop
-        self.callback = callback
-        self.args = args
-        self.handle = handle
-        self.pending = pending
-        self.context = context
-
-    def __call__(self):
-        if self.handle is not None and self.handle.cancelled():
-            if self.pending is not None:
-                self.pending.discard(self.handle)
-            return
-        for ready in self.loop._ready:
-            if not ready.cancelled() and not isinstance(ready._callback, _JsMacrotask):
-                self.loop.call_soon(self, context=self.context)
-                return
-        if self.pending is not None:
-            self.pending.discard(self.handle)
-        self.callback(*self.args)
-
-
-_JS_FOREIGN_LOOP: _Final = (
-    "crabpot: a kept body on an event loop that is not asyncio's own (a BaseEventLoop) is outside"
-    " the subset (the turns its tasks take are not known to be asyncio's, so JS job order is not"
-    " known to hold on it)"
-)
-
-
-def _js_jobs_first(loop):
-    """J103-UX (F3, UM2 residual 1): make `loop` run JS jobs first, once: every timer it schedules
-    (`call_at`, which `call_later` and `asyncio.sleep` reach), every I/O event it reads
-    (`_add_callback`), every signal it takes (`_add_callback_signalsafe`) and every callback
-    another thread hands it (`call_soon_threadsafe`: an executor's answer) runs through
-    `_JsMacrotask`, as Node runs every microtask before a timer or an I/O callback. J103-UX3
-    (B1): ONLY a loop `_js_run_sync` made gets it, when it is made: nothing else runs on that
-    loop, so nothing else can be starved by it. A host's loop is never touched (`_js_host`)."""
-    if getattr(loop, "_js_jobs_first", False):
-        return
-    import types
-
-    loop.call_at = types.MethodType(_js_jobs_call_at, loop)
-    loop._add_callback = types.MethodType(_js_jobs_add_callback, loop)
-    loop._add_callback_signalsafe = types.MethodType(_js_jobs_add_signal, loop)
-    loop.call_soon_threadsafe = types.MethodType(_js_jobs_call_soon_threadsafe, loop)
-    loop.run_in_executor = types.MethodType(_js_jobs_run_in_executor, loop)
-    # J103-UX3: executor jobs of this loop in flight (`_js_run_sync_stalled`).
-    loop._js_threads = [0]
-    loop._js_io_pending = set()
-    # J103-UX3 (M4): what `_js_run_main` reads when the kept call settles: each combinator
-    # member with its combinators, the promises a `.then` reacts to, and the rejections of
-    # promises a throw left pending and unobserved.
-    loop._js_members = {}
-    loop._js_reacted = set()
-    loop._js_rejected = []
-    loop._js_jobs_first = True
-
-
-def _js_jobs_run_in_executor(loop, executor, func, *args):
-    """J103-UX3: `run_in_executor` on a boundary's loop, counted while the job runs: a loop that
-    waits on one of its own executor jobs is not stalled (`_js_run_sync_stalled`)."""
-    import asyncio
-
-    source = asyncio.BaseEventLoop.run_in_executor(loop, executor, func, *args)
-    future = loop.create_future()
-    count = loop._js_threads
-    count[0] += 1
-
-    def deliver(done):
-        count[0] -= 1
-        if done.cancelled():
-            future.cancel()
-            return
-        error = done.exception()
-        if future.done():
-            return
-        if error is not None:
-            future.set_exception(error)
-        else:
-            future.set_result(done.result())
-
-    def completed(done):
-        # An executor can finish before asyncio attaches its callback. Always
-        # deliver through the macrotask queue, even when source is already done.
-        loop.call_soon_threadsafe(deliver, done)
-
-    def cancelled(done):
-        if done.cancelled():
-            source.cancel()
-
-    source.add_done_callback(completed)
-    future.add_done_callback(cancelled)
-    return future
-
-
-def _js_jobs_call_at(loop, when, callback, *args, context=None):
-    import asyncio
-
-    fire = _JsMacrotask(loop, callback, args, None, None, context)
-    handle = asyncio.BaseEventLoop.call_at(loop, when, fire, context=context)
-    fire.handle = handle
-    return handle
-
-
-def _js_jobs_call_soon_threadsafe(loop, callback, *args, context=None):
-    """A callback another thread hands the loop (an executor's answer, as Node's threadpool
-    completes an fs call): a macrotask too."""
-    import asyncio
-
-    fire = _JsMacrotask(loop, callback, args, None, None, context)
-    handle = asyncio.BaseEventLoop.call_soon_threadsafe(loop, fire, context=context)
-    fire.handle = handle
-    return handle
-
-
-def _js_jobs_add_signal(loop, handle):
-    """J103-UX3 (B1): a signal's handler is a macrotask of its own each time the signal arrives
-    (no pending set: two deliveries are two calls), and the loop is woken as asyncio wakes it."""
-    import asyncio
-
-    if handle.cancelled():
-        return
-    fire = _JsMacrotask(loop, handle._run, (), handle)
-    loop._ready.append(asyncio.Handle(fire, (), loop))
-    loop._write_to_self()
-
-
-def _js_jobs_add_callback(loop, handle):
-    import asyncio
-
-    if handle.cancelled():
-        return
-    pending = loop._js_io_pending
-    if handle in pending:
-        return
-    pending.add(handle)
-    fire = _JsMacrotask(loop, handle._run, (), handle, pending)
-    loop._ready.append(asyncio.Handle(fire, (), loop))
-
-
-# J103-UM2: the concurrent forms of a kept function (SUBSET.md, *Kept async functions and
-# boundaries*). A JS promise is an `asyncio.Future`; a kept call held, combined or chained is an
-# EAGER task (JS runs an async function up to its first `await` at the call). Each JS microtask job
-# is one loop callback (`call_soon`, or a future's done callback), so a JS await resumes one loop
-# turn after what it awaits settles, as a job does after its microtask: the generated Python takes
-# the turns Node takes, form by form.
-_JS_DONE: _Final = object()
-
-
-def _js_eager_factory():
-    """The task factory that starts a coroutine at its call, as JS starts an async function:
-    asyncio's own from Python 3.12, `_js_eager_311` on 3.11 (J103-UX3, M1)."""
-    import asyncio
-
-    return getattr(asyncio, "eager_task_factory", _js_eager_311)
-
-
-def _js_eager_311(loop, coro, name=None, context=None):
-    """J103-UX3 (M1): `asyncio.eager_task_factory` for Python 3.11, which has none: a task whose
-    first step runs here, in the task's own context and as the current task, so it is registered
-    on what it first waits for with no loop turn in between (a plain 3.11 task takes one turn to
-    start). It is asyncio's own Python task (`asyncio.tasks._PyTask`), made without the
-    `call_soon` its `__init__` does; 3.11's `asyncio.tasks` is read by private name, which is
-    safe because that module no longer changes. With no loop running (the main coroutine of
-    `asyncio.Runner.run`) it is a plain task, as asyncio's eager factory makes one."""
-    import asyncio
-    import contextvars
-
-    if not loop.is_running():
-        return asyncio.Task(coro, loop=loop, name=name, context=context)
-    tasks = asyncio.tasks
-    task = tasks._PyTask.__new__(tasks._PyTask)
-    asyncio.futures._PyFuture.__init__(task, loop=loop)
-    if task._source_traceback:
-        del task._source_traceback[-1]
-    if not asyncio.iscoroutine(coro):
-        task._log_destroy_pending = False
-        raise TypeError(f"a coroutine was expected, got {coro!r}")
-    task._name = f"Task-{tasks._task_name_counter()}" if name is None else str(name)
-    task._num_cancels_requested = 0
-    task._must_cancel = False
-    task._fut_waiter = None
-    task._coro = coro
-    task._context = contextvars.copy_context() if context is None else context
-    tasks._register_task(task)
-    current = tasks.current_task(loop)
-    if current is not None:
-        tasks._leave_task(loop, current)
-    try:
-        task._context.run(task._Task__step)
-    finally:
-        if current is not None:
-            tasks._enter_task(loop, current)
-    return task
-
-
-# J103-UX3 (B1): kept work on a HOST's loop (a host callback the host awaits on its own loop,
-# J103-UM3; a kept body some host code awaits). That loop is never changed: no attribute is set on
-# it, none of its methods is replaced, none of its callbacks is wrapped, so the host's timers, I/O
-# callbacks, signals, thread hand-offs and tasks run as the host's loop runs them. What Node
-# guarantees is kept on the kept side alone: a kept step that waited on the host resumes only once
-# no kept JS job is ready, as Node runs every microtask before the macrotask that delivers a timer
-# or an I/O completion; several host completions are observed in the order the host's loop
-# delivered them. "Waited on the host": on an awaitable this runtime did not make (a host future,
-# a host's task), or on the task of a host `async def` that itself waited on a future (one that
-# only yields turns, `await asyncio.sleep(0)`, is as a JS async function that only awaits settled
-# values: its completion is a JS job). The state lives here, keyed weakly by the loop.
-_JS_HOST_LOOPS: list = []
-_JS_KEPT_MODULES: set = {__name__}
-
-
-def _js_kept_module(name):
-    """J103-UX3 (B1): a generated module that defines an `async def` names itself, so the
-    coroutine of a kept function is told from a host's (`_js_is_kept`)."""
-    _JS_KEPT_MODULES.add(name)
-    return _JS_UNDEFINED
-
-
-def _js_is_kept(coro):
-    """The coroutine of a generated kept function (its completion is a JS job), not a host's.
-    Interpreted: the module of its frame; compiled by mypyc: the module of its class."""
-    frame = getattr(coro, "cr_frame", None)
-    if frame is not None:
-        return frame.f_globals.get("__name__") in _JS_KEPT_MODULES
-    return type(coro).__module__ in _JS_KEPT_MODULES
-
-
-@_mypyc_attr(native_class=False)
-class _JsHostLoop:
-    """J103-UX3 (B1): the kept work in flight on one host loop. `jobs`: kept JS jobs queued for
-    their turn (a step that yields one turn, a reaction on a settled promise, an adoption job).
-    `waits`: what each waiting kept step or reaction waits on (a kept promise that is done has a
-    job queued). `kept`: the promises this runtime made. `driven`: the tasks of host `async def`s
-    it started, each with its `_JsDriven`. `queue`: host completions waiting to be observed, in
-    the order they arrived. `epoch`: the host awaitable whose completion was observed last
-    (several kept steps waiting on one awaitable are one completion), held weakly: the state must
-    not keep its own loop alive through a future of that loop."""
-
-    def __init__(self):
-        import weakref
-
-        self.jobs = 0
-        self.count = 0
-        self.waits = {}
-        self.kept = weakref.WeakSet()
-        self.driven = weakref.WeakKeyDictionary()
-        self.queue = []
-        self.epoch = None
-        self.weak = weakref.ref
-
-    def of_host(self, future):
-        """`future` settles as the host's loop settles it (a macrotask on Node), not as a JS
-        job."""
-        if future in self.kept:
-            return False
-        driven = self.driven.get(future)
-        if driven is not None:
-            return driven.waited
-        return True
-
-    def quiet(self):
-        if self.jobs:
-            return False
-        for promise in self.waits.values():
-            if promise.done() and not self.of_host(promise):
-                return False
-        return True
-
-    def wait(self, future):
-        self.count += 1
-        self.waits[self.count] = future
-        return self.count
-
-    def arrived(self, future):
-        """A host completion reaches a kept step: None when it may be observed now, else its
-        place in the queue."""
-        if self.same(future) or (not self.queue and self.quiet()):
-            self.observe(future)
-            return None
-        token = [future]
-        self.queue.append(token)
-        return token
-
-    def may_go(self, token):
-        if self.queue[0] is not token:
-            return False
-        if self.same(token[0]) or self.quiet():
-            del self.queue[0]
-            self.observe(token[0])
-            return True
-        return False
-
-    def same(self, future):
-        return self.epoch is not None and self.epoch() is future
-
-    def observe(self, future):
-        self.epoch = self.weak(future)
-
-    def leave(self, token):
-        for at, queued in enumerate(self.queue):
-            if queued is token:
-                del self.queue[at]
-                break
-
-
-def _js_host(loop):
-    """None on a loop `_js_run_sync` made (it runs JS jobs first by itself, `_js_jobs_first`);
-    on any other loop, a host's, the state of the kept work on it. A loop that is not asyncio's
-    own is refused."""
-    if getattr(loop, "_js_jobs_first", False):
-        return None
-    if not _JS_HOST_LOOPS:
-        import weakref
-
-        _JS_HOST_LOOPS.append(weakref.WeakKeyDictionary())
-    import asyncio
-
-    if not isinstance(loop, asyncio.BaseEventLoop):
-        raise TypeError(_JS_FOREIGN_LOOP)
-    state = _JS_HOST_LOOPS[0].get(loop)
-    if state is None:
-        state = _JsHostLoop()
-        _JS_HOST_LOOPS[0][loop] = state
-    return state
-
-
-@_mypyc_attr(native_class=False)
-class _JsDriven:
-    """J103-UX3 (B1): the coroutine of a host `async def` started on a host loop, awaited through
-    this object so that what it yields is seen: a bare yield (one loop turn) is a kept JS job
-    while it waits for its turn; a future means it waited on the host (`waited`), and its
-    completion is then a host completion. Everything else passes through untouched."""
-
-    def __init__(self, host, coro):
-        self.host = host
-        self.coro = coro
-        self.waited = False
-        self.turn = False
-
-    def __await__(self):
-        return self
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        return self.send(None)
-
-    def resumed(self):
-        if self.turn:
-            self.turn = False
-            self.host.jobs -= 1
-
-    def yielded(self, value):
-        if value is None:
-            self.turn = True
-            self.host.jobs += 1
-        else:
-            self.waited = True
-        return value
-
-    def send(self, value):
-        self.resumed()
-        return self.yielded(self.coro.send(value))
-
-    def throw(self, *args):
-        self.resumed()
-        return self.yielded(self.coro.throw(*args))
-
-    def close(self):
-        self.resumed()
-        self.coro.close()
-
-
-async def _js_drive(driven):
-    return await driven
-
-
-@_mypyc_attr(native_class=False)
-class _JsWake:
-    """J103-UX3 (B1): a reaction on a pending promise, on a host loop: a kept promise's runs as
-    the job it is; a host awaitable's runs when the completion may be observed
-    (`_JsHostLoop.arrived`), else it is asked again each turn until it may."""
-
-    def __init__(self, host, key, callback):
-        self.host = host
-        self.key = key
-        self.callback = callback
-        self.done = None
-        self.token = None
-
-    def __call__(self, done=None):
-        host = self.host
-        if self.done is None:
-            self.done = done
-            del host.waits[self.key]
-            if not host.of_host(done):
-                self.callback(done)
-                return
-            self.token = host.arrived(done)
-            if self.token is None:
-                self.callback(done)
-                return
-        elif host.may_go(self.token):
-            self.callback(self.done)
-            return
-        self.done.get_loop().call_soon(self)
-
-
-def _js_react(future, callback):
-    """One JS reaction job: `callback(future)` in a turn after `future` settles. On a host loop
-    it is counted while it waits for its turn, and a host awaitable's is a host completion."""
-    host = _js_host(future.get_loop())
-    if host is None:
-        future.add_done_callback(callback)
-    elif future.done():
-        host.jobs += 1
-
-        def job(done):
-            host.jobs -= 1
-            callback(done)
-
-        future.add_done_callback(job)
-    else:
-        future.add_done_callback(_JsWake(host, host.wait(future), callback))
-
-
-def _js_soon(loop, callback):
-    """One JS job of its own: `callback()` next turn (counted on a host loop)."""
-    host = _js_host(loop)
-    if host is None:
-        loop.call_soon(callback)
-        return
-
-    def job():
-        host.jobs -= 1
-        callback()
-
-    host.jobs += 1
-    loop.call_soon(job)
-
-
-def _js_future(loop):
-    """A promise this runtime makes and settles (a kept promise)."""
-    out = loop.create_future()
-    host = _js_host(loop)
-    if host is not None:
-        host.kept.add(out)
-    return out
-
-
-def _js_task(coro, kept):
-    """An eager task on the running loop, whatever task factory that loop has. `kept`: the
-    coroutine is a generated kept function's (None: find out). On a host loop a host's coroutine
-    is driven through `_JsDriven`."""
-    import asyncio
-
-    loop = asyncio.get_running_loop()
-    host = _js_host(loop)
-    if host is None:
-        return _js_eager_factory()(loop, coro)
-    if kept is None:
-        kept = _js_is_kept(coro)
-    if kept:
-        task = _js_eager_factory()(loop, coro)
-        host.kept.add(task)
-        return task
-    driven = _JsDriven(host, coro)
-    task = _js_eager_factory()(loop, _js_drive(driven))
-    host.driven[task] = driven
-    return task
-
-
-def _js_start(coro):
-    """A kept call not awaited at once: an eager task on the running loop."""
-    return _js_task(coro, None)
-
-
-def _js_promise(value):
-    """`Promise.resolve(value)` for a member of a combinator: a promise as itself, anything else a
-    promise already fulfilled with it."""
-    import asyncio
-
-    value = _js_started(value)
-    if asyncio.isfuture(value):
-        return value
-    future = asyncio.get_running_loop().create_future()
-    future.set_result(value)
-    return future
-
-
 def _js_then_of(value):
     """J105-FM3 (CMR M2): the `then` of a thenable (a plain object or a compiled class instance
     whose `then` is a function: an own property, a field, or a method), else `None`."""
@@ -12331,10 +9910,6 @@ def _js_then_of(value):
     return then
 
 
-# J105-FMX (M2): types `await` never adopts (lower.rs `adopt`'s inline test).
-_JS_NO_THEN: _Final = frozenset({str, int, float, bool, list, type(None), _JsUndefined})
-
-
 @_mypyc_attr(native_class=False)
 class _JsAdoptFn:
     """J105-FMX (M2): a resolving function `_js_adopt` hands `then` (`length` 1, `name` "",
@@ -12353,448 +9928,6 @@ class _JsAdoptFn:
 
     def _js_face(self, key):
         return "" if key == "name" else 1
-
-
-def _js_adopt(value):
-    """J105-FM3 (CMR M2): `await value` (and an async `return value`) in erased code:
-    NewPromiseResolveThenableJob run at the `await` (erased code runs no other job in between, so
-    Node's later job is not observable; AS1's package mode queues it). `then` is called once with
-    two `_JsAdoptFn`, `this` the thenable; the first call wins: a value is adopted again, a
-    rejection thrown. A `then` that settles neither before it returns stops loudly."""
-    kind = type(value)
-    if kind is dict:
-        # The common case first: a plain object with no `then` is itself.
-        if "then" not in value:
-            return value
-    elif kind in _JS_NO_THEN:
-        return value
-    then = _js_then_of(value)
-    if then is None:
-        if kind.__name__ == "_JsPromise":
-            # J105-ASX: a package-mode promise reached erased code (a host file's): its JS jobs
-            # and timers run until it settles, as `JsPromise.result()` runs them for Python.
-            return _js_b_globals()["_js_p_adopt_erased"](value)
-        return value
-    state: list = []
-    try:
-        _js_loosen(_js_with_this(then, value), 2)(_JsAdoptFn(state, True), _JsAdoptFn(state, False))
-    except Exception as error:
-        caught = _js_catch(error)
-        if not state:
-            state.append((False, caught))
-    if not state:
-        raise TypeError("crabpot: awaiting a thenable that does not settle at once is outside the subset")
-    ok, settled = state[0]
-    if not ok:
-        raise _js_throw(settled)
-    return _js_adopt(settled)
-
-
-def _js_kept_return(value):
-    """J105-FM3 (CMR M2): `return value` in a kept async function: a thenable (adopted in JS
-    jobs whose turns are not modelled) stops loudly; any other value is itself."""
-    if _js_then_of(value) is not None or type(value).__name__ == "_JsPromise":
-        raise TypeError(
-            "crabpot: returning a thenable from a function that runs work at once is outside the subset"
-        )
-    return value
-
-
-async def _js_await(value):
-    """`await value` in a kept function that runs work at once: one loop turn after `value` settles
-    (at once when it is not a promise), then its value, or its rejection raised as itself. A
-    coroutine (the answer of an `async def` reached through a value the compiler could not type,
-    J103-UX F1) is started first: it is the promise JS's call would have answered."""
-    import asyncio
-
-    if _js_then_of(value) is not None:
-        # J105-FM3 (CMR M2): Node's thenable job beside concurrent work is not modelled.
-        raise TypeError(
-            "crabpot: awaiting a thenable in a function that runs work at once is outside the subset"
-        )
-    host = _js_host(asyncio.get_running_loop())
-    value = _js_started(value)
-    if host is None:
-        if asyncio.isfuture(value):
-            if not value.done():
-                return await value
-            await asyncio.sleep(0)
-            return value.result()
-        await asyncio.sleep(0)
-        return value
-    # J103-UX3 (B1): on a host loop.
-    if asyncio.isfuture(value) and not value.done():
-        return await _js_host_wait(host, value)
-    host.jobs += 1
-    try:
-        await asyncio.sleep(0)
-    finally:
-        host.jobs -= 1
-    if asyncio.isfuture(value):
-        return value.result()
-    return value
-
-
-async def _js_host_wait(host, future):
-    """J103-UX3 (B1): a kept step waits on a pending promise, on a host loop. A kept promise:
-    the step resumes as the JS job it is. A host awaitable: once it settles, the step goes on
-    only when no kept JS job is ready, behind the host completions that arrived before it (it
-    asks again each turn; it never holds the host's loop)."""
-    import asyncio
-
-    failed = None
-    value = None
-    key = host.wait(future)
-    try:
-        value = await future
-    except Exception as error:  # noqa: BLE001 -- raised again below, once it may be observed
-        failed = error
-    finally:
-        del host.waits[key]
-    if host.of_host(future):
-        token = host.arrived(future)
-        if token is not None:
-            try:
-                while not host.may_go(token):
-                    await asyncio.sleep(0)
-            except BaseException:
-                host.leave(token)
-                raise
-    if failed is not None:
-        raise failed
-    return value
-
-
-_JS_UNOBSERVED: _Final = (
-    "crabpot: a throw that leaves a promise held in a const rejected with nobody observing it is"
-    " outside the subset (Node reports a rejection nobody observes and exits)"
-)
-
-_JS_UNOBSERVED_PENDING: _Final = (
-    "crabpot: a throw that leaves a promise held in a const pending with nobody observing it, on"
-    " a host's event loop, is outside the subset (should it reject, Node reports the rejection"
-    " and exits, and no boundary is there to refuse it then)"
-)
-
-
-def _js_seen(live, promise):
-    """J103-UX (F3, UM2 residual 3): a promise `const` observed: out of its block's live list."""
-    for at, held in enumerate(live):
-        if held is promise:
-            del live[at]
-            break
-    return promise
-
-
-def _js_unobserved(live):
-    """J103-UX (F3): a throw leaves a block of a kept body while `live` holds promises it never
-    observed. One fulfilled is harmless (Node answers the same); one rejected is refused: on Node
-    its rejection goes unhandled and ends the process. J103-UX3 (M4): one still pending is
-    watched under a boundary: fulfilled later it is harmless too, rejected before the kept call
-    settles it is refused there (`_js_rejected_late`), still running then it is work left running
-    (`_js_left_running`). On a host's loop no boundary reads the watch: refused at the throw."""
-    import asyncio
-
-    late = getattr(asyncio.get_running_loop(), "_js_rejected", None)
-    refusal = None
-    for promise in live:
-        if not promise.done():
-            if late is None:
-                refusal = refusal or _JS_UNOBSERVED_PENDING
-            continue
-        if not promise.cancelled() and promise.exception() is not None:
-            refusal = _JS_UNOBSERVED
-            break
-    if refusal is not None:
-        for held in live:
-            held.add_done_callback(_js_retrieve)
-        raise TypeError(refusal)
-    for promise in live:
-        if not promise.done():
-            promise.add_done_callback(_JsLate(late))
-
-
-@_mypyc_attr(native_class=False)
-class _JsLate:
-    """J103-UX3 (M4): the watch on a promise a throw left pending: its rejection is noted for
-    the boundary (and marked seen: the boundary reports it)."""
-
-    def __init__(self, late):
-        self.late = late
-
-    def __call__(self, done):
-        if not done.cancelled() and done.exception() is not None:
-            self.late.append(done.exception())
-
-
-def _js_retrieve(done):
-    """Mark a refused promise's rejection as seen (the refusal reported it)."""
-    if not done.cancelled():
-        done.exception()
-
-
-def _js_settle_like(target, source):
-    """Settle `target` as `source` settled (a cancelled source cancels it)."""
-    if source.cancelled():
-        target.cancel()
-    elif source.exception() is not None:
-        target.set_exception(source.exception())
-    else:
-        target.set_result(source.result())
-
-
-def _js_resolve(target, value):
-    """A JS promise's resolve function: a promise (or the coroutine of an async handler, started at
-    once) is adopted one job later (NewPromiseResolveThenableJob), anything else fulfils it."""
-    import asyncio
-
-    value = _js_started(value)
-    if asyncio.isfuture(value):
-        source = value
-
-        def job():
-            _js_react(source, lambda done: _js_settle_like(target, done))
-
-        _js_soon(asyncio.get_running_loop(), job)
-    else:
-        target.set_result(value)
-
-
-def _js_started(value):
-    """An async handler's coroutine started at once; anything else as it is."""
-    import asyncio
-
-    if asyncio.iscoroutine(value):
-        return _js_start(value)
-    return value
-
-
-def _js_then(promise, on_fulfilled, on_rejected):
-    """`promise.then(on_fulfilled, on_rejected)` (`.catch(g)` is `then(None, g)`): a new promise,
-    settled by the handler's answer in a job after `promise` settles; a missing handler passes the
-    value or the rejection on; a handler that throws rejects it."""
-    import asyncio
-
-    loop = asyncio.get_running_loop()
-    out = _js_future(loop)
-    promise = _js_promise(promise)
-    if on_fulfilled is not None:
-        on_fulfilled = _js_loosen(on_fulfilled, 1)
-    if on_rejected is not None:
-        on_rejected = _js_loosen(on_rejected, 1)
-    reacted = getattr(loop, "_js_reacted", None)
-    if reacted is not None:
-        reacted.add(promise)
-
-    def reaction(done):
-        if done.cancelled():
-            out.cancel()
-            return
-        error = done.exception()
-        handler = on_rejected if error is not None else on_fulfilled
-        if handler is None:
-            _js_settle_like(out, done)
-            return
-        try:
-            answer = handler(error if error is not None else done.result())
-        except Exception as thrown:  # noqa: BLE001 -- a handler's throw rejects the promise
-            out.set_exception(thrown)
-            return
-        _js_resolve(out, answer)
-
-    _js_react(promise, reaction)
-    return out
-
-
-def _js_finally(promise, on_finally):
-    """`promise.finally(on_finally)`, as the spec builds it from `then`: the handler's answer is
-    awaited, then the promise settles as `promise` did (or as the handler failed)."""
-    on_finally = _js_loosen(on_finally, 0)
-
-    def then_finally(value):
-        return _js_then(_js_promise(_js_started(on_finally())), lambda *_: value, None)
-
-    def catch_finally(error):
-        def thrower(*_):
-            raise error
-
-        return _js_then(_js_promise(_js_started(on_finally())), thrower, None)
-
-    return _js_then(promise, then_finally, catch_finally)
-
-
-def _js_combine(items, kind):
-    """`Promise.all` (`kind` "all"), `Promise.allSettled` ("settled") and `Promise.race` ("race")
-    over a list: each member observed in a job after it settles, in list order. `all` answers the
-    values in order or the first rejection in time and leaves the other members running (their
-    later rejections observed, so never reported); `settled` answers a `{status, value | reason}`
-    object per member; `race` the first member to settle."""
-    import asyncio
-
-    loop = asyncio.get_running_loop()
-    out = _js_future(loop)
-    try:
-        iterated = list(_js_iterable(items))
-    except _JsTypeError as error:
-        # ADLC B3 (#27), X3: a value that does not iterate is a rejection, as in JS.
-        out.set_exception(error)
-        return out
-    members = [_js_promise(item) for item in iterated]
-    book = getattr(loop, "_js_members", None)
-    if book is not None:
-        for member in members:
-            book.setdefault(member, []).append(out)
-    values = [None] * len(members)
-    left = [len(members)]
-    if not members and kind != "race":
-        out.set_result([])
-        return out
-    for at, member in enumerate(members):
-
-        def reaction(done, at=at):
-            if done.cancelled():
-                if not out.done():
-                    out.cancel()
-                return
-            error = done.exception()
-            if kind == "race":
-                if not out.done():
-                    _js_settle_like(out, done)
-                return
-            if kind == "all":
-                if error is not None:
-                    if not out.done():
-                        out.set_exception(error)
-                    return
-                values[at] = done.result()
-            elif error is not None:
-                values[at] = {"status": "rejected", "reason": error}
-            else:
-                values[at] = {"status": "fulfilled", "value": done.result()}
-            left[0] -= 1
-            if left[0] == 0 and not out.done():
-                out.set_result(values)
-
-        _js_react(member, reaction)
-    return out
-
-
-def _js_promise_all(items):
-    return _js_combine(items, "all")
-
-
-def _js_promise_all_settled(items):
-    return _js_combine(items, "settled")
-
-
-def _js_promise_race(items):
-    return _js_combine(items, "race")
-
-
-async def _js_anext(iterator):
-    """The coroutine of one `next()` of an async iterator (an awaitable made a task)."""
-    return await iterator.__anext__()
-
-
-async def _js_aclose(aclose):
-    """The coroutine of an async iterator's `aclose()`."""
-    return await aclose()
-
-
-@_mypyc_attr(native_class=False)
-class _JsForAwait:
-    """`for await (const x of it)`, entered by `async with`: a list through JS's async-from-sync
-    iterator (each member awaited: two jobs after it settles, two at the end, one to close it
-    early), anything else an async iterator (`__anext__`; `aclose` is JS's `return`): one job
-    after each `next()` settles, and an early exit (break, return, a throw in the body) awaits its
-    `aclose` on the way out (`__aexit__`). An iterator that ended or failed is not closed."""
-
-    def __init__(self, iterable, call):
-        """`call` names the call that answered `iterable` (`f(...)`, as V8 prints it), or is
-        None for an array literal. Null or undefined throw V8's TypeError; any other value that
-        is neither a list nor an async iterator is V8's TypeError when JS cannot iterate it, and
-        outside the subset when JS iterates it synchronously (a string, a Map, a Set, a
-        generator)."""
-        self.items = None
-        self.iterator = None
-        if isinstance(iterable, list):
-            self.items = iter(list(iterable))
-        elif _js_b_hasattr(iterable, "__aiter__"):
-            self.iterator = iterable.__aiter__()
-        elif iterable is None or iterable is _JS_UNDEFINED:
-            raise _JsTypeError(
-                "Cannot read properties of "
-                + _js_str(iterable)
-                + " (reading 'Symbol(Symbol.asyncIterator)')"
-            )
-        elif isinstance(iterable, (str, _JsMap, _JsSet)) or (
-            _js_b_hasattr(iterable, "__iter__") and not isinstance(iterable, dict)
-        ):
-            raise TypeError(
-                "crabpot: for await over " + type(iterable).__name__ + " is outside the subset"
-            )
-        else:
-            raise _JsTypeError(
-                str(call) + " is not a function or its return value is not async iterable"
-            )
-        self.ended = False
-
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, kind, thrown, trace):
-        await self.close(thrown)
-        return False
-
-    async def next(self):
-        if self.items is not None:
-            try:
-                item = _js_b_next(self.items)
-            except _js_b_StopIteration:
-                self.ended = True
-                await _js_await(None)
-                await _js_await(None)
-                return _JS_DONE
-            member = _js_promise(item)
-            try:
-                await _js_await(member)
-            except BaseException:
-                if not member.done() or member.cancelled():
-                    raise
-            await _js_await(None)
-            if member.exception() is not None:
-                self.ended = True
-            return member.result()
-        step = _js_task(_js_anext(self.iterator), False)
-        try:
-            return await _js_await(step)
-        except _js_b_StopAsyncIteration:
-            self.ended = True
-            return _JS_DONE
-        except BaseException:
-            self.ended = True
-            raise
-
-    async def close(self, thrown):
-        """Close an iterator left early; `thrown` what the body threw, if it did (what closing
-        raises is then dropped: the body's throw leaves, as in JS). A coroutine being closed
-        (`GeneratorExit`) may not wait."""
-        if self.ended:
-            return
-        self.ended = True
-        if isinstance(thrown, _js_b_GeneratorExit):
-            return
-        if self.items is not None:
-            await _js_await(None)
-            return
-        aclose = getattr(self.iterator, "aclose", None)
-        if aclose is None:
-            return
-        try:
-            await _js_await(_js_task(_js_aclose(aclose), False))
-        except Exception:  # what closing raises: see the docstring
-            if thrown is None:
-                raise
 
 
 # J105-HP3 (owner ruling Q1): the runtime is this core plus submodules imported on first use
@@ -12833,6 +9966,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_toLocale",
     ),
     "_inspect": ("_js_insp_", "_JsInsp", "_JS_INSP_"),
+    "_console": ("_JS_CONSOLE_", "_JS_ENV_", "_JS_FORCE_", "_JS_PROGRAM_", "_js_console_", "_js_program_end"),
     "_node": ("_js_node_", "_JsNode", "_JS_NODE_"),
     "_url": ("_js_url_", "_JsURL", "_JS_URL"),
     "_class": ("_js_cls_", "_JsCls", "_JS_CLS_"),
@@ -12851,6 +9985,163 @@ _JS_SUBMODULES: _Final = {
     ),
     "_object": ("_js_ob_", "_JsOb", "_JS_OB_", "_js_m_hasOwnProperty", "_js_m_propertyIsEnumerable"),
     "_proxy": ("_js_px_", "_JsPx", "_JS_PX_"),
+    "_hostloop": (
+        "_JS_CROSS_",
+        "_JS_DONE",
+        "_JS_ERASED_",
+        "_JS_FOREIGN_",
+        "_JS_HOST_LOOPS",
+        "_JS_KEPT_",
+        "_JS_LEFT_",
+        "_JS_NO_",
+        "_JS_RUN_",
+        "_JS_UNOBSERVED",
+        "_JsDriven",
+        "_JsForAwait",
+        "_JsHostLoop",
+        "_JsLate",
+        "_JsMacrotask",
+        "_JsWake",
+        "_js_aclose",
+        "_js_adopt",
+        "_js_anext",
+        "_js_await",
+        "_js_combine",
+        "_js_cross",
+        "_js_drive",
+        "_js_eager_",
+        "_js_erased",
+        "_js_finally",
+        "_js_future",
+        "_js_host",
+        "_js_invoke_",
+        "_js_is_kept",
+        "_js_jobs_",
+        "_js_kept_",
+        "_js_left_",
+        "_js_promise",
+        "_js_quiet",
+        "_js_react",
+        "_js_rejected_",
+        "_js_resolve",
+        "_js_retrieve",
+        "_js_run_",
+        "_js_seen",
+        "_js_settle_",
+        "_js_soon",
+        "_js_start",
+        "_js_task",
+        "_js_then",
+        "_js_unobserved",
+    ),
+    "_scope": (
+        "_JS_CJS_",
+        "_JS_TDZ",
+        "_JsPendingModule",
+        "_JsTdzMark",
+        "_JsTdzRef",
+        "_js_cell_",
+        "_js_cycle_",
+        "_js_delete_",
+        "_js_esm_",
+        "_js_function_return_",
+        "_js_loaded_",
+        "_js_make_error",
+        "_js_make_eval_",
+        "_js_make_range_",
+        "_js_make_reference_",
+        "_js_make_syntax_",
+        "_js_make_type_",
+        "_js_make_uri_",
+        "_js_not_defined",
+        "_js_private_accessor",
+        "_js_private_get",
+        "_js_private_in",
+        "_js_private_method",
+        "_js_private_receiver",
+        "_js_private_set",
+        "_js_private_static_",
+        "_js_private_update",
+        "_js_prop_update_",
+        "_js_put_sloppy",
+        "_js_set_sloppy",
+        "_js_tdz",
+        "_js_update_at_",
+        "_js_write_",
+    ),
+    "_pattern": (
+        "_JsPatternIter",
+        "_JsPatternWalk",
+        "_js_destructure_empty",
+        "_js_destructure_nested",
+        "_js_destructure_open",
+        "_js_iterable_",
+        "_js_nested_",
+        "_js_null_",
+        "_js_pattern_",
+        "_js_read_",
+    ),
+    "_rare": (
+        "_JS_BASE64_",
+        "_JS_COLLECTION_",
+        "_JsInvalidCharacterError",
+        "_js_arguments_at",
+        "_js_atob",
+        "_js_btoa",
+        "_js_call_key",
+        "_js_callback",
+        "_js_clamp_index",
+        "_js_clz32",
+        "_js_concat_",
+        "_js_fdiv",
+        "_js_fn_apply",
+        "_js_fn_bind",
+        "_js_instanceof_",
+        "_js_list_from_",
+        "_js_logical_",
+        "_js_m_clear",
+        "_js_m_concat",
+        "_js_m_fill",
+        "_js_m_set1",
+        "_js_m_shift",
+        "_js_m_substr",
+        "_js_m_toExponential",
+        "_js_m_trimEnd",
+        "_js_m_trimStart",
+        "_js_m_unshift",
+        "_js_m_valueOf",
+        "_js_member_",
+        "_js_module_ns",
+        "_js_no_generator",
+        "_js_random",
+        "_js_sloppy_",
+        "_js_ta_set",
+        "_js_ta_update",
+        "_js_typeof_",
+        "_js_update_with",
+        "_js_weak_set_",
+    ),
+    "_numeric": (
+        "_js_band",
+        "_js_big_and",
+        "_js_big_eq_",
+        "_js_big_not",
+        "_js_big_or",
+        "_js_big_shl",
+        "_js_big_ushr",
+        "_js_big_xor",
+        "_js_bitwise_int32",
+        "_js_bnot",
+        "_js_bor",
+        "_js_bxor",
+        "_js_fround",
+        "_js_loose_eq",
+        "_js_loose_ne",
+        "_js_pos",
+        "_js_pow",
+        "_js_shl",
+        "_js_ushr",
+    ),
 }
 _JS_LOADED: dict = {}
 
@@ -12904,9 +10195,15 @@ if _JS_TYPE_CHECKING:
     from ._binary import *  # noqa: F403
     from ._date import *  # noqa: F403
     from ._inspect import *  # noqa: F403
+    from ._console import *  # noqa: F403
     from ._node import *  # noqa: F403
     from ._url import *  # noqa: F403
     from ._class import *  # noqa: F403
     from ._async import *  # noqa: F403
     from ._object import *  # noqa: F403
     from ._proxy import *  # noqa: F403
+    from ._hostloop import *  # noqa: F403
+    from ._scope import *  # noqa: F403
+    from ._pattern import *  # noqa: F403
+    from ._rare import *  # noqa: F403
+    from ._numeric import *  # noqa: F403

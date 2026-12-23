@@ -4,6 +4,8 @@
 //! `_regex` while one with a regex answers as Node 26.13.0 does (`tests/fixtures/runtime_split`), in
 //! the embedded layout `--emit-runtime` writes, inlined, and top-level; and, with a made-up `_probe`
 //! submodule, that a new submodule needs only its file and an index entry.
+mod b3_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -187,22 +189,15 @@ for name, prefixes in index.items():
     print(name, len(names))
 "#;
     let out = py(&root, check);
-    let lines: Vec<&str> = out.lines().collect();
-    assert!(
-        lines.len() == 11
-            && lines[0].starts_with("_regex ")
-            && lines[1].starts_with("_unidata ")
-            && lines[2].starts_with("_binary ")
-            && lines[3].starts_with("_date ")
-            && lines[4].starts_with("_inspect ")
-            && lines[5].starts_with("_node ")
-            && lines[6].starts_with("_url ")
-            && lines[7].starts_with("_class ")
-            && lines[8].starts_with("_async ")
-            && lines[9].starts_with("_object ")
-            && lines[10].starts_with("_proxy "),
-        "{out}"
-    );
+    let order: Vec<&str> = out
+        .lines()
+        .map(|line| line.split(' ').next().unwrap())
+        .collect();
+    let rust: Vec<&str> = crabpot::RUNTIME_SUBMODULES
+        .iter()
+        .map(|(n, _)| *n)
+        .collect();
+    assert_eq!(order, rust, "{out}");
 }
 
 #[test]
@@ -489,4 +484,173 @@ print('checked')
     );
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(out, "checked\n", "{out}");
+}
+
+/// J105-RTS: the free-name check of every runtime file (`tests/fixtures/runtime_split/names.py`): no
+/// submodule reads a name it lacks (RF2's six F-split-only NameErrors were that), none reads its own
+/// `globals()` for a core name, no code that runs at import reads a name of a later submodule, and the
+/// core reads a submodule name only on the pinned lines (`names.txt`): a new one is a decision.
+#[test]
+fn every_runtime_file_reads_only_names_it_has() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = Command::new(python())
+        .args(["-I"])
+        .arg(root.join("tests/fixtures/runtime_split/names.py"))
+        .arg(root.join("python/crabpot"))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let got = String::from_utf8(out.stdout).unwrap();
+    assert!(!got.contains("BAD "), "{got}");
+    assert_eq!(
+        got, PINNED_NAMES,
+        "the pinned eager and unguarded reads changed"
+    );
+}
+
+const PINNED_NAMES: &str = include_str!("fixtures/runtime_split/names.txt");
+
+/// J105-RTS: the check above is a real check. A submodule that forgets an import, reads
+/// `globals()`, or runs code at import that reads a later submodule's name is reported.
+#[test]
+fn the_free_name_check_reports_a_missing_import() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let dir = scratch("names-red");
+    for (name, text) in std::iter::once(("runtime", crabpot::RUNTIME))
+        .chain(crabpot::RUNTIME_SUBMODULES.iter().copied())
+    {
+        std::fs::write(dir.join(format!("{name}.py")), text).unwrap();
+    }
+    let (sub, text) = crabpot::RUNTIME_SUBMODULES
+        .iter()
+        .find(|(name, _)| *name == "_numeric")
+        .unwrap();
+    let broken = text.replacen("    _js_to_numeric,\n", "", 1).replacen(
+        "\n__all__ = [",
+        "\n_JS_NUMERIC_PROBE = globals()\n__all__ = [",
+        1,
+    );
+    assert_ne!(&broken, text);
+    std::fs::write(dir.join(format!("{sub}.py")), broken).unwrap();
+    let regex = crabpot::RUNTIME_SUBMODULES[0].1;
+    let early = regex.replacen(
+        "\n__all__ = [",
+        "\n_JS_RE_PROBE = _js_console_log\n__all__ = [",
+        1,
+    );
+    assert_ne!(early, regex);
+    std::fs::write(dir.join("_regex.py"), early).unwrap();
+    let out = Command::new(python())
+        .arg("-I")
+        .arg(root.join("tests/fixtures/runtime_split/names.py"))
+        .arg(&dir)
+        .output()
+        .unwrap();
+    let got = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        got.contains(
+            "BAD _numeric: reads _js_to_numeric, which it neither defines nor imports from the core"
+        ),
+        "{got}"
+    );
+    assert!(
+        got.contains("BAD _numeric: reads globals(), its own namespace"),
+        "{got}"
+    );
+    assert!(
+        got.contains("BAD _regex: its module-level code reads _js_console_log of _console, which comes after it"),
+        "{got}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// The probe fixtures (`tests/fixtures/<dir>/<name>.ts` with an exported `probe()` and a `.node.txt`) of
+/// these directories: what `fixtures_answer_alike_in_both_layouts` runs.
+const PROBE_DIRS: &[&str] = &[
+    "b3", "bi1", "cf1", "cfx", "cfx2", "dr", "ex1", "fm2", "fm2b", "fm4", "fmx", "fx1", "fx3",
+    "holey", "ma3", "ngx", "nk1", "nkx", "op1", "op2", "opx", "sc1", "scx", "tf1",
+];
+
+/// J105-RTS (brief step 3): every probe fixture runs in the SHIPPED split layout (the core and each
+/// submodule as `--emit-runtime` writes them, stripped) and answers there exactly as in
+/// `runtime_single()`, its error included. The whole suite runs in that layout too with
+/// `CRABPOT_TEST_LAYOUT=split` (`tests/b3_support`, `tests/dr_support`).
+#[test]
+fn fixtures_answer_alike_in_both_layouts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let mut probes = Vec::new();
+    for dir in PROBE_DIRS {
+        let mut names: Vec<PathBuf> = std::fs::read_dir(root.join(dir))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "ts"))
+            .filter(|p| p.with_extension("node.txt").is_file())
+            .filter(|p| {
+                std::fs::read_to_string(p)
+                    .unwrap()
+                    .contains("\nexport function probe()")
+            })
+            .collect();
+        names.sort();
+        probes.extend(names);
+    }
+    assert!(probes.len() >= 440, "{}", probes.len());
+    let last_line = |stderr: &str| stderr.trim_end().lines().last().unwrap_or("").to_string();
+    let failures: Vec<String> = std::thread::scope(|scope| {
+        let chunks: Vec<&[PathBuf]> = probes.chunks(probes.len().div_ceil(8)).collect();
+        let handles: Vec<_> = chunks
+            .into_iter()
+            .map(|chunk| {
+                scope.spawn(move || {
+                    let mut bad = Vec::new();
+                    for path in chunk {
+                        let source = std::fs::read_to_string(path).unwrap();
+                        let name = format!(
+                            "rts-{}-{}",
+                            path.parent()
+                                .unwrap()
+                                .file_name()
+                                .unwrap()
+                                .to_str()
+                                .unwrap(),
+                            path.file_stem().unwrap().to_str().unwrap()
+                        );
+                        if crabpot::compile_modules(
+                            &[("src/main.ts", source.as_str())],
+                            &b3_support::options(),
+                        )
+                        .is_err()
+                        {
+                            continue;
+                        }
+                        let single =
+                            b3_support::try_run_single(&name, &[("src/main.ts", &source)], "main");
+                        let split =
+                            b3_support::try_run_split(&name, &[("src/main.ts", &source)], "main");
+                        let same = match (&single, &split) {
+                            (Ok(a), Ok(b)) => a == b,
+                            (Err(a), Err(b)) => last_line(a) == last_line(b),
+                            _ => false,
+                        };
+                        if !same {
+                            bad.push(format!(
+                                "{}: single {single:?}\nsplit {split:?}",
+                                path.display()
+                            ));
+                        }
+                    }
+                    bad
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
