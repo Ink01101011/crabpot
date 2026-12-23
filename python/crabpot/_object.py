@@ -1560,11 +1560,8 @@ def _js_ob_is_extensible(obj=_JS_UNDEFINED):
         return side.extensible
     if isinstance(obj, (dict, list)):
         return not (_JS_FROZEN and id(obj) in _JS_FROZEN)
-    if isinstance(obj, (_JsMap, _JsSet, _JsRegExp)):
-        return True
-    if isinstance(obj, _JsProxyBase):
-        return obj._px_is_extensible()
-    raise TypeError(f"crabpot: Object.isExtensible of {_js_ob_kind(obj)} is outside the subset")
+    # Any other kind can be neither frozen nor made non-extensible here (both stop loudly).
+    return not isinstance(obj, _JsProxyBase) or obj._px_is_extensible()
 
 
 # ---------------------------------------------------------------- promoted literals (2.3)
@@ -3201,7 +3198,7 @@ def _js_ob_get_prototype_of(value):
         if isinstance(value, (int, float))
         else "String"
         if isinstance(value, str)
-        else type(value).__name__
+        else type(value).__name__.removeprefix("_Js")
     )
     return _JS_PROTOTYPES.get(kind) or _js_builtin_prototype(kind)
 

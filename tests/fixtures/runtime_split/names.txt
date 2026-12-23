@@ -16,6 +16,7 @@ eager _proxy _js_ob_class_proto _object
 eager _proxy _js_ob_define _object
 eager _proxy _js_ob_is_extensible _object
 eager _proxy _js_ob_is_object _object
+eager _proxy _js_ob_issubclass _object
 eager _proxy _js_ob_key _object
 eager _proxy _js_ob_key_text _object
 eager _proxy _js_ob_own _object

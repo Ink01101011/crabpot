@@ -37,6 +37,7 @@ from .runtime import (  # noqa: F401
     _js_ob_class_proto,
     _js_ob_define,
     _js_ob_is_extensible,
+    _js_ob_issubclass,
     _js_ob_is_object,
     _js_ob_key,
     _js_ob_key_text,
@@ -215,6 +216,8 @@ class _JsPxObject(_JsProxyBase):
         found = self._px_proto(test)
         if found is None or type(found) is bool:
             return found is True
+        if type(kind) is type and not _js_ob_issubclass(kind):
+            kind = kind.__name__.removeprefix("_Js")
         return found is (_js_builtin_prototype(kind) if type(kind) is str else _js_ob_class_proto(kind)) or test(found)
 
     def _px_is_extensible(self):

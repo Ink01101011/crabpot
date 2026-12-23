@@ -9932,7 +9932,7 @@ def _js_instanceof(value, cls) -> bool:
         return bool(_js_ob_chain_instance(value, cls))
     if _JS_PROXY_KINDS and type(value) in _JS_PROXY_KINDS:
         test = _js_functools.partial(_js_instanceof, cls=cls)
-        return bool(value._px_instance(test, "Map" if cls is _JsMap else cls))
+        return bool(value._px_instance(test, cls))
     return False
 
 
