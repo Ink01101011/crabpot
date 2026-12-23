@@ -22,9 +22,10 @@
 use std::collections::BTreeSet;
 
 use oxc_ast::ast::{
-    BindingIdentifier, BindingPattern, Class, ClassElement, Expression, MethodDefinitionKind,
-    VariableDeclaration, VariableDeclarationKind,
+    BindingIdentifier, BindingPattern, Class, ClassElement, Expression, Function,
+    MethodDefinitionKind, Statement, VariableDeclaration, VariableDeclarationKind,
 };
+use oxc_span::Span;
 
 use super::{BreakTarget, DefFrame, Fact, Lowerer, pad, property_key_name, strip};
 
@@ -165,15 +166,46 @@ impl Lowerer<'_> {
             out.push(format!("{}{py} = {maker}()", pad(indent)));
         }
         self.bind(&name, Fact::default());
-        // `C.m(...)` of its static method, where `C` is this binding (`local_static`). Not a
-        // `let` (another value may be assigned to it).
-        if let Some(statics) = statics.filter(|s| !s.is_empty())
-            && !reassignable
-            && let Some(at) = self.scope_of(&name, c.span.start)
-        {
+        // `new C(...)` and `C.m(...)` of its static method, where `C` is this binding
+        // (`local_ctor`, `local_static`): the class itself, as for a module class. Not a `let`
+        // (another value may be assigned to it).
+        if !reassignable && let Some(at) = self.scope_of(&name, c.span.start) {
             let owner = self.scope_owner[at];
-            self.local_statics.insert((owner, py), statics);
+            self.local_statics
+                .insert((owner, py), statics.unwrap_or_default());
         }
+    }
+
+    /// The code text of the function `f` with each class declared in its body blanked: a class's
+    /// `this` is its own, so a module function whose only `this` is a local class's keeps its typed
+    /// body and plain `def` (FM3's `names_this` test reads this text).
+    pub(super) fn text_outside_local_classes(&self, f: &Function<'_>) -> String {
+        let mut spans = Vec::new();
+        if let Some(body) = &f.body {
+            for s in &body.statements {
+                class_spans(s, &mut spans);
+            }
+        }
+        let mut bytes = self.code_text(f.span).into_bytes();
+        for span in spans {
+            let (a, b) = (
+                (span.start - f.span.start) as usize,
+                (span.end - f.span.start) as usize,
+            );
+            if let Some(range) = bytes.get_mut(a..b) {
+                range.fill(b' ');
+            }
+        }
+        String::from_utf8(bytes).unwrap_or_default()
+    }
+
+    /// `C` names a function-local class here that nothing reassigns: its Python class.
+    pub(super) fn local_ctor(&self, name: &str, at: u32) -> Option<String> {
+        let scope = self.scope_of(name, at)?;
+        let py = self.local_py(name);
+        self.local_statics
+            .contains_key(&(self.scope_owner[scope], py.clone()))
+            .then_some(py)
     }
 
     /// `C.m` is a static method of the function-local class `C` names here: its Python class.
@@ -208,4 +240,45 @@ pub(super) fn local_class_binding<'b, 'a>(
         return None;
     }
     Some((id, c))
+}
+
+/// The spans of the classes `local_class` lowers in `s` (a declaration, `const C = class`), in its
+/// blocks, branches, loops, `try` and `switch` bodies; a class elsewhere is not one.
+fn class_spans(s: &Statement<'_>, out: &mut Vec<Span>) {
+    match s {
+        Statement::ClassDeclaration(c) => out.push(c.span),
+        Statement::VariableDeclaration(v) => {
+            if let Some((_, c)) = local_class_binding(v) {
+                out.push(c.span);
+            }
+        }
+        Statement::BlockStatement(b) => b.body.iter().for_each(|s| class_spans(s, out)),
+        Statement::IfStatement(i) => {
+            class_spans(&i.consequent, out);
+            if let Some(alt) = &i.alternate {
+                class_spans(alt, out);
+            }
+        }
+        Statement::WhileStatement(w) => class_spans(&w.body, out),
+        Statement::DoWhileStatement(w) => class_spans(&w.body, out),
+        Statement::ForStatement(f) => class_spans(&f.body, out),
+        Statement::ForInStatement(f) => class_spans(&f.body, out),
+        Statement::ForOfStatement(f) => class_spans(&f.body, out),
+        Statement::LabeledStatement(l) => class_spans(&l.body, out),
+        Statement::TryStatement(t) => {
+            t.block.body.iter().for_each(|s| class_spans(s, out));
+            if let Some(h) = &t.handler {
+                h.body.body.iter().for_each(|s| class_spans(s, out));
+            }
+            if let Some(f) = &t.finalizer {
+                f.body.iter().for_each(|s| class_spans(s, out));
+            }
+        }
+        Statement::SwitchStatement(sw) => {
+            for case in &sw.cases {
+                case.consequent.iter().for_each(|s| class_spans(s, out));
+            }
+        }
+        _ => {}
+    }
 }

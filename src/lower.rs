@@ -1357,8 +1357,8 @@ pub struct Lowerer<'s> {
     local_class: Option<u32>,
     /// J105-G1A (row 2): the bindings an annotation types (but `any` / `unknown`), by scope owner.
     annotated: HashSet<(u32, String)>,
-    /// J105-G1A (row 1): a function-local class's static methods, by its binding's scope owner
-    /// and Python name (`local_static`).
+    /// J105-G1A (row 1): each function-local class nothing reassigns, by its binding's scope
+    /// owner and Python name, with its static methods (`local_ctor`, `local_static`).
     local_statics: HashMap<(u32, String), BTreeSet<String>>,
     /// J105-FM2 (FM1 spec 8.2): the function about to be made is a callback a builtin method
     /// calls before it returns and does not keep (`args_py`'s callback slot).
@@ -4183,7 +4183,7 @@ impl<'s> Lowerer<'s> {
                         }
                         // J105-FM3: one that names `this` has one body, untyped (its `def` takes
                         // `_js_this`), and is called through its value where a receiver is passed.
-                        if names_this(&self.code_text(f.span))
+                        if names_this(&self.text_outside_local_classes(f))
                             && let Some(sig) = self.sigs.get_mut(id.name.as_str())
                         {
                             sig.params.iter_mut().for_each(|p| *p = None);
@@ -4203,7 +4203,7 @@ impl<'s> Lowerer<'s> {
                         }
                         // J105-FM3: one that names `this` has one body, untyped (its `def` takes
                         // `_js_this`), and is called through its value where a receiver is passed.
-                        if names_this(&self.code_text(f.span))
+                        if names_this(&self.text_outside_local_classes(f))
                             && let Some(sig) = self.sigs.get_mut(id.name.as_str())
                         {
                             sig.params.iter_mut().for_each(|p| *p = None);
@@ -19101,6 +19101,15 @@ impl<'s> Lowerer<'s> {
             }
         };
         let Some(class) = class else {
+            // J105-G1A (row 1): `new C(...)` of a function-local class nothing reassigns: the
+            // class itself, as a module class's `new` is.
+            if let Some(py) = self.local_ctor(id.name.as_str(), id.span.start) {
+                self.spread_call = true;
+                let Some(args) = self.args(&n.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                return Py::atom(format!("{py}({})", args.join(", ")));
+            }
             // J105-PM1 (object model 6.1): a name of the program (a function constructor, a
             // parameter, an import): `new` of its value.
             if shadowed || !self.is_host_global(name) {
