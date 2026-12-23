@@ -2,7 +2,7 @@
 
 Status: specification for crabpot 0.2.0 (job105 unit J105-DX1, 2026-12-20). J105-DX2 built the loader
 (`src/dictionary.rs`: sections 2, 3, the core layer of 4.1, 4.3 rules 1, 4 and 5) and moved the five tables
-into `dictionary/ecma/*.toml`; the rest is not implemented yet (J105-DX3a added `crabpot dict verify`, `src/dictverify.rs`: sections 5.1 to 5.4 and the Python half of 5.5, for the rows that have a proof). Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
+into `dictionary/ecma/*.toml`; J105-DX3a added `crabpot dict verify` (`src/dictverify.rs`: sections 5.1 to 5.4 and the Python half of 5.5). Everything specified here is implemented but the community layer (4.2). Units DX2 (loader and migration), DX3 (`crabpot dict verify` and proofs) and DX4 (host layer) build
 it; section 9 says which part each one builds. Base: `c99a8147e17fee333caefd65fcc60e32331e9062`
 (`experimental/adlc`). J105-DX4 built the host layer (section 5.4c, and 4.4 for `[[facade]]`). Line numbers below are of `src/lower.rs` at that commit. Scripts named
 J105-GE1 built the guard evaluator, the selection at every dictionary site, positions, `status = "refuse"`, `emit = "value"`, `returns = "function"` and `warn` (section 5.4d). Scripts named
@@ -355,7 +355,12 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   `"guard": false` case; a throw says nothing): `undefined`, `bigint`, an object or a function
   (never `null`) for `proto`, the receiver's `typeof` for `same`. A mismatch fails the row
   (`returns = "<kind>", but Node's answer <canon> is of typeof <t>`), and so does a row of one of
-  these kinds no case checks. The kinds of 2.1 are not checked this way.
+  these kinds no case checks. J105-LMF3: the kinds of 2.1 are checked the same way, `any` excepted
+  (it claims nothing): `string`, `number`, `boolean` and `function` are Node's `typeof`; `array` is an array
+  or a builtin iterator, which the runtime answers as a list; `match` is `null` or an array, and the
+  row's cases must show one of each. A `program` that ends in `result = <phrase>;`, the phrase a site
+  that chose the row, is a case of the phrase too, and a `{"type": <t>}` property says the kind. A
+  `position = "statement"` row needs no such case: its answer is discarded.
 - **X1 — numeric literal as `py`.** `py` may be a decimal or float literal (`"9007199254740991"`,
   `"3.141592653589793"`, `"-1"`) for a constant with `emit = "value"`: the site is the literal itself,
   no helper, no runtime bytes. Allowed only with `returns = "number"` (the site is a proven double:
@@ -498,8 +503,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
 Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
 rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,
 `d.getTime()` as `_js_date_method(d, "getTime")`, `Array.prototype` as
-`_js_builtin_prototype("Array")`) write the lowering's own bytes. No core row uses a form yet; the
-units LM1 to LM3 move the lowering's meanings into rows of these forms.
+`_js_builtin_prototype("Array")`) write the lowering's own bytes. The units LM1 to LM10 move the
+lowering's meanings into core rows of these forms.
 
 ---
 
@@ -709,6 +714,7 @@ why    = "every export of pathfacade.ts is the node:path function of the same na
 | `expect` | optional: `"refused"` = the Python side must stop loudly (crabpot's `... is outside the subset` TypeError) where Node answers; any other outcome fails the case |
 | `property` | for nondeterministic rows only, instead of comparing values (5.3) |
 | `note` | free text (where the case comes from) |
+| `at` | optional, with `program` (J105-LMF3): the site the case is about, by the text that starts there, written once in the program. Without it the case is about every site of the row's phrase in the program (5.4d) |
 | `tz` | optional (J105-DT1): the time zone the case runs in, an IANA name such as `America/New_York`; Node and both Python runs get `TZ` set to it. Without it a case runs in `UTC`, as every case did before. Cases of one row that name different zones are run once per zone (one Node and two Python processes each) and each case keeps its own zone's answer; the recording holds that answer under the case's id |
 
 Values that JSON cannot say are written in the **typed encoding** of the corpus harness
@@ -769,13 +775,19 @@ For each case (hand-written, then generated):
    driver files in the binary (`include_str!`) so an installed `crabpot` verifies host rows without a
    checkout; a test checks the embedded copies equal `scripts/corpus/`'s. J105-LM2b: the drivers write
    the answers to a file the plan names (`"answers"`), not to stdout, so a case may write to stdout
-   itself; what it writes there is not compared.
+   itself. J105-LMF3: what a case writes to stdout and to stderr is part of its answer, compared byte for
+   byte and recorded (`"stdout"`, `"stderr"`, where it wrote something); a property case's is not.
+   The interpreters' own warnings are off on both sides (`NODE_NO_WARNINGS`, `-W ignore::SyntaxWarning`:
+   Python warns of the `1 is None` that `1 === null` compiles to).
 5. **Verdict per case:** `match` (equal); `refused` (Python stopped with crabpot's `outside the subset`
    TypeError: loud, so allowed for generated cases and for cases marked `"expect": "refused"`);
    `mismatch` (anything else, including a Python answer where Node throws or the reverse).
 
 **A row passes** when it has no `mismatch` and no `seed-dependent` case, every hand-written case without
 `expect` is a `match`, and it has at least 5 hand-written cases with at least one per type in `protos`.
+J105-LMF3: only a case that chose the row counts toward the 5 (not a `"guard": false` one, nor one refused
+at compile time), and some case must be compiled to the row's own `py` (the lowering has code of its own for
+some phrases, which would prove nothing of a wrong `py`; `_js_is_array`, written inline, is excepted).
 
 **Nondeterministic rows** (`Math.random`, `Date.now`, `crypto.getRandomValues`) compare properties, not
 values: `"property"` is one of a fixed list, each checked on Node's and on Python's answers over
@@ -818,7 +830,7 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
   Node's answer now with the recording and fails a difference (`stale recording`), a missing recording and a header whose Node or
   flags differ from the row's.
 - **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100),
-  `note`, `guard` (5.4d) and `tz` (J105-DT1, 5.1: a non-empty string; anything else fails the row); any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
+  `note`, `guard` (5.4d), `at` (5.1) and `tz` (J105-DT1, 5.1: a non-empty string; anything else fails the row); any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
   (write `{"$": "units", ...}`).
 - **The generator** reads each argument's value classes from the guard (`any` when unguarded). `any` and `defined` get the first
   two of each family plus `undefined` and `null`; any narrower type gets its whole list (5.2). Varying argument `p` calls the
@@ -859,7 +871,7 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
 
 ### 5.4b2 What J105-VR1 added (the number, string and Math rows)
 
-13 verified core rows, 105 in all (`appendix_a_counts` in `tests/dictionary.rs` pins the per-file counts): `global.parseFloat`, `global.isNaN`, `global.isFinite` (`global.toml`);
+13 verified core rows, 105 in all: `global.parseFloat`, `global.isNaN`, `global.isFinite` (`global.toml`);
 `method.substring`, `method.substr`, `method.charAt`, `method.trimStart`, `method.trimEnd` (`string.toml`); `math.ceil`, `math.pow`, `math.clz32`, `math.sign`, `math.random` (`math.toml`).
 
 - **`global.parseFloat` declares `returns = "any"`, not the `number` of section 2.5.** The answer is always a number, but a `number` fact lets the lowering write `n * y` as a native `*` when `y` is
@@ -1151,7 +1163,11 @@ the base `_js_in` and `_js_delete` test for:
   the row here ...`). J105-LM2b: one exception, for generated cases only: the rows of the tested
   row's phrase that were chosen at the case, at least one, are all strictly more specific than it
   (4.3); such a case still compares with Node. A row of another phrase, chosen for an operand or the
-  receiver (`m.set(undefined)`, `new Map(...).set(1)`), neither passes nor fails a case. An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
+  receiver (`m.set(undefined)`, `new Map(...).set(1)`), neither passes nor fails a case. J105-LMF3: the row
+  must be chosen at the site the case is about, not anywhere in its lines: of a case of `args`, the
+  phrase itself; of a `program`, every site of the row's phrase, or the one site `at` names (`BigInt(1); result
+  = f("1")` with `f` calling `BigInt(n)` is no case of `BigInt` of an int). "More specific" is read in the dictionary the
+  case is compiled with, so a host's general row may stand beside its own narrower one. An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
   generator writes a value a type key reads in a form the compiler proves (`0 - 0.5`, `0.5 * -0`,
   `0.5 * NaN`, for a literal `-0.5` or `NaN` is not a proven float), and varies a kind-only
   `literal` guard over the kind's hard values written as literals (strings add `" 12 "`, `"12px"`,
@@ -1219,7 +1235,7 @@ the base `_js_in` and `_js_delete` test for:
 ### 5.5 Where it runs
 
 - **`cargo test`** (`tests/dictionary.rs`, DX2 + DX3): load the core dictionary (schema, ids, specificity,
-  every `py` defined by the runtime, every `[[names]]` list as the lowering expects); for every verified
+  every `py` defined by the runtime, the names lists the runtime and the lowering share); for every verified
   core row, compile its cases and run the Python half under both seeds against the recorded
   `<id>.node.jsonl` (no Node needed, the repository's convention: `tests/fixtures/dr/*.node.jsonl`); a
   row whose recorded header is not `26.13.0` fails.
@@ -1243,7 +1259,9 @@ must be exactly Node's set, both ways (`missing: <name>` names what it leaves ou
 properties of `globalThis`'s prototype chain; the `Array.prototype` functions that call a callback with
 their second argument as `this`; the `String.prototype` functions that answer `<tag>x</tag>`, and no other
 listed prototype has the name. Each `scoped-globals` name must be one a strict block may bind and the `js`
-of a core global row (whose proof holds Node's answer: `self` is such a row, and no global of Node). A
+of a core global row (whose proof holds Node's answer: `self` is such a row, and no global of Node).
+`scoped-globals` is a claim about the lowering, not about Node: that a block binding of the name is kept apart from
+the global. `dict verify` cannot check it; `tests/lw_names.rs` holds the list. A
 `pure-builtins` constant must be an own, non-writable, non-configurable primitive; a call must take an
 argument and answer the same primitive twice for each of seven probe values, two of them Proxies none
 of whose traps may run (a revoked Proxy is not probed: `Array.isArray` throws on one).

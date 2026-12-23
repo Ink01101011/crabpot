@@ -4,3 +4,4 @@
 {"id": "truthy", "program": "result = atob ? 1 : 0;"}
 {"id": "in-array", "program": "result = [atob].length;"}
 {"id": "off-shadowed-name", "program": "const atob = 5; result = atob;", "guard": false}
+{"id": "passed", "program": "const f = (g: any, s: string) => g(s); result = f(atob, 'aGk=');"}

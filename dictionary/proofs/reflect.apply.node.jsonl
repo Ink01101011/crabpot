@@ -4,6 +4,7 @@
 {"id": "empty", "canon": "0"}
 {"id": "not-function", "canon": "\"TypeError: Function.prototype.apply was called on 1, which is a number and not a function\""}
 {"id": "not-list", "canon": "\"TypeError: CreateListFromArrayLike called on non-object\""}
+{"id": "itself-string", "canon": "\"yx\""}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 1, which is a number and not a function\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on 0, which is a number and not a function\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Function.prototype.apply was called on abc, which is a string and not a function\")"}

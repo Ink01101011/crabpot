@@ -4,3 +4,4 @@
 {"id": "arguments-not-reached", "program": "let n = 0; try { const x = [n++, self, n++]; } catch (e) { } result = n;"}
 {"id": "typeof", "program": "result = typeof self;", "guard": false, "note": "typeof does not read it: 'undefined'"}
 {"id": "off-shadowed-name", "program": "const self = 5; result = self;", "guard": false, "note": "a binding of the name never reaches the global row"}
+{"id": "in-a-function", "program": "const f = () => self; let r: unknown = 'none'; try { r = f(); } catch (e) { r = (e as Error).name; } result = r;"}

@@ -6,6 +6,8 @@
 {"id": "empty-match", "canon": "[\"\",0]"}
 {"id": "lastindex-reset", "canon": "0"}
 {"id": "named-group", "canon": "\"2024\""}
+{"id": "itself", "canon": "[\"b\",undefined]"}
+{"id": "itself-null", "canon": "null"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.exec is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.exec is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".exec is not a function\")"}

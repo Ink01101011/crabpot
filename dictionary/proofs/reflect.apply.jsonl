@@ -3,3 +3,4 @@
 {"id": "empty", "program": "const n = (...xs: any[]) => xs.length; result = Reflect.apply(n, null, []);"}
 {"id": "not-function", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Reflect.apply(1 as any, null, []));"}
 {"id": "not-list", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const n = (...xs: any[]) => xs.length; result = t(() => Reflect.apply(n, null, 5 as any));"}
+{"id": "itself-string", "program": "const f = (a: any) => a + 'x'; result = Reflect.apply(f, null, ['y']);"}

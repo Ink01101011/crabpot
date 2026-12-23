@@ -264,10 +264,7 @@ impl Returns {
 
     /// J105-LM0a (R1): `dict verify` checks Node's answers against this kind (`admits`).
     pub fn checked(self) -> bool {
-        matches!(
-            self,
-            Returns::Undefined | Returns::Bigint | Returns::Proto | Returns::Same
-        )
+        self != Returns::Any
     }
 
     /// J105-LM0a (R1, spec 5.3): whether Node's answer `canon` (the harness's canonical text, the
@@ -282,7 +279,13 @@ impl Returns {
             Returns::Bigint => got == "bigint",
             Returns::Proto => matches!(got, "object" | "function") && canon != "null",
             Returns::Same => got == typeof_class(receiver?)?,
-            _ => return None,
+            Returns::Boolean | Returns::String | Returns::Number | Returns::Function => {
+                got == self.name()
+            }
+            // The runtime answers a builtin iterator (`.keys()`) as a list.
+            Returns::Array => canon.starts_with('[') || canon == "Iterator{}",
+            Returns::Match => canon.starts_with('[') || canon == "null",
+            Returns::Any => return None,
         })
     }
 }

@@ -6,6 +6,7 @@
 {"id": "member", "canon": "[true,false]"}
 {"id": "order", "canon": "[false,[\"l\",\"r\"]]"}
 {"id": "builtin", "canon": "true"}
+{"id": "itself", "canon": "true"}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Right-hand side of 'instanceof' is not an object\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Right-hand side of 'instanceof' is not an object\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Right-hand side of 'instanceof' is not an object\")"}

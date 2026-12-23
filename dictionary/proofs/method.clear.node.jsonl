@@ -5,6 +5,7 @@
 {"id": "empty", "canon": "0"}
 {"id": "reuse", "canon": "[[2,\"b\"]]"}
 {"id": "map-returns-undefined", "canon": "undefined"}
+{"id": "own-method", "canon": "\"mine\""}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.clear is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.clear is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".clear is not a function\")"}

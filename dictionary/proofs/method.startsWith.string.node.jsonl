@@ -6,6 +6,7 @@
 {"id": "a-name", "canon": "[true,false,true]"}
 {"id": "off-ascii", "canon": "true"}
 {"id": "off-position", "canon": "false"}
+{"id": "past-the-start", "canon": "false"}
 {"id": "gen.recv.0", "canon": "true"}
 {"id": "gen.recv.1", "canon": "false"}
 {"id": "gen.recv.2", "canon": "false"}

@@ -11,6 +11,7 @@ knows only the shapes JS can print and marks anything else `<unknown:Type>`, whi
 import decimal
 import importlib
 import json
+import os
 import math
 import re
 import sys
@@ -221,6 +222,11 @@ def js_name(exc):
 
 
 for c in plan["cases"]:
+    if plan.get("streams"):
+        # J105-LMF3: a mark on both streams, so that what a case writes to them is told apart.
+        for stream in (sys.stdout, sys.stderr):
+            stream.flush()
+            os.write(stream.fileno(), f"\0{c['key']}\0".encode())
     try:
         module = importlib.import_module(plan["package"] + "." + c["module"])
         if c.get("program"):

@@ -5,4 +5,5 @@
 {"id": "truthy", "canon": "1"}
 {"id": "in-array", "canon": "1"}
 {"id": "off-shadowed-name", "canon": "5"}
+{"id": "passed", "canon": "\"hi\""}
 {"id": "gen.min-arity", "canon": "<function>"}

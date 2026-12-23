@@ -5,3 +5,4 @@
 {"id": "number", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Symbol.keyFor(1 as any));"}
 {"id": "object", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Symbol.keyFor({} as any));"}
 {"id": "off-spread", "program": "const a = [Symbol.for('x')]; result = Symbol.keyFor(...(a as [symbol]));", "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call", "guard": false}
+{"id": "itself-none", "program": "const s: any = Symbol('x'); result = Symbol.keyFor(s);"}

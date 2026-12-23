@@ -23,6 +23,11 @@ use crate::dictionary::{
 };
 
 pub mod mutate;
+mod sites;
+mod streams;
+
+use sites::{About, Chosen};
+use streams::{STREAMS, stream_key};
 
 /// The corpus harness's Node half of the canonicaliser (`scripts/corpus/node_driver.mjs`).
 pub const NODE_DRIVER: &str = include_str!("../scripts/corpus/node_driver.mjs");
@@ -39,6 +44,8 @@ const MAX_CASES: usize = 64;
 const DEFAULT_REPEAT: usize = 100;
 /// At least this many hand-written cases per verified row (spec 5.3).
 const MIN_HAND: usize = 5;
+/// The helpers the lowering writes in its own words (`isinstance(x, list)`), so no case shows the name.
+const INLINED: [&str; 1] = ["_js_is_array"];
 
 // ---- JSON (the repository has no JSON crate; the proof files are small) ------------------------
 
@@ -398,6 +405,15 @@ pub enum Prop {
     Distinct,
 }
 
+impl Prop {
+    fn kind(&self) -> Option<&str> {
+        match self {
+            Prop::Type(name) => Some(name),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 enum Body {
     /// One expression: the answer.
@@ -411,6 +427,7 @@ struct Case {
     id: String,
     hand: bool,
     body: Body,
+    about: About,
     expect_refused: bool,
     props: Vec<Prop>,
     repeat: usize,
@@ -633,6 +650,7 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
                     | "note"
                     | "guard"
                     | "tz"
+                    | "at"
             ) {
                 return Err(at(format!("unknown key `{k}`")));
             }
@@ -676,7 +694,12 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
                 ));
             }
         };
-        let (body, receiver_class) = if let Some(p) = obj.get("program") {
+        let at_text = match obj.get("at") {
+            None => None,
+            Some(Json::Str(t)) if !t.is_empty() && obj.get("program").is_some() => Some(t.clone()),
+            Some(_) => return Err(at("`at` is a text of the case's `program`".to_string())),
+        };
+        let (body, about, receiver_class) = if let Some(p) = obj.get("program") {
             let Json::Str(body) = p else {
                 return Err(at("`program` is a string".to_string()));
             };
@@ -686,7 +709,8 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             // J105-BY1: a `program` with `property` runs `repeat` times as an immediately invoked function
             // (a row such as `Buffer.allocUnsafe`, whose answer is a Buffer of unspecified bytes, is proven by
             // a program that reduces it to a number).
-            (Body::Program(body.clone()), None)
+            let about = at_text.map_or(About::Every, About::Text);
+            (Body::Program(body.clone()), about, None)
         } else {
             let mut args = Vec::new();
             match obj.get("args") {
@@ -703,18 +727,14 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
                 None => None,
             };
             let class = obj.get("receiver").map(class_of);
-            (
-                case_body(
-                    row,
-                    call_expr(row, receiver.as_deref(), &args).map_err(&at)?,
-                ),
-                class,
-            )
+            let phrase = call_expr(row, receiver.as_deref(), &args).map_err(&at)?;
+            (case_body(row, phrase.clone()), About::Phrase(phrase), class)
         };
         cases.push(Case {
             id,
             hand: true,
             body,
+            about,
             expect_refused,
             props,
             repeat,
@@ -884,17 +904,18 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
     };
     let mut out: Vec<Case> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    let mut push = |label: String, expr: String, out: &mut Vec<Case>| {
+    let mut push = |label: String, class: Option<u16>, expr: String, out: &mut Vec<Case>| {
         if out.len() < MAX_CASES && !seen.contains(&expr) {
             seen.push(expr.clone());
             out.push(Case {
                 id: label,
                 hand: false,
+                about: About::Phrase(expr.clone()),
                 body: case_body(row, expr),
                 expect_refused: false,
                 props: Vec::new(),
                 repeat: DEFAULT_REPEAT,
-                receiver_class: None,
+                receiver_class: class,
                 guard_off: false,
                 tz: None,
             });
@@ -917,7 +938,7 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
                 .select(&row.js_text, &site)
                 .is_some_and(|chosen| chosen.id == row.id)
     };
-    let receiver_values: Vec<(usize, String)> = if let Js::Method(_) = row.js {
+    let receiver_values: Vec<(usize, String, u16)> = if let Js::Method(_) = row.js {
         let (classes, proven) = if row.protos.is_empty() {
             let classes = row.guard.receiver_values();
             (classes, classes != V_ALL)
@@ -929,7 +950,7 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
             .into_iter()
             .enumerate()
             .filter(|(_, (_, class))| selected(*class))
-            .map(|(k, (t, _))| (k, if proven { proven_form(&t) } else { t }))
+            .map(|(k, (t, class))| (k, if proven { proven_form(&t) } else { t }, class))
             .collect()
     } else {
         Vec::new()
@@ -939,8 +960,9 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
     }
     let ordinary_receiver = receiver_values
         .first()
-        .map(|(_, t)| t.clone())
+        .map(|(_, t, _)| t.clone())
         .unwrap_or_else(|| "undefined".to_string());
+    let ordinary_class = receiver_values.first().map(|(_, _, class)| *class);
     // J105-GE1 (5.4a): a literal-guarded argument with a value is held at its literal; J105-GEX
     // (GER B1): a kind-only one varies over the kind's hard values, each written as a literal.
     let ordinary: Vec<String> = (0..positions)
@@ -949,10 +971,11 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
             None => first(row.guard.arg_values(i)),
         })
         .collect();
-    for (k, value) in &receiver_values {
+    for (k, value, class) in &receiver_values {
         let args: Vec<String> = ordinary.iter().take(min).cloned().collect();
         push(
             format!("gen.recv.{k}"),
+            Some(*class),
             call_expr(row, Some(value), &args)?,
             &mut out,
         );
@@ -971,6 +994,7 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
             }
             push(
                 format!("gen.arg{p}.{k}"),
+                ordinary_class,
                 call_expr(row, Some(&ordinary_receiver), &args)?,
                 &mut out,
             );
@@ -980,6 +1004,7 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
     let args: Vec<String> = ordinary.iter().take(min).cloned().collect();
     push(
         "gen.min-arity".to_string(),
+        ordinary_class,
         call_expr(row, Some(&ordinary_receiver), &args)?,
         &mut out,
     );
@@ -1304,6 +1329,11 @@ fn read_recording(
             Some(Json::Str(s)) => s.clone(),
             _ => String::new(),
         };
+        for stream in STREAMS {
+            if let Some(Json::Str(wrote)) = v.get(stream) {
+                out.insert(stream_key(&id, stream), wrote.clone());
+            }
+        }
         out.insert(id, canon);
     }
     Ok(Some(out))
@@ -1324,8 +1354,14 @@ fn write_recording(
     for (n, c) in cases.iter().enumerate() {
         let canon = node.get(&format!("c{n}")).cloned().unwrap_or_default();
         if c.props.is_empty() {
+            let mut wrote = String::new();
+            for stream in STREAMS {
+                if let Some(w) = node.get(&stream_key(&format!("c{n}"), stream)) {
+                    wrote.push_str(&format!(", \"{stream}\": {}", json_str(w)));
+                }
+            }
             text.push_str(&format!(
-                "{{\"id\": {}, \"canon\": {}}}\n",
+                "{{\"id\": {}, \"canon\": {}{wrote}}}\n",
                 json_str(&c.id),
                 json_str(&canon)
             ));
@@ -1397,13 +1433,13 @@ fn plan_json(
     }
     match parent {
         Some(p) => format!(
-            "{{\"answers\": {answers}, \"parent\": {}, \"package\": {}, \"cases\": [{}]}}",
+            "{{\"answers\": {answers}, \"streams\": true, \"parent\": {}, \"package\": {}, \"cases\": [{}]}}",
             json_str(&p.to_string_lossy()),
             json_str(package),
             cases.join(", ")
         ),
         None => format!(
-            "{{\"answers\": {answers}, \"cases\": [{}]}}",
+            "{{\"answers\": {answers}, \"streams\": true, \"cases\": [{}]}}",
             cases.join(", ")
         ),
     }
@@ -1424,24 +1460,20 @@ fn run_node(
     let answers = work.join("answers-node.txt");
     std::fs::write(&plan, plan_json(None, "", Some(&file), count, &answers))
         .map_err(|e| e.to_string())?;
-    let out = base_command(&tools.node)
-        .args(flags)
+    let mut cmd = base_command(&tools.node);
+    cmd.args(flags)
         .arg(work.join("node_driver.mjs"))
         .arg(&plan)
         .env("NODE_NO_WARNINGS", "1")
-        .env("TZ", tz)
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", tools.node))?;
-    if !out.status.success() {
-        return Err(format!(
-            "node failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-                .chars()
-                .take(2000)
-                .collect::<String>()
-        ));
+        .env("TZ", tz);
+    let status =
+        streams::run(&mut cmd, work).map_err(|e| format!("cannot run {}: {e}", tools.node))?;
+    if !status.success() {
+        return Err(format!("node failed: {}", streams::complaint(work)));
     }
-    read_answers(&answers)
+    let mut got = read_answers(&answers)?;
+    streams::read(work, count, &mut got)?;
+    Ok(got)
 }
 
 /// J105-DX3b: a proof compile declares no adapter of its own (`adapters.rs`). J105-BY1: the one it
@@ -1494,11 +1526,12 @@ impl Setup {
     }
 }
 
-/// J105-GEX (GER B1): with the line span of each case in the module that compiled.
+/// J105-GEX (GER B1): with the line span of each case in the module that compiled, and its text.
 type CompiledCases = (
     Vec<crate::Compiled>,
     BTreeMap<usize, String>,
     Vec<(usize, usize)>,
+    String,
 );
 
 fn compile_cases(cases: &[Case], setup: &Setup) -> Result<CompiledCases, String> {
@@ -1513,7 +1546,7 @@ fn compile_cases(cases: &[Case], setup: &Setup) -> Result<CompiledCases, String>
     loop {
         let (text, spans) = program_text(cases, &blank, &setup.header);
         match crate::compile_modules(&[("pkg/cases.ts", &text)], &options) {
-            Ok(modules) => return Ok((modules, refused, spans)),
+            Ok(modules) => return Ok((modules, refused, spans, text)),
             Err(lines) => {
                 let mut progress = false;
                 for l in &lines {
@@ -1581,26 +1614,25 @@ fn run_python(
     // A mutation run asks one seed.
     let seeds = if setup.memo.is_some() { 1 } else { SEEDS.len() };
     for (slot, seed) in SEEDS.iter().enumerate().take(seeds) {
-        let out = base_command(&tools.python)
-            .args(["-P", "-B", "-s"])
+        let mut cmd = base_command(&tools.python);
+        // As `NODE_NO_WARNINGS`: Python's own word on `1 is None` is not the program's.
+        cmd.args(["-P", "-B", "-s", "-W", "ignore::SyntaxWarning"])
             .arg(work.join("py_driver.py"))
             .arg(&plan)
             .env("PYTHONHASHSEED", seed.to_string())
             .env("PYTHONDONTWRITEBYTECODE", "1")
             .env("TZ", tz)
-            .current_dir(work)
-            .output()
+            .current_dir(work);
+        let status = streams::run(&mut cmd, work)
             .map_err(|e| format!("cannot run {}: {e}", tools.python))?;
-        if !out.status.success() {
+        if !status.success() {
             return Err(format!(
                 "python driver failed: {}",
-                String::from_utf8_lossy(&out.stderr)
-                    .chars()
-                    .take(2000)
-                    .collect::<String>()
+                streams::complaint(work)
             ));
         }
         both[slot] = read_answers(&answers)?;
+        streams::read(work, count, &mut both[slot])?;
     }
     Ok(both)
 }
@@ -1623,8 +1655,14 @@ fn take_zone(
     for (n, c) in cases.iter().enumerate() {
         if c.tz.as_deref().unwrap_or(DEFAULT_TZ) == tz {
             let key = format!("c{n}");
-            if let Some(answer) = run.get(&key) {
-                into.insert(key, answer.clone());
+            for key in STREAMS
+                .map(|s| stream_key(&key, s))
+                .into_iter()
+                .chain([key])
+            {
+                if let Some(answer) = run.get(&key) {
+                    into.insert(key, answer.clone());
+                }
             }
         }
     }
@@ -1649,8 +1687,8 @@ fn now_ms() -> f64 {
 /// `new Map(...)`): it says nothing of this site, so a case that chose only such rows fails.
 /// The lowering records the phrase's general row before it asks for a fast form (spec 2.7), so where
 /// `row` is a fast form only fast forms are compared.
-fn narrower_answered(row: &Meaning, chosen: &[&str]) -> bool {
-    let mut of_phrase = dictionary::core()
+fn narrower_answered(row: &Meaning, chosen: &[&str], dictionary: &dictionary::Dictionary) -> bool {
+    let mut of_phrase = dictionary
         .rows_of(&row.js_text)
         .filter(|r| chosen.contains(&r.id.as_str()) && (r.fast || !row.fast))
         .peekable();
@@ -1725,31 +1763,18 @@ pub fn verify_row_with(
     let mut cases = hand;
     // A nondeterministic row (a hand case with `property`) is proven by its properties alone: a
     // generated case would compare two runs of the clock, or of the random source, value for value.
+    let layer = setup.host.dictionary.as_ref();
+    let dictionary = layer.map_or_else(dictionary::core, |layer| layer.dictionary);
     let nondeterministic = cases.iter().any(|c| !c.props.is_empty());
     let generated = if nondeterministic || !setup.generated {
         Vec::new()
     } else {
-        let layer = setup.host.dictionary.as_ref();
-        generate(
-            row,
-            layer.map_or_else(dictionary::core, |layer| layer.dictionary),
-        )?
+        generate(row, dictionary)?
     };
     cases.extend(generated);
     outcome.cases = cases.len();
 
-    // The row passes only with enough hand-written cases (spec 5.3).
     let hands: Vec<&Case> = cases.iter().filter(|c| c.hand).collect();
-    if hands.len() < MIN_HAND {
-        fail(
-            &mut outcome,
-            "-",
-            format!(
-                "{} hand-written cases, at least {MIN_HAND} are needed",
-                hands.len()
-            ),
-        );
-    }
     // J105-GE1: a guarded row's proof shows the site where its guard does not hold too.
     if row.guarded && !hands.iter().any(|c| c.guard_off) {
         fail(
@@ -1792,6 +1817,12 @@ pub fn verify_row_with(
                         match map.get(&c.id) {
                             Some(t) => {
                                 by_key.insert(format!("c{n}"), t.clone());
+                                for s in STREAMS {
+                                    if let Some(wrote) = map.get(&stream_key(&c.id, s)) {
+                                        let key = stream_key(&format!("c{n}"), s);
+                                        by_key.insert(key, wrote.clone());
+                                    }
+                                }
                             }
                             None => fail(
                                 &mut outcome,
@@ -1838,7 +1869,18 @@ pub fn verify_row_with(
                                 if !c.props.is_empty() {
                                     continue;
                                 }
-                                let now = live.get(&format!("c{n}"));
+                                let key = format!("c{n}");
+                                let now = live.get(&key);
+                                for s in STREAMS {
+                                    let then = map.get(&stream_key(&c.id, s));
+                                    if live.get(&stream_key(&key, s)) != then {
+                                        let reason = format!(
+                                            "stale recording: {s} differs from what Node writes now (recorded: {})",
+                                            then.map_or("nothing", String::as_str)
+                                        );
+                                        fail(&mut outcome, &c.id, reason);
+                                    }
+                                }
                                 if map.get(&c.id) != now {
                                     outcome.failures.push(Failure {
                                         case: c.id.clone(),
@@ -1867,7 +1909,8 @@ pub fn verify_row_with(
         };
 
         // Python's answers.
-        let (modules, compile_refused, spans) = compile_cases(&cases, setup)?;
+        let (modules, compile_refused, spans, text) = compile_cases(&cases, setup)?;
+        let sites = Chosen::new(&text, &modules);
         let mut py = [BTreeMap::new(), BTreeMap::new()];
         for tz in zones_of(&cases) {
             let [p0, p1] = match &setup.memo {
@@ -1889,6 +1932,9 @@ pub fn verify_row_with(
         }
         let wall = now_ms();
         let mut kinds_checked = 0usize;
+        let mut kinds_seen: BTreeSet<&str> = BTreeSet::new();
+        // J105-LMF3: the hand-written cases that are cases of the row (spec 5.3).
+        let mut own_hands = 0usize;
         for (n, c) in cases.iter().enumerate() {
             let key = format!("c{n}");
             let refused_at_compile = compile_refused.get(&n);
@@ -1898,16 +1944,24 @@ pub fn verify_row_with(
             // J105-LM7 (T): another row of the phrase answered this generated case of a template row.
             let mut elsewhere = false;
             if setup.selects && refused_at_compile.is_none() {
-                let (from, to) = spans[n];
-                let chosen: Vec<&str> = modules
-                    .iter()
-                    .flat_map(|m| &m.selected_rows)
-                    .filter(|(line, _, _)| from <= *line && *line <= to)
-                    .map(|(_, _, id)| id.as_str())
-                    .collect();
-                let here = chosen.contains(&row.id.as_str());
+                // J105-LMF3: at the sites the case is about; a `"guard": false` case nowhere.
+                let all = sites.within(spans[n]);
+                let at_sites = match sites.at_case(c, spans[n], row, dictionary) {
+                    Ok(at_sites) => at_sites,
+                    Err(e) => {
+                        fail(&mut outcome, &c.id, e);
+                        continue;
+                    }
+                };
+                let own = |ids: &Vec<&str>| ids.contains(&row.id.as_str());
+                let here = if c.guard_off {
+                    own(&all)
+                } else {
+                    !at_sites.is_empty() && at_sites.iter().all(own)
+                };
+                let chosen: Vec<&str> = at_sites.into_iter().flatten().collect();
                 let others = || {
-                    let mut o: Vec<&str> = chosen.clone();
+                    let mut o: Vec<&str> = all.clone();
                     o.retain(|id| *id != row.id);
                     o.dedup();
                     if o.is_empty() {
@@ -1929,25 +1983,31 @@ pub fn verify_row_with(
                 // template needs (a receiver read twice that is a literal) is answered by another row
                 // of the phrase; the hand cases select the template.
                 let template = row.emit == Emit::Template
-                    && dictionary::core()
+                    && dictionary
                         .rows_of(&row.js_text)
                         .any(|r| r.id != row.id && chosen.contains(&r.id.as_str()));
                 elsewhere = !here && row.emit == Emit::Template;
                 if !c.guard_off
                     && !here
-                    && (c.hand || !(template || narrower_answered(row, &chosen)))
+                    && (c.hand || !(template || narrower_answered(row, &chosen, dictionary)))
                 {
                     fail(
                         &mut outcome,
                         &c.id,
                         format!(
-                            "the row's guard does not hold here: the compiler did not select it ({} answered); write the case so the compiler proves what the guard reads",
-                            others()
+                            "the row's guard does not hold here: the compiler did not select it ({} answered); write the case so the compiler proves what the guard reads{}",
+                            others(),
+                            if c.about == About::Every && own(&all) {
+                                ", or name the site the case is about (\"at\")"
+                            } else {
+                                ""
+                            }
                         ),
                     );
                     continue;
                 }
             }
+            own_hands += usize::from(c.hand && !c.guard_off && refused_at_compile.is_none());
             let Some(node_text) = node.get(&key) else {
                 continue; // already reported (stale recording)
             };
@@ -1955,13 +2015,18 @@ pub fn verify_row_with(
             if !c.guard_off
                 && !elsewhere
                 && c.props.is_empty()
-                && (matches!(c.body, Body::Expr(_))
+                && (sites.answers_phrase(c, spans[n], row)
                     // J105-LM7 (T): the receiver `ord({x})` needs is a loop's `const`: the hand
                     // programs of a template row with `returns = "index"` answer the phrase.
                     || c.hand && row.index && row.emit == Emit::Template)
                 && let Some(ok) = row.admits(node_text, c.receiver_class)
             {
                 kinds_checked += 1;
+                kinds_seen.insert(if node_text.starts_with('[') {
+                    "["
+                } else {
+                    node_text
+                });
                 if !ok {
                     let what = if row.index {
                         "no integer from 0 to 2^52".to_string()
@@ -1979,6 +2044,20 @@ pub fn verify_row_with(
                             row.returns_name()
                         ),
                     );
+                }
+            }
+            // J105-LMF3: a property case says the kind of every answer (`{"type": "number"}`).
+            if let Some(kind) = c.props.iter().find_map(Prop::kind)
+                && matches!(c.body, Body::Expr(_))
+                && row.returns_checked()
+            {
+                kinds_checked += 1;
+                if kind != row.returns_name() {
+                    let reason = format!(
+                        "returns = {:?}, but the case's answers are of type {kind}",
+                        row.returns_name()
+                    );
+                    fail(&mut outcome, &c.id, reason);
                 }
             }
             let (p0, p1) = (py[0].get(&key), py[1].get(&key));
@@ -2038,7 +2117,24 @@ pub fn verify_row_with(
             } else {
                 "mismatch"
             };
+            // J105-LMF3: what the case wrote to each stream is part of its answer.
+            let wrote = STREAMS
+                .map(|s| stream_key(&key, s))
+                .into_iter()
+                .find(|k| py.iter().any(|answers| answers.get(k) != node.get(k)));
             match verdict {
+                "match" if wrote.is_some() => {
+                    let stream = wrote.unwrap_or_default();
+                    outcome.failures.push(Failure {
+                        case: c.id.clone(),
+                        reason: format!(
+                            "mismatch in what is written to {}",
+                            stream.rsplit('\t').next().unwrap_or_default()
+                        ),
+                        node: Some(node.get(&stream).cloned().unwrap_or_default()),
+                        python: Some(py[0].get(&stream).cloned().unwrap_or_default()),
+                    });
+                }
                 "match" => {
                     if c.expect_refused {
                         outcome.failures.push(Failure {
@@ -2071,12 +2167,40 @@ pub fn verify_row_with(
                 }),
             }
         }
-        if row.returns_checked() && kinds_checked == 0 {
+        // The row passes only with enough hand-written cases (spec 5.3).
+        if own_hands < MIN_HAND {
+            let reason = format!(
+                "{own_hands} hand-written cases of the row (not refused at compile time, not \"guard\": false), at least {MIN_HAND} are needed"
+            );
+            fail(&mut outcome, "-", reason);
+        }
+        // J105-LMF3: the row's own `py` is what ran, not only code the lowering has for the phrase.
+        let py_text = row.helper();
+        if setup.selects
+            && matches!(row.emit, Emit::Call | Emit::Value)
+            && !INLINED.contains(&py_text)
+            && !modules.iter().any(|m| m.code.contains(py_text))
+        {
+            let reason = format!("no case is compiled to the row's own py, {py_text}");
+            fail(&mut outcome, "-", reason);
+        }
+        // J105-LMF3: a match is `null` or an array: one of each, or it is an array's row.
+        if row.returns == Some(dictionary::Returns::Match)
+            && !(kinds_seen.contains("null") && kinds_seen.contains("["))
+        {
+            let reason = "returns = \"match\": no case answers null, or none a match".to_string();
+            fail(&mut outcome, "-", reason);
+        }
+        // A statement's answer is discarded: no site reads its `returns`.
+        if row.returns_checked()
+            && kinds_checked == 0
+            && row.guard.position() != Some(Position::Statement)
+        {
             fail(
                 &mut outcome,
                 "-",
                 format!(
-                    "returns = {:?}: no case's answer shows the kind (a case whose body is the row's own phrase, not a program)",
+                    "returns = {:?}: no case's answer shows the kind (a case that is the row's own phrase, or a program that ends in `result = <phrase>;`)",
                     row.returns_name()
                 ),
             );
@@ -2957,7 +3081,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                narrower_answered(row(tested), chosen),
+                narrower_answered(row(tested), chosen, dictionary::core()),
                 answered,
                 "{tested}: {chosen:?}"
             );

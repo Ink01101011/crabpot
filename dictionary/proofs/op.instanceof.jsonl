@@ -5,3 +5,4 @@
 {"id": "member", "program": "class K {} const o: any = { K }; result = [new K() instanceof o.K, null instanceof o.K];"}
 {"id": "order", "program": "const out: string[] = []; const l = () => { out.push(\"l\"); return {}; }; const r = (): any => { out.push(\"r\"); return function () {}; }; const v = (l() as any) instanceof r(); result = [v, out];"}
 {"id": "builtin", "program": "const v: any = new Map(); result = v instanceof Map;", "guard": false}
+{"id": "itself", "program": "class K {} const v: any = new K(); result = v instanceof K;"}

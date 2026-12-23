@@ -4,3 +4,4 @@
 {"id": "truthy", "program": "result = Uint8Array.fromBase64 ? 1 : 0;"}
 {"id": "in-array", "program": "result = [Uint8Array.fromBase64].length;"}
 {"id": "off-call-form", "program": "result = Uint8Array.fromBase64('YQ==').length;", "guard": false, "note": "called, not read as a value"}
+{"id": "passed", "program": "const f = (g: any, s: string) => g(s); result = f((Uint8Array as any).fromBase64, 'aGk=');"}

@@ -3,6 +3,6 @@
 {"id": "name", "program": "result = Set.name;"}
 {"id": "length", "program": "result = Set.length;"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Set) === Set;"}
-{"id": "new", "program": "const f = Set; result = new f([1, 1, 2]).size;"}
+{"id": "new", "program": "const f = Set; result = new f([1, 1, 2]).size;", "at": "Set; result"}
 {"id": "call", "program": "const f = Set as unknown as () => unknown; result = f();"}
 {"id": "off-shadowed-name", "program": "const Set = 5; result = Set;", "guard": false, "note": "a binding of the name never reaches the value row"}
