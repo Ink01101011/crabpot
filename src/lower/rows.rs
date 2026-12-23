@@ -59,7 +59,7 @@ pub(super) enum Pick {
 pub(super) enum Phrase<'n> {
     /// `.name` (`class_method`: a compiled or adapter class also declares the name).
     Method(&'n str, bool),
-    /// `Ns.name`.
+    /// `Ns.name`; J105-LM0b (D): `Ns.a.b` is the member `b` of `Ns.a`.
     Static(&'n str, &'n str),
     /// A global `name`.
     Global(&'n str),
@@ -217,6 +217,21 @@ impl Lowerer<'_> {
     /// J105-GE1: choose the row of the dictionary for a site (see the module text).
     pub(super) fn pick(&mut self, call: &RowCall<'_, '_>) -> Pick {
         let d = dictionary::active();
+        // J105-LM0b (D): a call written `Ns.a.b(...)` asks for its path's rows before `.b`'s.
+        if let (Phrase::Method(name, _), Some(object)) = (call.phrase, call.receiver)
+            && let Some(ns) = self.path_namespace(object, name)
+        {
+            let path = RowCall {
+                phrase: Phrase::Static(&ns, name),
+                receiver: None,
+                callee: None,
+                ..*call
+            };
+            match self.pick(&path) {
+                Pick::None => {}
+                picked => return picked,
+            }
+        }
         let js = call.phrase.js();
         if d.rows_of(&js).next().is_none() {
             return Pick::None;
@@ -465,28 +480,66 @@ impl Lowerer<'_> {
     /// J105-GE1: an unshadowed global the lowering would refuse (`global <name>`) read as a value:
     /// its `position = "value"` row, if one holds.
     pub(super) fn pick_global_value(&mut self, name: &str, span: Span) -> Option<Py> {
-        let known = self.catch_params.iter().any(|(n, _)| n == name)
-            || self.scopes.iter().any(|s| s.contains(name))
-            || self.globals.contains_key(name)
-            // J105-BYX (merge of MO): an import from a `node:` module shadows the global of its
-            // name (`import { btoa } from 'node:buffer'` reads node:buffer's row, not global.btoa's).
-            || self.node_imports.contains_key(name)
-            || matches!(name, "undefined" | "Infinity" | "NaN");
-        if known || !self.is_host_global(name) {
+        if !self.names_global(name) || matches!(name, "undefined" | "Infinity" | "NaN") {
             return None;
         }
         self.pick_value(Phrase::Global(name), span)
     }
 
-    /// J105-GE1: `Ns.name` read as a value, `Ns` an unshadowed global: its `position = "value"`
-    /// row, if one holds.
-    pub(super) fn pick_static_value(&mut self, m: &StaticMemberExpression<'_>) -> Option<Py> {
-        let Expression::Identifier(ns) = strip(&m.object) else {
+    /// The global `name` itself is meant here: nothing the module or an enclosing function binds
+    /// (a catch parameter and an import included) shadows it.
+    fn names_global(&self, name: &str) -> bool {
+        !self.catch_params.iter().any(|(n, _)| n == name)
+            // J105-BYX (merge of MO): an import from a `node:` module shadows the global of its
+            // name (`import { btoa } from 'node:buffer'` reads node:buffer's row, not global.btoa's).
+            && !self.node_imports.contains_key(name)
+            && self.is_host_global(name)
+    }
+
+    /// J105-LM0b (D): `Ns.a`, where `<object>.<name>` is a dotted path `Ns.a.<name>` some row means
+    /// at a site it may answer (spec 2.7): each link written plainly, `Ns` the unshadowed global (or
+    /// a builtin's `const` alias), and no prefix a host adapter's (the host layer wins, spec 4.3).
+    fn path_namespace(&self, object: &Expression<'_>, name: &str) -> Option<String> {
+        let d = dictionary::active();
+        if !d.has_paths() {
+            return None;
+        }
+        let Expression::StaticMemberExpression(inner) = strip(object) else {
             return None;
         };
+        let Expression::Identifier(root) = strip(&inner.object) else {
+            return None;
+        };
+        if inner.optional {
+            return None;
+        }
+        let root = match self.builtin_alias(root.name.as_str()) {
+            Some(builtin) => builtin,
+            None if self.names_global(root.name.as_str()) => root.name.to_string(),
+            None => return None,
+        };
+        let ns = format!("{root}.{}", inner.property.name);
+        let path = format!("{ns}.{name}");
+        d.rows_of(&path).next()?;
+        let adapted = [&root, &ns, &path]
+            .iter()
+            .any(|prefix| self.ctx.adapters.global(prefix).is_some());
+        (!adapted).then_some(ns)
+    }
+
+    /// J105-GE1: `Ns.name` read as a value, `Ns` an unshadowed global: its `position = "value"`
+    /// row, if one holds.
+    /// J105-LM0b (D): or the path `Ns.a.b`.
+    pub(super) fn pick_static_value(&mut self, m: &StaticMemberExpression<'_>) -> Option<Py> {
         if m.optional {
             return None;
         }
+        if let Some(ns) = self.path_namespace(&m.object, m.property.name.as_str()) {
+            return self.pick_value(Phrase::Static(&ns, m.property.name.as_str()), m.span);
+        }
+        let Expression::Identifier(ns) = strip(&m.object) else {
+            return None;
+        };
         // J105-FM4: `A.isArray` where `const A = Array`.
         let alias = self.builtin_alias(ns.name.as_str());
         let ns = match &alias {
@@ -750,7 +803,9 @@ fn base_writes(call: &RowCall<'_, '_>, row: &Meaning) -> bool {
     }
     match call.phrase {
         Phrase::Method(m, _) => row.helper().strip_prefix("_js_m_") == Some(m),
-        Phrase::Static(..) | Phrase::Global(_) => true,
+        // J105-LM0b (D): the lowering has no code of its own for a dotted path's row.
+        Phrase::Static(ns, _) => !ns.contains('.'),
+        Phrase::Global(_) => true,
         // J105-MO1: no code of the lowering writes a `node:` export: its row does.
         Phrase::Node(..) => false,
     }

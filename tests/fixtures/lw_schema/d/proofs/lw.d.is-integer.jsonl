@@ -1,0 +1,8 @@
+{"id": "int", "args": [5]}
+{"id": "fraction", "args": [5.5]}
+{"id": "big", "args": [1e21]}
+{"id": "string", "args": ["5"]}
+{"id": "minus-zero", "args": [{"$": "-0"}]}
+{"id": "infinity", "args": [{"$": "Infinity"}]}
+{"id": "each", "program": "result = [1, 1.5, NaN].map((x) => globalThis.Number.isInteger(x));"}
+{"id": "off-shadowed", "program": "const f = (globalThis: { Number: { isInteger(x: number): string } }) => globalThis.Number.isInteger(1); result = f({ Number: { isInteger: (x) => `own ${x}` } });", "guard": false, "note": "a parameter shadows the global: the row does not answer"}

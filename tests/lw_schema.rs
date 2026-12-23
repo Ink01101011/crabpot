@@ -1,7 +1,7 @@
 //! J105-LM0a: the row forms job LM moves the lowering's meanings into (`docs/compiler/dictionary.md`
 //! sections 2 and 3): R1 (`returns` kinds `undefined`, `bigint`, `proto`, `same`), X1 (a numeric
 //! literal as `py`), C (a runtime class `_Js<Name>` as `py`), B (`bind`, bound leading literals) and
-//! V (`emit = "call"` at `position = "value"`). Each form is proven by host rows in
+//! V (`emit = "call"` at `position = "value"`); J105-LM0b adds D (a dotted path as `js`). Each form is proven by host rows in
 //! `tests/fixtures/lw_schema/<form>/` (generic phrases, each a true JS meaning): their proofs' Node
 //! answers were recorded by `crabpot dict verify --config <file> --record-node` from Node v26.13.0,
 //! and the Python half runs here against the recording (no Node needed).
@@ -556,5 +556,198 @@ fn v_load_rules() {
             err.ends_with("row lw.t: emit = \"call\" at position = \"value\" writes py() (a value read passes no argument): arity must be [0, 0]"),
             "{arity}: {err}"
         );
+    }
+}
+
+// ---- D: dotted paths -----------------------------------------------------------------------------
+
+#[test]
+fn d_path_rows_pass_their_proofs() {
+    rows_pass("d", 4);
+}
+
+/// Each site of a path is its row's: a constant, a getter, an unguarded call (as a value and as a
+/// statement), a call chosen by its argument's type; through parentheses and casts, in a loop, in a
+/// recursion, and at every one of many reads.
+#[test]
+fn d_the_site_is_the_rows() {
+    let dir = copy("d", "d-bytes");
+    let host = stamped_host(&dir);
+    let source = "\
+export const a = globalThis.Math.PI;
+export const b = globalThis.navigator.languages;
+export const c = globalThis.Number.isInteger(3);
+export const d = String.prototype.concat(4);
+export const e = ((globalThis as any).Math as any).PI;
+export function f(n: number): number {
+  let s = 0;
+  for (const r of [1, 2]) { s += globalThis.Math.PI; { s += globalThis.Math.PI; } }
+  globalThis.Number.isInteger(n);
+  return n <= 0 ? globalThis.Math.PI : f(n - 1) + s;
+}
+";
+    let py = compile(source, host).unwrap();
+    for line in [
+        "a: _JsAny = 3.141592653589793",
+        "b: _JsAny = _js_node_languages()",
+        "c: _JsAny = _js_number_is_integer(3)",
+        "d: _JsAny = _js_str(4)",
+        "e: _JsAny = 3.141592653589793",
+    ] {
+        assert!(py.contains(line), "{line}\n{py}");
+    }
+    // `f` is written twice (its typed twin): three reads and one statement each.
+    assert_eq!(py.matches("3.141592653589793").count(), 8, "{py}");
+    assert_eq!(py.matches("_js_number_is_integer(").count(), 3, "{py}");
+    // No row of the core layer means these paths.
+    assert!(compile(source, Arc::default()).is_err());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A path's row answers only at the global's own path, written plainly: every other site compiles
+/// (or is refused) as it does without the rows.
+#[test]
+fn d_shadowed_or_otherwise_written_paths_keep_the_lowerings_code() {
+    let dir = copy("d", "d-shadow");
+    let host = stamped_host(&dir);
+    for source in [
+        "export const f = (globalThis: any) => globalThis.Math.PI;\n",
+        "export function f(): number { const globalThis = { Math: { PI: 3 } }; return globalThis.Math.PI; }\n",
+        "const globalThis = { Math: { PI: 3 } };\nexport const a = globalThis.Math.PI;\n",
+        "function globalThis() {}\nexport const a = (globalThis as any).Math.PI;\n",
+        "class globalThis { static Math = { PI: 3 }; }\nexport const a = globalThis.Math.PI;\n",
+        "export function f() { try { throw { Math: { PI: 3 } }; } catch (globalThis: any) { return globalThis.Math.PI; } }\n",
+        "import { globalThis } from './other.js';\nexport const a = globalThis.Math.PI;\n",
+        "import * as globalThis from 'node:path';\nexport const a = (globalThis as any).Math.PI;\n",
+        "export const f = (globalThis: any) => globalThis.Number.isInteger(1);\n",
+        "export const f = (String: any) => String.prototype.concat(1);\n",
+        "export const a = globalThis?.Math.PI;\n",
+        "export const a = globalThis.Math?.PI;\n",
+        "export const a = globalThis[\"Math\"].PI;\n",
+        "export const a = globalThis.Math[\"PI\"];\n",
+        "export const a = globalThis.Math.E;\n",
+        "export const a = (o: any) => o.globalThis.Math.PI;\n",
+        "export const a = globalThis.Number.isInteger;\n",
+        "export const a = globalThis.Math.PI();\n",
+    ] {
+        assert_eq!(
+            compile(source, host.clone()),
+            compile(source, Arc::default()),
+            "{source}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The host layer wins (spec 4.3): with a host adapter of any prefix (one name, two names, the whole
+/// path) the site compiles as it does with the adapter alone; an adapter of another path is no
+/// prefix.
+#[test]
+fn d_a_host_adapter_of_any_prefix_wins() {
+    let dir = std::env::temp_dir().join(format!("crabpot-lw-d-adapters-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("adapters.py"),
+        "def host_it(*args):\n    return 'host'\n",
+    )
+    .unwrap();
+    // `lwGlobal` is no name of the core layer, so an adapter may take each prefix.
+    let rows = "
+[[meaning]]
+id = \"lw.t.read\"
+js = \"lwGlobal.a.b\"
+when = { position = \"value\" }
+emit = \"value\"
+py = \"7\"
+arity = [0, 0]
+returns = \"number\"
+node = \"26.13.0\"
+proof = \"p.jsonl\"
+status = \"verified\"
+why = \"w\"
+[[meaning]]
+id = \"lw.t.call\"
+js = \"lwGlobal.a.b\"
+py = \"_js_abs\"
+arity = [1, 1]
+returns = \"number\"
+node = \"26.13.0\"
+proof = \"p.jsonl\"
+status = \"verified\"
+why = \"w\"
+";
+    let load = |name: &str, rows: &str| {
+        let text = format!(
+            "adapter_source = \"adapters.py\"\n[[adapter]]\nname = \"{name}\"\npy_name = \"host_it\"\nkind = \"function\"\nwhy = \"test\"\n{rows}"
+        );
+        Arc::new(
+            crabpot::Host::parse_named(&text, &dir, "crabpot.toml", false)
+                .unwrap_or_else(|e| panic!("{name}: {e}")),
+        )
+    };
+    for (source, written) in [
+        ("export const x = lwGlobal.a.b;\n", "x: _JsAny = 7"),
+        (
+            "export const x = lwGlobal.a.b(3);\n",
+            "x: _JsAny = _js_abs(3)",
+        ),
+    ] {
+        for name in ["lwGlobal", "lwGlobal.a", "lwGlobal.a.b"] {
+            let with_rows = compile(source, load(name, rows));
+            assert_eq!(with_rows, compile(source, load(name, "")), "{name}");
+            assert!(!with_rows.unwrap_or_default().contains(written), "{name}");
+        }
+        for name in ["lwGloba", "a", "a.b", "lwGlobal.b", "lwGlobal.a.b2"] {
+            let py = compile(source, load(name, rows)).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+            assert!(py.contains(written), "{name}: {py}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A path has three names, is never constructed, and its global is a namespace of the dictionary.
+#[test]
+fn d_load_rules() {
+    let row = |js: &str, when: &str| {
+        one_row(&format!(
+            "js = \"{js}\"\n{when}arity = [0, \"inf\"]\nstatus = \"refuse\"\nwhy = \"w\"\n"
+        ))
+    };
+    for js in ["Ns.name", "Ns.a.b"] {
+        row(js, "").unwrap();
+    }
+    let host = row("Ns.a.b", "").unwrap();
+    let d = host.dictionary.expect("a host layer").dictionary;
+    assert!(d.is_namespace("Ns") && !d.is_namespace("Ns.a"));
+    for (js, when, want) in [
+        (
+            "Ns.a.b.c",
+            "",
+            "a dotted path has at most three names (Ns.a.b)",
+        ),
+        (
+            "Ns..b",
+            "",
+            "is none of .name, Ns.name, Ns.a.b, name, op:<operator>",
+        ),
+        (
+            "Ns.a.",
+            "",
+            "is none of .name, Ns.name, Ns.a.b, name, op:<operator>",
+        ),
+        (
+            ".a.b",
+            "",
+            "is none of .name, Ns.name, Ns.a.b, name, op:<operator>",
+        ),
+        (
+            "Ns.a.b",
+            "when = { position = \"new\" }\n",
+            "position = \"new\" is not for a dotted path (js = \"Ns.a.b\")",
+        ),
+    ] {
+        let err = row(js, when).unwrap_err();
+        assert!(err.ends_with(want), "{js}: {err}");
     }
 }

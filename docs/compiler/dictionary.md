@@ -92,6 +92,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 |---|---|---|
 | `.name` | `.split` | A call of the method `name` on any receiver (`x.split(...)`). The compiler cannot type every receiver, so a method row is keyed by name, as `METHODS` is today; the helper dispatches on the receiver at run time and refuses any receiver it does not model. A receiver-specific meaning is the same `js` with a `when.receiver` guard. |
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
+| `Ns.a.b` | `Object.prototype.toString` | J105-LM0b (2.7, D): a dotted path of three names from a global, called or read. Four names or more is a load error. |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
 | `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
 | `node:<module>.<name>` | `node:crypto.createHash` | J105-MO1 (C02): the export `name` of the Node builtin module `node:<module>`, called through its import's local binding (`import { name as n } from 'node:<module>'`; `n(...)`). It loads from the core row group `node/<module>.toml` only (the loader checks the module against the file); in any other file, and in a host file, it is a load error as before. An import of `node:<module>` with no adapter binds each export that has a row; an export with no row keeps the refusal `import of <name> from node:<module>: no compiled module and no declared adapter`, a call no row's guard holds is `import of <name> from node:<module> (no dictionary row's guard holds here)`, and a read as a value with no `position = "value"` row is refused. A host `[[adapter]]` of the same export wins (it is the host's own module). `dict verify` writes the import first in the cases' module. The core's first `node/` group is `node/crypto.toml` (J105-G1B: `node.crypto.createHash`); the seam's test also loads `tests/fixtures/dictionary/node/buffer.toml`. |
@@ -369,6 +370,20 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   Its answer carries what `returns` says and is not pure (a getter may answer differently each
   time), as the lowering's own `process.pid` read is. GE1 already wrote such a row
   (`global.self.value`); LM0a adds the arity rule and the proof rows.
+
+- **D — dotted paths** (J105-LM0b). `js = "Ns.a.b"`: a path of three names from a global `Ns`, called
+  (`position = "call"` or `"statement"`) or read (`"value"`); `Ns.name` stays the two-name form and
+  four names are a load error, as is `position = "new"` (no site of the lowering constructs a path).
+  The row is asked for only where every link is written plainly (`Ns.a.b`, through parentheses and TS
+  casts; no `?.`, no `["a"]`), `Ns` is unshadowed (no local, module binding, import or catch
+  parameter of the name; a `const` alias of a builtin counts as the builtin, as for `Ns.name`), and
+  the host declares no `[[adapter]]` of any prefix: `Ns`, `Ns.a` or `Ns.a.b`. A host adapter of a
+  prefix wins: the site is then lowered (or refused) as if the row did not exist. A
+  path is asked for before the rows of its last name alone (`.b`). The lowering has no code of its
+  own for a path's row, so an unguarded one is written by the dictionary too. `Ns` counts as a
+  namespace of the dictionary (a nested block may not bind it), as for `Ns.name`. An arm of the
+  lowering that stands before the rows in its function (`process.stdout.write(...)`,
+  `Object.prototype.toString`) keeps its sites until its unit of job LM moves it.
 
 Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
 rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,
