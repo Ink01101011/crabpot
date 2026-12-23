@@ -1,0 +1,10 @@
+{"id": "typeof", "program": "result = typeof Object.create;"}
+{"id": "identity", "program": "const c = Object.create; result = [c === Object.create, Object.create === Object.create];"}
+{"id": "name", "program": "result = Object.create.name;"}
+{"id": "length", "program": "result = Object.create.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Object.create) === Object.create;"}
+{"id": "call-null", "program": "const c = Object.create; result = Object.keys(c(null)).length;"}
+{"id": "call-proto", "program": "const c = Object.create; const o: any = c({ a: 1 }); result = [o.a, Object.keys(o).length, 'a' in o];"}
+{"id": "truthy", "program": "const c = Object.create; result = c ? 'yes' : 'no';"}
+{"id": "call-bad", "program": "const c: any = Object.create; let m = ''; try { c(1); } catch (e: any) { m = e.name + ': ' + e.message; } result = m;"}
+{"id": "off-called", "program": "result = Object.keys(Object.create(null)).length;", "guard": false, "note": "called, not read as a value: object.create"}

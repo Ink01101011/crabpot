@@ -22,6 +22,8 @@ use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed,
 pub(crate) mod kwattr;
 // J105-G1B (row 3): an array literal with a hole.
 mod array_holes;
+// J105-G1B (row 1): `Array.prototype`'s methods read as values.
+mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
 mod fn_arguments;
 mod patterns;
@@ -1447,6 +1449,10 @@ pub struct Lowerer<'s> {
     builtin_aliases: HashMap<Key, String>,
     /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
     module_builtin_inits: HashMap<String, String>,
+    /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through
+    /// (`builtin_values.rs`), and the span starts of those `Array.prototype` initializers.
+    array_proto_aliases: HashSet<String>,
+    array_proto_inits: HashSet<u32>,
     /// J105-FM4: the expression being lowered is an operand of `===` / `!==` (`eq_operand`).
     proto_operand: bool,
     /// J89-2: module-level `let` bindings (Python module globals a function may assign).
@@ -2298,6 +2304,8 @@ impl<'s> Lowerer<'s> {
             entries_aliases: HashSet::new(),
             builtin_aliases: HashMap::new(),
             module_builtin_inits: HashMap::new(),
+            array_proto_aliases: HashSet::new(),
+            array_proto_inits: HashSet::new(),
             proto_operand: false,
             module_lets: HashSet::new(),
             module_vars: Vec::new(),
@@ -4260,6 +4268,12 @@ impl<'s> Lowerer<'s> {
                                     }
                                 }
                                 init => {
+                                    // J105-G1B (row 1): `var arrayProto = Array.prototype`.
+                                    self.note_array_proto_alias(
+                                        id.name.as_str(),
+                                        id.span.start,
+                                        init.as_ref(),
+                                    );
                                     if v.kind != VariableDeclarationKind::Const {
                                         self.module_lets.insert(id.name.to_string());
                                     }
@@ -12303,6 +12317,10 @@ impl<'s> Lowerer<'s> {
         // J91-3 (#341): `.length` / `.size` of a local reads it without letting it escape.
         if matches!(m.property.name.as_str(), "length" | "size") {
             self.seal_next(&m.object, Seal::Use);
+        }
+        // J105-G1B (row 1): `Array.prototype`'s methods read as values (`builtin_values.rs`).
+        if let Some(py) = self.array_proto_member(m) {
+            return py;
         }
         // J105-GE1: a `position = "value"` row of `Ns.name` (`rows.rs`).
         if let Some(py) = self.pick_static_value(m) {
@@ -22054,11 +22072,17 @@ impl<'s> Lowerer<'s> {
             let value = self.expr(c.arguments[0].as_expression().expect("not a spread"));
             return returned(Ret::Str, format!("_js_object_tag({})", value.code));
         }
-        // A function literal is a function: the text is never printed.
+        // J105-G1B (row 1): `[].slice.call(arguments)`, a new list of the function's arguments.
+        if let Some(py) = self.array_slice_of_arguments(c, m) {
+            return py;
+        }
+        // A function literal is a function: the text is never printed. J105-G1B (row 1): so is a
+        // method of `Array.prototype` read through it, an alias of it or `[]` (`builtin_values.rs`).
         let literal = matches!(
             strip(&m.object),
             Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
-        );
+        ) || matches!(strip(&m.object), Expression::StaticMemberExpression(inner)
+            if self.array_proto_method_read(inner));
         let text = callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee));
         let Some(text) = text.or_else(|| literal.then(String::new)) else {
             return self.refuse(

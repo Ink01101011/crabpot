@@ -169,3 +169,37 @@ fn array_literal_holes() {
     ]);
     refused(&[fixture!("r3_spread_beside_refused", "ts")], "array hole");
 }
+
+/// Row 1: builtins read as values: `Object.create` and `Object.getOwnPropertySymbols` (their value rows,
+/// `_object.py`'s `_JsBuiltin` objects) and the methods of `Array.prototype` read through it, a module alias
+/// of it (`var arrayProto = Array.prototype`, only read through) or `[]` (`src/lower/builtin_values.rs`,
+/// `_js_ob_array_method`): identity, `typeof`, Node's `name` / `length`, `.call` / `.apply` with an array.
+#[test]
+fn builtin_values() {
+    agree(&[
+        fixture!("r1_splice_alias", "js"),
+        fixture!("r1_method_identity", "js"),
+        fixture!("r1_slice_arguments", "js"),
+        fixture!("r1_call_apply", "js"),
+        fixture!("r1_splice_returns", "js"),
+        fixture!("r1_passed_along", "js"),
+        fixture!("r1_object_create_value", "js"),
+        fixture!("r1_symbols_feature_test", "js"),
+    ]);
+    loud(&[
+        fixture!("r1_this_not_array_loud", "js"),
+        fixture!("r1_splice_no_args_loud", "js"),
+    ]);
+    refused(
+        &[fixture!("r1_unlisted_method_refused", "js")],
+        "Array.prototype.map read as a value",
+    );
+    refused(
+        &[
+            fixture!("r1_alias_written_refused", "js"),
+            fixture!("r1_alias_passed_refused", "js"),
+            fixture!("r1_alias_shadowed_refused", "js"),
+        ],
+        "global Array",
+    );
+}

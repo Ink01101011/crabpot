@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Object.getOwnPropertySymbols;"}
+{"id": "identity", "program": "const g = Object.getOwnPropertySymbols; result = [g === Object.getOwnPropertySymbols, Object.getOwnPropertySymbols === Object.getOwnPropertySymbols];"}
+{"id": "name", "program": "result = Object.getOwnPropertySymbols.name;"}
+{"id": "length", "program": "result = Object.getOwnPropertySymbols.length;"}
+{"id": "feature-test", "program": "result = Object.getOwnPropertySymbols ? 'has' : 'none';"}
+{"id": "call", "program": "const g = Object.getOwnPropertySymbols; const s = Symbol('k'); const o: any = { a: 1 }; o[s] = 2; result = [g(o).length, g(o)[0] === s, g({}).length];"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Object.getOwnPropertySymbols) === Object.getOwnPropertySymbols;"}
+{"id": "off-called", "program": "result = Object.getOwnPropertySymbols({}).length;", "guard": false, "note": "called, not read as a value: object.getOwnPropertySymbols"}
