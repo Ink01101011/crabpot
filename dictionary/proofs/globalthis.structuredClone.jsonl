@@ -1,0 +1,13 @@
+{"id": "int", "args": [1]}
+{"id": "string", "args": ["s"]}
+{"id": "null-arg", "args": [null]}
+{"id": "undefined-arg", "args": [{"$": "undefined"}]}
+{"id": "neg-zero", "args": [{"$": "-0"}], "note": "-0 survives"}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "9"}]}
+{"id": "nested", "args": [{"a": 1, "b": [true, {"c": "x"}]}]}
+{"id": "array-with-undefined", "args": [[1, {"$": "undefined"}, 3]], "note": "an undefined element is not a hole"}
+{"id": "empty", "args": [[]]}
+{"id": "copy-is-new", "program": "const a: any = { n: [1] }; const b = globalThis.structuredClone(a); a.n.push(2); result = [b, a, a === b];", "note": "a write to the source is not seen in the copy"}
+{"id": "map-and-set", "program": "result = globalThis.structuredClone([new Map([[1, { a: 1 }]]), new Set([1, 'x'])]);"}
+{"id": "in-a-loop", "program": "const out: any[] = []; const s: any = { i: 0 }; for (let i = 0; i < 3; i++) { s.i = i; out.push(globalThis.structuredClone(s)); } result = out;"}

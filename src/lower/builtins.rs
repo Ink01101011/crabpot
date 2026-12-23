@@ -1,6 +1,7 @@
 //! builtin fast paths and fused builtin phrases (job LM moves their meanings to rows) (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::*;
+use crate::dictionary::{ArgSite, Meaning, Site, Status, V_ALL};
 
 /// J103-U3: `xs.sort(...)` answers `xs` itself, reordered: what every element of a proven list is
 /// still holds of the answer (not `own`: the binding reaches the same list).
@@ -1298,6 +1299,33 @@ impl<'s> Lowerer<'s> {
         )))
     }
 
+    /// J105-LM3 (M18): the guarded row of `<object>.<method>(...)` that holds with a spread argument
+    /// counted as one, where the site has one (`args_py` refuses the spread itself).
+    fn counted_row(
+        &self,
+        object: &str,
+        method: &str,
+        c: &CallExpression<'_>,
+    ) -> Option<&'static Meaning> {
+        let spread = |a: &Argument<'_>| matches!(a, Argument::SpreadElement(_));
+        if !c.arguments.iter().any(spread) {
+            return None;
+        }
+        let unknown = ArgSite {
+            values: V_ALL,
+            literal: None,
+        };
+        let site = Site {
+            position: self.call_position(c.span),
+            receiver: V_ALL,
+            args: vec![unknown; c.arguments.len()],
+            spread: false,
+        };
+        dictionary::active()
+            .select(&format!("{object}.{method}"), &site)
+            .filter(|row| row.guarded)
+    }
+
     pub(super) fn static_call(&mut self, object: &str, method: &str, c: &CallExpression<'_>) -> Py {
         // J105-RF1 (object model 2.3): a reflective write's receiver noted for rule P; a
         // compile-time default descriptor is `_js_define_data`, which never promotes.
@@ -1336,20 +1364,6 @@ impl<'s> Lowerer<'s> {
             };
             let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
             return Py::atom(format!("_js_px_revocable({})", args.join(", ")));
-        }
-        // ADLC B3 (#27), R2.22: `globalThis.structuredClone(value)`, the bare call's other form.
-        if object == "globalThis" && method == "structuredClone" && self.is_host_global(object) {
-            if c.arguments.len() != 1 {
-                return self.refuse(c.span, "argument count for structuredClone()");
-            }
-            let Some(args) = self.args_py(&c.arguments, None, false) else {
-                return Py::atom("None");
-            };
-            let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
-            return returned(
-                Ret::Any,
-                format!("_js_structured_clone({})", args.join(", ")),
-            );
         }
         // J88-2: a function of a namespace-imported Node module, or a Node global's static
         // (`Buffer.from`): its adapter row, called with the arguments as given.
@@ -1397,13 +1411,6 @@ impl<'s> Lowerer<'s> {
             let ms = self.expr(c.arguments[3].as_expression().expect("checked above"));
             return returned(Ret::Str, format!("_js_sleep_ms({})", ms.code));
         }
-        // J88-2: `JSON.stringify(value, replacer, space)`.
-        if object == "JSON" && method == "stringify" && (2..=3).contains(&c.arguments.len()) {
-            let Some(args) = self.args(&c.arguments, None, false) else {
-                return Py::atom("None");
-            };
-            return Py::atom(format!("_js_json_stringify_with({})", args.join(", ")));
-        }
         // J105-GE1: the phrase's rows (`rows.rs`); its unguarded row is written below.
         let call = rows::RowCall {
             phrase: rows::Phrase::Static(object, method),
@@ -1424,6 +1431,16 @@ impl<'s> Lowerer<'s> {
         };
         let (helper, (min, max), ret) = (row.helper(), row.min_max(), ret_of(row.returns));
         if c.arguments.len() < min || c.arguments.len() > max {
+            // J105-LM3 (M18): a spread site meets no `arity` guard, so a row that takes this many written
+            // arguments (`json.stringify.with`) was not chosen: the refusal is that row's.
+            if let Some(row) = self.counted_row(object, method, c) {
+                if row.status == Status::Refuse {
+                    return self.refuse(c.span, row.why.clone());
+                }
+                if self.args_py(&c.arguments, row.callback, false).is_none() {
+                    return Py::atom("None");
+                }
+            }
             let construct = format!("argument count for {object}.{method}");
             return self.refuse(c.span, construct);
         }

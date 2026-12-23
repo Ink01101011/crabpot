@@ -150,6 +150,35 @@ proof   = "proofs/global.structuredClone.jsonl"
 status  = "verified"
 why     = "A deep copy of numbers (-0 and NaN survive), strings, booleans, null, undefined, BigInts, arrays, plain objects, Maps and Sets; the copy is a new value, not the same object."
 
+# J105-LM3 (M18): `globalThis.structuredClone(v)`, the bare call's other form. Its count refusals keep the bare
+# call's words, so they are rows of their own.
+[[meaning]]
+id      = "globalthis.structuredClone"
+js      = "globalThis.structuredClone"
+py      = "_js_structured_clone"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/globalthis.structuredClone.jsonl"
+status  = "verified"
+why     = "the structuredClone row's function reached through globalThis: a deep copy of numbers (-0 and NaN survive), strings, BigInts, arrays, plain objects, Maps and Sets"
+
+[[meaning]]
+id      = "globalthis.structuredClone.none"
+js      = "globalThis.structuredClone"
+when    = { arity = [0, 0] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for structuredClone()"
+
+[[meaning]]
+id      = "globalthis.structuredClone.many"
+js      = "globalThis.structuredClone"
+when    = { arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for structuredClone()"
+
 # J105-VR2: the eval-class rows (owner ruling 2026-12-20 ~21:35, docs/compiler/dictionary.md 2.5). Node runs their proofs with
 # `--disallow-code-generation-from-strings`: `new Function(...)`, `Function(...)` and `eval(...)` (direct or indirect, any
 # argument, none at all) throw an EvalError after the arguments were evaluated; nothing is ever evaluated.

@@ -1,0 +1,69 @@
+{"node": "26.13.0", "flags": []}
+{"id": "space-2", "canon": "\"{\\n  \\\"a\\\": 1,\\n  \\\"b\\\": [\\n    1,\\n    {\\n      \\\"c\\\": \\\"x\\\"\\n    }\\n  ],\\n  \\\"d\\\": {},\\n  \\\"e\\\": []\\n}\""}
+{"id": "space-undefined-replacer", "canon": "\"{\\n \\\"a\\\": 1,\\n \\\"b\\\": [\\n  1,\\n  {\\n   \\\"c\\\": \\\"x\\\"\\n  }\\n ],\\n \\\"d\\\": {},\\n \\\"e\\\": []\\n}\""}
+{"id": "space-string", "canon": "\"{\\n\\t\\\"a\\\": 1,\\n\\t\\\"b\\\": [\\n\\t\\t1,\\n\\t\\t{\\n\\t\\t\\t\\\"c\\\": \\\"x\\\"\\n\\t\\t}\\n\\t],\\n\\t\\\"d\\\": {},\\n\\t\\\"e\\\": []\\n}\""}
+{"id": "space-string-long", "canon": "\"[\\nabcdefghij1\\n]\""}
+{"id": "space-clamped", "canon": "\"[\\n          1\\n]\""}
+{"id": "space-fraction", "canon": "\"[\\n  1\\n]\""}
+{"id": "space-zero", "canon": "\"{\\\"a\\\":1,\\\"b\\\":[1,{\\\"c\\\":\\\"x\\\"}],\\\"d\\\":{},\\\"e\\\":[]}\""}
+{"id": "space-negative", "canon": "\"[1]\""}
+{"id": "space-empty-string", "canon": "\"[1]\""}
+{"id": "space-boolean", "canon": "\"[1]\""}
+{"id": "two-arguments-null", "canon": "\"{\\\"a\\\":1,\\\"b\\\":[1,{\\\"c\\\":\\\"x\\\"}],\\\"d\\\":{},\\\"e\\\":[]}\""}
+{"id": "value-undefined", "canon": "undefined"}
+{"id": "neg-zero-nan", "canon": "\"[\\n 0,\\n null\\n]\""}
+{"id": "lone-surrogate", "canon": "\"{\\n \\\"k\\\": \\\"\\\\ud83d\\\"\\n}\""}
+{"id": "replacer-drops", "canon": "\"{\\\"b\\\":\\\"x\\\",\\\"c\\\":null}\""}
+{"id": "replacer-order", "canon": "[\"{\\n \\\"b\\\": 1,\\n \\\"a\\\": [\\n  2,\\n  {\\n   \\\"c\\\": 3\\n  }\\n ]\\n}\",[\"\",\"b\",\"a\",\"0\",\"1\",\"c\"]]"}
+{"id": "replacer-maps", "canon": "\"[2,4,6]\""}
+{"id": "same-value-twice", "canon": "[\"{\\n \\\"n\\\": 1\\n}\",\"{\\n \\\"n\\\": 2\\n}\"]"}
+{"id": "in-a-loop", "canon": "[\"[0]\",\"[\\n 1\\n]\",\"[\\n  2\\n]\"]"}
+{"id": "replacer-list", "canon": "\"{\\\"a\\\":1}\""}
+{"id": "one-argument", "canon": "\"[1,2]\""}
+{"id": "gen.arg0.0", "canon": "\"1\""}
+{"id": "gen.arg0.1", "canon": "\"0\""}
+{"id": "gen.arg0.2", "canon": "\"\\\"abc\\\"\""}
+{"id": "gen.arg0.3", "canon": "\"\\\"\\\"\""}
+{"id": "gen.arg0.4", "canon": "\"true\""}
+{"id": "gen.arg0.5", "canon": "\"false\""}
+{"id": "gen.arg0.6", "canon": "\"[1,2,3]\""}
+{"id": "gen.arg0.7", "canon": "\"[]\""}
+{"id": "gen.arg0.8", "canon": "\"{\\\"a\\\":1}\""}
+{"id": "gen.arg0.9", "canon": "\"{}\""}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Do not know how to serialize a BigInt\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Do not know how to serialize a BigInt\")"}
+{"id": "gen.arg0.12", "canon": "\"{}\""}
+{"id": "gen.arg0.13", "canon": "\"{}\""}
+{"id": "gen.arg0.14", "canon": "undefined"}
+{"id": "gen.arg0.15", "canon": "\"null\""}
+{"id": "gen.arg1.1", "canon": "\"1\""}
+{"id": "gen.arg1.2", "canon": "\"1\""}
+{"id": "gen.arg1.3", "canon": "\"1\""}
+{"id": "gen.arg1.4", "canon": "\"1\""}
+{"id": "gen.arg1.5", "canon": "\"1\""}
+{"id": "gen.arg1.6", "canon": "\"1\""}
+{"id": "gen.arg1.7", "canon": "\"1\""}
+{"id": "gen.arg1.8", "canon": "\"1\""}
+{"id": "gen.arg1.9", "canon": "\"1\""}
+{"id": "gen.arg1.10", "canon": "\"1\""}
+{"id": "gen.arg1.11", "canon": "\"1\""}
+{"id": "gen.arg1.12", "canon": "\"1\""}
+{"id": "gen.arg1.13", "canon": "\"1\""}
+{"id": "gen.arg1.14", "canon": "\"1\""}
+{"id": "gen.arg1.15", "canon": "\"1\""}
+{"id": "gen.arg2.0", "canon": "\"1\""}
+{"id": "gen.arg2.1", "canon": "\"1\""}
+{"id": "gen.arg2.2", "canon": "\"1\""}
+{"id": "gen.arg2.3", "canon": "\"1\""}
+{"id": "gen.arg2.4", "canon": "\"1\""}
+{"id": "gen.arg2.5", "canon": "\"1\""}
+{"id": "gen.arg2.6", "canon": "\"1\""}
+{"id": "gen.arg2.7", "canon": "\"1\""}
+{"id": "gen.arg2.8", "canon": "\"1\""}
+{"id": "gen.arg2.9", "canon": "\"1\""}
+{"id": "gen.arg2.10", "canon": "\"1\""}
+{"id": "gen.arg2.11", "canon": "\"1\""}
+{"id": "gen.arg2.12", "canon": "\"1\""}
+{"id": "gen.arg2.13", "canon": "\"1\""}
+{"id": "gen.arg2.14", "canon": "\"1\""}
+{"id": "gen.arg2.15", "canon": "\"1\""}
