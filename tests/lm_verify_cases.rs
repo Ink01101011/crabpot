@@ -73,3 +73,39 @@ fn a_case_answered_by_an_unrelated_row_fails() {
     assert_eq!(generated.count(), 2, "{out:?}");
     assert_eq!(out.matched, 0, "{out:?}");
 }
+
+/// A case that writes to stdout without a line end, or in the words of an answer (`c0<tab>1`), leaves every
+/// answer whole: the drivers write their answers to a file of their own.
+#[test]
+fn a_case_that_writes_to_stdout_leaves_the_answers_whole() {
+    let Some(tools) = tools() else { return };
+    let dir = std::env::temp_dir().join(format!("crabpot-lm2b-{}-stdout", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("proofs")).unwrap();
+    let row = dictionary::core()
+        .meanings
+        .iter()
+        .find(|r| r.id == "process.stdout.write")
+        .unwrap();
+    // As the proof file (JSON) writes the TypeScript text: `\\n` is the escape of a line end.
+    let hand: String = [r"abc", r"c0\\t1", r"\\nc1\\t7\\n", r"", r"c2"]
+        .iter()
+        .enumerate()
+        .map(|(i, text)| {
+            format!("{{\"id\": \"h{i}\", \"program\": \"process.stdout.write('{text}'); result = {i};\"}}\n")
+        })
+        .collect();
+    let off = "{\"id\": \"off\", \"program\": \"const f = () => process.stdout.write('a'); result = f();\", \"guard\": false, \"expect\": \"refused\"}\n";
+    std::fs::write(dir.join(row.proof.as_ref().unwrap()), hand + off).unwrap();
+    for source in [NodeSource::Record, NodeSource::Live, NodeSource::Recorded] {
+        let out = dictverify::verify_row_with(row, &dir, &tools, source, &Setup::core()).unwrap();
+        assert!(out.ok(), "{source:?}: {out:?}");
+        assert!(out.matched >= 15, "{source:?}: {out:?}");
+    }
+    let node = std::fs::read_to_string(dir.join("proofs/process.stdout.write.node.jsonl")).unwrap();
+    for i in 0..5 {
+        let line = format!("{{\"id\": \"h{i}\", \"canon\": \"{i}\"}}");
+        assert!(node.contains(&line), "{line}: {node}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

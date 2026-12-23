@@ -23,4 +23,38 @@
 {"id": "empty-array", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Array\")"}
 {"id": "empty-object", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object\")"}
 {"id": "map", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Map\")"}
-{"id": "many-lines", "property": true}
+{"id": "many-lines", "canon": "1"}
+{"id": "no-line-end", "canon": "2"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (0)\")"}
+{"id": "gen.arg0.2", "canon": "undefined"}
+{"id": "gen.arg0.3", "canon": "undefined"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (true)\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type boolean (false)\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Array\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Array\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Object\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (1n)\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type bigint (0n)\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Map\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received an instance of Map\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"May not write null values to stream\")"}
+{"id": "gen.arg1.0", "canon": "throw(\"TypeError\",\"Unknown encoding: 1\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"Unknown encoding: abc\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"Unknown encoding: true\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"Unknown encoding: [ 1, 2, 3 ]\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"Unknown encoding: []\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"Unknown encoding: { a: 1 }\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"Unknown encoding: {}\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Unknown encoding: 1n\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"Unknown encoding: Map(1) { 1 => 2 }\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"Unknown encoding: Map(0) {}\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1)\")"}
+{"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"The \\\"chunk\\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received undefined\")"}

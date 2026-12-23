@@ -1207,6 +1207,13 @@ fn parse_lines(text: &str) -> BTreeMap<String, String> {
     out
 }
 
+/// The answers a driver wrote to its plan's file, which is taken away: the next run writes its own.
+fn read_answers(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(parse_lines(&String::from_utf8_lossy(&bytes)))
+}
+
 /// `node --version` is exactly `v26.13.0` (spec 5.3 step 2), else the message of an exit 2.
 pub fn check_node(node: &str) -> Result<(), String> {
     let out = Command::new(node)
@@ -1361,7 +1368,16 @@ fn program_text(cases: &[Case], blank: &[bool], header: &str) -> (String, Vec<(u
     (text, lines)
 }
 
-fn plan_json(parent: Option<&Path>, package: &str, file: Option<&Path>, count: usize) -> String {
+/// The drivers' plan. J105-LM2b: they write their answers to `answers`, not to stdout: a case may write to
+/// stdout itself (`process.stdout.write("abc")`), and its text would join the next answer's line.
+fn plan_json(
+    parent: Option<&Path>,
+    package: &str,
+    file: Option<&Path>,
+    count: usize,
+    answers: &Path,
+) -> String {
+    let answers = json_str(&answers.to_string_lossy());
     let mut cases = Vec::new();
     for n in 0..count {
         cases.push(match file {
@@ -1374,12 +1390,15 @@ fn plan_json(parent: Option<&Path>, package: &str, file: Option<&Path>, count: u
     }
     match parent {
         Some(p) => format!(
-            "{{\"parent\": {}, \"package\": {}, \"cases\": [{}]}}",
+            "{{\"answers\": {answers}, \"parent\": {}, \"package\": {}, \"cases\": [{}]}}",
             json_str(&p.to_string_lossy()),
             json_str(package),
             cases.join(", ")
         ),
-        None => format!("{{\"cases\": [{}]}}", cases.join(", ")),
+        None => format!(
+            "{{\"answers\": {answers}, \"cases\": [{}]}}",
+            cases.join(", ")
+        ),
     }
 }
 
@@ -1395,7 +1414,9 @@ fn run_node(
     std::fs::write(&file, source).map_err(|e| e.to_string())?;
     std::fs::write(work.join("node_driver.mjs"), NODE_DRIVER).map_err(|e| e.to_string())?;
     let plan = work.join("plan-node.json");
-    std::fs::write(&plan, plan_json(None, "", Some(&file), count)).map_err(|e| e.to_string())?;
+    let answers = work.join("answers-node.txt");
+    std::fs::write(&plan, plan_json(None, "", Some(&file), count, &answers))
+        .map_err(|e| e.to_string())?;
     let out = base_command(&tools.node)
         .args(flags)
         .arg(work.join("node_driver.mjs"))
@@ -1413,7 +1434,7 @@ fn run_node(
                 .collect::<String>()
         ));
     }
-    Ok(parse_lines(&String::from_utf8_lossy(&out.stdout)))
+    read_answers(&answers)
 }
 
 /// J105-DX3b: a proof compile declares no adapter of its own (`adapters.rs`). J105-BY1: the one it
@@ -1543,7 +1564,9 @@ fn run_python(
     }
     std::fs::write(work.join("py_driver.py"), PY_DRIVER).map_err(|e| e.to_string())?;
     let plan = work.join("plan-py.json");
-    std::fs::write(&plan, plan_json(Some(work), "pk", None, count)).map_err(|e| e.to_string())?;
+    let answers = work.join("answers-py.txt");
+    std::fs::write(&plan, plan_json(Some(work), "pk", None, count, &answers))
+        .map_err(|e| e.to_string())?;
     let mut both = [BTreeMap::new(), BTreeMap::new()];
     for (slot, seed) in SEEDS.iter().enumerate() {
         let out = base_command(&tools.python)
@@ -1565,7 +1588,7 @@ fn run_python(
                     .collect::<String>()
             ));
         }
-        both[slot] = parse_lines(&String::from_utf8_lossy(&out.stdout));
+        both[slot] = read_answers(&answers)?;
     }
     Ok(both)
 }

@@ -713,7 +713,9 @@ For each case (hand-written, then generated):
    job CG2): `-0` vs `0`, `NaN`, `±Infinity`, `undefined` vs `null`, int vs float printing, lone
    surrogates, holes, and exceptions as class + message all count. DX3 embeds the canonicaliser's two
    driver files in the binary (`include_str!`) so an installed `crabpot` verifies host rows without a
-   checkout; a test checks the embedded copies equal `scripts/corpus/`'s.
+   checkout; a test checks the embedded copies equal `scripts/corpus/`'s. J105-LM2b: the drivers write
+   the answers to a file the plan names (`"answers"`), not to stdout, so a case may write to stdout
+   itself; what it writes there is not compared.
 5. **Verdict per case:** `match` (equal); `refused` (Python stopped with crabpot's `outside the subset`
    TypeError: loud, so allowed for generated cases and for cases marked `"expect": "refused"`);
    `mismatch` (anything else, including a Python answer where Node throws or the reverse).

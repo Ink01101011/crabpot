@@ -4,9 +4,11 @@
 //
 // plan.json: {"cases": [{"key", "file", "call", "args", "new", "program"}]}. For each case this prints one line
 //   <key>\t<canonical text>
+// or, where the plan has `"answers": <path>`, writes that line to that file (J105-LM2b: `crabpot dict verify`,
+// whose cases may write to stdout themselves).
 // The canonical text is shared with py_driver.py (same grammar, same escapes); see docs/corpus/README.md. A
 // case that throws prints `throw(<class>,"<message>")`.
-import { readFileSync } from "node:fs";
+import { openSync, readFileSync, writeSync } from "node:fs";
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -24,6 +26,7 @@ register(
 );
 
 const plan = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const answers = plan.answers ? openSync(plan.answers, "w") : null;
 
 function escape(s) {
   let out = '"';
@@ -138,5 +141,7 @@ for (const c of plan.cases) {
   } catch (e) {
     text = e && typeof e === "object" && "name" in e ? `throw(${escape(String(e.name))},${escape(String(e.message))})` : `throw(${escape(typeof e)},${escape(String(e))})`;
   }
-  process.stdout.write(c.key + "\t" + text + "\n");
+  const line = c.key + "\t" + text + "\n";
+  if (answers === null) process.stdout.write(line);
+  else writeSync(answers, line);
 }

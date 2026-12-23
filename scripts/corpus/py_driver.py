@@ -3,8 +3,8 @@
     python3 -I py_driver.py <plan.json>
 
 plan.json: {"parent": dir holding the compiled package, "package": its name, "cases": [{"key", "module", "call",
-"py_call", "args", "new", "program"}]}. For each case this prints `<key>\\t<canonical text>`, the same grammar as
-node_driver.mjs. Python builds are expected to differ from JS only where the compiled code is wrong, so the printer
+"py_call", "args", "new", "program"}]}. For each case this prints `<key>\\t<canonical text>` (to the
+file `"answers"` of the plan, if it has one), the same grammar as node_driver.mjs. Python builds are expected to differ from JS only where the compiled code is wrong, so the printer
 knows only the shapes JS can print and marks anything else `<unknown:Type>`, which never equals Node's text.
 """
 
@@ -16,6 +16,8 @@ import re
 import sys
 
 plan = json.load(open(sys.argv[1], encoding="utf-8"))
+# J105-LM2b: `crabpot dict verify` reads the answers from a file, for a case may write to stdout itself.
+answers = open(plan["answers"], "w", encoding="utf-8", newline="", buffering=1) if "answers" in plan else sys.stdout
 sys.path.insert(0, plan["parent"])
 try:
     runtime = importlib.import_module(plan["package"] + "._crabpot_runtime")
@@ -268,4 +270,4 @@ for c in plan["cases"]:
                 # reading it stops loudly, so the case is a refusal, not a crash of the harness.
                 name, message = "TypeError", str(refusal)
             text = f"throw({escape(name)},{escape(message)})"
-    sys.stdout.write(c["key"] + "\t" + text + "\n")
+    answers.write(c["key"] + "\t" + text + "\n")
