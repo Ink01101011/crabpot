@@ -9,6 +9,7 @@ from .runtime import (  # noqa: F401
     _JS_GLOBAL_THIS,
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTOTYPE,
+    _JS_SYM_TO_STRING_TAG,
     _JS_UNDEFINED,
     _JsBigInt,
     _JsError,
@@ -27,6 +28,7 @@ from .runtime import (  # noqa: F401
     _js_dec,
     _js_delete,
     _js_get,
+    _js_helper,
     _js_inc,
     _js_num,
     _js_private_brand,
@@ -93,7 +95,7 @@ def _js_write_fails(obj, key):
     if isinstance(obj, (str, int, float, _JsBigInt)):
         return True
     if isinstance(obj, (_JsMap, _JsSet)):
-        return key == "size" and type(key) is str
+        return key is _JS_SYM_TO_STRING_TAG or key == "size" and type(key) is str
     if isinstance(obj, (dict, list)):
         return bool(_JS_FROZEN) and id(obj) in _JS_FROZEN or isinstance(obj, _JsModuleNs)
     if isinstance(obj, _JS_OBJECT_CLASS):
@@ -108,7 +110,8 @@ def _js_write_fails(obj, key):
             return _js_write_fails_ob(obj, key)
         # J105-G1CY: a class instance `Object.freeze` flagged (no side record) takes no write.
         return obj._js_frozen is True
-    return False
+    # J105-G1CXc: a builtin's inherited `@@toStringTag` is read-only.
+    return key is _JS_SYM_TO_STRING_TAG and type(obj).__name__ in _js_helper("_js_member_tags")
 
 
 # J105-G1CY: the `_object` names `_js_write_fails_ob` and `_js_delete_sloppy` read, taken at their first use

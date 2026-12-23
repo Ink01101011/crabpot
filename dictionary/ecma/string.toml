@@ -132,7 +132,7 @@ returns = "string"
 node    = "26.13.0"
 proof   = "proofs/method.toUpperCase.jsonl"
 status  = "verified"
-why     = "String.prototype.toUpperCase on ASCII receivers answers as Node does; any non-ASCII receiver is refused loudly (the full case mapping is not modelled), proven by hand cases marked refused."
+why     = "String.prototype.toUpperCase: ASCII, sharp s, ligatures, digraphs, astral pairs, lone surrogates and the case pairs newer than CPython's own Unicode answer as Node does (Unicode 17.0's full mapping)."
 
 [[meaning]]
 id      = "method.replace"

@@ -1,0 +1,1 @@
+export function probe() { const o = { log: [], get push() { this.log.push('get'); return function (v) { this.log.push(v); return this.log.length; }; } }; const r = o.push(4); return [r, o.log.join()].join('|'); }
