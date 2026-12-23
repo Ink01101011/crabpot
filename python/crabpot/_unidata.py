@@ -9,6 +9,7 @@
 # docs/compiler/architecture.md, "The runtime's submodules". Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _Final,
+    _js_lower_fix,
 )
 
 __all__ = [
@@ -24,6 +25,8 @@ __all__ = [
     "_JS_UNIDATA_WIDTH_ZERO",
     "_JS_UNIDATA_WIDTH_WIDE",
     "_js_unidata_table",
+    "_js_unidata_upper_fix",
+    "_js_unidata_upper",
 ]
 
 
@@ -323,3 +326,18 @@ def _js_unidata_table(which):
         at += length
         bounds.append(at + 1)
     return bounds
+
+
+# J105-G1CXc: `[{lowercase: uppercase}]` of the case pairs this CPython's Unicode lacks, made at the first use.
+_js_unidata_upper_fix: list = []
+
+
+def _js_unidata_upper(text):
+    """J105-G1CXc: `toUpperCase()` of non-ASCII text. `str.upper()` is the full mapping (SpecialCasing's unconditional
+    rows, one code point at a time) Node's ICU applies, except for the case pairs Unicode added after this CPython's
+    version: those `_js_lower_fix` finds, mapped back first (none on a CPython whose Unicode is 17.0.0). Held to Node
+    26.13 over every code point by tests/g1cxc_lodash.rs."""
+    if not _js_unidata_upper_fix:
+        _js_unidata_upper_fix.append({low: cp for cp, low in _js_lower_fix()[0].items()})
+    fix = _js_unidata_upper_fix[0]
+    return (text.translate(fix) if fix else text).upper()

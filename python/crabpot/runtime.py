@@ -1163,7 +1163,7 @@ def _js_put(obj, key, value):
     if type(obj) is _JS_HOLEY_CLASS:
         _js_put_holey(obj, key, value)
         return
-    if isinstance(obj, _JsViewBase):
+    if isinstance(obj, _JsViewBase) and type(key) is not _JsSymbol:
         # J105-VR3: an element of a typed array (converted as JS converts it); any other key of a
         # `_binary` value is refused by the value itself.
         obj._js_write(key, value)
@@ -2376,7 +2376,7 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
 
 
 def _js_m_push(receiver, *items):
-    if _JS_FROZEN and id(receiver) in _JS_FROZEN:
+    if _JS_FROZEN and id(receiver) in _JS_FROZEN and isinstance(receiver, list):
         _js_frozen_array("push", receiver, items)
     if type(receiver) is list:
         # J86-5: `_js_array` passes a list unchanged.
@@ -2384,6 +2384,8 @@ def _js_m_push(receiver, *items):
         return len(receiver)
     if isinstance(receiver, _JsProxyBase):
         return _js_px_array_method(receiver, "push", items)  # J105-RFX (RFR B3)
+    if isinstance(receiver, dict):
+        return _js_chain_method(receiver, "push", items)  # J105-G1CXc: its own or inherited `push`
     _js_array("push", receiver).extend(items)
     return len(receiver)
 
@@ -3010,11 +3012,9 @@ def _js_m_toLowerCase(receiver):
 
 
 def _js_m_toUpperCase(receiver):
-    """ASCII only, as `.toLowerCase()`."""
+    """`s.toUpperCase()`: ASCII here, any other text by Unicode 17.0's mapping (`_unidata`)."""
     text = _js_string_receiver("toUpperCase", receiver)
-    if not text.isascii():
-        raise TypeError("crabpot: .toUpperCase() on a non-ASCII string is outside the subset")
-    return text.upper()
+    return text.upper() if text.isascii() else _js_helper("_js_unidata_upper")(text)
 
 
 def _js_m_replace(receiver, pattern, replacement):
@@ -4985,7 +4985,7 @@ def _js_with_this(fn, this):
 
 def _js_object_tag(value):
     """J105-FM3 (FM1 spec 7.3): `Object.prototype.toString.call(value)`: `[object <tag>]`
-    for each value class the subset has; an unmodelled tag (typed array, promise) stops loudly."""
+    for each value class the subset has; any other value's is `_rare`'s, or stops loudly."""
     tag = None
     if value is _JS_UNDEFINED:
         tag = "Undefined"
@@ -5040,9 +5040,7 @@ def _js_object_tag(value):
         # J105-AS2: an async generator object of package mode, `[object AsyncGenerator]`.
         tag = "AsyncGenerator"
     if tag is None:
-        raise TypeError(
-            f"crabpot: Object.prototype.toString of a {type(value).__name__} is outside the subset"
-        )
+        tag = _js_helper("_js_member_object_tag")(value)
     return f"[object {tag}]"
 
 
@@ -7107,13 +7105,9 @@ def _js_has_own(obj, key):
             ):
                 # J105-RFX (merge of FM #91): J105-RF1's symbol-keyed own properties.
                 return _js_object_has_own(obj, key)
-            if isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol)) or (
-                isinstance(obj, _JS_OBJECT_CLASS)
-            ):
+            if isinstance(obj, (dict, list)):
                 return False
-            raise TypeError(
-                f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset"
-            )
+            return _js_helper("_js_member_symbol_own")(obj)  # J105-G1CXc: `_rare`'s
         key = _js_str(key)
     return _js_object_has_own(obj, key)
 

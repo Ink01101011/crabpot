@@ -7,6 +7,7 @@
 # loads this file only when a row's helper here runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _Final,
+    _JS_OBJECT_PROTO_NAMES,
     _JS_UNDEFINED,
     _JsNullProto,
     _JsObj,
@@ -386,6 +387,10 @@ class _JsDate(_JsTimeBase):
         return offset // 60_000 if offset % 60_000 == 0 else offset / 60_000
 
     def _js_read(self, key):
+        # J105-G1CXc: a Date owns no property and its prototype's are methods (`get...`, `set...`, `to...`, `valueOf`)
+        # and Object.prototype's names; any other name (`length`) is `undefined`.
+        if type(key) is str and key not in _JS_OBJECT_PROTO_NAMES and not key.startswith(("get", "set", "to")):
+            return _JS_UNDEFINED
         raise _js_dt_outside(f"reading {key!r} of a Date")
 
     def _js_write(self, key, value):

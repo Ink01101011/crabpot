@@ -1,0 +1,1 @@
+export function probe() { const b = new ArrayBuffer(1); return [new Date(0), new Map(), new WeakMap(), b, new DataView(b), new Uint8Array(b), Promise.resolve(), /x/, [], {}].map(v => Object.getOwnPropertySymbols(v).length).join(); }

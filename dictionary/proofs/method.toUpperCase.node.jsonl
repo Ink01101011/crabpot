@@ -10,6 +10,10 @@
 {"id": "mixed", "canon": "\"ABC 123 !\""}
 {"id": "already-upper", "canon": "\"ABC\""}
 {"id": "whitespace", "canon": "\"\\t A\\n\""}
+{"id": "final-sigma", "canon": "\"\\u03a3\""}
+{"id": "greek-iota", "canon": "\"\\u0399\\u0308\\u0301\\u0391\\u0399\""}
+{"id": "unicode-16", "canon": "\"\\ua7dc\\ua7cb\""}
+{"id": "unicode-17", "canon": "\"\\ud81b\\udea0\""}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.toUpperCase is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.toUpperCase is not a function\")"}
 {"id": "gen.recv.2", "canon": "\"ABC\""}

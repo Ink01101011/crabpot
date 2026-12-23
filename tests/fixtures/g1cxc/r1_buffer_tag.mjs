@@ -1,0 +1,1 @@
+export function probe() { const b = Buffer.from('ab'), t = Symbol.toStringTag; let m; try { b[t] = 1; } catch (e) { m = e.message; } return [t in b, b[t], Object.prototype.toString.call(b), m, Symbol('q') in b].join('|'); }
