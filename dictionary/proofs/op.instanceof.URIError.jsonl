@@ -1,0 +1,9 @@
+{"id": "v0", "program": "const v: any = new URIError(\"m\"); result = v instanceof URIError;"}
+{"id": "v1", "program": "const v: any = new Error(\"m\"); result = v instanceof URIError;"}
+{"id": "v2", "program": "const v: any = new TypeError(\"m\"); result = v instanceof URIError;"}
+{"id": "v3", "program": "const v: any = ({ name: \"URIError\" }); result = v instanceof URIError;"}
+{"id": "v4", "program": "const v: any = 5; result = v instanceof URIError;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof URIError;"}
+{"id": "null", "program": "result = (null as any) instanceof URIError;"}
+{"id": "thrown", "program": "let r: any = 0; try { decodeURIComponent(\"%\"); } catch (e) { r = e instanceof URIError; } result = r;"}
+{"id": "shadowed", "program": "class K {} const f = (URIError: any, v: any) => v instanceof URIError; result = [f(K, new K()), f(K, {})];", "guard": false}

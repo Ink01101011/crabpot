@@ -1,7 +1,7 @@
 //! J105-LM0c (O): the operator rows job LM adds to the schema (`docs/compiler/dictionary.md` 2.7 O): the
 //! operators a row may name, the guard keys `left`, `operand` and `right`, and the cases `dict verify`
-//! writes for them. No site of the lowering asks for these rows yet (LM5, LM10), so the selection is
-//! tested on `Dictionary::select` and the cases on the lowering's own code.
+//! writes for them. The sites that ask for them (LM5, LM10) have tests of their own; here the selection is
+//! tested on `Dictionary::select` and the cases on the code the lowering has for them.
 
 use std::process::Command;
 

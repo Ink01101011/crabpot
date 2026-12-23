@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = new URL(\"https://a.b/c\"); result = v instanceof URL;"}
+{"id": "v1", "program": "const v: any = \"https://a.b/c\"; result = v instanceof URL;"}
+{"id": "v2", "program": "const v: any = new URL(\"https://a.b/c\").searchParams; result = v instanceof URL;"}
+{"id": "v3", "program": "const v: any = ({ href: \"https://a.b/c\" }); result = v instanceof URL;"}
+{"id": "v4", "program": "const v: any = 5; result = v instanceof URL;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof URL;"}
+{"id": "null", "program": "result = (null as any) instanceof URL;"}
+{"id": "shadowed", "program": "class K {} const f = (URL: any, v: any) => v instanceof URL; result = [f(K, new K()), f(K, {})];", "guard": false}

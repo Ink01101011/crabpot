@@ -147,3 +147,283 @@ node    = "26.13.0"
 proof   = "proofs/op.pow.jsonl"
 status  = "verified"
 why     = "J105-BIX (owner ruling 2026-12-22): ToNumeric of each operand; two numbers as V8's math::pow (NaN exponent and (+-1) ** +-Infinity NaN, x ** 2 is x * x, x ** 0.5 is sqrt(x + 0), else the host's C pow, as Node's std::pow), proven on 1,816,907 double pairs by bits; two BigInts exactly (Exponent must be positive, Maximum BigInt size exceeded up front); a BigInt with anything else the mixing TypeError"
+
+# ---- instanceof (InstanceofOperator) -----------------------------------------------------------
+# J105-LM5 (M21): one row per builtin constructor whose instances the subset makes, chosen by the right
+# operand's name; the lowering passes the operand as the row's helper takes it: `_js_instanceof` the
+# builtin's runtime class, `_js_instanceof_builtin` its name, `_js_is_date` nothing. The unguarded row is a
+# right operand the program computes. A builtin with no row here (`Uint16Array`, `Promise`) is refused.
+
+[[meaning]]
+id      = "op.instanceof"
+js      = "op:instanceof"
+py      = "_js_ob_instance_of"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.jsonl"
+status  = "verified"
+why     = "InstanceofOperator at run time: Symbol.hasInstance, else the prototype chain; a right operand that is no function is a TypeError"
+
+[[meaning]]
+id      = "op.instanceof.Object"
+js      = "op:instanceof"
+when    = { right = "Object" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Object.jsonl"
+status  = "verified"
+why     = "every object but one with a null prototype; no primitive"
+
+[[meaning]]
+id      = "op.instanceof.Function"
+js      = "op:instanceof"
+when    = { right = "Function" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Function.jsonl"
+status  = "verified"
+why     = "every function and every class, builtin or not, and nothing else"
+
+[[meaning]]
+id      = "op.instanceof.String"
+js      = "op:instanceof"
+when    = { right = "String" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.String.jsonl"
+status  = "verified"
+why     = "a String object only: a primitive string is no instance"
+
+[[meaning]]
+id      = "op.instanceof.Number"
+js      = "op:instanceof"
+when    = { right = "Number" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Number.jsonl"
+status  = "verified"
+why     = "a Number object only: a primitive number is no instance"
+
+[[meaning]]
+id      = "op.instanceof.Boolean"
+js      = "op:instanceof"
+when    = { right = "Boolean" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Boolean.jsonl"
+status  = "verified"
+why     = "a Boolean object only: a primitive boolean is no instance"
+
+[[meaning]]
+id      = "op.instanceof.Array"
+js      = "op:instanceof"
+when    = { right = "Array" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Array.jsonl"
+status  = "verified"
+why     = "every array, a match array included; no array-like"
+
+[[meaning]]
+id      = "op.instanceof.Map"
+js      = "op:instanceof"
+when    = { right = "Map" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Map.jsonl"
+status  = "verified"
+why     = "every Map is a _JsMap; a plain object, a Set and a string are none"
+
+[[meaning]]
+id      = "op.instanceof.Set"
+js      = "op:instanceof"
+when    = { right = "Set" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Set.jsonl"
+status  = "verified"
+why     = "every Set is an instance; no Map, no array"
+
+[[meaning]]
+id      = "op.instanceof.Date"
+js      = "op:instanceof"
+when    = { right = "Date" }
+py      = "_js_is_date"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Date.jsonl"
+status  = "verified"
+why     = "every Date is a _JsTimeBase; a number and a string are none"
+
+[[meaning]]
+id      = "op.instanceof.RegExp"
+js      = "op:instanceof"
+when    = { right = "RegExp" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.RegExp.jsonl"
+status  = "verified"
+why     = "every RegExp, a literal's too, is a _JsRegExp"
+
+[[meaning]]
+id      = "op.instanceof.Error"
+js      = "op:instanceof"
+when    = { right = "Error" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Error.jsonl"
+status  = "verified"
+why     = "every Error the runtime makes, a compiled subclass of Error included"
+
+[[meaning]]
+id      = "op.instanceof.TypeError"
+js      = "op:instanceof"
+when    = { right = "TypeError" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.TypeError.jsonl"
+status  = "verified"
+why     = "a TypeError, thrown by the runtime or made by the program"
+
+[[meaning]]
+id      = "op.instanceof.RangeError"
+js      = "op:instanceof"
+when    = { right = "RangeError" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.RangeError.jsonl"
+status  = "verified"
+why     = "a RangeError, thrown by the runtime or made by the program"
+
+[[meaning]]
+id      = "op.instanceof.SyntaxError"
+js      = "op:instanceof"
+when    = { right = "SyntaxError" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.SyntaxError.jsonl"
+status  = "verified"
+why     = "a SyntaxError, that of new RegExp and JSON.parse included"
+
+[[meaning]]
+id      = "op.instanceof.EvalError"
+js      = "op:instanceof"
+when    = { right = "EvalError" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.EvalError.jsonl"
+status  = "verified"
+why     = "an EvalError, that of new Function included"
+
+[[meaning]]
+id      = "op.instanceof.ReferenceError"
+js      = "op:instanceof"
+when    = { right = "ReferenceError" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.ReferenceError.jsonl"
+status  = "verified"
+why     = "a ReferenceError the program or the runtime made; no other Error"
+
+[[meaning]]
+id      = "op.instanceof.URIError"
+js      = "op:instanceof"
+when    = { right = "URIError" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.URIError.jsonl"
+status  = "verified"
+why     = "a URIError, that of decodeURIComponent included; no other Error"
+
+[[meaning]]
+id      = "op.instanceof.AggregateError"
+js      = "op:instanceof"
+when    = { right = "AggregateError" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.AggregateError.jsonl"
+status  = "verified"
+why     = "an AggregateError the program or the runtime made; no other Error"
+
+[[meaning]]
+id      = "op.instanceof.ArrayBuffer"
+js      = "op:instanceof"
+when    = { right = "ArrayBuffer" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.ArrayBuffer.jsonl"
+status  = "verified"
+why     = "an ArrayBuffer, that of a typed array included; no view"
+
+[[meaning]]
+id      = "op.instanceof.DataView"
+js      = "op:instanceof"
+when    = { right = "DataView" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.DataView.jsonl"
+status  = "verified"
+why     = "every DataView is an instance; no typed array, no ArrayBuffer"
+
+[[meaning]]
+id      = "op.instanceof.Uint8Array"
+js      = "op:instanceof"
+when    = { right = "Uint8Array" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Uint8Array.jsonl"
+status  = "verified"
+why     = "a Uint8Array and its subclass Buffer; no other view"
+
+[[meaning]]
+id      = "op.instanceof.Uint32Array"
+js      = "op:instanceof"
+when    = { right = "Uint32Array" }
+py      = "_js_instanceof_builtin"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Uint32Array.jsonl"
+status  = "verified"
+why     = "every Uint32Array is an instance; no other view, no ArrayBuffer"
+
+[[meaning]]
+id      = "op.instanceof.URL"
+js      = "op:instanceof"
+when    = { right = "URL" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.URL.jsonl"
+status  = "verified"
+why     = "every URL is a _JsURL; no string, no URLSearchParams, no object with an href"
+
+[[meaning]]
+id      = "op.instanceof.URLSearchParams"
+js      = "op:instanceof"
+when    = { right = "URLSearchParams" }
+py      = "_js_instanceof"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.URLSearchParams.jsonl"
+status  = "verified"
+why     = "every URLSearchParams, that of url.searchParams included, is a _JsURLSearchParams"

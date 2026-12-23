@@ -1,0 +1,10 @@
+{"id": "v0", "program": "const v: any = new SyntaxError(\"m\"); result = v instanceof SyntaxError;"}
+{"id": "v1", "program": "const v: any = new Error(\"m\"); result = v instanceof SyntaxError;"}
+{"id": "v2", "program": "const v: any = new TypeError(\"m\"); result = v instanceof SyntaxError;"}
+{"id": "v3", "program": "const v: any = ({ name: \"SyntaxError\" }); result = v instanceof SyntaxError;"}
+{"id": "v4", "program": "const v: any = 5; result = v instanceof SyntaxError;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof SyntaxError;"}
+{"id": "null", "program": "result = (null as any) instanceof SyntaxError;"}
+{"id": "regexp", "program": "let r: any = 0; try { new RegExp(\"(\"); } catch (e) { r = e instanceof SyntaxError; } result = r;"}
+{"id": "json", "program": "let r: any = 0; try { JSON.parse(\"{\"); } catch (e) { r = e instanceof SyntaxError; } result = r;"}
+{"id": "shadowed", "program": "class K {} const f = (SyntaxError: any, v: any) => v instanceof SyntaxError; result = [f(K, new K()), f(K, {})];", "guard": false}

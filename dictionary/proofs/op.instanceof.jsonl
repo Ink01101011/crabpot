@@ -1,0 +1,7 @@
+{"id": "constructor", "program": "function P(this: any) { this.a = 1; } const C: any = P; const p = new C(); result = [p instanceof C, ({} as any) instanceof C];"}
+{"id": "chain", "program": "function A(this: any) {} function B(this: any) {} B.prototype = Object.create(A.prototype); const b = new B(); const f = (v: any, c: any) => v instanceof c; result = [f(b, B), f(b, A), f({}, A)];"}
+{"id": "class", "program": "class C {} class D extends C {} const f = (v: any, c: any) => v instanceof c; result = [f(new D(), C), f(new C(), D), f(5, C)];"}
+{"id": "not-callable", "program": "const c: any = {}; let r: any; try { r = ({} as any) instanceof c; } catch (e: any) { r = [e.name, e.message]; } result = r;"}
+{"id": "member", "program": "class K {} const o: any = { K }; result = [new K() instanceof o.K, null instanceof o.K];"}
+{"id": "order", "program": "const out: string[] = []; const l = () => { out.push(\"l\"); return {}; }; const r = (): any => { out.push(\"r\"); return function () {}; }; const v = (l() as any) instanceof r(); result = [v, out];"}
+{"id": "builtin", "program": "const v: any = new Map(); result = v instanceof Map;", "guard": false}

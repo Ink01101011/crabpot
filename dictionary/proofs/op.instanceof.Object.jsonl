@@ -1,0 +1,9 @@
+{"id": "v0", "program": "const v: any = [1]; result = v instanceof Object;"}
+{"id": "v1", "program": "const v: any = new Map(); result = v instanceof Object;"}
+{"id": "v2", "program": "const v: any = /a/; result = v instanceof Object;"}
+{"id": "v3", "program": "const v: any = Object.create({ a: 1 }); result = v instanceof Object;"}
+{"id": "v4", "program": "const v: any = () => 1; result = v instanceof Object;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Object;"}
+{"id": "null", "program": "result = (null as any) instanceof Object;"}
+{"id": "nullproto", "program": "result = Object.create(null) instanceof Object;"}
+{"id": "shadowed", "program": "class K {} const f = (Object: any, v: any) => v instanceof Object; result = [f(K, new K()), f(K, {})];", "guard": false}

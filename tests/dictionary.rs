@@ -201,7 +201,7 @@ const DATE_METHODS: &[&str] = &[
 ];
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
-const OP_ROWS: usize = 12; // J105-BIX: + op.pow.
+const OP_ROWS: usize = 37; // J105-BIX: + op.pow; J105-LM5: + 25 of instanceof.
 
 /// J105-LM3: the static rows guarded by their argument count (M18; dictionary.md 2.5's own example) or by
 /// `position = "statement"` (M09).

@@ -41,7 +41,7 @@ pub const OPERATORS: &[(&str, usize, bool)] = &[
     ("truthy", 1, true),
     // J105-BIX: `**` (row `op.pow`).
     ("**", 2, true),
-    ("instanceof", 2, false),
+    ("instanceof", 2, true),
     ("===", 2, false),
     ("!==", 2, false),
     ("??", 2, false),

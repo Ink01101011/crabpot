@@ -2345,50 +2345,56 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// The Python class an `instanceof` right-hand side names, if it is a compiled class or one of
-    /// the built-in Errors.
-    pub(super) fn class_ref(&mut self, e: &Expression<'_>) -> Option<String> {
+    /// The Python class of the compiled class `e` names (not a local's, nor a builtin's alias).
+    pub(super) fn compiled_class(&self, e: &Expression<'_>) -> Option<String> {
         let Expression::Identifier(id) = strip(e) else {
             return None;
         };
         let name = id.name.as_str();
-        // J105-FM4: `const E = TypeError`: the builtin Error class it is bound to.
-        let alias = self.builtin_alias(name);
-        if alias.is_none() && self.scopes.iter().any(|s| s.contains(name)) {
+        if self.scopes.iter().any(|s| s.contains(name)) || self.builtin_alias(name).is_some() {
             return None;
         }
-        if let Some(py) = self.classes.get(name).filter(|_| alias.is_none()) {
-            return Some(py.clone());
-        }
-        let name = alias.as_deref().unwrap_or(name);
-        match name {
-            "Error" if !self.is_local(name) => Some("_JsError".to_string()),
-            "TypeError" if !self.is_local(name) => Some("_JsTypeError".to_string()),
-            "RangeError" if !self.is_local(name) => Some("_JsRangeError".to_string()),
-            // DR-T4: the SyntaxError `new RegExp` throws (`_JsRegExpSyntaxError` is a subclass).
-            "SyntaxError" if !self.is_local(name) => Some("_JsSyntaxError".to_string()),
-            // DR-T12F1: `x instanceof RegExp`; every RegExp the subset makes is a `_JsRegExp`.
-            "RegExp" if !self.is_local(name) => Some("_JsRegExp".to_string()),
-            // J105-FM4 (driver note): the other three builtin Errors (VR2's rows make them).
-            "EvalError" if !self.is_local(name) => Some("_JsEvalError".to_string()),
-            "ReferenceError" if !self.is_local(name) => Some("_JsReferenceError".to_string()),
-            "URIError" if !self.is_local(name) => Some("_JsUriError".to_string()),
-            // J105-FM4 (driver note 3): `AggregateError` (its rows make one).
-            "AggregateError" if !self.is_local(name) => Some("_JsAggregateError".to_string()),
-            _ => None,
-        }
+        self.classes.get(name).cloned()
     }
 
     /// `throw new X(...)` with X a class or a built-in Error: raised as itself.
-    pub(super) fn is_error_construction(&mut self, e: &Expression<'_>) -> bool {
+    pub(super) fn is_error_construction(&self, e: &Expression<'_>) -> bool {
         match strip(e) {
             Expression::NewExpression(n) => {
-                let class = self.class_ref(&n.callee);
-                class.is_some()
+                self.compiled_class(&n.callee).is_some()
+                    || matches!(strip(&n.callee), Expression::Identifier(id)
+                    if self.instanceof_builtin(id.name.as_str()).is_some_and(|name| {
+                        name == "RegExp"
+                            || name.ends_with("Error") && builtin_class(&name).is_some()
+                    }))
             }
             _ => false,
         }
     }
+}
+
+/// J105-LM5 (M21): the runtime class every instance of the builtin `name` is one of: the second operand of
+/// the `op:instanceof` rows that test a class (`_js_instanceof(x, <class>)`).
+pub(super) fn builtin_class(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "Error" => "_JsError",
+        "TypeError" => "_JsTypeError",
+        "RangeError" => "_JsRangeError",
+        // DR-T4: the SyntaxError `new RegExp` throws (`_JsRegExpSyntaxError` is a subclass).
+        "SyntaxError" => "_JsSyntaxError",
+        // J105-FM4 (driver note): the other builtin Errors (VR2's rows make them).
+        "EvalError" => "_JsEvalError",
+        "ReferenceError" => "_JsReferenceError",
+        "URIError" => "_JsUriError",
+        "AggregateError" => "_JsAggregateError",
+        // DR-T12F1: every RegExp the subset makes is a `_JsRegExp`; J91-1: every Map a `_JsMap`;
+        // J105-NG2: every URL and URLSearchParams `_url`'s.
+        "RegExp" => "_JsRegExp",
+        "Map" => "_JsMap",
+        "URL" => "_JsURL",
+        "URLSearchParams" => "_JsURLSearchParams",
+        _ => return None,
+    })
 }
 
 /// A relative import specifier resolved against the importing module's path, `.js` read as the
