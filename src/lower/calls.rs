@@ -2271,7 +2271,16 @@ impl<'s> Lowerer<'s> {
             match name {
                 // J105-LM2 (M15), J105-LM2b: the row says what is written (`_JsMap`, `_JsSet`, `_JsError`, ...);
                 // a host's row is `pick_new`'s below.
-                "Map" | "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet" => {
+                "Map" | "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet"
+                | "WeakRef" | "Proxy" => {
+                    // J105-RF2 (object model 7.1): a proxy's target's allocation site is a reflective receiver
+                    // (rule P): a trap-less proxy forwards descriptors and integrity levels to it.
+                    if name == "Proxy"
+                        && let Some(target) = n.arguments.first().and_then(|a| a.as_expression())
+                    {
+                        let recv = self.reflect_recv(target);
+                        self.note_site(recv, n.span);
+                    }
                     // J90-P: `new Map(Object.entries(x))` (or through a module `const` arrow
                     // `(v) => Object.entries(v)`): the Map built from the object's own keys at
                     // once (`_js_map_entries`), not through the entries array it would discard.
@@ -2292,28 +2301,6 @@ impl<'s> Lowerer<'s> {
                     })
                 }
                 "RegExp" => return self.dynamic_regex(n),
-                // J105-RF2 (object model 7.1): `new Proxy(target, handler)`. The target's
-                // allocation site is a reflective receiver (rule P): a trap-less proxy forwards
-                // descriptors and integrity levels to it.
-                "Proxy" => {
-                    if n.arguments.len() > 2 {
-                        return self.refuse(n.span, "argument count for new Proxy");
-                    }
-                    if let Some(target) = n.arguments.first().and_then(|a| a.as_expression()) {
-                        let recv = self.reflect_recv(target);
-                        self.note_site(recv, n.span);
-                    }
-                    Some("_js_px_new".to_string())
-                }
-                // ADLC B3 (#27), R2.19; J105-RF2 (object model 7.3): identity-held. `Proxy` and
-                // `WeakRef` have no row: a global row makes a name one a block may not bind
-                // (`is_mapped_global`), and a block binding of either compiles today.
-                "WeakRef" => {
-                    if n.arguments.len() > 1 {
-                        return self.refuse(n.span, "argument count for new WeakRef");
-                    }
-                    Some("_JsWeakRef".to_string())
-                }
                 _ => match self.ctx.adapters.global(name) {
                     Some(adapter) if matches!(adapter.kind, AdapterKind::Class(_)) => {
                         self.imports

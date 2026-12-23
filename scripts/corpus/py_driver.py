@@ -150,8 +150,9 @@ def canon(v, seen=()):
         return "Map[" + ",".join(f"[{canon(k, seen)},{canon(x, seen)}]" for k, x in v) + "]"
     if isinstance(v, runtime._JsSet):  # J105-DX3a: `Set[v,...]` in insertion order
         return "Set[" + ",".join(canon(x, seen) for x in v) + "]"
-    if type(v) in (runtime._JsWeakSet, runtime._JsWeakMap):  # J105-NG1: no own keys, as Node's driver prints one
-        return ("WeakSet" if type(v) is runtime._JsWeakSet else "WeakMap") + "{}"
+    # J105-NG1: no own keys, as Node's driver prints one. J105-LM2c: and a WeakRef.
+    if type(v) in (runtime._JsWeakSet, runtime._JsWeakMap, runtime._JsWeakRef):
+        return type(v).__name__.removeprefix("_Js") + "{}"
     if isinstance(v, runtime._JsLiveIter):  # J105-DX3b: `m.keys()` and `matchAll` print as Node's iterator does
         return "Iterator{}"
     if isinstance(v, runtime._JsPrototype):  # J105-DX3b: a prototype stand-in prints as Node prints that prototype

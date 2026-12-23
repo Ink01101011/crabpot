@@ -168,6 +168,18 @@ fn a_new_expression_is_its_new_row() {
             "_js_weak_set_new(x)",
             "_js_weak_set_new",
         ),
+        (
+            "new WeakRef(x)",
+            "global.WeakRef.new",
+            "_JsWeakRef(x)",
+            "_JsWeakRef",
+        ),
+        (
+            "new Proxy(x, y)",
+            "global.Proxy.new",
+            "_js_px_new(x, y)",
+            "_js_px_new",
+        ),
     ] {
         let changed = py.replace(class, "_JsBigInt");
         row_decides(body, id, py, class, "_JsBigInt", &changed);
@@ -242,15 +254,26 @@ fn a_new_core_row_leaves_its_name_to_a_block() {
     );
 }
 
-/// `Proxy` and `WeakRef` are names a block may bind.
+/// `Proxy` and `WeakRef` have rows and are names a block may bind: inside the block the binding is read, and
+/// another function's `new` of the global is its row.
 #[test]
 fn a_block_binding_of_proxy_or_weakref_still_compiles() {
-    for name in ["Proxy", "WeakRef"] {
+    for (name, args, id) in [
+        ("Proxy", "x, x", "global.Proxy.new"),
+        ("WeakRef", "x", "global.WeakRef.new"),
+    ] {
         let src = format!(
-            "export function f(): unknown {{\n  {{\n    const {name} = 1;\n    return {name};\n  }}\n}}\n"
+            "export function f(): unknown {{\n  {{\n    const {name} = 1;\n    return {name};\n  }}\n}}\nexport function g(x: any): unknown {{\n  return new {name}({args});\n}}\n"
         );
-        crabpot::compile_modules(&[("src/a.ts", &src)], &options(&[]))
+        let modules = crabpot::compile_modules(&[("src/a.ts", &src)], &options(&[]))
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let ids: Vec<&str> = modules[0]
+            .selected_rows
+            .iter()
+            .map(|r| r.2.as_str())
+            .collect();
+        assert_eq!(ids, [id]);
+        assert!(modules[0].code.contains(" = 1\n    return "), "{name}");
     }
 }
 
@@ -292,6 +315,16 @@ fn a_refused_new_expression_is_its_refuse_row() {
             "new (WeakSet as any)(...x, y)",
             "global.WeakSet.new.many",
             "argument count for new WeakSet",
+        ),
+        (
+            "new (WeakRef as any)(x, y)",
+            "global.WeakRef.new.many",
+            "argument count for new WeakRef",
+        ),
+        (
+            "new (Proxy as any)(...x, y, 1)",
+            "global.Proxy.new.many",
+            "argument count for new Proxy",
         ),
         (
             "new Float64Array(x)",
