@@ -19,6 +19,8 @@ from .runtime import (  # noqa: F401
     _JS_REGEXP_METHODS,
     _JS_SET_METHODS,
     _JS_STRING_METHODS,
+    _JS_SYM_ITERATOR,
+    _JS_SYM_TO_STRING_TAG,
     _JS_UNDEFINED,
     _JS_VIEW_KINDS,
     _JS_WHITESPACE,
@@ -124,6 +126,11 @@ __all__ = [
     "_js_member_object_statics",
     "_js_member_object_values",
     "_js_member_object_static",
+    "_js_member_tags",
+    "_js_member_symbol",
+    "_js_member_symbol_own",
+    "_js_member_symbol_put",
+    "_js_member_object_tag",
     "_js_member_stand_in",
     "_js_member_extra",
     "_js_typeof_opt_get",
@@ -546,6 +553,68 @@ def _js_member_object_static(key):
         length, helper, most = entry
         value = _js_member_object_values[key] = _JsBuiltin(key, length, helper, most, most)
     return value
+
+
+# J105-G1CXc: the builtins whose instances own no symbol key and inherit a `@@toStringTag` no write changes
+# (Node v26.13.0's tag), by runtime class.
+_js_member_tags: _Final = {
+    "_JsBinArrayBuffer": "ArrayBuffer",
+    "_JsBinDataView": "DataView",
+    "_JsBinUint8Array": "Uint8Array",
+    "_JsBinUint32Array": "Uint32Array",
+    "_JsBinBuffer": "Uint8Array",
+    "_JsMap": "Map",
+    "_JsSet": "Set",
+    "_JsWeakMap": "WeakMap",
+    "_JsWeakSet": "WeakSet",
+    "_JsPromise": "Promise",
+}
+
+
+def _js_member_symbol(obj, key):
+    """J105-G1CXc: `_js_ob_builtin_symbol` of a binary value, a promise or another `_JsViewBase` (the same answers):
+    a value with a tag inherits that and no other well-known symbol, but a typed array's `@@iterator` and Node's own
+    `Symbol.for("nodejs....")` keys, which are not modelled (`None`), as is any well-known key of a value with no tag;
+    none holds a symbol the program made (date-fns' `constructFromSymbol in date`)."""
+    tag = _js_member_tags.get(type(obj).__name__)
+    if key is _JS_SYM_TO_STRING_TAG:
+        return tag
+    name = str(key.description)
+    if name.startswith("nodejs.") or name.startswith("Symbol.") and (
+        tag is None or key is _JS_SYM_ITERATOR and tag.endswith("Array")
+    ):
+        return None
+    return False if tag is not None or isinstance(obj, _JsViewBase) else None
+
+
+def _js_member_symbol_own(obj):
+    """J105-G1CXc: whether `obj`, with no side record, owns a given symbol key: never, for the values the subset
+    writes no symbol on; any other value stops loudly."""
+    if (
+        isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol, _JS_OBJECT_CLASS, _JsTimeBase))
+        or type(obj).__name__ in _js_member_tags
+    ):
+        return False
+    raise TypeError(f"crabpot: the own symbols of a {type(obj).__name__} are outside the subset")
+
+
+def _js_member_symbol_put(obj, key):
+    """J105-G1CXc: the error of a strict `obj[key] = value`, `key` a symbol: V8's for an inherited `@@toStringTag`
+    (a getter of `%TypedArray%.prototype`, else a read-only property); any other write is outside the subset."""
+    tag = _js_member_tags.get(type(obj).__name__)
+    if tag is None or key is not _JS_SYM_TO_STRING_TAG:
+        return TypeError("crabpot: a symbol-keyed write on this value is outside the subset")
+    if tag.endswith("Array"):
+        return _JsTypeError("Cannot set property Symbol(Symbol.toStringTag) of [object Object] which has only a getter")
+    return _JsTypeError(f"Cannot assign to read only property 'Symbol(Symbol.toStringTag)' of object '#<{tag}>'")
+
+
+def _js_member_object_tag(value):
+    """J105-G1CXc: `Object.prototype.toString`'s tag of a value the core does not tag itself."""
+    tag = _js_member_tags.get(type(value).__name__)
+    if tag is None:
+        raise TypeError(f"crabpot: Object.prototype.toString of a {type(value).__name__} is outside the subset")
+    return tag
 
 
 def _js_member_stand_in(proto, key):

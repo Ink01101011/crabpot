@@ -1163,7 +1163,7 @@ def _js_put(obj, key, value):
     if type(obj) is _JS_HOLEY_CLASS:
         _js_put_holey(obj, key, value)
         return
-    if isinstance(obj, _JsViewBase):
+    if isinstance(obj, _JsViewBase) and type(key) is not _JsSymbol:
         # J105-VR3: an element of a typed array (converted as JS converts it); any other key of a
         # `_binary` value is refused by the value itself.
         obj._js_write(key, value)
@@ -4985,7 +4985,7 @@ def _js_with_this(fn, this):
 
 def _js_object_tag(value):
     """J105-FM3 (FM1 spec 7.3): `Object.prototype.toString.call(value)`: `[object <tag>]`
-    for each value class the subset has; an unmodelled tag (typed array, promise) stops loudly."""
+    for each value class the subset has; any other value's is `_rare`'s, or stops loudly."""
     tag = None
     if value is _JS_UNDEFINED:
         tag = "Undefined"
@@ -5040,9 +5040,7 @@ def _js_object_tag(value):
         # J105-AS2: an async generator object of package mode, `[object AsyncGenerator]`.
         tag = "AsyncGenerator"
     if tag is None:
-        raise TypeError(
-            f"crabpot: Object.prototype.toString of a {type(value).__name__} is outside the subset"
-        )
+        tag = _js_helper("_js_member_object_tag")(value)
     return f"[object {tag}]"
 
 
@@ -7107,13 +7105,9 @@ def _js_has_own(obj, key):
             ):
                 # J105-RFX (merge of FM #91): J105-RF1's symbol-keyed own properties.
                 return _js_object_has_own(obj, key)
-            if isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol)) or (
-                isinstance(obj, _JS_OBJECT_CLASS)
-            ):
+            if isinstance(obj, (dict, list)):
                 return False
-            raise TypeError(
-                f"crabpot: Object.hasOwn on {type(obj).__name__} is outside the subset"
-            )
+            return _js_helper("_js_member_symbol_own")(obj)  # J105-G1CXc: `_rare`'s
         key = _js_str(key)
     return _js_object_has_own(obj, key)
 

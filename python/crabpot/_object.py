@@ -993,7 +993,7 @@ def _js_ob_put(obj, key, value, receiver=None):
             if _JS_FROZEN and id(obj) in _JS_FROZEN:
                 raise _JsTypeError(f"Cannot add property {_js_symbol_text(key)}, object is not extensible")
             raise _js_ob_rule_r()
-        raise TypeError("crabpot: a symbol-keyed write on this value is outside the subset")
+        raise _js_helper("_js_member_symbol_put")(obj, key)
     _js_put(obj, key, value)
 
 
@@ -2161,7 +2161,7 @@ def _js_ob_reflect_set(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, value=_JS_UNDEFINED
         return False
     if prop is not None and prop.accessor and prop.set is _JS_UNDEFINED:
         return False
-    if prop is None and not _js_ob_is_extensible(obj):
+    if prop is None and (_js_helper("_js_write_fails")(obj, key) or not _js_ob_is_extensible(obj)):
         return False
     _js_ob_put(obj, key, value)
     return True
@@ -2321,6 +2321,10 @@ def _js_ob_in_symbol(key, obj):
     (object model 4.2): an object with a side record answers its own symbol keys; a builtin value
     answers the well-known symbols its prototype chain carries (Node v26.13.0); a plain object
     holds none and inherits none."""
+    if type(obj) is _JsObj:
+        if obj._js_side is not None and key in obj._js_side.props:
+            return True
+        return False
     if obj is None or obj is _JS_UNDEFINED or isinstance(
         obj, (str, bool, int, float, _JsBigInt, _JsSymbol)
     ):
@@ -2328,14 +2332,13 @@ def _js_ob_in_symbol(key, obj):
         raise _JsTypeError(
             f"Cannot use 'in' operator to search for '{_js_symbol_text(key)}' in {text}"
         )
-    if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
-        if key in obj._js_side.props:
-            return True
+    if isinstance(obj, _JS_OBJECT_CLASS) and obj._js_side is not None and key in obj._js_side.props:
+        return True
     if isinstance(obj, (dict, _JS_OBJECT_CLASS)):
         if isinstance(obj, _JS_OBJECT_CLASS) and key is _JS_SYM_ITERATOR:
             return any("__iter__" in k.__dict__ for k in type(obj).__mro__)
         return False
-    found = _js_ob_builtin_symbol(obj, key)
+    found = _js_ob_builtin_symbol(obj._js_value if type(obj) is _JsObWrapper else obj, key)
     if found is not None:
         return found is not False
     raise _js_python_object(obj, "a symbol in")
@@ -2372,17 +2375,13 @@ def _js_ob_builtin_symbol(obj, key):
         return "BigInt" if key is _JS_SYM_TO_STRING_TAG else False
     if isinstance(obj, (bool, int, float)):
         return False
-    if isinstance(obj, _JsViewBase) and all(key is not known for known in _JS_OB_WELL_KNOWN.values()):
-        # J105-RFX (merge of FM4 row 4, date-fns' `constructFromSymbol in date`): a binary view
-        # holds no symbol made by `Symbol()` / `Symbol.for()`; its well-known ones are not modelled.
-        return False
-    if isinstance(obj, (_JsViewBase, _JsPrototype, _JsLiveIter)) or obj is _JS_GLOBAL_THIS:
+    if isinstance(obj, (_JsPrototype, _JsLiveIter)) or obj is _JS_GLOBAL_THIS:
         return None
-    if callable(obj):
+    if callable(obj) and not isinstance(obj, _JsViewBase):
         # Every function inherits `Function.prototype[@@hasInstance]`; its own symbol-keyed
         # properties are J105-PM1's property table.
         return True if key is _JS_SYM_HAS_INSTANCE else False
-    return None
+    return _js_helper("_js_member_symbol")(obj, key)
 
 
 def _js_ob_get_symbol(obj, key):
