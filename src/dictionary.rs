@@ -530,6 +530,11 @@ impl Meaning {
         self.arity.unwrap_or((0, usize::MAX))
     }
 
+    /// J105-LM0b (P): a read of the property (`js = ".k"` at `position = "value"`), not a call of it.
+    pub fn is_read(&self) -> bool {
+        matches!(self.js, Js::Method(_)) && self.guard.position == Some(Position::Value)
+    }
+
     /// The helper a `call` row names.
     pub fn helper(&self) -> &str {
         self.py.as_deref().unwrap_or("")
@@ -557,6 +562,8 @@ pub struct Dictionary {
     namespaces: HashSet<String>,
     /// J105-LM0b (D): some row's `js` is a dotted path (`Ns.a.b`).
     has_paths: bool,
+    /// J105-LM0b (P): every property some read row (`Meaning::is_read`) means.
+    reads: HashSet<String>,
     global_names: HashSet<String>,
     builtin_methods: HashSet<String>,
     object_proto: HashSet<String>,
@@ -597,10 +604,20 @@ impl Dictionary {
             .map(|&i| &self.meanings[i])
     }
 
-    /// J105-GE1: some row of `js` reads type facts (`receiver`, `args`), so the site's receiver and
-    /// arguments are lowered before a row is chosen.
+    /// J105-LM0b (P): the rows of `js` a call site may take: a property's read rows are no call's.
+    pub fn call_rows(&self, js: &str) -> impl Iterator<Item = &Meaning> {
+        self.rows_of(js).filter(|row| !row.is_read())
+    }
+
+    /// J105-GE1: some call row of `js` reads type facts (`receiver`, `args`), so the site's receiver
+    /// and arguments are lowered before a row is chosen.
     pub fn typed(&self, js: &str) -> bool {
-        self.rows_of(js).any(|row| row.guard.typed())
+        self.call_rows(js).any(|row| row.guard.typed())
+    }
+
+    /// J105-LM0b (P): some row means a read of the property `name`.
+    pub fn is_read_name(&self, name: &str) -> bool {
+        self.reads.contains(name)
     }
 
     /// The unguarded verified row of `.name` (the former `METHODS` entry).
@@ -1545,6 +1562,9 @@ impl Dictionary {
                 }
                 Js::Node(module, _) => {
                     self.node_modules.insert(module.clone());
+                }
+                Js::Method(name) if row.is_read() => {
+                    self.reads.insert(name.clone());
                 }
                 _ => {}
             }

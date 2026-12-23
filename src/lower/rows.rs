@@ -1,7 +1,8 @@
 //! J105-GE1: the lowering's dictionary call sites (`docs/compiler/dictionary.md` sections 2.3, 3,
 //! 4.3). Every site where a row of the meaning dictionary may answer goes through `Lowerer::pick`:
 //! a method call, an `Ns.name(...)` call, a global's call (each as a call or as a statement), a
-//! `new` of an unshadowed global, and an unshadowed global or `Ns.name` read as a value.
+//! `new` of an unshadowed global, and an unshadowed global or `Ns.name` read as a value. J105-LM0b: a
+//! dotted path `Ns.a.b`, called or read (`path_namespace`), and a property read `x.k` (`pick_read`).
 //!
 //! What the site proves is gathered into a `dictionary::Site` (literals from the source, type facts
 //! from the lowered `Py`s) and `Dictionary::select` chooses the row. When no row of the phrase reads
@@ -233,7 +234,7 @@ impl Lowerer<'_> {
             }
         }
         let js = call.phrase.js();
-        if d.rows_of(&js).next().is_none() {
+        if d.call_rows(&js).next().is_none() {
             return Pick::None;
         }
         if !d.typed(&js) {
@@ -272,7 +273,7 @@ impl Lowerer<'_> {
         }
         // Some row reads a type fact: lower the operands once, left to right, then choose. The
         // arguments' callback slot must be the same in every row (it decides how they lower).
-        let mut callbacks = d.rows_of(&js).map(|r| r.callback);
+        let mut callbacks = d.call_rows(&js).map(|r| r.callback);
         let callback = callbacks.next().flatten();
         if callbacks.any(|c| c != callback) {
             let construct = format!(
@@ -549,6 +550,43 @@ impl Lowerer<'_> {
         };
         let phrase = Phrase::Static(ns, m.property.name.as_str());
         self.pick_value(phrase, m.span)
+    }
+
+    /// J105-LM0b (P): the property read `x.k` (`m`), its receiver lowered as `object`: the read row
+    /// that holds writes it (or refuses it); `Err(object)` when none does, for the lowering's own
+    /// read.
+    pub(super) fn pick_read(
+        &mut self,
+        m: &StaticMemberExpression<'_>,
+        object: Py,
+    ) -> Result<Py, Py> {
+        let d = dictionary::active();
+        let name = m.property.name.as_str();
+        if !d.is_read_name(name) {
+            return Err(object);
+        }
+        let site = Site {
+            position: Position::Value,
+            receiver: values_of(&object.fact()),
+            args: Vec::new(),
+            spread: false,
+        };
+        let Some(row) = d.select(&format!(".{name}"), &site) else {
+            return Err(object);
+        };
+        self.rows.selected.push((m.span, row.id.clone()));
+        if row.status == Status::Refuse {
+            return Ok(self.refuse(m.span, row.why.clone()));
+        }
+        let call = RowCall {
+            phrase: Phrase::Method(name, false),
+            position: Position::Value,
+            receiver: Some(&m.object),
+            args: &[],
+            span: m.span,
+            callee: None,
+        };
+        Ok(self.write(row, &call, Some(object), Vec::new()))
     }
 
     /// J105-FM4: whether the global `name` has a verified `position = "value"` row that writes a

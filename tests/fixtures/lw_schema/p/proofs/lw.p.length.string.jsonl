@@ -1,0 +1,6 @@
+{"id": "ascii", "receiver": "abc"}
+{"id": "empty", "receiver": ""}
+{"id": "astral", "receiver": "a😀b"}
+{"id": "combining", "receiver": "e\u0301"}
+{"id": "sum", "program": "const s = \"ab\"; const t = s + \"cd\"; result = s.length + t.length * 10;"}
+{"id": "off-array", "program": "const xs = [1, 2]; result = xs.length;", "guard": false, "note": "an array: the general row answers"}
