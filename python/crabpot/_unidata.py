@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_unidata` (J105-PYX): Python 3.15.2's Unicode 17.0.0 answers (Node 26.13's ICU is Unicode 17.0 too)
+
 # that the RegExp engine (`_regex.py`) needs for a non-ASCII case-insensitive match or group name: the case folds and the
 # ID_Start / ID_Continue ranges, written by `scripts/gen-unidata.py` and decoded on first use. The engine imports it by
 # name when the first such table is asked for (`_js_re_uni`), so a program whose regexes are all ASCII never loads it.

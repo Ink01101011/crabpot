@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_class` (J105-SY2, C06 class heritage): what a class that extends a compiled class
+
 # needs beyond Python's own inheritance. `super.x` in an instance member is [[Get]] of `x` from the base's
 # prototype on, with `this` as the receiver. J105-G1C row 2: `Symbol.prototype`, an object built from `_object`'s
 # pieces as an accessor literal's is (`_object.py` is at its size limit, and a submodule of its own needs the

@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_binary` (J105-VR3, C12a core): binary data as Node 26.13 answers it. An `ArrayBuffer`
+
 # is a fixed-length `bytearray`; a `Uint8Array` or `Uint32Array` is a view over one (a byte offset and an element
 # count, read and written through a `memoryview`, native byte order as V8's); every element write converts the value
 # as JS does (ToNumber, then ToUint8 or ToUint32). The core reaches these values only through `_JsViewBase`'s

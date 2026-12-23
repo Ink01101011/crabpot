@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_rare` (J105-RTS): builtins few programs use: `.shift`, `.unshift`, `.concat`, `.fill`,
+
 # `.trimStart` / `.trimEnd`, `.toExponential`, a collection's `.clear`, `Function.prototype.apply` / `bind`, the
 # `arguments` object, `typeof` of a member read, `instanceof` a builtin, `atob` and `btoa`. Moved out of the core
 # unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads this file only when one of

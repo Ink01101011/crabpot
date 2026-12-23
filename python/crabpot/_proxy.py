@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_proxy` (J105-RF2, C12b; docs/compiler/object-model.md 7.1): `Proxy`, as Node v26.13.0
+
 # answers it. `new Proxy(target, handler)` is a `_JsPxObject` (a `_JsPxFunction` when the target is callable, so that
 # `typeof` is 'function'). Each internal method is ECMA-262 10.5's algorithm taken literally (the order traps run in
 # is observable): the trap when the handler has one, its invariants checked against the target with V8's texts, else

@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_inspect` (J105-NG1, C12c `console`): Node 26.13's `util.inspect` and `util.format` for
+
 # the values of the subset, ported from Node's `lib/internal/util/inspect.js` (`formatValue`, `formatRaw`,
 # `formatList`, `groupArrayElements`, `reduceToSingleString`, `strEscape`, `formatWithOptionsInternal`) with its
 # default options (depth 2, breakLength 80, compact 3, maxArrayLength 100, maxStringLength 10000). A value whose text

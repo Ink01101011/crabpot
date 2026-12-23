@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_console` (J105-RTS): `console.log` and its siblings as Node v26.13.0 writes them (format, colors on a
+
 # TTY, `console.dir`), and the program's exit status.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
 # this file only when one of these helpers runs. Every name here is also a name of the core (`__all__`).

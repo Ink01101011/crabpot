@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_object` (J105-RF1, C12b; docs/compiler/object-model.md sections 2-4): property
+
 # descriptors, symbol keys, integrity levels and `Reflect`, as Node v26.13.0 answers them. A plain object whose
 # allocation site the compiler promoted is the core's `_JsObj` (a `dict` subclass): its plain own properties stay in
 # the dict storage, every other own property is a `_JsObProp` in its `_JsObSide` record (`_js_side`), which also keeps
