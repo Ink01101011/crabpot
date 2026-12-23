@@ -1,0 +1,7 @@
+{"id": "small", "args": [{"$": "bigint", "v": "12"}, {"$": "bigint", "v": "5"}]}
+{"id": "negative-left", "args": [{"$": "bigint", "v": "-5"}, {"$": "bigint", "v": "3"}]}
+{"id": "negative-right", "args": [{"$": "bigint", "v": "5"}, {"$": "bigint", "v": "-1"}]}
+{"id": "zero", "args": [{"$": "bigint", "v": "0"}, {"$": "bigint", "v": "0"}]}
+{"id": "large", "args": [{"$": "bigint", "v": "123456789012345678901234567890"}, {"$": "bigint", "v": "7"}]}
+{"id": "caught", "program": "const x = 6n; const y = 3n; let r: any; try { r = x & y; } catch (e: any) { r = [e.name, e.message]; } result = [r, x, y];"}
+{"id": "mix", "args": [{"$": "bigint", "v": "1"}, 1], "guard": false}

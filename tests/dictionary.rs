@@ -264,7 +264,8 @@ const DATE_METHODS: &[&str] = &[
 
 /// J105-OP1: the operator rows of `ecma/operator.toml`.
 // J105-BIX: + op.pow; J105-LM5: + 25 of instanceof, + 6 unary; J105-LM5b: + 9 of `===` and `!==`, + `x == null`, + `??`, `&&` and `||`.
-const OP_ROWS: usize = 43 + 9 + 1 + 3;
+// J105-LM10: + 8 of `<`, `<=`, `>` and `>=`, + 10 of `+ - * / %`, + 6 of `& | ^ << >> >>>`, + 8 of two BigInts.
+const OP_ROWS: usize = 43 + 9 + 1 + 3 + 8 + 10 + 6 + 8;
 
 /// J105-LM3: the static rows guarded by their argument count (M18; dictionary.md 2.5's own example) or by
 /// `position = "statement"` (M09). J105-LM9: and the two of `Atomics.wait`.

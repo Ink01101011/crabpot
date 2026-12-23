@@ -446,7 +446,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   section 3: `left`, `operand` and, for `instanceof`, `right`. The unit that adds an
   operator's site sets its flag in `OPERATORS` (`src/dictionary.rs`; `pick_op` asserts it): J105-LM5 did for
   `instanceof`, `typeof`, `delete`, `unary-` and `~` (`!x` needs no row: it is `not` of `op.truthy`), and
-  J105-LM5b for `===`, `!==`, `??`, `&&` and `||` (5.4e). Until then such a row in a host file is a load error (`the lowering consults only
+  J105-LM5b for `===`, `!==`, `??`, `&&` and `||`, J105-LM10 for comparison, arithmetic and the bitwise operators
+  (5.4e); only `!` has none now. Until then such a row in a host file is a load error (`the lowering consults only
   the operators ...`), as it was before, so that no host row is ignored in silence; a core row loads and
   fails `dict verify`, since no case selects it. An `op:instanceof` row with `when.right` is given the right
   operand as its helper takes it: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its
@@ -1176,7 +1177,7 @@ the base `_js_in` and `_js_delete` test for:
   `op.pow` row (`_js_pow`, proven against V8's `Math.pow` in `docs/compiler/bigint.md` section 4)
   before its own folding, so a host `op:**` row can take that site like any other operator row.
   An `op:` row of another operator, or with more `when.args` than its operator
-  has operands, is a load error (`js "op:%": the lowering consults only the operators == != unary+
+  has operands, is a load error (`js "op:!": the lowering consults only the operators == != unary+
   void truthy **`). An `op:` row's `min_max` is its operand count, so the generator varies each operand.
   The host layer loads `op:` rows like any other (J105-DXX's load refusal is lifted).
 - **The sites** (`src/lower/rows.rs` `pick_op` / `write_op`): the operands are lowered first, left to
@@ -1218,6 +1219,21 @@ the base `_js_in` and `_js_delete` test for:
     effect), a conditional expression (one that assigns or awaits) and Python's `and` / `or` (two booleans). A
     host row's helper is always given the function; a right side that assigns or awaits is then refused.
   - The compound assignments (`??=`, `&&=`, `||=`) ask no row yet.
+- **Comparison, arithmetic, bitwise** (J105-LM10, M24). Every operator has an unguarded row (`op.lt` ...
+  `op.shift-right-zero`); the guarded ones are `.same-number` (`< <= > >= + - * /`), `op.add.same-string` and `.bigint`
+  (`+ ** & | ^ << >> >>>`, both operands).
+  - The number model stays code (section 1), around the row's word. Two proven numbers: `a < b` as the row says; `a + b`
+    and `a - b` in `_js_num(...)`, or bare beside a proven float or between two indices; `a * b` and `_js_fdiv(a, b)` where
+    one is a proven float (`/` native beside a divisor that is not zero), else, int-when-exact, the operator's general row's
+    helper (`_js_mul`, `_js_div`). A number not proven a double is one once `_js_num` wraps it.
+  - `_js_cat` is `+` where no surrogate pair can meet. Python's `-` also stands for `_js_sub` where each operand is a number or
+    a BigInt, one of them only known as an arithmetic helper's answer: no guard says that.
+  - One proven BigInt beside another operand is the general row's site, written with the `.bigint` row's helper (that operator, or
+    its TypeError): rows `[bigint, any]` and `[any, bigint]` would be ambiguous (section 4.3).
+  - Two small integer literals are folded (`1 << 3`, `2 ** 3`) only while the row is the core's.
+  - A row with a helper these forms do not know is written as `py(a, b)`.
+  - The compound assignments (`+=`, `&=`, `**=`) and `++` / `--` ask no row at the site: `+= -= *= /= %=` take the core's
+    words, the rest still name the helpers in code (`combine`, `temps.rs`).
 - **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
   722b5ed), so it has no row.
 
