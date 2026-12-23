@@ -431,7 +431,7 @@ impl<'s> Lowerer<'s> {
             if m.property.name == "prototype"
                 && let Some(py) = self.builtin_prototype(&builtin, m.span)
             {
-                return py;
+                return self.alias_first(id, py);
             }
             return self.refuse(id.span, format!("global {builtin}"));
         }

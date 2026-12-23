@@ -698,7 +698,7 @@ impl<'s> Lowerer<'s> {
                 callee: None,
             };
             if let rows::Pick::Done(py) = self.pick(&call) {
-                return py;
+                return self.alias_of_path(&m.object, py);
             }
         }
         if let Some(lowered) = self.arguments_call(c) {
@@ -825,7 +825,7 @@ impl<'s> Lowerer<'s> {
         if !c.optional
             && let Some(holey) = self.array_holey(&c.callee, &c.arguments, Position::Call, c.span)
         {
-            return holey;
+            return self.alias_of_callee(&c.callee, holey);
         }
         match strip(&c.callee) {
             Expression::Identifier(id) => {
@@ -1258,7 +1258,8 @@ impl<'s> Lowerer<'s> {
                 if let Expression::Identifier(object) = strip(&m.object)
                     && let Some(builtin) = self.builtin_alias(object)
                 {
-                    return self.static_call(&builtin, method, c);
+                    let py = self.static_call(&builtin, method, c);
+                    return self.alias_first(object, py);
                 }
                 // J94-5 (#316 G6): `ns.f.g(...)`, `ns` a namespace-imported Node module
                 // (`fs.realpathSync.native(p)`): the module's adapter row named `f.g`, called
@@ -2247,6 +2248,11 @@ impl<'s> Lowerer<'s> {
     }
 
     pub(super) fn new_expr(&mut self, n: &NewExpression<'_>) -> Py {
+        let py = self.construct(n);
+        self.alias_of_callee(&n.callee, py)
+    }
+
+    fn construct(&mut self, n: &NewExpression<'_>) -> Py {
         if let Some(holey) = self.array_holey(&n.callee, &n.arguments, Position::New, n.span) {
             return holey;
         }
@@ -2342,9 +2348,14 @@ impl<'s> Lowerer<'s> {
                     {
                         let source = self.expr(source);
                         // J91-1: `_js_map_entries` answers a `_JsMap` itself, or raises.
-                        return Py {
+                        let map = Py {
                             is_map: true,
                             ..Py::atom(format!("_js_map_entries({})", source.code))
+                        };
+                        // J105-LMF4: the arrow is read before its argument.
+                        return match strip(object) {
+                            Expression::CallExpression(c) => self.alias_of_callee(&c.callee, map),
+                            _ => map,
                         };
                     }
                     self.new_row(name, n.arguments.len()).map(|row| {

@@ -702,6 +702,13 @@ a proven string or number `k` gives `object.hasOwn`'s helper `(o, k)`; `BigInt(M
 gives the row of `BigInt` of an integer `int(y)`; the sleep on a fresh buffer gives `atomics.wait.sleep`'s helper the
 timeout alone; `new Date().toISOString()` reads the clock of `date.now`'s helper, or is refused by it.
 
+**A builtin through its `const` alias** (`const M = Map`; J105-FM4, J105-LMF4). The rows of the builtin answer the
+site, and their text does not mention the alias. A site that may run before a module-level alias is bound (its
+dead zone) therefore reads the alias too, where JS reads it: `(M, <new M(x)>)[1]`, `(<x>, M)[0]` for the left side of
+`instanceof`. "May run before" is read from the module's text (`src/lower/alias_tdz.rs`): the code above the declaration,
+and every function or class it names; in an ordered import cycle all of them. Any other site keeps the row's text.
+The module's `_JS_TDZ_NAMES` makes the `NameError` Node's `ReferenceError`.
+
 ### 4.4 K2's facade rows (Q6 = yes)
 
 K2's uncommitted work adds `[[facade]]` host rows (61 compiler lines in `adapters.rs` / `host.rs` /

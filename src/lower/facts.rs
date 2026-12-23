@@ -305,6 +305,8 @@ impl<'s> Lowerer<'s> {
             entries_aliases: HashSet::new(),
             builtin_aliases: HashMap::new(),
             module_builtin_inits: HashMap::new(),
+            alias_dead_zones: HashMap::new(),
+            early_alias_reads: BTreeSet::new(),
             array_proto_aliases: HashSet::new(),
             array_proto_inits: HashSet::new(),
             proto_operand: false,

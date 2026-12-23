@@ -83,11 +83,12 @@ impl<'s> Lowerer<'s> {
         let value = self.expr(value);
         self.rows.chose(m.object.span(), array);
         self.rows.chose(c.span, fill);
-        Some(Py {
+        let filled = Py {
             is_list: true,
             pure: false,
             ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
-        })
+        };
+        Some(self.alias_of_callee(callee, filled))
     }
 
     /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
