@@ -178,7 +178,18 @@ names = [
 [[names]]
 kind  = "this-arg-callbacks"
 node  = "26.13.0"
-names = []
+names = [
+    "every",
+    "filter",
+    "find",
+    "findIndex",
+    "findLast",
+    "findLastIndex",
+    "flatMap",
+    "forEach",
+    "map",
+    "some",
+]
 
 # `String.prototype`'s HTML methods (Annex B).
 [[names]]

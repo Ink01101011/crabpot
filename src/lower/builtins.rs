@@ -1756,19 +1756,7 @@ pub(super) fn fn_table(o: &ObjectExpression<'_>) -> Option<HashMap<String, Strin
 
 /// J105-FM3 (FM1 spec 3.2): the callback methods whose last argument is the callback's `this`.
 pub(super) fn takes_this_arg(method: &str) -> bool {
-    matches!(
-        method,
-        "every"
-            | "filter"
-            | "find"
-            | "findIndex"
-            | "findLast"
-            | "findLastIndex"
-            | "flatMap"
-            | "forEach"
-            | "map"
-            | "some"
-    )
+    dictionary::active().is_listed(dictionary::NamesKind::ThisArgCallbacks, method)
 }
 
 /// J105-FM3: `String.prototype`'s legacy HTML methods (Annex B), which no other builtin

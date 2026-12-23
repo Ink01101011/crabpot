@@ -26,3 +26,8 @@ fn node_globals() {
 fn scoped_globals() {
     moved(NamesKind::ScopedGlobals);
 }
+
+#[test]
+fn this_arg_callbacks() {
+    moved(NamesKind::ThisArgCallbacks);
+}
