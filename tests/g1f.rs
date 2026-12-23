@@ -74,3 +74,9 @@ fn an_update_and_a_pattern_target_write_a_symbol_key() {
 fn a_static_of_a_function_base_is_inherited() {
     agree!("b01_function_statics");
 }
+
+/// A class extends a function whose name other functions of the module share: the sidecar still finds the one it is.
+#[test]
+fn a_function_base_shares_its_name() {
+    agree!("b02_function_base_name");
+}
