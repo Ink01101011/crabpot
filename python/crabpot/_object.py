@@ -321,8 +321,9 @@ __all__ = [
     # J105-G1B (row 1): builtin statics and `Array.prototype` methods read as values.
     "_JS_OB_V_CREATE",
     "_JS_OB_V_GETOWNPROPERTYSYMBOLS",
-    "_JsObArrayMethod",
     "_JS_OB_ARRAY_METHODS",
+    "_JsObArrayMethod",
+    "_JS_OB_ARRAY_METHOD_VALUES",
     "_js_ob_array_method",
 ]
 
