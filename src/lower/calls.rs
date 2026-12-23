@@ -1477,6 +1477,16 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(c.span, construct);
                 };
                 let ((min, max), callback, ret) = (row.min_max(), row.callback, row_ret(row));
+                // J105-LM9b (M16; Q-LP-2 = A): a callback form below is recognised by its shape and
+                // fused where the core row of its method answers (`fused`, the row's id; a host's
+                // row in its place is written the general way) and takes the site's one argument as
+                // its callback; what the site claims is the row's `returns`. The forms' own helpers
+                // (`_js_bounded`, `_js_every_*`, `_js_sort_*`) stay in code: no row can name them.
+                let fused = if c.arguments.len() == 1 && callback == Some(0) {
+                    row.id.as_str()
+                } else {
+                    ""
+                };
                 // A name a class shares with a builtin is dispatched at run time, so the builtin's
                 // arity is checked only when no class could be the receiver.
                 // J105-FM3 (FM1 spec 3.2): a callback method's `thisArg` (`xs.forEach(fn, t)`): the
@@ -1621,16 +1631,14 @@ impl<'s> Lowerer<'s> {
                 // 'string')`, the hot index's shape checks over 5,000-element columns: one helper
                 // per test, which answers at C speed for a list of exactly that Python type and
                 // runs the same per-element test as the general lowering otherwise.
-                if method == "every"
+                if fused == "method.every"
                     && !class_method
-                    && c.arguments.len() == 1
                     && let Some(test) = c.arguments[0]
                         .as_expression()
                         .and_then(|e| self.every_test(e))
                 {
                     let receiver = self.expr(&m.object);
-                    let result =
-                        returned(Ret::Bool, format!("_js_every_{test}({})", receiver.code));
+                    let result = returned(ret, format!("_js_every_{test}({})", receiver.code));
                     return if receiver.top {
                         result.with_fact(None)
                     } else {
@@ -1640,9 +1648,10 @@ impl<'s> Lowerer<'s> {
                 // J90-P2: `xs.every/some/map/filter((x) => e)` with one plain parameter and no
                 // function inside `e`: the comprehension `_js_m_every` (...) runs, with `e` inline
                 // instead of a lambda called per element.
-                if matches!(method, "every" | "some" | "map" | "filter")
-                    && !class_method
-                    && c.arguments.len() == 1
+                if matches!(
+                    fused,
+                    "method.every" | "method.some" | "method.map" | "method.filter"
+                ) && !class_method
                     && let Some(Expression::ArrowFunctionExpression(arrow)) =
                         c.arguments[0].as_expression().map(strip)
                     && self.inlinable_callback(arrow)
@@ -1665,7 +1674,8 @@ impl<'s> Lowerer<'s> {
                     // ADLC B3 (#27, B3-X1F1): always bounded: any callback may reach the receiver
                     // (a call, a getter), and Node reads the length once; `map` refuses a
                     // receiver that shrinks (its answer would have a hole).
-                    let items = if method == "map" {
+                    let maps = fused == "method.map";
+                    let items = if maps {
                         format!("_js_bounded_map({items})")
                     } else {
                         format!("_js_bounded({items})")
@@ -1673,14 +1683,14 @@ impl<'s> Lowerer<'s> {
                     self.hot_comp += 1;
                     let (param, value) = self.inline_callback(
                         arrow,
-                        matches!(method, "every" | "some"),
+                        matches!(fused, "method.every" | "method.some"),
                         element_param(&receiver),
                     );
                     self.hot_comp -= 1;
                     // J105-FX2 row 3: a `map` element is an element of the array it answers, as
                     // an array literal's is: proven a float, it leaves int-when-exact (`k + v` of
                     // an int and a float, where the general twin's `_js_add` answers an int).
-                    let value = if method == "map" {
+                    let value = if maps {
                         let body = arrow
                             .body
                             .as_expression()
@@ -1698,30 +1708,24 @@ impl<'s> Lowerer<'s> {
                             format!("_js_truthy({})", v.code)
                         }
                     };
-                    let (code, ret) = match method {
-                        "every" => (
-                            format!("all({} for {param} in {items})", test(&value, TERNARY)),
-                            Ret::Bool,
-                        ),
-                        "some" => (
-                            format!("any({} for {param} in {items})", test(&value, TERNARY)),
-                            Ret::Bool,
-                        ),
-                        "map" => (
-                            format!("[{} for {param} in {items}]", value.at(TERNARY)),
-                            Ret::List,
-                        ),
-                        _ => (
-                            format!("[{param} for {param} in {items} if {}]", test(&value, OR)),
-                            Ret::List,
-                        ),
+                    let code = match fused {
+                        "method.every" => {
+                            format!("all({} for {param} in {items})", test(&value, TERNARY))
+                        }
+                        "method.some" => {
+                            format!("any({} for {param} in {items})", test(&value, TERNARY))
+                        }
+                        "method.map" => {
+                            format!("[{} for {param} in {items}]", value.at(TERNARY))
+                        }
+                        _ => format!("[{param} for {param} in {items} if {}]", test(&value, OR)),
                     };
                     let result = returned(ret, code);
                     if receiver.top || value.top {
                         return result.with_fact(None);
                     }
                     // J103-U3: `map`'s comprehension is a fresh list of what the body gave.
-                    if method == "map" {
+                    if maps {
                         return result.with_fact(Some(&Fact {
                             list: true,
                             own: true,
@@ -1934,7 +1938,7 @@ impl<'s> Lowerer<'s> {
                     // J105-FX1 (GEX i2): `toString` too. `_js_m_toString` called an instance's own
                     // `toString` with no argument (`x.toString(16)` was `Kundefined`), and its
                     // answer is the method's, not always a string, so the site claims no `str`.
-                    let mut all = vec![receiver.code, py_str(method), format!("_js_m_{method}")];
+                    let mut all = vec![receiver.code, py_str(method), row.helper().to_string()];
                     all.extend(args);
                     let dispatched = Py::atom(format!("_js_dispatch({})", all.join(", ")));
                     // J94-7P (G6-17): under an optimistic operand the answer is optimistic too, as the
@@ -1968,7 +1972,7 @@ impl<'s> Lowerer<'s> {
                 let mut all = vec![receiver.code];
                 all.extend(args);
                 all.extend(text);
-                let result = returned(ret, format!("_js_m_{method}({})", all.join(", ")));
+                let result = returned(ret, format!("{}({})", row.helper(), all.join(", ")));
                 if optimistic {
                     return result.with_fact(None);
                 }
