@@ -973,6 +973,8 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+        let codes = args.iter().map(String::as_str);
+        let receiver = self.receiver_first((&m.object, name), receiver, codes);
         let mut all = vec![receiver.code, text];
         all.extend(args);
         Py::atom(format!("_js_p_{name}({})", all.join(", ")))

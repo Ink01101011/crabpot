@@ -1,0 +1,250 @@
+//! J105-LMF5: `v.m(<args>)` on `null` / `undefined`. JS reads `v.m` before it runs an argument, so the
+//! TypeError comes first; a helper called as `_js_m_x(v, <args>)` tests its receiver only once Python has
+//! run them. Where the receiver may be nullish and an argument can act or throw, the receiver is tested in
+//! its own argument position: `v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "m")` for a name,
+//! `_js_recv(<v>, "m")` for anything else, the read that throws Node's error. Every other site keeps its words.
+
+use super::receiver_flow::Proof;
+use super::*;
+
+/// The helpers that answer any operand: they run no code of the program and never throw.
+const TOTAL: &[&str] = &[
+    "_js_is_nullish",
+    "_js_regexp_fresh",
+    "_js_strict_eq",
+    "_js_truthy",
+    "_js_typeof",
+    "len",
+    "ord",
+    "type",
+];
+
+/// Evaluating the code runs nothing of the program and cannot throw: names, literals, displays, `TOTAL`
+/// calls, comparisons, `+ - *` (written bare for proven operands only) and Python's own tests of them.
+/// Wider than `quiet_text`: this code stays where it is, it only runs before the receiver's test.
+fn still_text(code: &str) -> bool {
+    if quiet_text(code) || code.starts_with("lambda ") {
+        return true;
+    }
+    let bytes = code.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut at = 0;
+    let mut value = false;
+    while at < bytes.len() {
+        match bytes[at] {
+            b' ' => at += 1,
+            b'"' if !value => {
+                at += 1;
+                loop {
+                    match bytes.get(at) {
+                        None => return false,
+                        Some(b'\\') => at += 2,
+                        Some(b'"') => break,
+                        Some(_) => at += 1,
+                    }
+                }
+                at += 1;
+                value = true;
+            }
+            b'[' | b'{' | b'(' if !value => at += 1,
+            b']' | b'}' | b')' => {
+                at += 1;
+                value = true;
+            }
+            b',' | b':' if value => {
+                at += 1;
+                value = false;
+            }
+            b'=' | b'!' if value && bytes.get(at + 1) == Some(&b'=') => {
+                at += 2;
+                value = false;
+            }
+            b'<' | b'>' if value => {
+                at += 1 + usize::from(bytes.get(at + 1) == Some(&b'='));
+                value = false;
+            }
+            b'+' | b'-' | b'*' if value && bytes.get(at + 1) != Some(&b'*') => {
+                at += 1;
+                value = false;
+            }
+            b'-' if !value => at += 1,
+            c if word(c) => {
+                let start = at;
+                while at < bytes.len()
+                    && (word(bytes[at]) || c.is_ascii_digit() && bytes[at] == b'.')
+                {
+                    at += 1;
+                }
+                let name = &code[start..at];
+                match name {
+                    "and" | "or" | "is" | "if" | "else" if value => value = false,
+                    "not" => value = false,
+                    _ if value => return false,
+                    "True" | "False" | "None" => value = true,
+                    _ if TOTAL.contains(&name) && bytes.get(at) == Some(&b'(') => at += 1,
+                    _ if c.is_ascii_digit() || is_name(name) => value = true,
+                    _ => return false,
+                }
+            }
+            _ => return false,
+        }
+    }
+    value
+}
+
+/// The value of `e` is never `null` or `undefined`, whatever the program does.
+pub(super) fn solid_shape(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::NewExpression(_)
+        | Expression::ArrayExpression(_)
+        | Expression::ObjectExpression(_)
+        | Expression::RegExpLiteral(_)
+        | Expression::FunctionExpression(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::ClassExpression(_)
+        | Expression::TemplateLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::BinaryExpression(_)
+        | Expression::UpdateExpression(_) => true,
+        Expression::UnaryExpression(u) => u.operator != UnaryOperator::Void,
+        Expression::ConditionalExpression(c) => {
+            solid_shape(&c.consequent) && solid_shape(&c.alternate)
+        }
+        Expression::LogicalExpression(l) => {
+            solid_shape(&l.right) && (l.operator != LogicalOperator::And || solid_shape(&l.left))
+        }
+        Expression::AssignmentExpression(a) if a.operator == AssignmentOperator::Assign => {
+            solid_shape(&a.right)
+        }
+        Expression::SequenceExpression(s) => s.expressions.last().is_some_and(solid_shape),
+        _ => false,
+    }
+}
+
+impl Lowerer<'_> {
+    /// `e`, lowered to `py`, is proven neither `null` nor `undefined` here.
+    fn solid(&self, e: &Expression<'_>, py: &Py) -> bool {
+        let fact = py.fact();
+        if !fact.top && fact.never_null() && fact.never_undef() {
+            return true;
+        }
+        if solid_shape(e) || self.class_this(e) || self.substituted(e).is_some() {
+            return true;
+        }
+        let Expression::Identifier(id) = strip(e) else {
+            return false;
+        };
+        let name = id.name.as_str();
+        let seen = match self.solid_receivers.get(&id.span.start) {
+            Some(Proof::Bound) => true,
+            Some(Proof::Seen { .. }) => self.fixed_name(name),
+            None => false,
+        };
+        if seen {
+            return true;
+        }
+        !self.is_scoped(name)
+            && (self.sigs.contains_key(name)
+                || self.classes.contains_key(name)
+                || self.names_global(name) && name != "undefined"
+                || self.is_namespace(name))
+    }
+
+    /// The receiver of `<object>.<name>(...)`, lowered to `receiver`, as the call's helper is given it
+    /// after JS's own test of it. `args` are the codes of the arguments.
+    pub(super) fn receiver_first<'c>(
+        &self,
+        (object, name): (&Expression<'_>, &str),
+        receiver: Py,
+        args: impl IntoIterator<Item = &'c str>,
+    ) -> Py {
+        if args.into_iter().all(still_text) || self.solid(object, &receiver) {
+            return receiver;
+        }
+        let (v, key) = (&receiver.code, py_str(name));
+        let (code, prec) = if is_name(v) {
+            (tested(v, &key), TERNARY)
+        } else {
+            (format!("_js_recv({v}, {key})"), ATOM)
+        };
+        Py {
+            code,
+            prec,
+            pure: false,
+            ..receiver
+        }
+    }
+}
+
+/// The name `v`, tested as JS tests the receiver of `v.<key>(...)` (`_js_recv` of anything else).
+fn tested(v: &str, key: &str) -> String {
+    format!("{v} if {v} is not None and {v} is not _JS_UNDEFINED else _js_get({v}, {key})")
+}
+
+/// The call `code` whose first argument is a name `tested`: the test as a statement of its own at the
+/// indent `p`, and the call of the bare name (a hot statement writes its own words for that).
+pub(super) fn test_apart(code: &str, p: &str) -> Option<(Vec<String>, String)> {
+    let (_, args) = split_call(code)?;
+    let first = args.first()?;
+    let v = &first[..first.find(' ')?];
+    let key = first
+        .rsplit_once(", ")
+        .and_then(|(_, k)| k.strip_suffix(')'))?;
+    (is_name(v) && *first == tested(v, key)).then(|| {
+        let test = vec![
+            format!("{p}if {v} is None or {v} is _JS_UNDEFINED:"),
+            format!("{p}    _js_get({v}, {key})"),
+        ];
+        (test, code.replacen(first.as_str(), v, 1))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{still_text, test_apart, tested};
+
+    #[test]
+    fn still_text_runs_nothing() {
+        for code in [
+            "a",
+            "lambda x: f(x)",
+            "len(xs) - 1",
+            "a if _js_truthy(b) else None",
+            "not _js_strict_eq(a, \"q) f(\")",
+            "_js_typeof(a) == \"string\"",
+            "a is None or b",
+            "_js_regexp_fresh(_JS_REP_0)",
+        ] {
+            assert!(still_text(code), "{code}");
+        }
+        for code in [
+            "f()",
+            "a.b",
+            "a[0]",
+            "_js_len(a)",
+            "_js_truthy(f())",
+            "a if f() else b",
+            "*a",
+            "(a := 1)",
+            "f\"{a}\"",
+            "a / b",
+            "a ** b",
+            "_js_get(a, \"b\")",
+            "_js_tdz_read(a, \"a\")",
+        ] {
+            assert!(!still_text(code), "{code}");
+        }
+    }
+
+    #[test]
+    fn a_tested_name_is_taken_apart() {
+        let code = format!("_js_m_push({}, f(a, b))", tested("xs", "\"push\""));
+        let (lines, bare) = test_apart(&code, "  ").unwrap();
+        assert_eq!(bare, "_js_m_push(xs, f(a, b))");
+        assert_eq!(lines.len(), 2);
+        assert!(test_apart(&bare, "").is_none());
+    }
+}

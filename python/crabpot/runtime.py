@@ -190,6 +190,10 @@ def _js_and(left, right):
     return right() if _js_truthy(left) else left
 
 
+def _js_recv(o, k):
+    return _js_get(o, k) if _js_is_nullish(o) else o
+
+
 def _js_coalesce(left, right):
     """`left ?? right`, `right` a thunk evaluated only when `left` is null or undefined."""
     return right() if _js_is_nullish(left) else left

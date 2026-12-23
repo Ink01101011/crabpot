@@ -311,7 +311,8 @@ fn frozen_module_array_unpacks_and_an_escaped_one_does_not() {
         "tag, pattern, firsts = _js_r1 if type(_js_r1) is list and len(_js_r1) == 3 else _js_row(_js_r1, 3, (0, 1, 2))",
     );
     lacks(loose, "for tag, pattern, firsts in _SHARED:");
-    has(loose, "_js_m_includes(firsts, ");
+    // J105-LMF5: nothing proves `firsts` defined, and the argument reads an index.
+    has(loose, "_js_m_includes(firsts if firsts is not None and ");
     has(loose, "_js_m_test(pattern, value)");
     assert_eq!(
         run(&module, "null"),

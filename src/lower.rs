@@ -49,6 +49,8 @@ mod object_methods;
 mod operators;
 mod order;
 mod patterns;
+mod receiver;
+mod receiver_flow;
 mod reflect;
 mod reflect_values;
 mod regex;
@@ -1155,6 +1157,8 @@ pub struct Lowerer<'s> {
     fn_objects: HashMap<String, HashMap<String, String>>,
     /// J87: `const` bindings (never reassigned), which a guard may narrow.
     consts: HashSet<Key>,
+    /// J105-LMF5: the receivers the program's own order proves defined (`lower/receiver_flow.rs`).
+    solid_receivers: HashMap<u32, receiver_flow::Proof>,
     /// J87: narrowed facts in force, innermost last: (binding, what it is here).
     narrow: Vec<(Key, Fact)>,
     /// J87: the identifier being lowered is read where its value cannot escape (`peek`).

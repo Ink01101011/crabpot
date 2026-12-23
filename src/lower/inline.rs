@@ -250,6 +250,11 @@ impl<'s> Lowerer<'s> {
         if !self.hot_here() {
             return None;
         }
+        // J105-LMF5: a tested receiver is tested in a statement before this one.
+        if let Some((mut lines, bare)) = receiver::test_apart(code, p) {
+            lines.extend(self.hot_stmt(&bare, p, since, fixed)?);
+            return Some(lines);
+        }
         let (helper, args) = split_call(code)?;
         let name = |a: &str| is_name(a) && !matches!(a, "True" | "False" | "None");
         let index_literal = |a: &str| is_int_literal(a) && !a.starts_with('-') && a.len() < 16;
@@ -404,7 +409,7 @@ pub(super) fn guarded_add_fallback(c: &str) -> Option<usize> {
 /// J90-P6: `name(arg, ...)` spanning all of `code`: the name and the top-level arguments, split at
 /// commas outside brackets and string literals. `None` for anything else (a call followed by more
 /// code, a keyword argument, a starred argument, an unbalanced text).
-fn split_call(code: &str) -> Option<(&str, Vec<String>)> {
+pub(super) fn split_call(code: &str) -> Option<(&str, Vec<String>)> {
     let open = code.find('(')?;
     let name = &code[..open];
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {

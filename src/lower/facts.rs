@@ -403,6 +403,7 @@ impl<'s> Lowerer<'s> {
             plain_objects: HashSet::new(),
             str_spread: None,
             consts: HashSet::new(),
+            solid_receivers: HashMap::new(),
             narrow: Vec::new(),
             peek_read: false,
             seal: None,

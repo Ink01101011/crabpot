@@ -244,6 +244,8 @@ fn strip_as_node() {
 /// `generate_code_hashes` (both sides' lines together).
 /// Merge of main 81d873d (AS #93) into feat/type-facts-2 (J105-TF2, driver): regenerated with
 /// `generate_code_hashes` (both sides' lines together).
+/// J105-LMF5 moved 4 (`x01_real`, `t14e_rest_params_edges`, `t14f_rest_params_closures`, `t26_inline_bounded`): a
+/// receiver nothing proves defined is tested before an argument that acts; regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

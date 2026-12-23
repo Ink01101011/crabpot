@@ -647,6 +647,14 @@ impl Lowerer<'_> {
             self.rows.warnings.push((call.span, warn.clone()));
         }
         let optimistic = receiver.as_ref().is_some_and(|r| r.top) || args.iter().any(|a| a.top);
+        // J105-LMF5: JS tests the receiver before it runs an argument.
+        let receiver = match (receiver, call.receiver, call.phrase) {
+            (Some(r), Some(object), Phrase::Method(name, _)) => {
+                let codes = args.iter().map(|a| a.code.as_str());
+                Some(self.receiver_first((object, name), r, codes))
+            }
+            (receiver, ..) => receiver,
+        };
         let receiver_fact = receiver.as_ref().map(|r| Py {
             is_list: r.is_list,
             is_map: r.is_map,
