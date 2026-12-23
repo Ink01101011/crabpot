@@ -560,9 +560,10 @@ fn g1_g2_js_missing_arguments_and_dollar_names_run_as_node() {
 /// J105-NGX (driver gate, semver's six `satisfies` cases: `new SemVer(version)` answering `version` was the run-time
 /// refusal `a constructor's return of an object other than this`): `new` of a class that extends no other answers
 /// the object its constructor returned (metaclass `_JsClsNew`); a `catch` does not take that return, a `finally`
-/// runs. A class extending such a class stays loud (its `super()` would rebind `this`).
+/// runs. J105-SY3: a class extending such a class takes the object as its `this` in `super()` and answers
+/// it from `new` too.
 #[test]
 fn g3_g4_a_base_constructor_returning_an_object_answers_it_from_new() {
     assert_node("g3_ctor_returns_object");
-    assert_loud("g4_derived_ctor_return");
+    assert_node("g4_derived_ctor_return");
 }

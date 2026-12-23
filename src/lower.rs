@@ -19,6 +19,7 @@ use crate::pyfmt::{
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
+pub(crate) mod kwattr;
 mod patterns;
 mod rows;
 mod temps;
@@ -1141,6 +1142,11 @@ struct ClassCtx {
     shadow: HashSet<String>,
     /// J105-SY2: the class's code assigns `this.constructor` (its read is then no class).
     constructor_assigned: bool,
+    /// J105-SY3 (q18): the heritage is known only at run time (`_js_cls_heritage`: a function
+    /// constructor, a class value), so a member the class does not declare may be inherited:
+    /// `this.x` is `_js_get(self, "x")` and `this.m(...)` `_js_call_member`'s, both reading the
+    /// chain as JS does.
+    open_base: bool,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value
@@ -1765,6 +1771,9 @@ pub struct Lowerer<'s> {
     /// J105-AS1: the module uses the promise model, so a program entry ends by running the loop
     /// (`lib.rs`, `program_trailer`).
     pub pm_used: bool,
+    /// J105-SY3 (q14): each class member named like a Python keyword, with its span: the module's
+    /// code is rewritten (`kwattr`), and one it cannot rewrite is refused at the member.
+    pub kw_members: Vec<(String, Span)>,
     /// J105-ASX: the module awaits at top level (package mode): from its first statement that
     /// does, the body is one async evaluation (`tla_block`), which a program entry hands to
     /// `_js_p_main` (`lib.rs`, `program_trailer`).
@@ -2406,6 +2415,7 @@ impl<'s> Lowerer<'s> {
             pm_yields: 0,
             pm_agen: None,
             pm_used: false,
+            kw_members: Vec::new(),
             tla_used: false,
             tla_active: false,
             tla_sites: Vec::new(),
@@ -13432,6 +13442,7 @@ impl<'s> Lowerer<'s> {
         let mut values: Option<Fact> = None;
         let mut spread = false;
         let mut proto_key = false;
+        let mut accessors = false;
         for property in &o.properties {
             match property {
                 // J86: `{...x}` copies x's own enumerable properties (`_js_spread`), in place.
@@ -13444,7 +13455,66 @@ impl<'s> Lowerer<'s> {
                 }
                 ObjectPropertyKind::ObjectProperty(p) => {
                     if p.kind != PropertyKind::Init {
-                        self.refuse(p.span, "object method or accessor");
+                        // J105-SY3 (row 1): `get k() {...}` / `set k(v) {...}`: an accessor property
+                        // ([[DefineOwnProperty]] of its get or set half, enumerable and configurable),
+                        // in source order with the data properties. The literal is then a `_JsObj`
+                        // built by `_js_cls_obj_build`, with no `dict_` fact: every read of it takes
+                        // `_js_get`'s path, which runs the getter with the object as `this`.
+                        let Expression::FunctionExpression(f) = &p.value else {
+                            self.refuse(p.span, "object method or accessor");
+                            continue;
+                        };
+                        let text = self.code_text(f.span);
+                        if f.body.is_none() || names_receiver(&text.replace("this", "    ")) {
+                            self.refuse(p.span, "object method that uses this, super or arguments");
+                            continue;
+                        }
+                        let key = if p.computed {
+                            match p.key.as_expression().map(strip) {
+                                Some(Expression::StringLiteral(s)) => match s.value.as_str() {
+                                    Some(text) => py_str(text),
+                                    None => {
+                                        self.refuse(s.span, "property key with a lone surrogate");
+                                        continue;
+                                    }
+                                },
+                                Some(other) => self.expr(other).code,
+                                None => {
+                                    self.refuse(p.span, "computed property key");
+                                    continue;
+                                }
+                            }
+                        } else {
+                            match &p.key {
+                                PropertyKey::StaticIdentifier(id) => py_str(id.name.as_str()),
+                                PropertyKey::StringLiteral(s) => match s.value.as_str() {
+                                    Some(text) => py_str(text),
+                                    None => {
+                                        self.refuse(s.span, "property key with a lone surrogate");
+                                        continue;
+                                    }
+                                },
+                                PropertyKey::NumericLiteral(n)
+                                    if n.value >= 0.0
+                                        && n.value.fract() == 0.0
+                                        && n.value < 9_007_199_254_740_992.0 =>
+                                {
+                                    py_str(&format!("{}", n.value as u64))
+                                }
+                                other => {
+                                    self.refuse(other.span(), "property key");
+                                    continue;
+                                }
+                            }
+                        };
+                        let function = self.hoisted_method(f);
+                        let half = if p.kind == PropertyKind::Get {
+                            "_JsClsGet"
+                        } else {
+                            "_JsClsSet"
+                        };
+                        pairs.push(format!("({key}, {half}({}))", function.code));
+                        accessors = true;
                         continue;
                     }
                     if p.method {
@@ -13563,6 +13633,9 @@ impl<'s> Lowerer<'s> {
                     pairs.push(format!("({}, {})", py_str(&key), value.code));
                 }
             }
+        }
+        if accessors {
+            return Py::atom(format!("_js_cls_obj_build({})", pairs.join(", ")));
         }
         if promoted || proto_key {
             // No `dict_` fact: a promoted object may gain a side record, so every read of it
@@ -16825,7 +16898,11 @@ impl<'s> Lowerer<'s> {
                         };
                         return Py::atom(format!("self.{method}({})", args.join(", ")));
                     }
-                    if bag || (!declared && field) {
+                    let open = !declared
+                        && !field
+                        && bag_name_ok(method, false)
+                        && self.class_ctx.as_ref().is_some_and(|class| class.open_base);
+                    if bag || (!declared && field) || open {
                         self.spread_call = true;
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
@@ -16837,7 +16914,7 @@ impl<'s> Lowerer<'s> {
                             py_str(method),
                             py_str(&format!("this.{method}")),
                             arg_count(&c.arguments),
-                            if bag { ", getattr" } else { "" },
+                            if bag || open { ", getattr" } else { "" },
                             args.join(", ")
                         ));
                     }
@@ -20824,6 +20901,7 @@ impl<'s> Lowerer<'s> {
         };
         let assigned_here = types::assigned_this_members(self.text(c.span));
         ctx.constructor_assigned = assigned_here.contains("constructor");
+        ctx.open_base = dynamic_base.is_some();
         let own_bag: BTreeSet<String> = assigned_here
             .into_iter()
             .filter(|name| usable(name) && !(own.contains(name) && !own_methods.contains(name)))
@@ -21060,6 +21138,10 @@ impl<'s> Lowerer<'s> {
                 }
                 _ => false,
             };
+            // J105-SY3: the lines of a derived constructor's `super(...)` call (`out` indices), for the
+            // branch that takes a base constructor's returned object as `this`.
+            let mut super_lines: Option<(usize, usize)> = None;
+            let mut rebound_fields: Vec<(String, String, bool)> = Vec::new();
             let mut signature = vec!["self".to_string()];
             signature.extend(params.iter().map(|(_, py)| py.clone()));
             // Extra constructor arguments are ignored in JS. G7-1 (J95-X): a parameter spelled `_`
@@ -21083,6 +21165,7 @@ impl<'s> Lowerer<'s> {
                 ));
             } else if derived && constructor.is_none() {
                 out.push("    def __init__(self, *args):".to_string());
+                super_lines = Some((out.len(), out.len() + 1));
                 out.push(format!("        {base}.__init__(self, *args)"));
             } else if forwards {
                 out.push("    def __init__(self, *_js_args):".to_string());
@@ -21151,7 +21234,9 @@ impl<'s> Lowerer<'s> {
                     self.hoist_params(&ctor.value.params, 2, out);
                     self.block(prologue, 2, out);
                     self.super_base = Some(base.to_string());
+                    let super_at = out.len();
                     self.block(opening, 2, out);
+                    super_lines = Some((super_at, out.len()));
                     self.super_base = None;
                 }
             }
@@ -21192,6 +21277,17 @@ impl<'s> Lowerer<'s> {
                         self.refuse(init.span(), construct);
                     }
                 }
+                // J105-SY3: the field again, for a `this` a base constructor's object return made:
+                // only a public field whose initializer names no `this` and needs no lines before it.
+                rebound_fields.push((
+                    if matches!(field.key, PropertyKey::PrivateIdentifier(_)) {
+                        String::new()
+                    } else {
+                        key.clone()
+                    },
+                    value.clone(),
+                    pre.is_empty() && !mentions(&value, "self"),
+                ));
                 out.extend(pre);
                 // J105-SYX (B3): a field is [[DefineOwnProperty]]: where some class has an
                 // accessor of its name, the own dict, so no setter of the chain runs.
@@ -21207,6 +21303,44 @@ impl<'s> Lowerer<'s> {
                 }
             }
             self.block(body, 2, out);
+            // J105-SY3 (driver note after SY2X): a base constructor that returns an object makes it
+            // `this` of every class whose `super()` reaches it (`_JsClsAnswer`, raised by
+            // `_js_cls_ctor_return`): this class's fields are then defined on that object, and the
+            // object travels on to `new` (`_JsClsNew`). A field that needs `this`, a private member,
+            // or statements after `super()` would run on an object that is no instance of the class:
+            // refused at run time there (`_js_cls_rebound`), never dropped.
+            if let Some((from, to)) = super_lines
+                && derived
+                && !is_error
+                && from < to
+                && !forwards
+                && (!fields.is_empty() || !body.is_empty() || brand.is_some())
+            {
+                let simple = body.is_empty()
+                    && brand.is_none()
+                    && rebound_fields.iter().all(|(k, _, ok)| *ok && !k.is_empty());
+                let pairs = if simple {
+                    let items: Vec<String> = rebound_fields
+                        .iter()
+                        .map(|(k, v, _)| format!("({}, {v})", py_str(k)))
+                        .collect();
+                    format!(
+                        "({}{})",
+                        items.join(", "),
+                        if items.len() == 1 { "," } else { "" }
+                    )
+                } else {
+                    "None".to_string()
+                };
+                let mut wrapped = vec!["        try:".to_string()];
+                wrapped.extend(out[from..to].iter().map(|line| format!("    {line}")));
+                wrapped.push("        except _JsClsAnswer as _js_answer:".to_string());
+                wrapped.push(format!(
+                    "            _js_cls_rebound(_js_answer.value, {pairs})"
+                ));
+                wrapped.push("            raise".to_string());
+                out.splice(from..to, wrapped);
+            }
             if forwards {
                 let after = out[bind_at..].join("\n");
                 let reads: Vec<String> = params
@@ -21665,6 +21799,11 @@ impl<'s> Lowerer<'s> {
             self.refuse(span, "class member key");
             return None;
         };
+        if is_py_keyword(&name) && !name.starts_with("__") {
+            // J105-SY3 (q14): kept, spelled through `kwattr` where Python syntax cannot.
+            self.kw_members.push((name.clone(), span));
+            return Some(name);
+        }
         if is_py_keyword(&name)
             || name.starts_with("__")
             || name.to_ascii_lowercase().starts_with("_js")
@@ -22619,6 +22758,12 @@ impl<'s> Lowerer<'s> {
                         .is_some_and(|class| !class.constructor_assigned) =>
             {
                 Py::atom("type(self)")
+            }
+            Some(false)
+                if bag_name_ok(name, false)
+                    && self.class_ctx.as_ref().is_some_and(|class| class.open_base) =>
+            {
+                Py::atom(format!("_js_get(self, {})", py_str(name)))
             }
             Some(false) => {
                 let construct = format!("this.{name} for a member the class does not declare");

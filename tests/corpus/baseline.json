@@ -21,17 +21,16 @@
   "runtime": 559029,
   "shipped": 357432,
   "submodule_max": 142688,
-  "total": 1301387
+  "total": 1305798
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 177,
+   "refusal_lines": 172,
    "classes": {
     "C01": 2,
     "C02": 4,
     "C03": 1,
-    "C04": 3,
-    "C06": 19,
+    "C06": 17,
     "C07": 1,
     "C08": 6,
     "C11": 2,
@@ -43,13 +42,12 @@
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 531,
+   "refusal_lines": 526,
    "classes": {
     "C01": 351,
     "C02": 4,
     "C03": 2,
-    "C04": 3,
-    "C06": 18,
+    "C06": 16,
     "C07": 1,
     "C08": 8,
     "C09": 11,
@@ -116,8 +114,8 @@
    "files": 21,
    "loc": 17253,
    "compiles": false,
-   "as_is_refusal_lines": 16,
-   "rename_refusal_lines": 16,
+   "as_is_refusal_lines": 13,
+   "rename_refusal_lines": 13,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 66,
@@ -140,8 +138,8 @@
    "files": 212,
    "loc": 6082,
    "compiles": false,
-   "as_is_refusal_lines": 7,
-   "rename_refusal_lines": 7,
+   "as_is_refusal_lines": 5,
+   "rename_refusal_lines": 5,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 109,

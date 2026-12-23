@@ -1,0 +1,1 @@
+["never","unknown","function",["type","checks","shape","catchall"],[],{"vendor":"z","version":1},{"vendor":"other"},true]

@@ -6,7 +6,9 @@ from .runtime import (  # noqa: F401
     _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
+    _JS_FROZEN,
     _JS_UNDEFINED,
+    _js_define_field,
     _js_b_classmethod,
     _js_b_hasattr,
     _js_b_issubclass,
@@ -14,6 +16,7 @@ from .runtime import (  # noqa: F401
     _js_b_staticmethod,
     _js_get,
     _js_num_str,
+    _js_submodule,
     _js_typeof,
     _JsTypeError,
 )
@@ -25,6 +28,12 @@ __all__ = [
     "_js_cls_ctor_return",
     "_JsClsAnswer",
     "_JsClsNew",
+    "_js_cls_answers_through",
+    "_js_cls_rebound",
+    "_JsClsGet",
+    "_JsClsSet",
+    "_js_cls_obj_build",
+    "_JS_CLS_OB",
 ]
 
 
@@ -112,10 +121,11 @@ def _js_cls_ctor_return(this, value, cls=None):
     SemVer(version)` answering `version`), when `this` was made by `new` of the class `cls` itself
     (whose metaclass `_JsClsNew` answers it), it ends the constructor with `_JsClsAnswer`. For a class
     that extends `cls` it would be what that class's `super()` binds `this` to, which a Python
-    constructor cannot give: outside the subset, loudly."""
+    constructor cannot give: outside the subset, loudly. J105-SY3: a compiled class that extends `cls`
+    takes the object as its `this` too (`_js_cls_rebound`, in its constructor's `super()` branch)."""
     if value is this or value is None or _js_typeof(value) not in ("object", "function"):
         return None
-    if cls is not None and type(this) is cls:
+    if cls is not None and _js_cls_answers_through(type(this), cls):
         raise _JsClsAnswer(value)
     raise TypeError("crabpot: a constructor's return of an object other than this is outside the subset")
 
@@ -140,3 +150,105 @@ class _JsClsNew(type):
             return type.__call__(cls, *args, **kwargs)
         except _JsClsAnswer as answer:
             return answer.value
+
+
+def _js_cls_answers_through(klass, cls):
+    """J105-SY3: whether every class from `klass` up to `cls` is compiled (each has its `_js_own`):
+    each takes `cls`'s returned object in its `super()` branch. A hand-written Python subclass does
+    not, so the object stays refused for it."""
+    for each in klass.__mro__:
+        if each is cls:
+            return True
+        if "_js_own" not in each.__dict__:
+            return False
+    return False
+
+
+def _js_cls_rebound(obj, fields):
+    """J105-SY3: a derived class's fields, defined on `obj`, the object a base constructor returned,
+    which is `this` from that `super()` on (JS [[DefineOwnProperty]], in order). `fields` is `None`
+    when the class needs more of `this` than its public fields (an initializer that names `this`, a
+    private member, statements after `super()`): that would run on an object that is no instance of
+    the class, outside the subset."""
+    if fields is None:
+        raise TypeError(
+            "crabpot: a derived constructor that uses this after a base constructor returned another"
+            " object is outside the subset"
+        )
+    if type(obj) is dict:
+        for key, value in fields:
+            if id(obj) in _JS_FROZEN:
+                raise _JsTypeError(f"Cannot define property {key}, object is not extensible")
+            obj[key] = value
+        return
+    if isinstance(obj, _JS_OBJECT_CLASS) and obj._js_side is None:
+        for key, value in fields:
+            _js_define_field(obj, key, value)
+        return
+    raise TypeError(
+        "crabpot: a class field defined on an object a base constructor returned, other than a plain"
+        " object or a class instance, is outside the subset"
+    )
+
+
+class _JsClsGet:
+    """J105-SY3 (row 1): the get half of an object literal's accessor, `get k() {...}`."""
+
+    __slots__ = ("fn",)
+
+    def __init__(self, fn):
+        self.fn = fn
+
+
+class _JsClsSet:
+    """J105-SY3 (row 1): the set half of an object literal's accessor, `set k(v) {...}`."""
+
+    __slots__ = ("fn",)
+
+    def __init__(self, fn):
+        self.fn = fn
+
+
+def _js_cls_obj_build(*pairs):
+    """J105-SY3 (row 1): an object literal with an accessor: a `_JsObj`, each `(key, value)` in source
+    order defined as PropertyDefinitionEvaluation does: a data property by CreateDataPropertyOrThrow,
+    an accessor half (`_JsClsGet` / `_JsClsSet`) by DefinePropertyOrThrow of `{get | set, enumerable:
+    true, configurable: true}`, which keeps the other half of an accessor already there; a
+    `__proto__: v` sets the prototype (an object or `null`). A data property of a string key no
+    accessor holds is stored as `_js_ob_build` stores it (the define's answer, without its checks)."""
+    names = _JS_CLS_OB
+    if not names:
+        _js_submodule("_object")
+        core = _js_submodule.__globals__
+        names.extend(core[n] for n in ("_JsObDesc", "_js_ob_define", "_js_ob_key", "_js_ob_build", "_JS_OB_PROTO_KEY", "_js_ob_is_object"))
+    desc_type, define, to_key, build, proto_key, is_object = names
+    obj = build()
+    for key, value in pairs:
+        if key is proto_key:
+            if value is None or is_object(value):
+                obj._js_proto = value
+            continue
+        kind = type(value)
+        if kind is not _JsClsGet and kind is not _JsClsSet:
+            key = to_key(key)
+            side = obj._js_side
+            if type(key) is str and (side is None or key not in side.props):
+                if side is not None and key not in obj:
+                    side.order.append(key)
+                dict.__setitem__(obj, key, value)
+                continue
+        desc = desc_type()
+        if kind is _JsClsGet:
+            desc.get = value.fn
+        elif kind is _JsClsSet:
+            desc.set = value.fn
+        else:
+            desc.value = value
+            desc.writable = True
+        desc.enumerable = desc.configurable = True
+        define(obj, to_key(key), desc, True)
+    return obj
+
+
+# The `_object` names `_js_cls_obj_build` uses, read once.
+_JS_CLS_OB: list = []

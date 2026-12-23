@@ -1,5 +1,5 @@
-// J105-NGX: a class that extends one whose constructor returns an object: `super()` would bind `this` to that
-// object, which a Python constructor cannot give: stays outside the subset, loudly (J105-SY2X).
+// J105-NGX: a class that extends one whose constructor returns an object: `super()` binds `this` to that
+// object (J105-SY3: its fields are defined on it, and `new` answers it).
 class Base {
   constructor(v: object | null) {
     if (v !== null) {
