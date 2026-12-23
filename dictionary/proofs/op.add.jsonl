@@ -2,7 +2,7 @@
 {"id": "bad-text", "args": ["x", 1]}
 {"id": "null-undefined", "args": [null, {"$": "undefined"}]}
 {"id": "booleans", "args": [true, true]}
-{"id": "bigints", "args": [{"$": "bigint", "v": "7"}, {"$": "bigint", "v": "-2"}]}
+{"id": "bigints", "program": "const f = (x: any, y: any) => x + y; result = [f(7n, -2n), f(18446744073709551616n, 1n)];"}
 {"id": "mix-bigint-number", "args": [{"$": "bigint", "v": "1"}, 1]}
 {"id": "mix-number-bigint", "args": [1, {"$": "bigint", "v": "1"}]}
 {"id": "special", "program": "const f = (x: any, y: any) => x + y; const n: any = [NaN, Infinity, -0]; result = [f(n[0], 1), f(n[1], n[1]), f(n[1], 0), f(n[2], 0), f(0, n[2]), f(n[2], n[2]), f(n[2], 5), f(5, n[1])];"}

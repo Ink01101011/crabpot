@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "small", "canon": "384n"}
+{"id": "negative-left", "canon": "-40n"}
+{"id": "negative-right", "canon": "2n"}
+{"id": "zero", "canon": "0n"}
+{"id": "large", "canon": "15802468993580246899358024689920n"}
+{"id": "caught", "canon": "[48n,6n,3n]"}
+{"id": "mix", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.0", "canon": "2n"}
+{"id": "gen.arg0.1", "canon": "0n"}
+{"id": "gen.arg0.2", "canon": "-2n"}
+{"id": "gen.arg0.3", "canon": "36893488147419103232n"}
+{"id": "gen.arg1.1", "canon": "1n"}
+{"id": "gen.arg1.2", "canon": "0n"}
+{"id": "gen.arg1.3", "canon": "throw(\"RangeError\",\"Maximum BigInt size exceeded\")"}

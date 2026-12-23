@@ -818,3 +818,70 @@ fn a_bitwise_operator_is_its_row() {
         }
     }
 }
+
+/// J105-LM10: two proven BigInts are the row `op.<name>.bigint`. Where one is, the general row answers in that row's
+/// helper (the operator is the BigInt one, or its TypeError).
+#[test]
+fn an_operator_of_a_bigint_is_its_bigint_row() {
+    let big = "BigInt(3)";
+    for (op, id, _, py, _) in BITWISE {
+        let (row, from, to) = (
+            format!("{id}.bigint"),
+            format!("\"{py}\""),
+            "\"_js_loose_eq\"",
+        );
+        for (body, id) in [
+            (format!("{big} {op} {big}"), row.as_str()),
+            (format!("{big} {op} x"), id),
+            (format!("x {op} {big}"), id),
+        ] {
+            let args = body
+                .replace(big, "_JsBigInt(3)")
+                .replace(&format!(" {op} "), ", ");
+            let (code, ids) = compile(&body, &[]).unwrap();
+            assert!(
+                code.contains(&format!("return {py}({args})\n")),
+                "{body}: {code}"
+            );
+            assert!(ids.iter().any(|i| i == id), "{body}: {ids:?}");
+            let (code, _) = compile(&body, &[(&row, &from, to)]).unwrap();
+            assert!(
+                code.contains(&format!("return _js_loose_eq({args})\n")),
+                "{body}: {code}"
+            );
+            let text = refused(&body, &[refusing(&row)]);
+            assert!(
+                text.contains("unsupported the row's own words, "),
+                "{body}: {text}"
+            );
+        }
+    }
+    for (op, id, line, py) in [
+        ("+", "op.add.bigint", "_JsBigInt(3 + 3)", "_js_add"),
+        (
+            "**",
+            "op.pow.bigint",
+            "_js_pow(_JsBigInt(3), _JsBigInt(3))",
+            "_js_pow",
+        ),
+    ] {
+        row_decides(
+            &format!("{big} {op} {big}"),
+            id,
+            &format!("return {line}\n"),
+            &format!("\"{py}\""),
+            "\"_js_loose_eq\"",
+            "return _js_loose_eq(_JsBigInt(3), _JsBigInt(3))\n",
+        );
+    }
+}
+
+/// J105-LM10: a type known only as "that, unless nullish, and not nullish" is not told to the row: the general row and
+/// the text before the rows.
+#[test]
+fn a_type_known_through_nn_only_keeps_the_general_row() {
+    let operand = |v: &str| format!("(typeof {v} === \"bigint\" ? {v} : BigInt(5))");
+    let (code, ids) = compile(&format!("{} & {}", operand("x"), operand("y")), &[]).unwrap();
+    assert!(code.contains("return _js_band("), "{code}");
+    assert!(ids.iter().any(|i| i == "op.bitwise-and"), "{ids:?}");
+}

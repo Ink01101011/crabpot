@@ -922,3 +922,95 @@ node    = "26.13.0"
 proof   = "proofs/op.shift-right-zero.jsonl"
 status  = "verified"
 why     = "ToUint32 of the left, shifted right by the right's low five bits: from 0 to 2^32 - 1; NaN and the infinities as 0; a BigInt met at run time has no unsigned shift: a TypeError"
+
+# ---- + ** & | ^ << >> >>> with a proven BigInt --------------------------------------------------
+# J105-LM10 (M24). Where one operand only is proven a BigInt the general row answers, in the helper's words of
+# the BigInt row for `& | ^ << >> >>>`: the other operand is a BigInt too, or the operator throws.
+
+[[meaning]]
+id      = "op.add.bigint"
+js      = "op:+"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_add"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.add.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::add: the exact sum of the two integers at any size, with no rounding past 2^53"
+
+[[meaning]]
+id      = "op.pow.bigint"
+js      = "op:**"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_pow"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.pow.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::exponentiate: exact at any size up to V8's limit (Maximum BigInt size exceeded), a negative exponent a RangeError"
+
+[[meaning]]
+id      = "op.bitwise-and.bigint"
+js      = "op:&"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_and"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-and.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseAND: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.bitwise-or.bigint"
+js      = "op:|"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_or"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-or.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseOR: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.bitwise-xor.bigint"
+js      = "op:^"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_xor"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-xor.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseXOR: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.shift-left.bigint"
+js      = "op:<<"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_shl"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.shift-left.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::leftShift: exact, the count not taken mod 32; a negative count shifts right (rounding down)"
+
+[[meaning]]
+id      = "op.shift-right.bigint"
+js      = "op:>>"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_sar"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::signedRightShift: rounds down, the count not taken mod 32; a negative count shifts left"
+
+[[meaning]]
+id      = "op.shift-right-zero.bigint"
+js      = "op:>>>"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_ushr"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right-zero.bigint.jsonl"
+status  = "verified"
+why     = "a BigInt has no unsigned right shift: always a TypeError"

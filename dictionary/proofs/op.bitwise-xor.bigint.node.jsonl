@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "small", "canon": "9n"}
+{"id": "negative-left", "canon": "-8n"}
+{"id": "negative-right", "canon": "-6n"}
+{"id": "zero", "canon": "0n"}
+{"id": "large", "canon": "123456789012345678901234567893n"}
+{"id": "caught", "canon": "[5n,6n,3n]"}
+{"id": "mix", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.0", "canon": "0n"}
+{"id": "gen.arg0.1", "canon": "1n"}
+{"id": "gen.arg0.2", "canon": "-2n"}
+{"id": "gen.arg0.3", "canon": "18446744073709551617n"}
+{"id": "gen.arg1.1", "canon": "1n"}
+{"id": "gen.arg1.2", "canon": "-2n"}
+{"id": "gen.arg1.3", "canon": "18446744073709551617n"}

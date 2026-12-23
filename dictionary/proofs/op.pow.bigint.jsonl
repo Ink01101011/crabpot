@@ -1,0 +1,12 @@
+{"id": "small", "args": [{"$": "bigint", "v": "12"}, {"$": "bigint", "v": "5"}]}
+{"id": "negative-left", "args": [{"$": "bigint", "v": "-5"}, {"$": "bigint", "v": "3"}]}
+{"id": "negative-right", "args": [{"$": "bigint", "v": "5"}, {"$": "bigint", "v": "-1"}]}
+{"id": "zero", "args": [{"$": "bigint", "v": "0"}, {"$": "bigint", "v": "0"}]}
+{"id": "large", "args": [{"$": "bigint", "v": "123456789012345678901234567890"}, {"$": "bigint", "v": "7"}]}
+{"id": "caught", "program": "const x = 6n; const y = 3n; let r: any; try { r = x ** y; } catch (e: any) { r = [e.name, e.message]; } result = [r, x, y];"}
+{"id": "bigints", "args": [{"$": "bigint", "v": "2"}, {"$": "bigint", "v": "64"}], "note": "18446744073709551616n"}
+{"id": "bigint-negative-base", "args": [{"$": "bigint", "v": "-3"}, {"$": "bigint", "v": "3"}]}
+{"id": "bigint-negative-exponent", "args": [{"$": "bigint", "v": "2"}, {"$": "bigint", "v": "-1"}], "note": "RangeError Exponent must be positive"}
+{"id": "bigint-zero-zero", "args": [{"$": "bigint", "v": "0"}, {"$": "bigint", "v": "0"}]}
+{"id": "bigint-too-big", "args": [{"$": "bigint", "v": "3"}, {"$": "bigint", "v": "678000000"}], "note": "RangeError Maximum BigInt size exceeded, up front"}
+{"id": "mix", "args": [{"$": "bigint", "v": "1"}, 1], "guard": false}

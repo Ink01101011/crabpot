@@ -3,7 +3,7 @@
 {"id": "bad-text", "canon": "\"x1\""}
 {"id": "null-undefined", "canon": "NaN"}
 {"id": "booleans", "canon": "2"}
-{"id": "bigints", "canon": "5n"}
+{"id": "bigints", "canon": "[5n,18446744073709551617n]"}
 {"id": "mix-bigint-number", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
 {"id": "mix-number-bigint", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
 {"id": "special", "canon": "[NaN,Infinity,Infinity,0,0,-0,5,Infinity]"}

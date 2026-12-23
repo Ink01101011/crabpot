@@ -66,10 +66,6 @@
 {"id": "big-integer-power", "args": [3, 40], "note": "12157665459056929000, past 2**53"}
 {"id": "string-operands", "args": ["2", "3"], "note": "8: ToNumeric"}
 {"id": "undefined-base", "args": [{"$": "undefined"}, 2]}
-{"id": "bigints", "args": [{"$": "bigint", "v": "2"}, {"$": "bigint", "v": "64"}], "note": "18446744073709551616n"}
-{"id": "bigint-negative-base", "args": [{"$": "bigint", "v": "-3"}, {"$": "bigint", "v": "3"}]}
-{"id": "bigint-negative-exponent", "args": [{"$": "bigint", "v": "2"}, {"$": "bigint", "v": "-1"}], "note": "RangeError Exponent must be positive"}
-{"id": "bigint-zero-zero", "args": [{"$": "bigint", "v": "0"}, {"$": "bigint", "v": "0"}]}
-{"id": "bigint-too-big", "args": [{"$": "bigint", "v": "3"}, {"$": "bigint", "v": "678000000"}], "note": "RangeError Maximum BigInt size exceeded, up front"}
 {"id": "mix-bigint-number", "args": [{"$": "bigint", "v": "2"}, 1], "note": "TypeError Cannot mix BigInt and other types"}
 {"id": "mix-number-bigint", "args": [2, {"$": "bigint", "v": "1"}]}
+{"id": "bigints-at-run-time", "program": "const f = (x: any, y: any) => x ** y; result = [f(2n, 64n), f(-3n, 3n), f(0n, 0n)];"}

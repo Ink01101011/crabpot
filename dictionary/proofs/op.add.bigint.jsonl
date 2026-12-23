@@ -1,0 +1,7 @@
+{"id": "small", "args": [{"$": "bigint", "v": "2"}, {"$": "bigint", "v": "3"}]}
+{"id": "negative", "args": [{"$": "bigint", "v": "-5"}, {"$": "bigint", "v": "5"}]}
+{"id": "large", "args": [{"$": "bigint", "v": "123456789012345678901234567890"}, {"$": "bigint", "v": "1"}]}
+{"id": "past-2-53", "args": [{"$": "bigint", "v": "9007199254740992"}, {"$": "bigint", "v": "1"}]}
+{"id": "loop", "program": "let t = 0n; for (const x of [1n, 2n, 18446744073709551616n]) { t = t + x; } const u = t; t = t + 1n; result = [t, u];"}
+{"id": "converted", "program": "const x = BigInt(7); const y = BigInt(8); result = [x + y, x, y];"}
+{"id": "mix", "args": [{"$": "bigint", "v": "1"}, 1], "guard": false}

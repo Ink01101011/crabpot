@@ -52,6 +52,7 @@ impl<'s> Lowerer<'s> {
         if let Some(value) = folded {
             return value;
         }
+        // One BigInt proven, or two operands still optimistic (two proven are the row `op.pow.bigint`).
         if let Some(big) = big_bitwise("_js_pow", &left, &right) {
             return big;
         }
@@ -192,6 +193,19 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// A bitwise operator with a proven (or optimistic) BigInt operand as `row` says it: the answer of a `_js_big_*`
+    /// helper is a BigInt, `>>>`'s (which only throws) too.
+    fn write_big(&mut self, row: &'static Meaning, left: Py, right: Py, span: Span) -> Py {
+        if row.status == Status::Verified
+            && row.helper().starts_with("_js_big_")
+            && let Some(big) = big_bitwise(row.helper(), &left, &right)
+        {
+            self.warn_of(row, span);
+            return big;
+        }
+        self.write_op(row, vec![left, right], span)
+    }
+
     /// `& | ^ << >> >>>`. J105-LM10 (M24): the operator's row; the lowering folds two small literals and gives the
     /// general row's answer its facts: a number (J88-2, J89-4a), an int in Int32 range of `&`, `|` and `^`, an
     /// index of `>>>` (J103-U6, B4).
@@ -202,20 +216,23 @@ impl<'s> Lowerer<'s> {
         let sites = rows::operand_sites(&left, &right, b);
         let row = match self.pick_op_site(b.operator.as_str(), sites.into(), None, b.span) {
             rows::OpPick::None => return self.refuse_operator(b),
-            rows::OpPick::Row(row) => return self.write_op(row, vec![left, right], b.span),
+            rows::OpPick::Row(row) => return self.write_big(row, left, right, b.span),
             rows::OpPick::Base(row) => row,
         };
         let whole = matches!(row.helper(), "_js_band" | "_js_bor" | "_js_bxor");
         if !whole && !matches!(row.helper(), "_js_shl" | "_js_sar" | "_js_ushr") {
             return self.write_op(row, vec![left, right], b.span);
         }
-        // J103-U6 (B4): an operand proven a BigInt: the BigInt operator, or its TypeError. A shift does not take
-        // an optimistic operand for one (it keeps its J88-2 lowering and fact).
-        let shift = matches!(b.operator, Op::ShiftLeft | Op::ShiftRight);
-        if !(shift && (left.top || right.top))
-            && let Some(big) = big_bitwise(big_word(b.operator), &left, &right)
-        {
-            return big;
+        // J103-U6 (B4): one operand proven a BigInt: the BigInt operator, or its TypeError, so the row of two BigInts
+        // writes it. An optimistic operand is taken for one, but not by a shift (it keeps its J88-2 lowering and fact).
+        let optimistic = left.top || right.top;
+        let big = if optimistic {
+            !matches!(b.operator, Op::ShiftLeft | Op::ShiftRight)
+        } else {
+            left.is_bigint || right.is_bigint
+        };
+        if big && let Some(row) = rows::bigint_row(b.operator.as_str()) {
+            return self.write_big(row, left, right, b.span);
         }
         if let Some(folded) = fold_bits(b) {
             return folded;
@@ -1385,19 +1402,6 @@ fn fold_bits(b: &BinaryExpression<'_>) -> Option<Py> {
         pure: true,
         ..Py::atom(folded.to_string())
     })
-}
-
-/// The BigInt helper of a bitwise operator.
-fn big_word(op: BinaryOperator) -> &'static str {
-    use BinaryOperator as Op;
-    match op {
-        Op::BitwiseAnd => "_js_big_and",
-        Op::BitwiseOR => "_js_big_or",
-        Op::BitwiseXOR => "_js_big_xor",
-        Op::ShiftLeft => "_js_big_shl",
-        Op::ShiftRight => "_js_big_sar",
-        _ => "_js_big_ushr",
-    }
 }
 
 /// J103-U6 (B4): a whole numeric literal in Int32 range, which ToInt32 leaves as it is.

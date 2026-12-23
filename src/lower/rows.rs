@@ -163,6 +163,15 @@ pub(super) fn row_of<'d>(d: &'d Dictionary, op: &str, args: Vec<ArgSite>) -> Opt
     d.select(&format!("op:{op}"), &op_site(args, None))
 }
 
+/// J105-LM10: the row of `op:<op>` for two BigInts.
+pub(super) fn bigint_row(op: &str) -> Option<&'static Meaning> {
+    let big = || ArgSite {
+        values: V_BIGINT,
+        literal: None,
+    };
+    row_of(dictionary::active(), op, vec![big(), big()])
+}
+
 /// J105-LM10: the helper of the unguarded row of the phrase `js` in `d`.
 pub(super) fn general_word<'d>(d: &'d Dictionary, js: &str) -> Option<&'d str> {
     d.rows_of(js).find(|row| !row.guarded).map(Meaning::helper)
@@ -179,12 +188,21 @@ fn op_site(args: Vec<ArgSite>, right: Option<&str>) -> Site {
     }
 }
 
-/// J105-LM10 (M24): what a binary operator's site knows of its two operands.
+/// J105-LM10 (M24): what a binary operator's site knows of its two operands. A type known only through `Fact::nn` (a
+/// `const` of `string | undefined` proven defined, `typeof x === 'number' ? x : 5`) is not told to the row: the number
+/// model reads the operand's own flags, and the text is as it was before the rows.
 pub(super) fn operand_sites(left: &Py, right: &Py, b: &BinaryExpression<'_>) -> [ArgSite; 2] {
-    [
-        operand_site(left, Some(&b.left)),
-        operand_site(right, Some(&b.right)),
-    ]
+    [(left, &b.left), (right, &b.right)].map(|(py, e)| {
+        let literal = literal(e);
+        let mut values = values_of(&Fact {
+            nn: None,
+            ..py.fact()
+        });
+        if let Some((kind, _)) = &literal {
+            values &= kind.values();
+        }
+        ArgSite { values, literal }
+    })
 }
 
 /// J105-LM10: `site` where the lowering takes the operand as one of `values` though its fact says less: the

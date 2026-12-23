@@ -519,12 +519,12 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
     assert!(consulted.starts_with(&["==", "!=", "unary+", "void", "truthy", "**", "instanceof"]));
     assert_eq!(
         crabpot::Host::parse(
-            "[[meaning]]\nid = \"h.mod\"\njs = \"op:%\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
+            "[[meaning]]\nid = \"h.not\"\njs = \"op:!\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
             &base
         )
         .unwrap_err(),
         e(&format!(
-            "row h.mod: js \"op:%\": the lowering consults only the operators {}",
+            "row h.not: js \"op:!\": the lowering consults only the operators {}",
             consulted.join(" ")
         ))
     );
