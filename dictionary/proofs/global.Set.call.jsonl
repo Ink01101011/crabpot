@@ -1,0 +1,10 @@
+{"id": "no-argument", "args": []}
+{"id": "list", "args": [[]]}
+{"id": "null", "args": [null]}
+{"id": "extra", "args": [[], 1, 2]}
+{"id": "caught", "program": "let r: unknown = 'none'; try { (Set as unknown as () => unknown)(); } catch (e) { r = [(e as Error).name, (e as Error).message, e instanceof TypeError]; } result = r;"}
+{"id": "arguments-first", "program": "const log: number[] = []; const t = (n: number): number => { log.push(n); return n; }; try { (Set as unknown as (a: number, b: number) => unknown)(t(1), t(2)); } catch (e) { log.push(9); } result = log;"}
+{"id": "in-loop", "program": "let n = 0; for (const i of [1, 2, 3]) { try { (Set as unknown as (a: number) => unknown)(i); } catch (e) { n += i; } } result = n;"}
+{"id": "off-new", "program": "result = new Set().size;", "guard": false, "note": "the new form is not this row"}
+{"id": "off-spread", "program": "const a = [1]; result = (Set as unknown as (...a: number[]) => unknown)(...a);", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "const Set = (v: number) => v + 1; result = Set(1);", "guard": false, "note": "a local Set is the local function"}

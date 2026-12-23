@@ -5,5 +5,5 @@
 {"id": "in-wrapper", "program": "const hasIn = (o: any, k: string) => o != null && k in Object(o); result = [hasIn('abc', 'length'), hasIn('abc', '1'), hasIn('abc', '5'), hasIn({ a: 1 }, 'a'), hasIn([1], '0'), hasIn(null, 'a'), hasIn(1, 'toFixed'), hasIn(1, 'nope')];"}
 {"id": "tag", "program": "const ts = Object.prototype.toString; result = [ts.call(Object(1)), ts.call(Object('s')), ts.call(Object(true))];"}
 {"id": "json", "program": "result = [JSON.stringify(Object(1)), JSON.stringify(Object('s')), JSON.stringify({ w: Object(true) })];"}
-{"id": "off-spread", "program": "const a = [1]; result = typeof Object(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call"}
+{"id": "off-spread", "program": "const a = [1]; result = typeof Object(...a);", "expect": "refused", "note": "the row's site, but a spread argument is refused at compile time"}
 {"id": "off-shadowed-name", "program": "const Object = (v: number) => v + 1; result = Object(1);", "guard": false, "note": "a local Object is the local function"}

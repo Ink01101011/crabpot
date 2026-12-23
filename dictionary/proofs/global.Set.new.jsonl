@@ -1,0 +1,15 @@
+{"id": "empty", "args": []}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "items", "args": [[1, 2, 1, "1", null]]}
+{"id": "special", "args": [[{"$": "NaN"}, {"$": "NaN"}, {"$": "-0"}, 0]]}
+{"id": "string", "args": ["a😄a"]}
+{"id": "not-iterable", "args": [5]}
+{"id": "copy", "program": "const s = new Set([1]); const c = new Set(s); c.add(2); result = [s.size, c.size];"}
+{"id": "objects", "program": "const o = { n: 1 }; const s = new Set([o, o, { n: 1 }]); o.n = 2; result = [s.size, s.has(o), [...s][0].n];"}
+{"id": "loop", "program": "const all: Set<number>[] = []; for (const i of [1, 2]) { const s = new Set<number>(); s.add(i); all.push(s); } result = all.map((s) => [...s]);"}
+{"id": "spread-sort", "program": "const xs = ['b', 'a', 'b']; result = [[...new Set(xs)].sort(), [...new Set(xs)].sort((a, b) => (a < b ? 1 : -1)), xs];"}
+{"id": "map-source", "program": "result = [...new Set(new Map([['k', 1]]))];"}
+{"id": "extra-argument", "program": "result = new (Set as any)([], 1).size;", "expect": "refused", "note": "a second argument is refused at compile time"}
+{"id": "off-spread", "program": "const a: any[] = [[]]; result = new Set(...a) !== null;", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "class Own { size: number; constructor(v: number) { this.size = v; } } const mk = (Set: any): unknown => new Set(5).size; result = mk(Own);", "guard": false, "note": "a parameter named Set is the program's value"}

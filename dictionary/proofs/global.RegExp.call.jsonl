@@ -1,0 +1,13 @@
+{"id": "test", "program": "result = [RegExp('a+').test('caat'), RegExp('^b').test('ab')];"}
+{"id": "flags", "program": "const re = RegExp('A', 'gi'); result = [re.flags, re.source, 'aAa'.replace(re, 'x')];"}
+{"id": "same-object", "program": "const re = /a/g; result = [RegExp(re) === re, RegExp(re, 'i') === re, RegExp(re, 'i').flags];"}
+{"id": "fresh", "program": "result = RegExp('a') === RegExp('a');"}
+{"id": "empty", "program": "result = [RegExp('').source, String(RegExp(''))];"}
+{"id": "no-argument", "program": "result = String((RegExp as unknown as () => RegExp)());"}
+{"id": "bad-pattern", "program": "let r: unknown = 'none'; try { RegExp('('); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "bad-flag", "program": "let r: unknown = 'none'; try { RegExp('a', 'zz'); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "last-index", "program": "const re = RegExp('a', 'g'); const out: number[] = []; while (re.test('aba')) { out.push(re.lastIndex); } result = out;"}
+{"id": "loop", "program": "const out: unknown[] = []; for (const p of ['a', 'b']) { out.push(RegExp(p, 'g').test('xa')); } result = out;"}
+{"id": "off-new", "program": "result = new RegExp('a').test('a');", "guard": false, "note": "the new form is not this row"}
+{"id": "off-spread", "program": "const a: [string, string] = ['a', 'g']; result = RegExp(...a).flags;", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "const RegExp = (v: string) => v + '!'; result = RegExp('a');", "guard": false, "note": "a local RegExp is the local function"}

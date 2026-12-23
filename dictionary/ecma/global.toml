@@ -238,8 +238,8 @@ status  = "verified"
 why     = "the global object as one opaque value: === to itself, typeof 'object', passed around; reading any property or converting it is refused"
 
 # J105-VR2: the Error constructors, with and without `new`, one message argument (ToString of it; undefined is none).
-# `new Error`, `new TypeError` and `new RangeError` are the lowering's own (J86); the rows below cover their call
-# form and the other four constructors in both forms. A cause or any second argument is refused (arity).
+# `new Error`, `new TypeError` and `new RangeError` are the rows J105-LM2 added at the end of this file; the rows
+# below cover their call form and the other four constructors in both forms. A cause or any second argument is refused (arity).
 
 [[meaning]]
 id      = "global.Error.call"
@@ -1054,3 +1054,74 @@ node    = "26.13.0"
 proof   = "proofs/abortsignal.abort.jsonl"
 status  = "verified"
 why     = "AbortSignal.abort(reason): a signal aborted at once: aborted true, onabort null, reason the reason given or a new DOMException AbortError (code 20, 'This operation was aborted', instanceof Error, no own keys, tag [object DOMException]); throwIfAborted() throws the reason; a listener added later is never called"
+
+# J105-LM2 (M15): `new Error(message)`, `new TypeError(message)`, `new RangeError(message)`: the runtime's classes.
+[[meaning]]
+id      = "global.Error.new"
+js      = "Error"
+when    = { position = "new" }
+py      = "_JsError"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Error.new.jsonl"
+status  = "verified"
+why     = "new Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.TypeError.new"
+js      = "TypeError"
+when    = { position = "new" }
+py      = "_JsTypeError"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.TypeError.new.jsonl"
+status  = "verified"
+why     = "new TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+[[meaning]]
+id      = "global.RangeError.new"
+js      = "RangeError"
+when    = { position = "new" }
+py      = "_JsRangeError"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.RangeError.new.jsonl"
+status  = "verified"
+why     = "new RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+
+# J105-LM2 (M15): a second argument of `new Error(...)` (a cause) is refused.
+[[meaning]]
+id      = "global.Error.new.many"
+js      = "Error"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Error"
+
+[[meaning]]
+id      = "global.TypeError.new.many"
+js      = "TypeError"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Error"
+
+[[meaning]]
+id      = "global.RangeError.new.many"
+js      = "RangeError"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Error"
+
+# J105-LM2 (M15): `const t = new Float64Array(n)` is the lowering's own statement (`_js_f64_new`); anywhere else.
+[[meaning]]
+id      = "global.Float64Array.new"
+js      = "Float64Array"
+when    = { position = "new" }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "new Float64Array anywhere but a const's initializer"

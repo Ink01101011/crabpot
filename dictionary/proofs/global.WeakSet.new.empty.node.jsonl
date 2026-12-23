@@ -1,0 +1,10 @@
+{"node": "26.13.0", "flags": []}
+{"id": "add-has", "canon": "[true,false]"}
+{"id": "typeof", "canon": "[\"object\",false]"}
+{"id": "delete", "canon": "[true,false,false]"}
+{"id": "primitive", "canon": "[\"TypeError\",\"Invalid value used in weak set\"]"}
+{"id": "loop", "canon": "[false,true,false,true]"}
+{"id": "recursion", "canon": "[1,1]"}
+{"id": "off-iterable", "canon": "true"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "WeakSet{}"}

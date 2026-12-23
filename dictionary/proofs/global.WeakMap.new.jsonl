@@ -1,0 +1,10 @@
+{"id": "empty", "program": "const k = {}; const w = new WeakMap<object, number>(); w.set(k, 1); result = [w.get(k), w.has({}), w.get({})];"}
+{"id": "nullish", "program": "const k = {}; result = [new WeakMap(null).has(k), new WeakMap(undefined as any).has(k)];"}
+{"id": "entries", "program": "const a = {}; const b = [1]; const w = new WeakMap<object, number>([[a, 1], [b, 2], [a, 3]]); result = [w.get(a), w.get(b)];"}
+{"id": "primitive-key", "program": "let r: unknown = 'none'; try { new WeakMap([[1, 2]] as any); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "not-iterable", "program": "let r: unknown = 'none'; try { new WeakMap(5 as any); } catch (e) { r = (e as Error).name; } result = r;"}
+{"id": "fresh-in-loop", "program": "const k = {}; const out: unknown[] = []; for (const i of [1, 2]) { const w = new WeakMap<object, number>(); out.push(w.has(k)); w.set(k, i); out.push(w.get(k)); } result = out;"}
+{"id": "from-map", "program": "const k = {}; result = new WeakMap(new Map([[k, 7]])).get(k);"}
+{"id": "extra-argument", "program": "result = typeof new (WeakMap as any)([], 1);", "expect": "refused", "note": "a second argument is refused at compile time"}
+{"id": "off-spread", "program": "const a: any[] = [[]]; result = new WeakMap(...a) !== null;", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "class Own { size: number; constructor(v: number) { this.size = v; } } const mk = (WeakMap: any): unknown => new WeakMap(5).size; result = mk(Own);", "guard": false, "note": "a parameter named WeakMap is the program's value"}

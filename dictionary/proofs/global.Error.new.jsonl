@@ -1,0 +1,28 @@
+{"id": "message", "args": ["boom"]}
+{"id": "no-argument", "args": [], "note": "no message: String(e) is just the name"}
+{"id": "undefined-message", "args": [{"$": "undefined"}], "note": "undefined is no message: ''"}
+{"id": "null-message", "args": [null], "note": "ToString(null) is 'null'"}
+{"id": "number-message", "args": [42]}
+{"id": "negative-zero-message", "args": [{"$": "-0"}], "note": "ToString(-0) is '0'"}
+{"id": "nan-message", "args": [{"$": "NaN"}]}
+{"id": "boolean-message", "args": [true]}
+{"id": "empty-message", "args": [""]}
+{"id": "astral-message", "args": ["😄"]}
+{"id": "lone-surrogate-message", "args": [{"$": "units", "v": [55296]}]}
+{"id": "array-message", "args": [[1, [2, 3]]], "note": "ToString of an array joins with commas"}
+{"id": "object-message", "args": [{"a": 1}], "note": "ToString of a plain object"}
+{"id": "fields", "program": "const e = new Error('m'); result = [e.name, e.message, String(e), e instanceof Error];"}
+{"id": "fields-no-message", "program": "const e = new Error(); result = [e.name, e.message, String(e), e instanceof Error];"}
+{"id": "undefined-null-messages", "program": "result = [new Error(undefined).message, new Error(null).message, String(new Error()), String(new Error(undefined))];"}
+{"id": "thrown-and-caught", "program": "const t = (): never => { throw new Error('x'); }; try { t(); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message, String(e), e instanceof Error]; }"}
+{"id": "caught-twice-same-object", "program": "const t = (): never => { throw new Error('x'); }; let a: unknown = 0; let b: unknown = 1; try { t(); } catch (e) { a = e; try { throw e; } catch (f) { b = f; } } result = a === b;"}
+{"id": "error-is-not-a-string", "program": "const e = new Error('s'); result = [typeof e, e === e, new Error('s') === new Error('s')];", "note": "two errors are two objects"}
+{"id": "stack-read", "program": "const e = new Error('s'); result = typeof e.stack;", "expect": "refused", "note": "Node: 'string'; the stack text is the host's"}
+{"id": "cause-argument", "program": "result = new Error('s', { cause: 1 }).message;", "expect": "refused", "note": "a second argument (options) is refused by arity"}
+{"id": "message-write", "program": "const e = new Error('s'); e.message = 't'; result = String(e);"}
+{"id": "instanceof-itself-and-siblings", "program": "const e = new Error('m'); result = [e instanceof Error, e instanceof Error, e instanceof TypeError, e instanceof RangeError, e instanceof Error];"}
+{"id": "off-other-form", "program": "const e = Error('m'); result = [e.name, e.message, String(e), e instanceof Error];", "guard": false, "note": "the call form is not this row"}
+{"id": "off-spread", "program": "const a = ['m']; result = new Error(...a).message;", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "loop", "program": "const out: unknown[] = []; for (const i of [1, 2]) { const e = new Error('m' + i); out.push(e.message); } result = out;"}
+{"id": "rethrown-in-closure", "program": "const mk = (m: string) => () => { throw new Error(m); }; const fs = [mk('a'), mk('b')]; const out: string[] = []; for (const f of fs) { try { f(); } catch (e) { out.push(String(e)); } } result = out;"}
+{"id": "off-shadowed-name", "program": "const mk = (Error: any): unknown => new Error(5).v; class Own { v: number; constructor(v: number) { this.v = v; } } result = mk(Own);", "guard": false, "note": "a parameter named Error is the program's value"}

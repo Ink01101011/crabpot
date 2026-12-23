@@ -237,10 +237,11 @@ status  = "verified"
 why     = "Object.isExtensible: false for a primitive and for a frozen, sealed or non-extensible object, true otherwise."
 
 # J105-RF2 (object model 5.6, o41): `Object(value)` and `new Object(value)` are ToObject. Helpers in `_object.py`.
+# J105-LM2 (M12): `Object(...xs)` selects the call row too, and is refused as a spread argument.
 [[meaning]]
 id      = "global.Object.call"
 js      = "Object"
-when    = { position = "call", spread = false }
+when    = { position = "call" }
 py      = "_js_ob_object"
 arity   = [0, 1]
 returns = "any"

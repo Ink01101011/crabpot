@@ -1114,8 +1114,8 @@ impl<'s> Lowerer<'s> {
     /// J90-P: `lambda <a>, *_: <k(a)>`, `k(a)` lowered in a scope of the comparator's first
     /// parameter alone (as the comparator's own lowering binds it).
     /// J90-PF: the lowered `xs` of an array literal `[...new Set(xs)]` (one spread element, `Set`
-    /// the builtin, one plain argument) whose lowering `code` is exactly `[*_JsSet(<xs>)]`; None
-    /// for any other array or text.
+    /// the builtin, one plain argument) whose lowering `code` is exactly `[*_JsSet(<xs>)]` (the class
+    /// `global.Set.new` names, J105-LM2); None for any other array or text.
     pub(super) fn set_spread(&self, object: &Expression<'_>, code: &str) -> Option<String> {
         let Expression::ArrayExpression(array) = strip(object) else {
             return None;
@@ -1134,7 +1134,12 @@ impl<'s> Lowerer<'s> {
         {
             return None;
         }
-        let inner = code.strip_prefix("[*_JsSet(")?.strip_suffix(")]")?;
+        let set = self.new_row("Set", 1)?.helper();
+        let inner = code
+            .strip_prefix("[*")?
+            .strip_prefix(set)?
+            .strip_prefix('(')?
+            .strip_suffix(")]")?;
         one_expression(inner).then(|| inner.to_string())
     }
 
