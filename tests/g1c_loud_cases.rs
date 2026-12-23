@@ -177,3 +177,31 @@ fn symbol_prototype() {
         fixture!("r2_object_symbol_loud", "js"),
     ]);
 }
+
+/// Row 4: an own property of a bound function (events' `_onceWrap`: `wrapped.listener = listener` on
+/// `onceWrapper.bind(state)`). It needs the core (`_JsBound` weak-referable, and the core's [[Get]], [[Delete]],
+/// keys, for-in, `in` and `Object.assign` reading the function-property table for one): that part is G1X's, proven
+/// on a throwaway copy by `J105-G1C-scripts/core-patch/r4_bound.py`, which turns `r4_bound_expando` and
+/// `r4_bound_paths` into `agree` fixtures and adds `r4_bound_in_no_props` (`'x' in bound` with no property of its
+/// own, a catchable TypeError at 39b82ad8 where Node answers `false`: a silent answer only the core can end). Until
+/// then each stops loudly here.
+#[test]
+fn bound_function_properties() {
+    loud(&[
+        fixture!("r4_bound_expando", "js"),
+        fixture!("r4_bound_paths", "js"),
+        fixture!("r4_bound_prototype_loud", "js"),
+    ]);
+}
+
+/// Row 5: `console.warn = fn` (events' `max-listeners-warning-marks-the-list` captures the warning). Every static
+/// `console.warn(...)` compiles to the core's `_js_console_warn`, so the assignment needs the core: G1X's, proven
+/// by `J105-G1C-scripts/core-patch/r5b_console.py`, which turns `r5_console_warn_override` into an `agree`
+/// fixture. A console member the subset does not model stays loud either way.
+#[test]
+fn console_method_assignment() {
+    loud(&[
+        fixture!("r5_console_warn_override", "js"),
+        fixture!("r5_console_write_loud", "js"),
+    ]);
+}
