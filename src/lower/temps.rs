@@ -238,11 +238,16 @@ impl Lowerer<'_> {
 
     /// J105-LM5e: `e` is a name that may be bound to another value by code that runs after it is read: `then`, evaluated
     /// next, assigns it, or a nested function does (`Assume::closure_writes`), which any call or getter may run.
+    /// J105-LMX1: so may an import whose module assigns it (`live_reads`: read through that module at every read).
     pub(super) fn rebound(&self, e: &Expression<'_>, then: Option<&Expression<'_>>) -> bool {
         let Expression::Identifier(id) = strip(e) else {
             return false;
         };
-        let Some(key) = self.write_key(id.name.as_str()) else {
+        let name = id.name.as_str();
+        if self.live_reads.contains(name) && self.scope_of(name, id.span.start).is_none() {
+            return true;
+        }
+        let Some(key) = self.write_key(name) else {
             return false;
         };
         self.assume.closure_writes.contains(&key)
