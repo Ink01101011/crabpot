@@ -387,8 +387,8 @@ impl<'s> Lowerer<'s> {
 
     /// J90-P2: an expression that cannot change any array's length or run code that could: names,
     /// literals, member reads (a getter is assumed to have no effect, as the key sorts assume),
-    /// `typeof`, `!`, `-`, comparisons, arithmetic, `&&` / `||` / `??`, `?:`, and calls of
-    /// `Number.isInteger`, `Number.isNaN` and `Array.isArray` on such expressions.
+    /// `typeof`, `!`, `-`, comparisons, arithmetic, `&&` / `||` / `??`, `?:`, and the calls of the
+    /// `pure-builtins` list on such expressions.
     pub(super) fn pure_test(&self, e: &Expression<'_>) -> bool {
         match strip(e) {
             Expression::Identifier(_)
@@ -423,8 +423,8 @@ impl<'s> Lowerer<'s> {
                 let known = matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
                     if !m.optional
                         && matches!(strip(&m.object), Expression::Identifier(o)
-                            if (o.name == "Number" && matches!(m.property.name.as_str(), "isInteger" | "isNaN"))
-                                || (o.name == "Array" && m.property.name == "isArray")));
+                            if is_pure_builtin(&format!("{}.{}()", o.name, m.property.name))
+                                && !self.is_local(&o.name)));
                 known
                     && !self.is_local("Number")
                     && !self.is_local("Array")
@@ -1827,38 +1827,11 @@ pub(super) fn fn_table(o: &ObjectExpression<'_>) -> Option<HashMap<String, Strin
 
 /// J105-FM3 (FM1 spec 3.2): the callback methods whose last argument is the callback's `this`.
 pub(super) fn takes_this_arg(method: &str) -> bool {
-    matches!(
-        method,
-        "every"
-            | "filter"
-            | "find"
-            | "findIndex"
-            | "findLast"
-            | "findLastIndex"
-            | "flatMap"
-            | "forEach"
-            | "map"
-            | "some"
-    )
+    dictionary::active().is_listed(dictionary::NamesKind::ThisArgCallbacks, method)
 }
 
 /// J105-FM3: `String.prototype`'s legacy HTML methods (Annex B), which no other builtin
 /// prototype of the subset has.
 pub(super) fn is_legacy_html_method(name: &str) -> bool {
-    matches!(
-        name,
-        "anchor"
-            | "big"
-            | "blink"
-            | "bold"
-            | "fixed"
-            | "fontcolor"
-            | "fontsize"
-            | "italics"
-            | "link"
-            | "small"
-            | "strike"
-            | "sub"
-            | "sup"
-    )
+    dictionary::active().is_listed(dictionary::NamesKind::LegacyHtml, name)
 }

@@ -745,7 +745,7 @@ pub struct Lowerer<'s> {
     /// J105-CP1: the source ranges of the blocks being collected, innermost last (J105-MA2: and
     /// whether the range is a `{ ... }` block's).
     collect_ranges: Vec<(u32, u32, bool, bool)>,
-    /// J105-NGX (NGR M1): block-scoped bindings named like a global J105-NG1 mapped (`NG1_SCOPED_GLOBALS`): the
+    /// J105-NGX (NGR M1): block-scoped bindings named like a global J105-NG1 mapped (the `scoped-globals` list): the
     /// name, the source range its scope covers, the range of the Python function it is a local of, and the
     /// declaration's span. Decided at the end of the module
     /// (`block_shadow_reads`).

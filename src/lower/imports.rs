@@ -2233,6 +2233,11 @@ fn pure_class(c: &Class<'_>, b: Builtins) -> bool {
         })
 }
 
+/// A constant (`Math.PI`) or a call (`Array.isArray()`) of the `pure-builtins` list.
+pub(super) fn is_pure_builtin(name: &str) -> bool {
+    dictionary::active().is_listed(dictionary::NamesKind::PureBuiltins, name)
+}
+
 pub(super) fn pure_value(e: &Expression<'_>, b: Builtins) -> bool {
     match e {
         Expression::BooleanLiteral(_)
@@ -2247,21 +2252,14 @@ pub(super) fn pure_value(e: &Expression<'_>, b: Builtins) -> bool {
         // A non-writable, non-configurable constant of a builtin the module does not shadow (the
         // subset assigns no global, so the read answers the same at any time and cannot throw).
         Expression::StaticMemberExpression(m) => match &m.object {
-            Expression::Identifier(o) if o.name == "Number" && b.number => matches!(
-                m.property.name.as_str(),
-                "MAX_SAFE_INTEGER"
-                    | "MIN_SAFE_INTEGER"
-                    | "EPSILON"
-                    | "MAX_VALUE"
-                    | "MIN_VALUE"
-                    | "POSITIVE_INFINITY"
-                    | "NEGATIVE_INFINITY"
-                    | "NaN"
-            ),
-            Expression::Identifier(o) if o.name == "Math" && b.math => matches!(
-                m.property.name.as_str(),
-                "PI" | "E" | "LN2" | "LN10" | "LOG2E" | "LOG10E" | "SQRT1_2" | "SQRT2"
-            ),
+            Expression::Identifier(o) => {
+                let unbound = match o.name.as_str() {
+                    "Number" => b.number,
+                    "Math" => b.math,
+                    _ => false,
+                };
+                unbound && is_pure_builtin(&format!("{}.{}", o.name, m.property.name))
+            }
             _ => false,
         },
         Expression::UnaryExpression(u) => {

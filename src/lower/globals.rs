@@ -5,11 +5,13 @@ use super::*;
 /// ADLC B3 (#27), F1: a global the lowering maps to a runtime helper or a builtin form. Python has
 /// function scope, so a binding of one of these names in a nested block would leak into every
 /// use of the global after the block; such a binding is refused where it is declared.
-/// J105-NGX (NGR M1): the globals J105-NG1 made mapped (rows `global.escape`, `global.unescape`,
-/// `global.self.value`, `global.global.value`, `global.navigator.value`); a block binding of one compiled
-/// before NG1 and compiles again, unless the module names the global outside the binding's scope.
-pub(super) const NG1_SCOPED_GLOBALS: [&str; 5] =
-    ["escape", "unescape", "self", "global", "navigator"];
+/// J105-NGX (NGR M1): `name` is a global J105-NG1 made mapped (the `scoped-globals` list: rows
+/// `global.escape`, `global.unescape`, `global.self.value`, `global.global.value`,
+/// `global.navigator.value`); a block binding of one compiled before NG1 and compiles again, unless the
+/// module names the global outside the binding's scope.
+pub(super) fn is_ng1_scoped_global(name: &str) -> bool {
+    dictionary::active().is_listed(dictionary::NamesKind::ScopedGlobals, name)
+}
 
 pub(super) fn is_mapped_global(name: &str) -> bool {
     // J105-DX2: the global rows, the namespaces of the static rows and the `reserved-globals` list
@@ -77,7 +79,7 @@ fn is_stand_in(js: &str) -> bool {
 impl<'s> Lowerer<'s> {
     /// J105-SCX (MOR f13): `name` at `pos` is bound only by block declarations of the functions
     /// around it, none in reach (`scope_of`), by nothing at module level, and is no property of
-    /// Node's `globalThis` (`NODE_GLOBALS`): an unresolvable reference.
+    /// Node's `globalThis` (the `node-globals` list): an unresolvable reference.
     pub(super) fn undeclared_global(&self, name: &str, pos: u32) -> bool {
         self.is_scoped(name)
             && self.scope_of(name, pos).is_none()
@@ -85,7 +87,7 @@ impl<'s> Lowerer<'s> {
             && !self.node_imports.contains_key(name)
             && !self.catch_params.iter().any(|(n, _)| n == name)
             && !self.renames.iter().any(|(n, _)| n == name)
-            && NODE_GLOBALS.binary_search(&name).is_err()
+            && !dictionary::active().is_listed(dictionary::NamesKind::NodeGlobals, name)
     }
 
     /// A module-level name read as a value. J87: a module function read anywhere but as a direct
@@ -219,162 +221,3 @@ impl<'s> Lowerer<'s> {
         self.builtin_named(name)
     }
 }
-
-/// J105-SCX (MOR f13): every identifier-named property of `globalThis` and its prototype chain in
-/// an ES module of Node v26.13.0, sorted (recorded with `J105-SCX-scripts/harness/node_globals.mjs`).
-/// A name here is never an unresolvable reference, so `typeof` of it is not answered statically.
-const NODE_GLOBALS: &[&str] = &[
-    "AbortController",
-    "AbortSignal",
-    "AggregateError",
-    "Array",
-    "ArrayBuffer",
-    "AsyncDisposableStack",
-    "Atomics",
-    "BigInt",
-    "BigInt64Array",
-    "BigUint64Array",
-    "Blob",
-    "Boolean",
-    "BroadcastChannel",
-    "Buffer",
-    "ByteLengthQueuingStrategy",
-    "CloseEvent",
-    "CompressionStream",
-    "CountQueuingStrategy",
-    "Crypto",
-    "CryptoKey",
-    "CustomEvent",
-    "DOMException",
-    "DataView",
-    "Date",
-    "DecompressionStream",
-    "DisposableStack",
-    "Error",
-    "ErrorEvent",
-    "EvalError",
-    "Event",
-    "EventTarget",
-    "File",
-    "FinalizationRegistry",
-    "Float16Array",
-    "Float32Array",
-    "Float64Array",
-    "FormData",
-    "Function",
-    "Headers",
-    "Infinity",
-    "Int16Array",
-    "Int32Array",
-    "Int8Array",
-    "Intl",
-    "Iterator",
-    "JSON",
-    "Map",
-    "Math",
-    "MessageChannel",
-    "MessageEvent",
-    "MessagePort",
-    "NaN",
-    "Navigator",
-    "Number",
-    "Object",
-    "Performance",
-    "PerformanceEntry",
-    "PerformanceMark",
-    "PerformanceMeasure",
-    "PerformanceObserver",
-    "PerformanceObserverEntryList",
-    "PerformanceResourceTiming",
-    "Promise",
-    "Proxy",
-    "QuotaExceededError",
-    "RangeError",
-    "ReadableByteStreamController",
-    "ReadableStream",
-    "ReadableStreamBYOBReader",
-    "ReadableStreamBYOBRequest",
-    "ReadableStreamDefaultController",
-    "ReadableStreamDefaultReader",
-    "ReferenceError",
-    "Reflect",
-    "RegExp",
-    "Request",
-    "Response",
-    "Set",
-    "SharedArrayBuffer",
-    "Storage",
-    "String",
-    "SubtleCrypto",
-    "SuppressedError",
-    "Symbol",
-    "SyntaxError",
-    "Temporal",
-    "TextDecoder",
-    "TextDecoderStream",
-    "TextEncoder",
-    "TextEncoderStream",
-    "TransformStream",
-    "TransformStreamDefaultController",
-    "TypeError",
-    "URIError",
-    "URL",
-    "URLPattern",
-    "URLSearchParams",
-    "Uint16Array",
-    "Uint32Array",
-    "Uint8Array",
-    "Uint8ClampedArray",
-    "WeakMap",
-    "WeakRef",
-    "WeakSet",
-    "WebAssembly",
-    "WebSocket",
-    "WritableStream",
-    "WritableStreamDefaultController",
-    "WritableStreamDefaultWriter",
-    "__defineGetter__",
-    "__defineSetter__",
-    "__lookupGetter__",
-    "__lookupSetter__",
-    "__proto__",
-    "atob",
-    "btoa",
-    "clearImmediate",
-    "clearInterval",
-    "clearTimeout",
-    "console",
-    "constructor",
-    "crypto",
-    "decodeURI",
-    "decodeURIComponent",
-    "encodeURI",
-    "encodeURIComponent",
-    "escape",
-    "eval",
-    "fetch",
-    "global",
-    "globalThis",
-    "hasOwnProperty",
-    "isFinite",
-    "isNaN",
-    "isPrototypeOf",
-    "localStorage",
-    "navigator",
-    "parseFloat",
-    "parseInt",
-    "performance",
-    "process",
-    "propertyIsEnumerable",
-    "queueMicrotask",
-    "sessionStorage",
-    "setImmediate",
-    "setInterval",
-    "setTimeout",
-    "structuredClone",
-    "toLocaleString",
-    "toString",
-    "undefined",
-    "unescape",
-    "valueOf",
-];
