@@ -71,3 +71,9 @@ fn a_key_that_names_no_method_declares_none() {
 fn an_own_property_named_by_an_unknown_key_is_called() {
     agree("unknown_keys");
 }
+
+/// A class's `get` of a method's name, or `static get`, is read and its value called.
+#[test]
+fn a_class_accessor_of_a_methods_name_is_run() {
+    agree("accessors");
+}

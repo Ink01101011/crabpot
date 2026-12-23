@@ -335,7 +335,7 @@ impl<'s> Lowerer<'s> {
             any_object_name: false,
             key_reads: BTreeSet::new(),
             const_keys: HashMap::new(),
-            object_asks: HashSet::new(),
+            object_asks: HashMap::new(),
             viewless: Vec::new(),
             let_imports: Vec::new(),
             frozen: HashSet::new(),

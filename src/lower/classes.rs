@@ -1,5 +1,6 @@
 //! classes: declarations, members, private names, statics, the class's `this` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::object_names::Owner;
 use super::*;
 
 /// J105-CM1 (C05): whether a member the class assigns but never declares may be an attribute of
@@ -613,6 +614,9 @@ impl<'s> Lowerer<'s> {
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
+        // J105-LMF6 (M2): a call of a builtin's name an accessor declares reads it first.
+        self.note_accessors(Owner::Instance, &own_getters);
+        self.note_accessors(Owner::Class, &static_accessors);
         ctx.getters.extend(own_getters.iter().cloned());
         if is_error {
             for member in ["message", "name", "toString"] {
@@ -1676,6 +1680,21 @@ impl<'s> Lowerer<'s> {
                 info.sync_methods.contains(method) && !info.fields.contains(method)
             })
         })
+    }
+
+    /// J105-LMF6 (M2): the static member `name` that `class`, a compiled class named here, has or
+    /// inherits is an accessor.
+    pub(super) fn static_accessor(&self, class: &str, name: &str) -> bool {
+        self.ctx
+            .modules
+            .get(&self.ctx.path)
+            .and_then(|m| m.class_keys.get(class))
+            .and_then(|key| {
+                self.class_chain(key)
+                    .iter()
+                    .find_map(|k| self.ctx.class_infos.get(k)?.statics.get(name).copied())
+            })
+            .unwrap_or(false)
     }
 
     /// J105-SYX (B3): the classes on the prototype chain of `key`, itself first.

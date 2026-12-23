@@ -9,6 +9,8 @@
 //! is called through its property (`_js_call_member`), anything else takes the builtin as before. A
 //! receiver that is a name is tested where it stands (one `isinstance`); any other is bound first.
 //!
+//! A class's accessor of the name (`get m()`, `static get m()`) is asked for the same way: no helper runs it.
+//!
 //! The question is written only where a module of the compile declares the name on an object
 //! (`ModuleCtx::object_methods`), as a method a class declares is dispatched only then
 //! (`ModuleCtx::class_methods`). The lowering notes both sides, the names declared
@@ -19,7 +21,8 @@
 use oxc_ast::ast::{Argument, Expression};
 
 use super::{
-    Lowerer, Py, arg_count, callee_text, callee_text_opt, literals::is_name, py_str, strip,
+    Lowerer, Py, arg_count, callee_text, callee_text_opt, literals::is_name, object_names::Owner,
+    py_str, strip,
 };
 
 /// The longest arguments (in bytes) written in both branches of the question.
@@ -34,6 +37,27 @@ fn loses(method: &str, count: i64, (min, max): (usize, usize)) -> bool {
         "set" => count != 2,
         "has" | "delete" => !(0..=1).contains(&count),
         _ => usize::try_from(count).map_or(true, |count| !(min..=max).contains(&count)),
+    }
+}
+
+/// The test that `object` is of the kind `owner`, and so may declare `method` itself. An accessor is
+/// asked for by name: any other member of a class is the builtin helper's or `_js_dispatch`'s, and
+/// so is an accessor over a method of the name (`dispatched`: some class declares one).
+fn declares(owner: Owner, object: &str, method: &str, dispatched: bool) -> String {
+    match owner {
+        Owner::Object => format!("isinstance({object}, dict)"),
+        Owner::Instance if dispatched => format!(
+            "isinstance(getattr(type({object}), {0}, None), _js_b_property) and {0} not in _js_class_names(type({object}), \"_js_own_methods\")",
+            py_str(method)
+        ),
+        Owner::Instance => format!(
+            "isinstance(getattr(type({object}), {}, None), _js_b_property)",
+            py_str(method)
+        ),
+        Owner::Class => format!(
+            "isinstance({object}, type) and type(getattr({object}, {}, None)) is _js_static_accessor",
+            py_str(&format!("_js_s_{method}"))
+        ),
     }
 }
 
@@ -73,8 +97,7 @@ impl Lowerer<'_> {
         let function = matches!(strip(callee), Expression::StaticMemberExpression(m)
             if matches!(strip(&m.object), Expression::Identifier(id)
                 if !self.is_scoped(id.name.as_str()) && self.sigs.contains_key(id.name.as_str())));
-        if !loses(method, count, arity)
-            || function
+        if function
             || !fact.top
                 && (fact.str_
                     || fact.num
@@ -86,8 +109,12 @@ impl Lowerer<'_> {
         {
             return None;
         }
-        if !self.ctx.declares_object_name(method) {
-            self.object_asks.insert(method.to_string());
+        // An accessor is never the helper's to run; a plain object's own method is where it says so.
+        let plain = loses(method, count, arity);
+        let owners = self.ctx.owners_of(method, plain);
+        self.object_asks
+            .insert((method.to_string(), plain), owners.len());
+        if owners.is_empty() {
             return None;
         }
         // The property's value, called as JS calls it. V8 prints a receiver that is no name, member
@@ -99,20 +126,31 @@ impl Lowerer<'_> {
         let read = |object: &str| format!("_js_call_member({object}, {name}, {text}, {count})");
         let passed = args.join(", ");
         if fact.dict_ && !fact.top {
-            return Some(format!("{}({passed})", read(&receiver.code)));
+            return owners
+                .contains(&Owner::Object)
+                .then(|| format!("{}({passed})", read(&receiver.code)));
         }
+        let asks = |object: &str| {
+            let of: Vec<String> = owners
+                .iter()
+                .map(|o| declares(*o, object, method, self.class_method(method)))
+                .collect();
+            of.join(" or ")
+        };
         // The arguments stand in both branches where that is short, and nothing is made to call one.
         if is_name(&receiver.code) && passed.len() <= WRITTEN_TWICE {
             let object = &receiver.code;
             return Some(format!(
-                "({}({passed}) if isinstance({object}, dict) else {})",
+                "({}({passed}) if {} else {})",
                 read(object),
+                asks(object),
                 builtin(object, args)
             ));
         }
         Some(format!(
-            "(lambda _js_o: {} if isinstance(_js_o, dict) else lambda *_js_a: {})({})({passed})",
+            "(lambda _js_o: {} if {} else lambda *_js_a: {})({})({passed})",
             read("_js_o"),
+            asks("_js_o"),
             builtin("_js_o", &["*_js_a".to_string()]),
             receiver.code
         ))

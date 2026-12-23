@@ -18,6 +18,17 @@ use oxc_ast::ast::{
 use super::{Lowerer, ModuleCtx, is_method_row, strip};
 use crate::types::Key;
 
+/// What declares a method's name itself, so that a receiver of that kind is asked for its property.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Owner {
+    /// A plain object: its own property, a function or an accessor.
+    Object,
+    /// A class's instances: a `get` / `set` member (`Lowerer::note_accessors`).
+    Instance,
+    /// A class itself: a `static get` / `static set` member.
+    Class,
+}
+
 /// What ToPropertyKey of a key expression answers.
 #[derive(Clone, Debug)]
 pub enum KeyText {
@@ -30,18 +41,26 @@ pub enum KeyText {
 }
 
 impl ModuleCtx {
-    /// Whether an object of the compile may have its own `name`, as far as it is lowered.
-    pub fn declares_object_name(&self, name: &str) -> bool {
-        self.any_object_method || self.object_methods.contains(name)
+    /// What in the compile may declare `name` itself, as far as it is lowered; a plain object only
+    /// where `plain`.
+    pub fn owners_of(&self, name: &str, plain: bool) -> Vec<Owner> {
+        [Owner::Object, Owner::Instance, Owner::Class]
+            .into_iter()
+            .filter(|&owner| {
+                let object = owner == Owner::Object;
+                (plain || !object)
+                    && (object && self.any_object_method
+                        || self.object_methods.contains(&(owner, name.to_string())))
+            })
+            .collect()
     }
 
     /// The names an object of the module `lowered` declares. Not `settled`: a round whose facts a
     /// later one may change, so what a key's binding holds is not known yet.
     pub fn note_object_names(&mut self, lowered: &Lowerer<'_>, settled: bool) {
-        match lowered.declared_object_names(settled) {
-            Some(names) => self.object_methods.extend(names),
-            None => self.any_object_method = true,
-        }
+        let (names, any) = lowered.declared_object_names(settled);
+        self.object_methods.extend(names);
+        self.any_object_method |= any;
     }
 }
 
@@ -49,10 +68,23 @@ impl Lowerer<'_> {
     /// An object of this module has its own `name`, whatever it holds: a call of a value that is no
     /// function is Node's TypeError, never the builtin's answer.
     pub(super) fn note_object_name(&mut self, name: &str) {
-        if (is_method_row(name) || matches!(name, "call" | "apply" | "bind"))
-            && !self.object_names.contains(name)
-        {
-            self.object_names.insert(name.to_string());
+        self.note_own_name(Owner::Object, name);
+    }
+
+    fn note_own_name(&mut self, owner: Owner, name: &str) {
+        if is_method_row(name) || matches!(name, "call" | "apply" | "bind") {
+            self.object_names.insert((owner, name.to_string()));
+        }
+    }
+
+    /// A class's accessors of a builtin's name: a call of one reads it, then calls what it answers.
+    pub(super) fn note_accessors<'n>(
+        &mut self,
+        owner: Owner,
+        names: impl IntoIterator<Item = &'n String>,
+    ) {
+        for name in names {
+            self.note_own_name(owner, name);
         }
     }
 
@@ -180,13 +212,11 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Every name an object of this module declares, once the module is lowered; `None`: it writes
-    /// one through a key not known, so any name may be.
-    fn declared_object_names(&self, settled: bool) -> Option<HashSet<String>> {
-        if self.any_object_name {
-            return None;
-        }
+    /// Every name an object or a class of this module declares, once the module is lowered, and whether
+    /// an object may have any name: a key not known writes one.
+    fn declared_object_names(&self, settled: bool) -> (HashSet<(Owner, String)>, bool) {
         let mut names = self.object_names.clone();
+        let mut any = self.any_object_name;
         for read in &self.key_reads {
             let mut at = read;
             // A `const` bound to a `const`: each step is another binding.
@@ -194,15 +224,17 @@ impl Lowerer<'_> {
                 match self.const_keys.get(at) {
                     Some(KeyText::Of(next)) => at = next,
                     Some(KeyText::Text(name)) => {
-                        names.insert(name.clone());
+                        names.insert((Owner::Object, name.clone()));
                         break;
                     }
                     Some(KeyText::Never) => break,
-                    None if settled => return None,
-                    None => break,
+                    None => {
+                        any |= settled;
+                        break;
+                    }
                 }
             }
         }
-        Some(names)
+        (names, any)
     }
 }

@@ -1667,7 +1667,7 @@ pub fn compile_modules(
             .map(|(l, _, _)| {
                 l.object_asks
                     .iter()
-                    .any(|name| ctx.declares_object_name(name))
+                    .any(|((name, plain), &seen)| ctx.owners_of(name, *plain).len() > seen)
             })
             .collect();
         if late.contains(&true) {

@@ -1419,6 +1419,8 @@ pub struct ClassInfo {
     pub accessor_names: BTreeSet<String>,
     /// J105-SY2: its public getter names (`super.x` of one is Python's `super(C, self).x`).
     pub getter_names: BTreeSet<String>,
+    /// J105-LMF6: its public static members, and whether each is an accessor.
+    pub statics: BTreeMap<String, bool>,
 }
 
 /// J105-FM3: whether `text` holds `word` as a whole identifier (in a string or comment too).
@@ -1606,6 +1608,10 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                         info.nominal = true;
                     }
                     if m.r#static {
+                        if let Some(name) = signature_key(&m.key) {
+                            let method = m.kind == MethodDefinitionKind::Method;
+                            info.statics.insert(name, !method);
+                        }
                         continue;
                     }
                     let Some(name) = signature_key(&m.key) else {
@@ -1663,6 +1669,9 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                         info.nominal = true;
                     }
                     if p.r#static {
+                        if let Some(name) = signature_key(&p.key) {
+                            info.statics.insert(name, false);
+                        }
                         continue;
                     }
                     let Some(name) = signature_key(&p.key) else {
