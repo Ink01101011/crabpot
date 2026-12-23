@@ -20,6 +20,8 @@ use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed,
 
 // J105-GE1: the dictionary call sites (choosing and writing a row).
 pub(crate) mod kwattr;
+// J105-G1B (row 3): an array literal with a hole.
+mod array_holes;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
 mod fn_arguments;
 mod patterns;
@@ -13348,6 +13350,7 @@ impl<'s> Lowerer<'s> {
         let mut facts = Vec::new();
         let mut spread = false;
         let mut single_str = None;
+        let mut holes: Vec<usize> = Vec::new();
         for element in &a.elements {
             match element {
                 // J105-FM2b (FM1 spec 5.5): `[...arguments]`.
@@ -13388,8 +13391,9 @@ impl<'s> Lowerer<'s> {
                         single_str = Some(value.at(ATOM));
                     }
                 }
-                ArrayExpressionElement::Elision(e) => {
-                    self.refuse(e.span, "array hole");
+                // J105-G1B (row 3): a hole, a slot of `_js_ob_array_holes`'s holey array (below).
+                ArrayExpressionElement::Elision(_) => {
+                    holes.push(items.len());
                 }
                 other => {
                     let e = other
@@ -13401,6 +13405,9 @@ impl<'s> Lowerer<'s> {
                     items.push(value.code);
                 }
             }
+        }
+        if !holes.is_empty() {
+            return self.array_with_holes(a, &holes, items, spread);
         }
         // J87: a fresh list; without a spread, its exact length and each element's facts.
         let tuple = if spread { None } else { Some(facts) };

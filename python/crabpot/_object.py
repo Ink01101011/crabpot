@@ -74,6 +74,7 @@ from .runtime import (  # noqa: F401
     _js_b_next,
     _js_b_StopIteration,
     _js_b_tuple,
+    _js_b_bytearray,
     _js_call_loose,
     _js_call_member,
     _js_arguments_callee,
@@ -313,6 +314,8 @@ __all__ = [
     "_js_ob_get_prototype_of",
     "_js_ob_constructor_of",
     "_js_ob_chain_method",
+    # J105-G1B (row 3): a hole in an array literal.
+    "_js_ob_array_holes",
 ]
 
 
@@ -3296,3 +3299,27 @@ def _js_ob_chain_method(receiver, name, args):
         if callable(fn) and not isinstance(fn, type):
             return _js_call_this(fn, receiver, args)
     raise _js_outside(name, receiver)
+
+
+# ---------------------------------------------------------------- J105-G1B (row 3): a hole in an array literal
+# `[a, , b]` / `[, -0]`: the elision's slot is a hole, as the slot `new Array(n)` makes (`_JsHoleyArray`, ADLC B3
+# #27): it reads as `undefined`, `in` / `Object.keys` / `Object.hasOwn` leave it out, JSON writes `null`, and
+# what tells a hole from `undefined` (forEach, map, ...) stops outside the subset while a hole is left.
+
+def _js_ob_array_holes(pattern, *values):
+    """The array literal whose slots `pattern` spells (`"1"` a hole, `"0"` the next of `values`)."""
+    out = _JS_HOLEY_CLASS()
+    marks = _js_b_bytearray(len(pattern))
+    it = iter(values)
+    holes = 0
+    for k, c in enumerate(pattern):
+        if c == "1":
+            out.append(_JS_UNDEFINED)
+            marks[k] = 1
+            holes += 1
+        else:
+            out.append(next(it))
+    out._js_holes = holes
+    out._js_hole_at = marks
+    return out
+

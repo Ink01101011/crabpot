@@ -142,3 +142,27 @@ fn function_expression_arguments() {
         "function expression",
     );
 }
+
+/// Row 3: a hole in an array literal (`[, -0]`, `[1, , 3]`, `[1, ,]`) is a hole of the runtime's holey array
+/// (`_js_ob_array_holes`, the slot `new Array(n)` makes): length, `in`, `Object.keys`, `Object.hasOwn`, JSON,
+/// `join`, for-of and spread answer as Node; what tells a hole from `undefined` stops loudly; one beside a spread
+/// element is refused.
+#[test]
+fn array_literal_holes() {
+    agree(&[
+        fixture!("r3_neg_zero_hole", "ts"),
+        fixture!("r3_middle_trailing", "ts"),
+        fixture!("r3_has_own", "ts"),
+        fixture!("r3_fill_then_iterate", "ts"),
+        fixture!("r3_for_of_spread", "ts"),
+        fixture!("r3_write_index", "ts"),
+        fixture!("r3_set_from_holes", "ts"),
+        fixture!("r3_nested_holes", "ts"),
+    ]);
+    loud(&[
+        fixture!("r3_for_each_loud", "ts"),
+        fixture!("r3_map_loud", "ts"),
+        fixture!("r3_index_of_loud", "ts"),
+    ]);
+    refused(&[fixture!("r3_spread_beside_refused", "ts")], "array hole");
+}
