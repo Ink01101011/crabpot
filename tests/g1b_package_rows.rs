@@ -205,3 +205,58 @@ fn builtin_values() {
         "global Array",
     );
 }
+
+/// J105-G1X (G1R B2): a sloppy function with simple parameters has a mapped arguments object: after a write to
+/// parameter `i`, `arguments[i]` (and a spread, `slice.call`, `Array.from`, `apply` of `arguments`) reads the
+/// parameter's value while `i < arguments.length` (`src/lower/fn_arguments.rs`, `mapped_params`). The G1R
+/// reproducers e10, e15, e17, e18, e19 answered the value passed (SILENT) at 9319c5da; so did their neighbours.
+/// The arguments object read as a value in such a function is refused (it is made when the call starts).
+/// `agree` for a sloppy CommonJS fixture (`exports.probe = ...`): an ES entry module imports it and calls its
+/// `probe`, in the single-file runtime and in the shipped split layout.
+fn agree_cjs(fixtures: &[(&str, &str, &str, &str)]) {
+    for (name, ext, src, node) in fixtures {
+        let path = format!("src/{name}.{ext}");
+        let entry = format!(
+            "import m from './{name}.{ext}';\nexport function probe() {{ return m.probe(); }}\n"
+        );
+        let sources = [(path.as_str(), *src), ("src/entry.js", entry.as_str())];
+        match b3_support::try_run_entry(&format!("g1x-{name}"), &sources, "entry", "probe") {
+            Ok(got) => assert_eq!(&got, node, "{name}: crabpot is not Node"),
+            Err(stderr) => panic!("{name} raised where Node answers {node:?}:\n{stderr}"),
+        }
+        match b3_support::try_run_split(&format!("g1x-{name}"), &sources, "entry") {
+            Ok(got) => assert_eq!(&got, node, "{name} (split layout): crabpot is not Node"),
+            Err(stderr) => {
+                panic!("{name} (split layout) raised where Node answers {node:?}:\n{stderr}")
+            }
+        }
+    }
+}
+
+#[test]
+fn mapped_arguments() {
+    agree_cjs(&[
+        fixture!("g1x_arguments_param_write_sloppy_e10", "cjs"),
+        fixture!("g1x_fe_param_write_arguments_sloppy_e15", "cjs"),
+        fixture!("g1x_nfe_param_write_arguments_sloppy_e17", "cjs"),
+        fixture!("g1x_proto_method_param_write_arguments_e18", "cjs"),
+        fixture!("g1x_nfe_nested_arguments_param_write_e19", "cjs"),
+        fixture!("g1x_mapped_fewer_args_e20", "cjs"),
+        fixture!("g1x_mapped_dynamic_index_e21", "cjs"),
+        fixture!("g1x_mapped_spread_array_e22", "cjs"),
+        fixture!("g1x_mapped_slice_call_e23", "cjs"),
+        fixture!("g1x_mapped_apply_e24", "cjs"),
+        fixture!("g1x_mapped_arrow_reads_e25", "cjs"),
+        fixture!("g1x_mapped_read_before_write_e28", "cjs"),
+        fixture!("g1x_mapped_closure_writes_param_e29", "cjs"),
+        fixture!("g1x_mapped_array_from_e30", "cjs"),
+        fixture!("g1x_mapped_missing_arg_write_e32", "cjs"),
+        fixture!("g1x_mapped_string_index_e33", "cjs"),
+        fixture!("g1x_no_write_unchanged_e34", "cjs"),
+        fixture!("g1x_mapped_call_spread_plain_e35", "cjs"),
+    ]);
+    refused(
+        &[fixture!("g1x_mapped_value_refused_e26", "cjs")],
+        "the arguments object of a sloppy function that assigns a parameter (mapped arguments)",
+    );
+}

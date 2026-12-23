@@ -2604,6 +2604,18 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `Array.from(arguments)` and `Array.prototype.slice.call(arguments, ...)` (a new list); J105-FM3:
   `f.apply(t, arguments)` (a new list too). An arrow
   inside reads the same. Assigning a parameter does not change `arguments[i]` (strict).
+  J105-G1X (G1R B2): in sloppy code (a CommonJS module without `'use strict'`, outside a class) a
+  function with simple parameters (no default, pattern or rest) has a mapped arguments object:
+  while `i < arguments.length`, `arguments[i]` is parameter `i`. When the function may assign a
+  parameter (`fn_arguments::writes_any`: `p = `, a compound or logical assignment, `++` / `--`, a
+  `for (p in / of` head, a destructuring assignment), the five forms read the parameters' current
+  values (`arguments[0]` is `(p if len(_js_args) > 0 else _JS_UNDEFINED)`, any other read the
+  sequence `(*(p0, p1,)[:len(_js_args)], *_js_args[2:])`); a function that assigns none keeps the
+  `*_js_args` reads. Refused (LOUD, C06): the arguments object read as a value in such a function
+  (`the arguments object of a sloppy function that assigns a parameter (mapped arguments)`: it is
+  made when the call starts and would not follow a later write); a write through `arguments[i]`
+  stays the run-time stop `changing the arguments object is outside the subset`. Fixtures
+  `g1b/g1x_*`.
   `arguments.callee` throws V8's TypeError (`'caller', 'callee', and 'arguments' properties may
   not be accessed on strict mode functions or the arguments objects for calls to them`). J105-PM1
   / J105-PM2: every other read is the arguments object (*The prototype model* below); a read

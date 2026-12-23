@@ -1760,6 +1760,9 @@ pub struct Lowerer<'s> {
     /// J105-PM2 (object model 6.8): the function being lowered read `arguments` as a value, so it
     /// makes its arguments object once (`_js_argobj`, one object per call).
     arguments_value: bool,
+    /// J105-G1X (G1R B2): the non-arrow function being lowered has mapped arguments its body may
+    /// change through a parameter (`mapped_params`): its parameters' Python names, in order.
+    arguments_mapped: Option<Vec<String>>,
     /// J105-PM2 (NamedEvaluation): the name an anonymous class expression about to be lowered
     /// takes, set by the assignment or declaration whose right side it is.
     class_name_ctx: Option<String>,
@@ -2441,6 +2444,7 @@ impl<'s> Lowerer<'s> {
             chain_lambdas: 0,
             arguments_fn: false,
             arguments_value: false,
+            arguments_mapped: None,
             class_name_ctx: None,
 
             callback_sort: false,
@@ -5890,6 +5894,14 @@ impl<'s> Lowerer<'s> {
                 out.push(format!("        return {typed}({})", bare.join(", ")));
             }
         }
+        // J105-G1X (G1R B2): a sloppy declaration's mapped arguments.
+        let mapped = match source {
+            FnSource::Decl(f) if takes_args => {
+                self.mapped_params(f.span, &f.params, f.body.as_deref(), &names)
+            }
+            _ => None,
+        };
+        let saved_mapped = std::mem::replace(&mut self.arguments_mapped, mapped);
         self.rest_param_line(params, 1, out);
         self.param_defaults(params, &names, 1, out);
         self.hoist_params(params, 1, out);
@@ -5977,6 +5989,7 @@ impl<'s> Lowerer<'s> {
         self.yields = saved_yields;
         self.try_depth = saved_try;
         self.arguments_fn = saved_arguments;
+        self.arguments_mapped = saved_mapped;
         if std::mem::replace(&mut self.arguments_value, saved_argval) && takes_args {
             out.insert(
                 argobj_at,
@@ -6916,6 +6929,14 @@ impl<'s> Lowerer<'s> {
             // J105-PM1 (object model 6.8): any other use is the arguments object itself, an
             // unmapped array-like built from the function's `*_js_args`.
             if self.arguments_fn {
+                // J105-G1X (G1R B2): the object is made when the call starts; a mapped one would
+                // follow a later parameter write, which it would not.
+                if self.arguments_mapped.is_some() {
+                    return self.refuse(
+                        span,
+                        "the arguments object of a sloppy function that assigns a parameter (mapped arguments)",
+                    );
+                }
                 self.arguments_value = true;
                 return Py::atom("_js_argobj");
             }
@@ -12015,7 +12036,7 @@ impl<'s> Lowerer<'s> {
         if self.is_arguments(e) && self.arguments_fn {
             return Py {
                 is_list: true,
-                ..Py::atom("list(_js_args)")
+                ..Py::atom(format!("list({})", self.args_now()))
             };
         }
         self.expr(e)
@@ -12055,13 +12076,14 @@ impl<'s> Lowerer<'s> {
         if !self.arguments_fn {
             return Some(self.refuse(first.span(), "arguments read as a value"));
         }
-        let mut codes = vec!["list(_js_args)".to_string()];
+        let all = format!("list({})", self.args_now());
+        let mut codes = vec![all.clone()];
         for a in &c.arguments[1..] {
             let e = a.as_expression().expect("checked above");
             codes.push(self.expr(e).code);
         }
         let code = if from {
-            "list(_js_args)".to_string()
+            all
         } else {
             format!("_js_m_slice({})", codes.join(", "))
         };
@@ -12491,7 +12513,14 @@ impl<'s> Lowerer<'s> {
                 return self.refuse(m.object.span(), "arguments read as a value");
             }
             let key = self.expr(&m.expression);
-            return Py::atom(format!("_js_arguments_at(_js_args, {})", key.code));
+            if let Some(read) = self.mapped_index(&key.code) {
+                return Py::atom(read);
+            }
+            return Py::atom(format!(
+                "_js_arguments_at({}, {})",
+                self.args_now(),
+                key.code
+            ));
         }
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
@@ -13458,7 +13487,7 @@ impl<'s> Lowerer<'s> {
                 ArrayExpressionElement::SpreadElement(s)
                     if self.is_arguments(&s.argument) && self.arguments_fn =>
                 {
-                    items.push("*_js_args".to_string());
+                    items.push(format!("*{}", self.args_now()));
                     spread = true;
                 }
                 ArrayExpressionElement::SpreadElement(s) => {
@@ -14535,7 +14564,7 @@ impl<'s> Lowerer<'s> {
                     && self.is_arguments(&spread.argument)
                     && self.arguments_fn
                 {
-                    out.push(Py::atom("*_js_args"));
+                    out.push(Py::atom(format!("*{}", self.args_now())));
                     continue;
                 }
                 if let Argument::SpreadElement(spread) = arg
@@ -22411,10 +22440,11 @@ impl<'s> Lowerer<'s> {
         {
             let this = self.expr(this);
             return Py::atom(format!(
-                "_js_fn_apply({}, {}, {}, list(_js_args))",
+                "_js_fn_apply({}, {}, {}, list({}))",
                 receiver.code,
                 py_str(&text),
-                this.code
+                this.code,
+                self.args_now()
             ));
         }
         self.spread_call = true;
@@ -23474,6 +23504,20 @@ impl<'s> Lowerer<'s> {
         // `loose` (J88-2) arrows had it already.
         let _ = loose;
         default_all(&mut names);
+        // J105-G1X (G1R B2): a non-arrow function's own mapped arguments; an arrow reads its
+        // enclosing function's.
+        let saved_mapped = self.arguments_mapped.clone();
+        if let Some(own) = own_args {
+            let body = match &a.body {
+                ClosureBody::Block(body) => Some(*body),
+                ClosureBody::Expr(_) => None,
+            };
+            self.arguments_mapped = if own {
+                self.mapped_params(a.span, a.params, body, &names)
+            } else {
+                None
+            };
+        }
         let mut locals = self.param_locals(a.params, &names);
         if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
@@ -23617,6 +23661,7 @@ impl<'s> Lowerer<'s> {
         let params = join_params(&names);
         let takes_args = own_args == Some(true);
         self.arguments_fn = saved_arguments;
+        self.arguments_mapped = saved_mapped;
         // J105-PM2: a non-arrow function's own arguments object; an arrow's read is its
         // enclosing function's (the flag goes on up).
         let argobj =

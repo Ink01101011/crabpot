@@ -204,7 +204,7 @@ impl Lowerer<'_> {
         match c.arguments.as_slice() {
             [Argument::SpreadElement(_)] => None,
             [arg] if arg.as_expression().is_some_and(|e| self.is_arguments(e)) => {
-                Some(Py::atom("list(_js_args)"))
+                Some(Py::atom(format!("list({})", self.args_now())))
             }
             _ => None,
         }

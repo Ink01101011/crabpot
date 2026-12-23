@@ -143,6 +143,11 @@ NAMED = [
      "instanceof, extends)", r"^expression: new\.target",
      "`new.target` where FM2 does not compile it (a function's is `undefined`, a constructor's `new.target.name` "
      "is J103-U4's)"),
+    # J105-G1X (G1R B2): named from the start (no corpus line): a sloppy function's mapped arguments object.
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
+     "instanceof, extends)", r"^the arguments object of a sloppy function that assigns a parameter \(mapped arguments\)",
+     "the arguments object read as a value in a sloppy function with simple parameters that may assign one: it is "
+     "made when the call starts and would not follow the write (its five forms read the parameters)"),
     # J105-G1B (row 1): a method of `Array.prototype` the value table does not list, read as a value through
     # `Array.prototype` or a module alias of it; named from the start (no corpus line).
     ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
