@@ -21,12 +21,21 @@
 #        g8  .venv/bin/python -m pytest runtime-py/tests/test_ts2py_fresh.py -q -p no:cacheprovider (1200 s)
 #        g3self, g8self  g3 and g8 again with crabpot as the suites' OWN compiler (DIR/bin/cargo answers their
 #             `cargo run .. tools/ts2py/Cargo.toml`), so `committed/*` compares crabpot with crabpot, not with ts2py.
-#      g8 is EXPECTED to flag the new runtime (the freshness test compares the committed tree with ts2py's output);
-#      record it, do not "fix" it. Every other failure must be an answer that moved TOWARD Node, listed one by one.
+#      The plain g3/g4/g5/g8 are EXPECTED to be red (the freshness tests compare the committed tree with ts2py's output):
+#      a gate's own exit code is not the verdict, step 7 is.
 #   6. the worktree is restored and removed WITHOUT --force. If anything of ours is left behind, it stays and the script says so.
+#   7. the VERDICT (trial_verdict.py, also in DIR/gates/verdict.txt): every failing test name of every gate against
+#      bantamkit-expected.toml. It prints class / count / reason, then:
+#        UNLISTED <gate>: <name>  a failure nobody has explained: read DIR/gates/<gate>.log. Fix the compiler, or (with a
+#                                 cause, and never for a compiler defect) add exactly that name to the list.
+#        BROKEN ...               a gate gave no verdict (timeout, crash, cut log, counts that do not add up) or a
+#                                 regenerate command reported refusals.
+#        STALE <gate>: <name>     listed but no longer failing: take it off the list. It does not turn the verdict red.
 #
 # --dry-run prints the plan (every command and limit) and changes nothing. Offline: no network is used; the wheelhouse and
-# npm cache come from ~/.cache/bantamkit-offline (read-only). Exit 0 when all six gates passed, 1 otherwise, 2 on a setup error.
+# npm cache come from ~/.cache/bantamkit-offline (read-only). Exit 0 = VERDICT: GREEN (no
+# UNLISTED, no BROKEN), 1 = VERDICT: RED, 2 = setup error. RUSTUP_HOME and CARGO_HOME must be set when HOME is not
+# enough to find the toolchain (the gates run with HOME under DIR, and g3 builds with cargo).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -37,7 +46,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --crabpot) CRABPOT=$2; shift 2;; --bantamkit) CLONE=$2; shift 2;; --scratch) SCRATCH=$2; shift 2;;
     --sha) SHA=$2; shift 2;; --python) PY=$2; shift 2;; --overlay) OVERLAY=$2; shift 2;; --dry-run) DRY=1; shift;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0;; *) echo "bantamkit_trial.sh: unknown argument $1" >&2; exit 2;;
+    -h|--help) sed -n '2,/^set -u/{/^#/p;}' "$0"; exit 0;; *) echo "bantamkit_trial.sh: unknown argument $1" >&2; exit 2;;
   esac
 done
 die() { echo "bantamkit_trial.sh: $*" >&2; exit 2; }
@@ -100,6 +109,7 @@ if [ $DRY -eq 1 ]; then
   echo "  5. gates (each under timeout -k 30, PID in $PIDS, line in $G/summary.txt, sentinel $G/done):"
   for g in "${GATES[@]}"; do IFS='|' read -r n lim cmd <<<"$g"; echo "       $n  ${lim}s  $cmd"; done
   echo "  6. restore the tracked files, delete the generated sidecars, git worktree remove $WT (no --force)"
+  echo "  7. verdict: trial_verdict.py --expected bantamkit-expected.toml --gates $G (exit 0 green, 1 red)"
   exit 0
 fi
 
@@ -134,13 +144,12 @@ RC=0; while IFS= read -r line; do eval "$line" || RC=1; done < <(commands)
 if [ -n "$OVERLAY" ]; then
   git apply --check "$OVERLAY" && git apply "$OVERLAY" || die "overlay $OVERLAY does not apply"
 fi
-: > "$G/summary.txt"; FAILED=0
+: > "$G/summary.txt"
 for g in "${GATES[@]}"; do
   IFS='|' read -r n lim cmd <<<"$g"; t0=$(date +%s)
   step "gate $n"
   ( timeout -k 30 "$lim" bash -c "$cmd" ) > "$G/$n.log" 2>&1 &
   pid=$!; echo "$pid gate-$n $cmd" >> "$PIDS"; wait $pid; rc=$?
-  [ $rc -eq 0 ] || FAILED=1
   echo "$n pid=$pid rc=$rc secs=$(( $(date +%s) - t0 )) :: $(grep -E '^(PASS|FAIL)|passed|failed|^# (pass|fail)' "$G/$n.log" | tail -3 | tr '\n' ' ')" >> "$G/summary.txt"
 done
 touch "$G/done"
@@ -153,4 +162,6 @@ cd "$ROOT" || exit 2
 if [ -z "$LEFT" ] && git -C "$CLONE" worktree remove "$WT"; then echo "worktree removed (no --force)"
 else echo "worktree $WT NOT removed; left over: ${LEFT:-(git refused)}"; fi
 cat "$G/summary.txt"
-exit $FAILED
+step "verdict"
+python3 -I "$HERE/trial_verdict.py" --expected "$HERE/bantamkit-expected.toml" --gates "$G" --regen-rc "$RC" | tee "$G/verdict.txt"
+exit "${PIPESTATUS[0]}"

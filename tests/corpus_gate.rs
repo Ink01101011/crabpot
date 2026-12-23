@@ -87,6 +87,21 @@ fn member_rows_explain_each_line_and_honour_the_hash_seed() {
     assert!(log.contains("G7 seed selftest OK"), "{log}");
 }
 
+/// The trial's verdict (scripts/corpus/trial_verdict.py): an unlisted failing name is red, a listed one that no longer fails
+/// is reported stale, and a gate that gave no verdict is red.
+#[test]
+fn trial_verdict_is_red_on_an_unlisted_name_and_reports_a_stale_one() {
+    let out = Command::new(python())
+        .arg("-I")
+        .arg(root().join("scripts/corpus/trial_verdict.py"))
+        .arg("--selftest")
+        .output()
+        .expect("CRABPOT_PYTHON must name a working Python interpreter");
+    let log = text(&out);
+    assert!(out.status.success(), "{log}");
+    assert!(log.contains("trial verdict selftest OK"), "{log}");
+}
+
 /// Red proof of J105-CGR M4: the documented `run.py` command (docs/corpus/README.md) runs to completion in its default mode. The
 /// members glob once matched the G6 allow-list (not a manifest) and the run died with a traceback.
 #[test]

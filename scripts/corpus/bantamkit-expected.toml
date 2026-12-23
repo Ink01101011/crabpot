@@ -1,0 +1,248 @@
+# Expected failures of a trial run (bantamkit_trial.sh, trial_verdict.py), at the pin of members/bantamkit.toml.
+# Classes are those of job105's J105-G6C report. Names are matched exactly, per gate: no prefixes, no wildcards.
+# Add a name only with its cause explained. A crabpot defect is never listed: it stays red until it is fixed.
+# g3self and g8self are g3 and g8 run again with crabpot as the suites' own compiler.
+
+[gates]
+g3 = "node"
+g4 = "node"
+g5 = "pytest"
+g8 = "pytest"
+g3self = "node"
+g8self = "pytest"
+
+[[expected]]
+class = "A"
+owner = "job S"
+reason = "the committed file is not ts2py's bytes: the suite rebuilds ts2py and compares it with what crabpot wrote (g3self compares crabpot with crabpot)"
+gates = ["g3", "g4"]
+names = [
+    "ts2py/committed/coverage",
+    "ts2py/committed/_ts2py_runtime.py",
+    "ts2py/committed/assets.py",
+    "ts2py/committed/bashturn.py",
+    "ts2py/committed/coldindex.py",
+    "ts2py/committed/component.py",
+    "ts2py/committed/context.py",
+    "ts2py/committed/contract.py",
+    "ts2py/committed/contractdoc.py",
+    "ts2py/committed/contractrender.py",
+    "ts2py/committed/docread.py",
+    "ts2py/committed/dream.py",
+    "ts2py/committed/eventlog.py",
+    "ts2py/committed/experiment.py",
+    "ts2py/committed/factfile.py",
+    "ts2py/committed/grantconfig.py",
+    "ts2py/committed/graph.py",
+    "ts2py/committed/hookadapter.py",
+    "ts2py/committed/hooknative.py",
+    "ts2py/committed/hostinstall.py",
+    "ts2py/committed/hotindex.py",
+    "ts2py/committed/index.py",
+    "ts2py/committed/jobbudget.py",
+    "ts2py/committed/jsondepth.py",
+    "ts2py/committed/layers.py",
+    "ts2py/committed/lock.py",
+    "ts2py/committed/log.py",
+    "ts2py/committed/logsegment.py",
+    "ts2py/committed/mcpreport.py",
+    "ts2py/committed/native.py",
+    "ts2py/committed/nativefact.py",
+    "ts2py/committed/pricing.py",
+    "ts2py/committed/pyyaml.py",
+    "ts2py/committed/queries.py",
+    "ts2py/committed/recallfile.py",
+    "ts2py/committed/refs.py",
+    "ts2py/committed/replynative.py",
+    "ts2py/committed/repo.py",
+    "ts2py/committed/repomap.py",
+    "ts2py/committed/retention.py",
+    "ts2py/committed/retrieval.py",
+    "ts2py/committed/schemacheck.py",
+    "ts2py/committed/selfupdatecore.py",
+    "ts2py/committed/shiftwork.py",
+    "ts2py/committed/shiftworkcore.py",
+    "ts2py/committed/skillaudit.py",
+    "ts2py/committed/skilldraftcore.py",
+    "ts2py/committed/skillfile.py",
+    "ts2py/committed/skillhost.py",
+    "ts2py/committed/skillinstallcore.py",
+    "ts2py/committed/skilllabel.py",
+    "ts2py/committed/skillminecore.py",
+    "ts2py/committed/skillpromote.py",
+    "ts2py/committed/skillproposecore.py",
+    "ts2py/committed/skillreport.py",
+    "ts2py/committed/skills.py",
+    "ts2py/committed/statusline.py",
+    "ts2py/committed/store.py",
+    "ts2py/committed/summary.py",
+    "ts2py/committed/tiers.py",
+    "ts2py/committed/tokenledger.py",
+    "ts2py/committed/updatecheck.py",
+    "ts2py/committed/usage.py",
+    "ts2py/committed/versioncmp.py",
+    "ts2py/committed/workplan.py",
+]
+
+[[expected]]
+class = "A"
+owner = "job S"
+reason = "the committed file is not ts2py's bytes: the suite rebuilds ts2py and compares it with what crabpot wrote (g3self compares crabpot with crabpot)"
+gates = ["g5", "g8"]
+names = [
+    "runtime-py/tests/test_ts2py_fresh.py::test_every_file_in_generated_is_gated",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_runtime_is_the_one_ts2py_emits",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[_ts2py_runtime.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[assets.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[bashturn.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[coldindex.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[component.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[context.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[contract.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[contractdoc.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[contractrender.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[docread.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[dream.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[eventlog.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[experiment.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[factfile.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[grantconfig.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[graph.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[hookadapter.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[hooknative.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[hostinstall.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[hotindex.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[index.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[jobbudget.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[jsondepth.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[layers.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[lock.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[log.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[logsegment.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[mcpreport.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[native.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[nativefact.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[pricing.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[pyyaml.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[queries.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[recallfile.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[refs.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[replynative.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[repo.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[repomap.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[retention.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[retrieval.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[schemacheck.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[selfupdatecore.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[shiftwork.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[shiftworkcore.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillaudit.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skilldraftcore.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillfile.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillhost.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillinstallcore.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skilllabel.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillminecore.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillpromote.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillproposecore.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skillreport.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[skills.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[statusline.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[store.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[summary.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[tiers.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[tokenledger.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[updatecheck.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[usage.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[versioncmp.py]",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_body_is_what_ts2py_writes[workplan.py]",
+]
+
+[[expected]]
+class = "B"
+owner = "job S"
+reason = "an instructions case re-runs the pytest, ruff or conformance command of classes A, D and F in a throwaway tree"
+gates = ["g4"]
+names = [
+    "instructions/d/claude-md/02/.venv-bin-python--m-pytest-runtime-py-tests--q",
+    "instructions/d/claude-md/03/.venv-bin-ruff-check-runtime-py-tools",
+    "instructions/d/claude-md/06/node-tools-conformance-run.mjs---suite-ts2py",
+]
+
+[[expected]]
+class = "D"
+owner = "job S"
+reason = "the test file imports a ts2py internal (_JsGlobalRegExp) that crabpot does not have: a collection error, which hides its 24 tests"
+gates = ["g5"]
+needs = "has no attribute '_JsGlobalRegExp'"
+names = [
+    "ERROR runtime-py/tests/test_ts2py_python_object_guard.py",
+]
+
+[[expected]]
+class = "E"
+owner = "job S"
+reason = "the test's scan of the runtime picks up crabpot's type aliases"
+gates = ["g5"]
+names = [
+    "runtime-py/tests/test_builtin_faced_pickle.py::test_a_builtin_faced_class_pickles_as_the_builtin[generator:generator]",
+    "runtime-py/tests/test_builtin_faced_pickle.py::test_a_builtin_faced_class_pickles_as_the_builtin[method:method]",
+]
+
+[[expected]]
+class = "self-lower"
+owner = "job S"
+reason = "the suite loads the runtime as a lone file (ref/ts2py_ref.py), so _unidata.py beside it cannot be imported"
+gates = ["g3self"]
+needs = "cannot load _unidata.py beside it"
+names = [
+    "ts2py/runtime/toLowerCase agrees with node: \"ΣΟΦΟΣ ΛΟΓΟΣ.\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"Σ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"AΣB\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"Η ΟΔΟΣ ΤΟΥ ΣΟΦΟΥ ΣΑΣ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"Α\u00ADΣ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣ\u00AD\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΟΔΟΣ \u0378\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"\u0378 ΣΑ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ǅemal ΣΑΣ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"İstanbul\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"\u1C89 tje\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"\u1C89 \uA7CB \uA7CC \uA7CE \uA7D2 \uA7D4 \uA7DA \uA7DC \U00010D50 \U00010D51 \U00010D52 \U00010D53 \U00010D54 \U00010D55 \U00010D56 \U00010D57 \U00010D58 \U00010D59 \U00010D5A \U00010D5B \U00010D5C \U00010D5D �",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣ \u1C89\uA7CB\uA7CC\uA7CE\uA7D2\uA7D4\uA7DA\uA7DC\U00010D50\U00010D51\U00010D52\U00010D53\U00010D54\U00010D55\U00010D56\U00010D57\U00010D58\U00010D59\U00010D5A\U00010D5B\U00010D5C\U00010D5D\U00010D5E\U00010D5F\U00010D60\U00010D61\U00010D62\U00010D63\U00010D64\U00010D65\U00016EA0\U00016EA1",
+    "ts2py/runtime/toLowerCase agrees with node: \"AʕΣ A\u0897Σ A໎Σ A\u1ACFΣ A\u1AD0Σ A\u1AD1Σ A\u1AD2Σ A\u1AD3Σ A\u1AD4Σ A\u1AD5Σ A\u1AD6Σ A\u1AD7Σ A\u1AD8Σ A\u1AD9Σ A\u1ADAΣ",
+    "ts2py/runtime/toLowerCase agrees with node: \"AΣʕ AΣ\u0897 AΣ໎ AΣ\u1ACF AΣ\u1AD0 AΣ\u1AD1 AΣ\u1AD2 AΣ\u1AD3 AΣ\u1AD4 AΣ\u1AD5 AΣ\u1AD6 AΣ\u1AD7 AΣ\u1AD8 AΣ\u1AD9 AΣ\u1ADA",
+    "ts2py/runtime/toLowerCase agrees with node: \"ʕΣ \u0897Σ ໎Σ \u1ACFΣ \u1AD0Σ \u1AD1Σ \u1AD2Σ \u1AD3Σ \u1AD4Σ \u1AD5Σ \u1AD6Σ \u1AD7Σ \u1AD8Σ \u1AD9Σ \u1ADAΣ \u1ADBΣ \u1ADCΣ \u1ADDΣ \u1AE0Σ \u1AE1Σ",
+    "ts2py/runtime/toLowerCase agrees with node: \"Áʕ́Σ́ʕ Á\u0897́Σ́\u0897 Á໎́Σ́໎ Á\u1ACF́Σ́\u1ACF Á\u1AD0́Σ́\u1AD0 Á\u1AD1́Σ́\u1AD1 Á\u1AD2́Σ́\u1AD2 Á\u1AD3",
+    "ts2py/runtime/toLowerCase agrees with node: \"Α\u0378Σ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣ\u0378\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣ\u00AD\u0378\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ʕΣ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣʕ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣ𑜞\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΑΣ\U0001FAE9\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"\U00016EA0Σ\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΓΕΙΑ ΣΑΣ\U0001FAE9 ΚΑΙ ΕΣΥ.\"",
+    "ts2py/runtime/toLowerCase agrees with node: \"ΟΔΟΣ🫨\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"Α\u0378Σ\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ΑΣ\u0378\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ΑΣ\u00AD\u0378\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ʕΣ\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ΑΣʕ\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ΑΣ𑜞\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ΑΣ\U0001FAE9\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"\U00016EA0Σ\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ΓΕΙΑ ΣΑΣ\U0001FAE9 ΚΑΙ ΕΣΥ.\"",
+    "ts2py/runtime/toLowerCase LITERAL answers: \"ΟΔΟΣ🫨\"",
+]
+
+[[expected]]
+class = "self-files"
+owner = "job S"
+reason = "test_ts2py_fresh.py expects ts2py's file list and runtime source: crabpot writes more submodules"
+gates = ["g8self"]
+names = [
+    "runtime-py/tests/test_ts2py_fresh.py::test_every_file_in_generated_is_gated",
+    "runtime-py/tests/test_ts2py_fresh.py::test_generated_runtime_is_the_one_ts2py_emits",
+    "runtime-py/tests/test_ts2py_fresh.py::test_fresh_emit_covers_every_generated_file",
+]
