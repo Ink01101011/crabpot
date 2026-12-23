@@ -16,11 +16,13 @@ from .runtime import (  # noqa: F401
     _JS_SYM_ITERATOR,
     _JS_SYM_TO_PRIMITIVE,
     _JS_UNDEFINED,
+    _JsMap,
     _JsNullProto,
     _JsObDesc,
     _JsObProp,
     _JsObj,
     _JsProxyBase,
+    _JsSet,
     _JsSymbol,
     _JsTypeError,
     _js_builtin_prototype,
@@ -66,6 +68,7 @@ __all__ = [
     "_js_px_holder",
     "_JsPxObject",
     "_JsPxArray",
+    "_js_px_no_slots",
     "_js_px_iterate",
     "_js_px_array_steps",
     "_js_px_base",
@@ -567,10 +570,31 @@ class _JsPxArray(_JsPxObject):
     __slots__ = ()
 
 
+def _js_px_no_slots(proxy, name=None):
+    """J105-G1RT2: V8's TypeError for the Map or Set method `name` (`None`: the iterator) called on a proxy of one: a
+    proxy has no entries of its own. Nothing when a `get` trap sees the method read, or the target is another value."""
+    target = proxy
+    while isinstance(target, _JsProxyBase):
+        handler, target = target._px_parts("get")
+        if _js_px_trap(handler, "get") is not None:
+            return
+    if isinstance(target, _JsMap):
+        kind, own = "Map", ("get", "set")
+    elif isinstance(target, _JsSet):
+        kind, own = "Set", ("add",)
+        name = "values" if name == "keys" else name or "values"
+    else:
+        return
+    name = name or "entries"
+    if name in own or name in ("has", "delete", "clear", "keys", "values", "entries", "forEach"):
+        raise _JsTypeError(f"Method {kind}.prototype.{name} called on incompatible receiver #<{kind}>")
+
+
 def _js_px_iterate(proxy):
     """GetIterator of a proxy (7.4.3): its @@iterator through [[Get]]. An array target's own
     (`Array.prototype[Symbol.iterator]`) walks it as %ArrayIteratorPrototype%.next does, each step
     a [[Get]] of `length` and then of the index (J105-RFX, RFR B3); any other is outside the subset."""
+    _js_px_no_slots(proxy)
     method = proxy._px_get(_JS_SYM_ITERATOR, proxy)
     if method is not _JS_OB_BUILTIN_METHODS.get("Array.prototype[Symbol.iterator]"):
         raise TypeError("crabpot: iterating a proxy that is not an array's is outside the subset")
@@ -599,10 +623,13 @@ def _js_px_array_method(proxy, name, args):
     out); any other array method on a proxy stops loudly where it is called."""
     handler, target = proxy._px_parts("get")
     if not isinstance(_js_px_base(target), list):
+        _js_px_no_slots(proxy, name)
         # J105-G6E: the program's own `push` or `pop`, or none.
         fn = _js_get(proxy, name)
         if callable(fn) and not isinstance(fn, type):
             return _js_call_this(fn, proxy, args)
+        raise _js_outside(name, proxy)
+    if name != "push" and name != "pop":
         raise _js_outside(name, proxy)
     if _js_px_trap(handler, "get") is not None or isinstance(target, _JsProxyBase):
         raise TypeError(f"crabpot: .{name}() of a proxy with a 'get' trap is outside the subset")

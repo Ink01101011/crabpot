@@ -2061,6 +2061,16 @@ def _js_ob_reflect_get(obj=_JS_UNDEFINED, key=_JS_UNDEFINED, receiver=_JS_UNDEFI
         return _js_ob_get(obj, key, obj) if type(key) is _JsSymbol else _js_get(obj, key)
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
         return _js_ob_get(obj, key, receiver)
+    if key == "size" and isinstance(obj, (_JsMap, _JsSet)):
+        # J105-G1RT2: the getter reads the receiver's own entries, and a proxy has none.
+        kind = _js_builtin_kind(obj)
+        if _js_builtin_kind(receiver) == kind:
+            return len(receiver)
+        plain = type(receiver) is dict or getattr(receiver, "_js_proto", None) is _JS_OBJECT_PROTOTYPE
+        if not plain and not isinstance(receiver, _JsProxyBase):
+            raise TypeError(f"crabpot: the size of a {kind} read with this receiver is outside the subset")
+        name = "Object" if plain else kind
+        raise _JsTypeError(f"Method get {kind}.prototype.size called on incompatible receiver #<{name}>")
     prop = _js_ob_own(obj, key)
     if prop is not None and prop.accessor:
         return _JS_UNDEFINED if prop.get is _JS_UNDEFINED else _js_ob_call(prop.get, receiver, ())
@@ -3239,6 +3249,8 @@ def _js_ob_chain_method(receiver, name, args):
         fn = _js_get(receiver, name)
         if callable(fn) and not isinstance(fn, type):
             return _js_call_this(fn, receiver, args)
+    if isinstance(receiver, _JsProxyBase):
+        return _js_helper("_js_px_array_method")(receiver, name, args)
     raise _js_outside(name, receiver)
 
 

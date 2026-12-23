@@ -52,3 +52,9 @@ fn a_proxy_is_an_instance_of_its_targets_class() {
         fixture!("r1_trap"),
     ]);
 }
+
+/// `.size` and the methods of a Map or Set called on a proxy of one: Node's TypeError.
+#[test]
+fn a_proxy_has_no_entries_of_its_own() {
+    agree(&[fixture!("r2_size"), fixture!("r2_methods")]);
+}
