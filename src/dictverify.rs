@@ -851,7 +851,8 @@ fn proven_form(text: &str) -> String {
 }
 
 /// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
-/// values, the others stay at the first value of their type. No randomness; at most 64.
+/// values, the others stay at the first value of their type. No randomness; at most 64. J105-LM2b: every
+/// required argument varies (a fourth one too), an optional one up to the third.
 fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Case>, String> {
     if row.status != Status::Verified || row.js == Js::Op("delete".to_string()) {
         return Ok(Vec::new());
@@ -861,8 +862,8 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
         Some(_) => (1, 1),
         None => row.min_max(),
     };
-    // The positions that vary: all of them up to the row's maximum (at most 3).
-    let positions = if max == usize::MAX { min.max(2) } else { max }.min(3);
+    // The positions that vary: the row's required ones, and up to 3 of all it takes.
+    let positions = if max == usize::MAX { 2 } else { max }.min(3).max(min);
     // J105-GEX (GER B1): where a type key reads a value, it is written in a form the compiler
     // proves (a row without one keeps its cases as they were).
     let typed_values = |classes: u16| -> Vec<String> {
@@ -2808,6 +2809,29 @@ mod tests {
             None
         );
         assert!(check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1500]", 2, 1000.0).is_some());
+    }
+
+    /// J105-LM2b: a row of 4 or more required arguments has its generated cases (they panicked: J105-LM9), each of
+    /// all the arguments, and each argument varies.
+    #[test]
+    fn a_row_of_five_required_arguments_has_generated_cases() {
+        let text = "[[meaning]]\nid = \"t.five\"\njs = \"T.five\"\nwhen = { args = [\"boolean\", \"int\", \"any\", \"string\"] }\npy = \"_js_strict_eq\"\narity = [5, 6]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n";
+        let d = dictionary::load(&[("t.toml", text)], crate::runtime_single()).unwrap();
+        let cases = generate(&d.meanings[0], &d).unwrap();
+        let text_of = |id: &str| {
+            let case = cases.iter().find(|c| c.id == id);
+            match &case.unwrap_or_else(|| panic!("no {id}")).body {
+                Body::Expr(e) => e.clone(),
+                Body::Program(p) => p.clone(),
+            }
+        };
+        assert_eq!(text_of("gen.arg0.0"), "T.five(true, 1, 1, \"abc\", 1)");
+        assert_eq!(text_of("gen.arg0.1"), "T.five(false, 1, 1, \"abc\", 1)");
+        assert_eq!(text_of("gen.arg1.2"), "T.five(true, -1, 1, \"abc\", 1)");
+        assert_eq!(text_of("gen.arg3.1"), "T.five(true, 1, 1, \"\", 1)");
+        assert_eq!(text_of("gen.arg4.1"), "T.five(true, 1, 1, \"abc\", 0)");
+        assert!(cases.iter().all(|c| !c.id.starts_with("gen.arg5.")));
+        assert!(cases.len() <= MAX_CASES);
     }
 
     /// J105-LM2b: which rows, chosen at a generated case, answer it in the place of the tested one.

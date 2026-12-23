@@ -682,7 +682,8 @@ Example (`proofs/math.round.jsonl`, abridged):
 For every verified row the generator adds cases from the declared types (the `when.receiver` /
 `when.args` types; for an unguarded argument, `any`; for a method row's receiver, each type in
 `protos`, else `any`). One argument varies at a time over its hard values, the others held at an ordinary
-value of their type (the first entry below); the order is fixed (no randomness); at most 64 generated
+value of their type (the first entry below); every required argument varies, an optional one up to the
+third (J105-LM2b); the order is fixed (no randomness); at most 64 generated
 cases per row (ESTIMATE: enough for every list below with one varying argument).
 
 | Declared type | Hard values (always included) |
