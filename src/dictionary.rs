@@ -28,23 +28,72 @@ const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
 /// The operators an `emit = "binop"` row may write (spec 2.3).
 const BINOPS: &[&str] = &["==", "!=", "<", "<=", ">", ">=", "+", "-", "*"];
 
-/// J105-OP1: the operators the lowering consults (`op:<operator>`, spec 2.2) and how many operands
-/// each takes. `unary+` is the prefix `+x` (spec 3: a unary operator's operand is `args[0]`),
-/// `truthy` is ToBoolean wherever a value is tested (`if`, `!`, `?:`, a loop's test).
-pub const OPERATORS: &[(&str, usize)] = &[
-    ("==", 2),
-    ("!=", 2),
-    ("unary+", 1),
-    ("void", 1),
-    ("truthy", 1),
+/// J105-OP1: the operators an `op:<operator>` row may name (spec 2.2), how many operands each takes,
+/// and whether the lowering consults its rows. `unary+` is the prefix `+x` (spec 3: a unary
+/// operator's operand is `args[0]`), `truthy` is ToBoolean wherever a value is tested (`if`, `!`,
+/// `?:`, a loop's test). J105-LM0c (O): an operator not consulted yet has no site that asks
+/// `pick_op`; the unit that adds one (LM5, LM10) sets its flag.
+pub const OPERATORS: &[(&str, usize, bool)] = &[
+    ("==", 2, true),
+    ("!=", 2, true),
+    ("unary+", 1, true),
+    ("void", 1, true),
+    ("truthy", 1, true),
     // J105-BIX: `**` (row `op.pow`).
-    ("**", 2),
+    ("**", 2, true),
+    ("instanceof", 2, false),
+    ("===", 2, false),
+    ("!==", 2, false),
+    ("??", 2, false),
+    ("&&", 2, false),
+    ("||", 2, false),
+    ("typeof", 1, false),
+    ("delete", 1, false),
+    ("unary-", 1, false),
+    ("~", 1, false),
+    ("!", 1, false),
+    ("<", 2, false),
+    ("<=", 2, false),
+    (">", 2, false),
+    (">=", 2, false),
+    ("+", 2, false),
+    ("-", 2, false),
+    ("*", 2, false),
+    ("/", 2, false),
+    ("%", 2, false),
+    ("&", 2, false),
+    ("|", 2, false),
+    ("^", 2, false),
+    ("<<", 2, false),
+    (">>", 2, false),
+    (">>>", 2, false),
 ];
 
-/// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one the lowering
-/// does not consult.
+/// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one no row may
+/// name.
 pub fn operands_of(op: &str) -> Option<usize> {
-    OPERATORS.iter().find(|(o, _)| *o == op).map(|(_, n)| *n)
+    OPERATORS
+        .iter()
+        .find(|(o, _, _)| *o == op)
+        .map(|(_, n, _)| *n)
+}
+
+/// J105-LM0c (O): the lowering asks for the rows of the operator `op` (without `op:`).
+pub fn consulted(op: &str) -> bool {
+    OPERATORS.iter().any(|(o, _, asked)| *o == op && *asked)
+}
+
+/// J105-OP1: a row of an operator the lowering does not consult would load and be ignored.
+fn not_consulted(js: &str) -> String {
+    let known: Vec<&str> = OPERATORS
+        .iter()
+        .filter(|(_, _, asked)| *asked)
+        .map(|(o, _, _)| *o)
+        .collect();
+    format!(
+        "js {js:?}: the lowering consults only the operators {}",
+        known.join(" ")
+    )
 }
 
 /// The prototypes a `builtin-methods` list may name (spec 2.6).
@@ -406,6 +455,11 @@ struct RawWhen {
     literal: Option<Vec<RawLiteral>>,
     position: Option<Position>,
     spread: Option<bool>,
+    /// J105-LM0c (O): `op:` rows only: the left operand's type (a binary operator), the operand's
+    /// (a unary one), and the global `x instanceof <right>` names.
+    left: Option<Type>,
+    operand: Option<Type>,
+    right: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -522,6 +576,8 @@ pub struct Guard {
     position: Option<Position>,
     /// `spread = false`.
     no_spread: bool,
+    /// J105-LM0c (O): the global the right operand of `op:instanceof` names (`when.right`).
+    right: Option<String>,
     /// J105-GE1: the guard has a `receiver` or `args` key, so it reads type facts the lowering knows
     /// only once the receiver and the arguments are lowered.
     typed: bool,
@@ -916,13 +972,8 @@ fn parse_js(js: &str) -> Result<Js, String> {
         if op.is_empty() || op.chars().any(char::is_whitespace) {
             return Err(format!("js {js:?}: an op: row names one operator"));
         }
-        // J105-OP1: a row of an operator the lowering does not consult would load and be ignored.
         if operands_of(op).is_none() {
-            let known: Vec<&str> = OPERATORS.iter().map(|(o, _)| *o).collect();
-            return Err(format!(
-                "js {js:?}: the lowering consults only the operators {}",
-                known.join(" ")
-            ));
+            return Err(not_consulted(js));
         }
         return Ok(Js::Op(op.to_string()));
     }
@@ -985,6 +1036,7 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         arity: (0, usize::MAX),
         position: (!op).then_some(Position::Call),
         no_spread: false,
+        right: None,
         typed: false,
         shown: "when = {}".to_string(),
     };
@@ -1015,6 +1067,39 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         }
         let names: Vec<String> = args.iter().map(|t| format!("{:?}", t.name())).collect();
         shown.push(format!("args = [{}]", names.join(", ")));
+    }
+    // J105-LM0c (O): `left` and `operand` say `args[0]`'s type by the operand's name.
+    let operands = match js {
+        Js::Op(o) => operands_of(o).unwrap_or(0),
+        _ => 0,
+    };
+    for (key, count, t) in [("left", 2, raw.left), ("operand", 1, raw.operand)] {
+        let Some(t) = t else {
+            continue;
+        };
+        if operands != count {
+            let kind = if count == 2 { "binary" } else { "unary" };
+            return Err(format!("when.{key} is for rows of a {kind} operator only"));
+        }
+        if raw.args.is_some() {
+            return Err(format!("when.{key} and when.args both name args[0]"));
+        }
+        guard.typed = true;
+        guard.args.entry(0).or_insert((V_ALL, None)).0 &= t.values();
+        shown.push(format!("{key} = {:?}", t.name()));
+    }
+    if let Some(right) = &raw.right {
+        if *js != Js::Op("instanceof".to_string()) {
+            return Err("when.right is for op:instanceof rows only".to_string());
+        }
+        if !is_ident(right) {
+            return Err(format!("when.right {right:?} is not the name of a global"));
+        }
+        if raw.args.as_ref().is_some_and(|a| a.len() > 1) {
+            return Err("when.right and when.args both name the right operand".to_string());
+        }
+        guard.right = Some(right.clone());
+        shown.push(format!("right = {right:?}"));
     }
     if let Some(arity) = &raw.arity {
         guard.arity = parse_arity("when.arity", arity)?;
@@ -1087,6 +1172,9 @@ impl Guard {
         if self.receiver & !other.receiver != 0 {
             return false;
         }
+        if other.right.is_some() && self.right != other.right {
+            return false;
+        }
         for (i, (theirs, their_lit)) in &other.args {
             let (mine, my_lit) = self.args.get(i).cloned().unwrap_or((V_ALL, None));
             if mine & !theirs != 0 {
@@ -1114,6 +1202,9 @@ impl Guard {
     /// Some site satisfies both guards (spec 4.3 overlap).
     fn overlaps(&self, other: &Guard) -> bool {
         if self.receiver & other.receiver == 0 {
+            return false;
+        }
+        if self.right.is_some() && other.right.is_some() && self.right != other.right {
             return false;
         }
         for (i, (mine, my_lit)) in &self.args {
@@ -1155,6 +1246,11 @@ impl Guard {
         self.position
     }
 
+    /// J105-LM0c (O): the global `when.right` names.
+    pub fn right(&self) -> Option<&str> {
+        self.right.as_deref()
+    }
+
     /// J105-GE1: the literal (kind, value) argument `i` is guarded to be, if any.
     pub fn literal(&self, i: usize) -> Option<&(LitKind, Option<LitValue>)> {
         self.args.get(&i).and_then(|a| a.1.as_ref())
@@ -1171,6 +1267,9 @@ impl Guard {
             (Some(want), got) => want == got,
         };
         if !position || site.receiver & !self.receiver != 0 {
+            return false;
+        }
+        if self.right.is_some() && self.right != site.right {
             return false;
         }
         if site.spread && (self.no_spread || self.arity != (0, usize::MAX)) {
@@ -1225,6 +1324,9 @@ pub struct Site {
     pub receiver: u16,
     pub args: Vec<ArgSite>,
     pub spread: bool,
+    /// J105-LM0c (O): the unshadowed global the right operand of `instanceof` names; `None` for any
+    /// other operand, and at any other site.
+    pub right: Option<String>,
 }
 
 /// The layer a row is read in (spec 4.1): `override` is a host row's key only.
@@ -1254,6 +1356,14 @@ fn check_meaning(
         return Err(row("id must match [A-Za-z0-9][A-Za-z0-9_.:-]*".to_string()));
     }
     let js = parse_js_in(&raw.js, file).map_err(row)?;
+    // J105-LM0c (O): a core row of an operator without a site yet fails `dict verify` (no case
+    // selects it); a host's `refuse` row needs no proof, so it would be ignored in silence.
+    if let Js::Op(o) = &js
+        && layer == Layer::Host
+        && !consulted(o)
+    {
+        return Err(row(not_consulted(&raw.js)));
+    }
     let guard = parse_guard(raw.when.as_ref(), &js).map_err(row)?;
     let op = matches!(js, Js::Op(_));
     let arity = match (&raw.arity, op) {
@@ -2061,6 +2171,7 @@ mod tests {
             receiver,
             args,
             spread: false,
+            right: None,
         }
     }
 
@@ -2263,7 +2374,7 @@ mod tests {
     bad!(
         unknown_guard_key,
         "guard-expression.toml",
-        "crabpot: dictionary: guard-expression.toml: row math.round: unknown field `version`, expected one of `receiver`, `args`, `arity`, `literal`, `position`, `spread` in `when`"
+        "crabpot: dictionary: guard-expression.toml: row math.round: unknown field `version`, expected one of `receiver`, `args`, `arity`, `literal`, `position`, `spread`, `left`, `operand`, `right` in `when`"
     );
     bad!(
         unknown_type,

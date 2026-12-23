@@ -533,7 +533,14 @@ fn call_expr(row: &Meaning, receiver: Option<&str>, args: &[String]) -> Result<S
         Js::Static(ns, m) => Ok(format!("{ns}.{m}({list})")),
         // J105-MO1: a `node:` row's export is bound by its import (`node_header`).
         Js::Global(g) | Js::Node(_, g) => Ok(format!("{g}({list})")),
-        Js::Op(op) => op_expr(op, args),
+        // J105-LM0c (O): a `when.right` row's case has the left operand only.
+        Js::Op(op) => match row.guard.right() {
+            Some(right) if args.len() == 1 => op_expr(op, &[args[0].clone(), right.to_string()]),
+            Some(right) => Err(format!(
+                "an op:{op} case of a when.right row has the left operand only in `args` (the right one is {right})"
+            )),
+            None => op_expr(op, args),
+        },
     }
 }
 
@@ -547,11 +554,18 @@ fn op_expr(op: &str, args: &[String]) -> Result<String, String> {
             args.len()
         ));
     }
-    Ok(match op {
-        "==" | "!=" | "**" => format!("({}) {op} ({})", args[0], args[1]),
-        "unary+" => format!("+({})", args[0]),
-        "void" => format!("void ({})", args[0]),
-        _ => format!("(({}) ? true : false)", args[0]),
+    // J105-LM0c (O): `delete` acts on a reference, which no operand value is (`delete (undefined)` is
+    // a SyntaxError in a module and would take every other case with it).
+    if op == "delete" {
+        return Err("an op:delete case is a `program` (its operand is a reference)".to_string());
+    }
+    Ok(match (op, args) {
+        ("truthy", [x]) => format!("(({x}) ? true : false)"),
+        ("unary+", [x]) => format!("+({x})"),
+        ("unary-", [x]) => format!("-({x})"),
+        (_, [x]) => format!("{op} ({x})"),
+        (_, [left, right]) => format!("({left}) {op} ({right})"),
+        _ => return Err(format!("op:{op} takes one or two operands")),
     })
 }
 
@@ -832,10 +846,14 @@ fn proven_form(text: &str) -> String {
 /// The generated cases of a row: one argument (or the receiver) varies at a time over its hard
 /// values, the others stay at the first value of their type. No randomness; at most 64.
 fn generate(row: &Meaning) -> Result<Vec<Case>, String> {
-    if row.status != Status::Verified {
+    if row.status != Status::Verified || row.js == Js::Op("delete".to_string()) {
         return Ok(Vec::new());
     }
-    let (min, max) = row.min_max();
+    // J105-LM0c (O): `when.right` writes the right operand of every case; the left one varies.
+    let (min, max) = match row.guard.right() {
+        Some(_) => (1, 1),
+        None => row.min_max(),
+    };
     // The positions that vary: all of them up to the row's maximum (at most 3).
     let positions = if max == usize::MAX { min.max(2) } else { max }.min(3);
     // J105-GEX (GER B1): where a type key reads a value, it is written in a form the compiler

@@ -94,7 +94,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `Ns.name` | `Math.round` | A member of a builtin namespace global, called (`Ns` not shadowed by a local, as today). |
 | `Ns.a.b` | `Object.prototype.toString` | J105-LM0b (2.7, D): a dotted path of three names from a global, called or read. Four names or more is a load error. |
 | `name` | `parseFloat`, `Function` | A global, called, constructed (`position = "new"`) or read (`position = "value"`). |
-| `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; any other operator is a load error. |
+| `op:<operator>` | `op:==`, `op:unary+`, `op:truthy` | An operator meaning (job OP). Operands are `args[0]` (left) and `args[1]` (right). J105-OP1: the operators the lowering consults are `==`, `!=`, `unary+` (prefix `+x`), `void` and `truthy` (ToBoolean of a tested value), section 5.4e; J105-LM0c adds the operators of 2.7 O. Any other operator is a load error. |
 | `node:<module>.<name>` | `node:crypto.createHash` | J105-MO1 (C02): the export `name` of the Node builtin module `node:<module>`, called through its import's local binding (`import { name as n } from 'node:<module>'`; `n(...)`). It loads from the core row group `node/<module>.toml` only (the loader checks the module against the file); in any other file, and in a host file, it is a load error as before. An import of `node:<module>` with no adapter binds each export that has a row; an export with no row keeps the refusal `import of <name> from node:<module>: no compiled module and no declared adapter`, a call no row's guard holds is `import of <name> from node:<module> (no dictionary row's guard holds here)`, and a read as a value with no `position = "value"` row is refused. A host `[[adapter]]` of the same export wins (it is the host's own module). `dict verify` writes the import first in the cases' module. The core's first `node/` group is `node/crypto.toml` (J105-G1B: `node.crypto.createHash`); the seam's test also loads `tests/fixtures/dictionary/node/buffer.toml`. |
 | `npm:<package>/<export>` | `npm:ms/default` | Reserved for the community layer after 0.2.0 (section 4.2). A core or host row using one is a load error in 0.2.0. |
 
@@ -412,6 +412,19 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   each as JS does, or refuse loudly. A receiver whose fact is optimistic proves nothing (section 3),
   and the answer then claims nothing either.
 
+- **O — operator rows** (J105-LM0c). `js = "op:<op>"` also for `instanceof`, `===`, `!==`, `??`, `&&`,
+  `||`, `typeof`, `delete`, `unary-`, `~`, `!`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `/`, `%`, `&`, `|`,
+  `^`, `<<`, `>>` and `>>>` (`**`, `==`, `!=`, `unary+`, `void` and `truthy` were rows before). Guard keys of
+  section 3: `left`, `operand` and, for `instanceof`, `right`. **No site of the lowering asks for these
+  rows yet**: LM5 and LM10 add the sites, and with each its flag in `OPERATORS`
+  (`src/dictionary.rs`; `pick_op` asserts it). Until then such a row in a host file is a load error (`the
+  lowering consults only the operators ...`), as it was before, so that no host row is ignored in
+  silence; a core row loads and fails `dict verify`, since no case selects it. A case of an `op:` row
+  is `(a) <op> (b)`, `-(a)`, or `<op> (a)`; a row with `when.right` has the left operand only in `args`,
+  and the right one is the global's name. An `op:delete` row's cases are all `program`s, none generated
+  (its operand is a reference, not a value); that `&&`, `||` or `??` leaves its right operand unevaluated
+  needs a `program` too.
+
 Measured at the end of LM0a (`tests/lw_schema.rs`): each form's host rows pass their proofs, and the
 rows that restate a meaning the lowering already writes (`BigInt(<int>)` as `_JsBigInt(5)`,
 `d.getTime()` as `_js_date_method(d, "getTime")`, `Array.prototype` as
@@ -434,6 +447,9 @@ reads a fact the compiler already proves; adding a key, or a type, is a compiler
 | `literal` | array of `{ arg = i, kind = K, value = V }`, `kind` one of `"string"`, `"number"`, `"boolean"`, `"null"`; `value` optional | argument `i` is written as a literal of that kind (after parentheses and TS casts are stripped) and, if `value` is given, equals it exactly (numbers as doubles: `-0` is not `0`; strings by code unit; a lone surrogate cannot be written in TOML, so cannot be a literal guard) |
 | `position` | `"call"` \| `"statement"` \| `"value"` \| `"new"` | `call`: the phrase is called (`F(...)`, `x.m(...)`), including as a statement; `statement`: called and its answer discarded (the lowering's `as_statement`); `value`: read and not called (`const g = Math.abs`, a callback by name; a property read `x.k` for a `.k` row, 2.7 P); `new`: `new F(...)`. Default for `.name`, `Ns.name` and global rows: `call`. `op:` rows take no `position`. |
 | `spread` | `false` | no argument is a spread (`f(...xs)`) |
+| `left` | a type name | J105-LM0c (2.7, O): rows of a binary operator only: the left operand is proven that type (`args[0]`; not beside `args`) |
+| `operand` | a type name | J105-LM0c: rows of a unary operator only: the operand is proven that type (`args[0]`; not beside `args`) |
+| `right` | the name of a global | J105-LM0c: `op:instanceof` rows only: the right operand is that global, unshadowed (or a `const` alias of the builtin), and no host adapter's; two different names are disjoint; `args` beside it names the left operand only |
 
 **Type names and the `types.rs` facts they read** (`src/types.rs`, `struct Fact`):
 
