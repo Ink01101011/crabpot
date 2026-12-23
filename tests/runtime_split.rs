@@ -531,7 +531,7 @@ fn the_free_name_check_reports_a_missing_import() {
         .unwrap();
     let broken = text.replacen("    _js_to_numeric,\n", "", 1).replacen(
         "\n__all__ = [",
-        "\n_JS_NUMERIC_PROBE = globals()\n__all__ = [",
+        "\n_JS_NUMERIC_PROBE = globals()\n_JS_NUMERIC_RAISE = _JsReferenceError(\"x\")\n__all__ = [",
         1,
     );
     assert_ne!(&broken, text);
@@ -561,6 +561,8 @@ fn the_free_name_check_reports_a_missing_import() {
         got.contains("BAD _numeric: reads globals(), its own namespace"),
         "{got}"
     );
+    // J105-RTS: a new `_JsReferenceError` raise site in a submodule is pinned (3.14+'s "Did you mean").
+    assert!(got.contains("nameerror _numeric module-level"), "{got}");
     assert!(
         got.contains("BAD _regex: its module-level code reads _js_console_log of _console, which comes after it"),
         "{got}"

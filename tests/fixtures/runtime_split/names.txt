@@ -69,3 +69,4 @@ unguarded _js_spread_list _js_ob_iterate _object
 unguarded _js_spread_list _js_px_iterate _proxy
 unguarded _js_str _js_regexp_to_string _regex
 unguarded _js_to_primitive _js_ob_to_primitive _object
+nameerror _node _js_node_not_defined_self

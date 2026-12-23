@@ -9,7 +9,10 @@ finding; `BAD` lines are errors, the others are pinned by the test:
   in index order: a NameError), and the core's reads no submodule name at all;
 - a core function that reads a submodule's name loads it first (`_js_submodule("<name>")` in its text) or relies on
   a value only that submodule makes (`unguarded`: each such line is pinned, so a new one is a decision, not an
-  accident)."""
+  accident);
+- (`nameerror`) a submodule that raises a `NameError` subclass (`_JsReferenceError`): Python 3.14+ adds "Did you
+  mean: ...?" to an uncaught one's last line when the raising frame's module has fewer than 750 names (the core has
+  more), so a new raise site in a submodule is a decision, not an accident."""
 import ast
 import builtins
 import os
@@ -18,6 +21,8 @@ import sys
 
 d = sys.argv[1]
 B = set(dir(builtins)) | {"__file__", "__name__", "__package__", "__spec__", "__doc__", "__builtins__", "__loader__"}
+# The names the compiler of 3.14+ adds to a module with annotations (PEP 649: symtable reports them as read).
+B |= {"__annotate__", "__conditional_annotations__", "__annotations__"}
 def module_names(src, name):
     t = symtable.symtable(src, name, "exec")
     return t, {s.get_name() for s in t.get_symbols() if s.is_assigned() or s.is_imported()}
@@ -39,6 +44,7 @@ bad = []
 owner = {}
 imports = {}
 eager = []
+nameerror = []
 for sub in subs:
     src = open(os.path.join(d, sub + ".py")).read()
     tree = ast.parse(src)
@@ -53,6 +59,10 @@ for sub in subs:
     mod_reads = {s.get_name() for s in t.get_symbols() if s.is_referenced() and not s.is_assigned() and not s.is_imported()}
     for r in sorted((reads | mod_reads) - defs - B):
         bad.append(f"{sub}: reads {r}, which it neither defines nor imports from the core")
+    for top in tree.body:
+        for n in ast.walk(top):
+            if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_JsReferenceError":
+                nameerror.append(f"{sub} {getattr(top, 'name', 'module-level')}")
 for sub, imp in imports.items():
     for a in imp.names:
         if a.name in core_defs:
@@ -106,5 +116,5 @@ for n in core_tree.body:
         sub = owner[r]
         if f'_js_submodule("{sub}")' not in text:
             unguarded.append(f"{n.name} {r} {sub}")
-for line in sorted(f"BAD {b}" for b in bad) + sorted(f"eager {e}" for e in eager) + sorted(f"unguarded {u}" for u in unguarded):
+for line in sorted(f"BAD {b}" for b in bad) + sorted(f"eager {e}" for e in eager) + sorted(f"unguarded {u}" for u in unguarded) + [f"nameerror {n}" for n in nameerror]:
     print(line)
