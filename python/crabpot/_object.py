@@ -415,7 +415,7 @@ def _js_ob_error_side(obj, side, open_):
     for cls in type(obj).__mro__:
         if cls is _JsError:
             break
-        hidden -= cls.__dict__.get("_js_own", frozenset())
+        hidden -= _js_helper("_js_cls_fields")(cls)
     for key in ("message", "stack"):
         if key in hidden and (key == "stack" or key in obj.__dict__):
             if key == "stack":

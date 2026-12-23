@@ -5708,13 +5708,29 @@ class _JsError(_JsObject, Exception):
     message = ""
 
     def __init__(self, message=_JS_UNDEFINED, *rest):
-        Exception.__init__(self, "" if message is _JS_UNDEFINED else _js_str(message))
-        if message is not _JS_UNDEFINED:
-            self.message = _js_str(message)
+        if message is _JS_UNDEFINED:
+            Exception.__init__(self, "")
+        else:
+            message = _js_str(message)
+            Exception.__init__(self, message)
+            if _js_user_defines(self, "message"):
+                self.message = message
+            else:
+                # J105-G6E: an own data property, which runs no setter of the class.
+                self.__dict__["message"] = message
         if rest and _js_error_options_cause(rest[0]):
             # J105-TF1X (M3): InstallErrorCause made an own `cause` (reading it stays refused);
             # only `Object.hasOwn` / `hasOwnProperty` ask whether it is there.
             self.__dict__["_js_cause_own"] = True
+
+    @classmethod
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "_js_own" in cls.__dict__:
+            for key in ("message", "stack", "cause"):
+                if isinstance(cls.__dict__.get(key), _js_b_property):
+                    # J105-G6E: the constructor's own property of the name is found before it.
+                    _js_helper("_js_cls_error_accessor")(cls, key)
 
     def toString(self):
         name = _js_get(self, "name")
@@ -5788,8 +5804,7 @@ class _JsPyArgsError(_JsError):
             first = args[0]
             message = first if type(first) is str else _js_py_args_message(first)
             if message is not None:
-                # A new instance is never frozen: `_JsObject.__setattr__`'s check is not needed.
-                object.__setattr__(self, "message", message)
+                self.__dict__["message"] = message  # J105-G6E: own, as `_JsError.__init__`'s
 
     __str__ = Exception.__str__
 
@@ -6299,7 +6314,7 @@ def _js_own_property_names(value):
             for cls in type(value).__mro__:
                 if cls is _JsError or cls is _JsAggregateError:
                     break
-                hidden -= cls.__dict__.get("_js_own", frozenset())
+                hidden -= _js_helper("_js_cls_fields")(cls)
             own = _js_class_names(type(value), "_js_own")
             return [key for key in value.__dict__ if (key[:1] != "_" or key in own) and key not in hidden]
         own = _js_class_names(type(value), "_js_own")

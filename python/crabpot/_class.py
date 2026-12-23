@@ -17,6 +17,7 @@ from .runtime import (  # noqa: F401
     _JS_SYM_TO_PRIMITIVE,
     _JS_SYM_TO_STRING_TAG,
     _JsObj,
+    _JsPyArgsError,
     _JsSymbol,
     _js_symbol_text,
     _js_this_fn,
@@ -29,7 +30,10 @@ from .runtime import (  # noqa: F401
     _js_class_in,
     _js_get,
     _js_num_str,
+    _js_getter_only,
     _js_own_keys,
+    _js_py_args_late,
+    _js_shadowable,
     _js_static_accessor,
     _js_submodule,
     _js_typeof,
@@ -47,6 +51,9 @@ __all__ = [
     "_JsClsMember",
     "_js_cls_fn_accessor",
     "_js_cls_called_on",
+    "_js_cls_fields",
+    "_JsClsErrorAccessor",
+    "_js_cls_error_accessor",
     "_js_cls_keys",
     "_js_cls_for_in",
     "_js_cls_invoke",
@@ -243,6 +250,55 @@ def _js_cls_fn_accessor(prop):
 def _js_cls_called_on(value, this):
     """`super.m`, `m` found past a function base: a function as called with `this`, else the value."""
     return value if isinstance(value, type) or _js_typeof(value) != "function" else _js_with_this(value, this)
+
+
+def _js_cls_fields(cls):
+    """J105-G6E: the names of `cls`'s own `_js_own` that are fields: a method or an accessor is in the class's dict
+    under its name (a static method may share a field's)."""
+    own = cls.__dict__
+    return {k for k in own.get("_js_own", ()) if k not in own or type(own[k]) is _js_b_staticmethod}
+
+
+class _JsClsErrorAccessor(_js_shadowable):
+    """J105-G6E: an accessor `message`, `stack` or `cause` of an Error subclass. V8's Error constructor DEFINES an own
+    data property of the name on the instance (`message` when one is passed, `cause` when the options have one,
+    `stack` always), so a read finds that first and a write goes to it; the getter and setter answer only without
+    it. The text of a `stack` and the value of a `cause` the constructor made are not modelled: a loud stop."""
+
+    def _js_is_own(self, obj):
+        own = obj.__dict__
+        key = self._js_key
+        if key in own or key == "stack":
+            return True
+        if key == "cause":
+            return "_js_cause_own" in own
+        if isinstance(obj, _JsPyArgsError) and obj.args:
+            own[key] = _js_py_args_late(obj.args[0])  # J103-UX3 (B2): made at its first read
+            return True
+        return False
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        if self._js_is_own(obj):
+            own = obj.__dict__
+            if self._js_key in own:
+                return own[self._js_key]
+            raise TypeError(f"crabpot: reading an Error's {self._js_key!r} is outside the subset")
+        return _JS_UNDEFINED if self.fget is None else self.fget(obj)
+
+    def __set__(self, obj, value):
+        if self._js_is_own(obj):
+            obj.__dict__[self._js_key] = value
+        elif self.fset is None:
+            raise _js_getter_only(obj, self._js_key)
+        else:
+            self.fset(obj, value)
+
+
+def _js_cls_error_accessor(cls, key):
+    """The accessor `key` of the Error subclass `cls`, made to give way to the instance's own property."""
+    setattr(cls, key, _JsClsErrorAccessor(cls.__dict__[key], key))
 
 
 def _js_cls_keys(cls):
