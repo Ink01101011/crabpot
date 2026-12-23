@@ -1090,7 +1090,10 @@ the base `_js_in` and `_js_delete` test for:
   `[[meaning]]` row that compiled fails unless the row under test was chosen at one of its sites
   (`the row's guard does not hold here: the compiler did not select it (<row> answered) ...`), and
   a `"guard": false` case fails if it was (`the case says "guard": false, but the compiler selected
-  the row here ...`). An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
+  the row here ...`). J105-LM2b: one exception, for generated cases only: the rows of the tested
+  row's phrase that were chosen at the case, at least one, are all strictly more specific than it
+  (4.3); such a case still compares with Node. A row of another phrase, chosen for an operand or the
+  receiver (`m.set(undefined)`, `new Map(...).set(1)`), neither passes nor fails a case. An `[[adapter]]` row's cases are not checked (it is not a dictionary row). The
   generator writes a value a type key reads in a form the compiler proves (`0 - 0.5`, `0.5 * -0`,
   `0.5 * NaN`, for a literal `-0.5` or `NaN` is not a proven float), and varies a kind-only
   `literal` guard over the kind's hard values written as literals (strings add `" 12 "`, `"12px"`,
@@ -1131,9 +1134,9 @@ the base `_js_in` and `_js_delete` test for:
   `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`
   (`_js_pos`); `op.void` (`emit = "value"`, `_JS_UNDEFINED`); `op.truthy` (`_js_truthy`).
 - **`dict verify`**: an `op:` case is `(a) == (b)`, `(a) != (b)`, `+(a)`, `void (a)` or
-  `((a) ? true : false)`. A generated case of an unguarded row that a more specific row of the same
+  `((a) ? true : false)`. A generated case that a more specific row of the same
   phrase answers (two generated numbers at `op:==` select the binop row) still compares with Node
-  and does not fail the selection check; a hand case must select its row.
+  and does not fail the selection check (5.4d); a hand case must select its row.
 - **Unary `-`** was never refused (`_js_neg` for anything but a non-zero literal, MEASURED at
   722b5ed), so it has no row.
 

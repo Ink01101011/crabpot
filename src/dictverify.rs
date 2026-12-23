@@ -1605,6 +1605,20 @@ fn now_ms() -> f64 {
         .map_or(0.0, |d| d.as_millis() as f64)
 }
 
+/// Whether a generated case of `row` that did not select `row` is still a case of it (J105-LM2b, spec
+/// 5.4d): what the compiler chose at the case, `chosen`, holds rows of the row's own phrase, and each
+/// of them is a strictly more specific row than `row` (spec 4.3: two numbers at `op:==`, an int at
+/// `BigInt` of a number). Such a row is what `select` must answer there, and its answer is still
+/// compared with Node's. A row of another phrase is an operand's or the receiver's (`undefined`,
+/// `new Map(...)`): it says nothing of this site, so a case that chose only such rows fails.
+fn narrower_answered(row: &Meaning, chosen: &[&str]) -> bool {
+    let mut of_phrase = dictionary::core()
+        .rows_of(&row.js_text)
+        .filter(|r| chosen.contains(&r.id.as_str()))
+        .peekable();
+    of_phrase.peek().is_some() && of_phrase.all(|r| r.guard.more_specific(&row.guard))
+}
+
 /// Verify one row (spec 5.3). `dict_dir` is the checkout's `dictionary/`. An `Err` is a setup
 /// failure (exit 2); a row that does not pass is an `Outcome` with failures (exit 1).
 pub fn verify_row(
@@ -1854,18 +1868,7 @@ pub fn verify_row_with(
                     );
                     continue;
                 }
-                // J105-OP1: a generated case of an unguarded row that a more specific row of the
-                // same phrase answered (two numbers at `op:==`: the `binop` row, spec 4.3) still
-                // compares its answer with Node's; it is not this row's to select.
-                let shadowed = !c.hand
-                    && !row.guarded
-                    && !chosen.is_empty()
-                    && chosen.iter().all(|id| {
-                        crate::dictionary::core()
-                            .rows_of(&row.js_text)
-                            .any(|r| r.id == *id && r.id != row.id && r.guarded)
-                    });
-                if !c.guard_off && !here && !shadowed {
+                if !c.guard_off && !here && (c.hand || !narrower_answered(row, &chosen)) {
                     fail(
                         &mut outcome,
                         &c.id,
@@ -2805,6 +2808,36 @@ mod tests {
             None
         );
         assert!(check_props(&[Prop::NearWallClockMs(10.0)], "[1000,1500]", 2, 1000.0).is_some());
+    }
+
+    /// J105-LM2b: which rows, chosen at a generated case, answer it in the place of the tested one.
+    #[test]
+    fn only_a_narrower_row_of_the_phrase_answers_a_generated_case() {
+        let row = |id: &str| {
+            dictionary::core()
+                .meanings
+                .iter()
+                .find(|r| r.id == id)
+                .unwrap()
+        };
+        for (tested, chosen, answered) in [
+            // `m.set(1)`: the row of one argument, alone or beside its receiver's or operand's row
+            ("method.set", &["method.set.one"][..], true),
+            ("method.set", &["global.Set.new", "method.set.one"], true),
+            // the site chose no row of the phrase: an operand's row says nothing of it
+            ("method.set", &["global.Set.new"], false),
+            ("method.set", &["method.get", "global.NaN.value"], false),
+            ("method.set", &[], false),
+            // a less specific row of the phrase answered: the tested row's guard did not hold
+            ("method.set.one", &["method.set"], false),
+            ("method.set.one", &["global.Set.new", "method.set"], false),
+        ] {
+            assert_eq!(
+                narrower_answered(row(tested), chosen),
+                answered,
+                "{tested}: {chosen:?}"
+            );
+        }
     }
 
     #[test]
