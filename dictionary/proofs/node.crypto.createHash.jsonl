@@ -1,0 +1,23 @@
+{"id": "md5-empty", "program": "result = createHash('md5').update('').digest('hex');"}
+{"id": "sha1-abc", "program": "result = createHash('sha1').update('abc').digest('hex');"}
+{"id": "sha256-base64", "program": "result = createHash('sha256').update('abc').digest('base64');"}
+{"id": "upper-name", "program": "result = createHash('SHA-256').update('a').digest('base64url');"}
+{"id": "astral", "program": "result = createHash('md5').update('\ud83d\ude00 ok').digest('hex');"}
+{"id": "lone-surrogate", "program": "result = createHash('md5').update(String.fromCharCode(0xd800)).digest('hex');"}
+{"id": "buffer-digest", "program": "const d = createHash('sha1').update('x').digest(); result = [d.length, Array.from(d).slice(0, 4)];"}
+{"id": "bytes-input", "program": "result = createHash('md5').update(new Uint8Array([0, 1, 255, 128])).digest('hex');"}
+{"id": "buffer-input", "program": "result = createHash('sha1').update(Buffer.from('68656c6c6f', 'hex')).digest('hex');"}
+{"id": "chained", "program": "const h = createHash('sha512'); h.update('a'); h.update('b'); result = h.digest('hex').slice(0, 32);"}
+{"id": "update-returns-hash", "program": "const h = createHash('md5'); result = h.update('a') === h;"}
+{"id": "large", "program": "let s = ''; for (let i = 0; i < 4096; i++) s += String.fromCharCode(32 + (i % 90)); result = createHash('sha256').update(s).digest('hex');"}
+{"id": "hex-input", "program": "result = createHash('md5').update('ff00zz', 'hex').digest('hex');"}
+{"id": "hex-odd", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.name + ' ' + e.code + ': ' + e.message; } }; result = t(() => createHash('md5').update('abc', 'hex'));"}
+{"id": "digest-twice", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.name + ' ' + e.code + ': ' + e.message; } }; const h = createHash('md5'); h.digest(); result = t(() => h.digest());"}
+{"id": "update-after-digest", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.name + ' ' + e.code + ': ' + e.message; } }; const h = createHash('md5'); h.digest('hex'); result = t(() => h.update('x'));"}
+{"id": "unknown-algorithm", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.name + ' ' + e.code + ': ' + e.message; } }; result = t(() => createHash('nope'));"}
+{"id": "number-algorithm", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.name + ' ' + e.code + ': ' + e.message; } }; result = t(() => createHash(5 as any));"}
+{"id": "number-data", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.name + ' ' + e.code + ': ' + e.message; } }; result = t(() => createHash('md5').update(5 as any));"}
+{"id": "null-data", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.name + ' ' + e.code + ': ' + e.message; } }; result = t(() => createHash('md5').update(null as any));"}
+{"id": "unknown-out-encoding", "program": "const d: any = createHash('md5').update('a').digest('nope' as any); result = [typeof d, d.length];"}
+{"id": "latin1-out", "program": "result = createHash('md5').update('a').digest('latin1').length;"}
+{"id": "sha3-refused", "expect": "refused", "program": "result = createHash('sha3-256').update('a').digest('hex');"}

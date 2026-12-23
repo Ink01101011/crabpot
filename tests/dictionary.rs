@@ -121,6 +121,8 @@ fn appendix_a_counts() {
         ("ecma/operator.toml", OP_ROWS),
         // J105-NG2: URL and URLSearchParams.
         ("ecma/url.toml", 10),
+        // J105-G1B row 5: the first `node:` row group, `node:crypto` `createHash`.
+        ("node/crypto.toml", 1),
     ]
     .into_iter()
     .collect();
@@ -510,5 +512,9 @@ fn every_verified_row_is_proven() {
     // J105-RF1: + 41 (object 10, reflect 14, symbol 17). J105-RF2: + 2 (`global.Object.call`, `.new`)
     // and + method.hasOwnProperty, method.propertyIsEnumerable. Merged in J105-RFX. J105-PM1: + 2
     // (object.create, object.setPrototypeOf).
-    assert_eq!(seen, 232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1);
+    // J105-G1B: + node.crypto.createHash.
+    assert_eq!(
+        seen,
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 1
+    );
 }

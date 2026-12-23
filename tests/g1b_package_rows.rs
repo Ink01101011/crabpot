@@ -1,0 +1,76 @@
+//! J105-G1B: the rows that let p-limit, uuid and events compile and lift lodash-es's builtin-as-value lines:
+//! builtin constructors' statics and `Array.prototype` read as values (row 1), a function expression that reads
+//! its own `arguments` beside other functions (row 2), an array hole in a literal (row 3), `AbortSignal.abort`
+//! (row 4) and `node:crypto` `createHash` (row 5). Each probe under `tests/fixtures/g1b/` answers as Node v26.13.0
+//! does: the `.node.txt` beside it was recorded once by running Node on the fixture as written (the unit's
+//! `fx.sh node`), and is never edited. A probe whose Node answer crabpot cannot reproduce exactly is listed in
+//! `LOUD` and must stop with crabpot's `outside the subset` error, never answer differently. At the start SHA
+//! (8b5117ce) every fixture here was refused at compile time.
+mod b3_support;
+
+macro_rules! fixture {
+    ($name:literal, $ext:literal) => {
+        (
+            $name,
+            $ext,
+            include_str!(concat!("fixtures/g1b/", $name, ".", $ext)),
+            include_str!(concat!("fixtures/g1b/", $name, ".node.txt")),
+        )
+    };
+}
+
+/// Runs `probe` of each one-module fixture in the single-file runtime and in the shipped split layout (each lazy
+/// submodule beside the core, as `--emit-runtime` writes them) and compares it with Node's answer.
+fn agree(fixtures: &[(&str, &str, &str, &str)]) {
+    for (name, ext, src, node) in fixtures {
+        let path = format!("src/{name}.{ext}");
+        match b3_support::try_run_entry(&format!("g1b-{name}"), &[(&path, src)], name, "probe") {
+            Ok(got) => assert_eq!(&got, node, "{name}: crabpot is not Node"),
+            Err(stderr) => panic!("{name} raised where Node answers {node:?}:\n{stderr}"),
+        }
+        match b3_support::try_run_split(&format!("g1b-{name}"), &[(&path, src)], name) {
+            Ok(got) => assert_eq!(&got, node, "{name} (split layout): crabpot is not Node"),
+            Err(stderr) => {
+                panic!("{name} (split layout) raised where Node answers {node:?}:\n{stderr}")
+            }
+        }
+    }
+}
+
+/// Each fixture compiles, and its `probe` stops loudly (crabpot's `outside the subset` TypeError) where Node
+/// answers what the `.node.txt` says: a form whose Node answer the subset does not reproduce.
+fn loud(fixtures: &[(&str, &str, &str, &str)]) {
+    for (name, ext, src, node) in fixtures {
+        let path = format!("src/{name}.{ext}");
+        match b3_support::try_run_entry(&format!("g1b-{name}"), &[(&path, src)], name, "probe") {
+            Ok(got) => {
+                panic!("{name}: answered {got:?} where crabpot should stop (Node: {node:?})")
+            }
+            Err(stderr) => assert!(
+                stderr.contains("is outside the subset"),
+                "{name}: not crabpot's loud stop:\n{stderr}"
+            ),
+        }
+    }
+}
+
+/// Row 5: `createHash` of `node:crypto` (md5, sha1, sha224, sha256, sha384, sha512 under Node's names), its
+/// `update` (strings in Node's encodings, every ArrayBufferView) and `digest` (a Buffer or an encoded string), and
+/// Node's errors (a second digest, an unknown algorithm, a bad algorithm or data argument, odd-length hex).
+#[test]
+fn node_crypto_create_hash() {
+    agree(&[
+        fixture!("r5_md5_sha1_hex", "ts"),
+        fixture!("r5_digest_buffer", "ts"),
+        fixture!("r5_astral_lone", "ts"),
+        fixture!("r5_binary_inputs", "ts"),
+        fixture!("r5_large_chunks", "ts"),
+        fixture!("r5_errors", "ts"),
+        fixture!("r5_encodings", "ts"),
+        fixture!("r5_out_encodings", "ts"),
+        fixture!("r5_names", "ts"),
+        fixture!("r5_update_returns", "ts"),
+        fixture!("r5_uuid_like", "ts"),
+    ]);
+    loud(&[fixture!("r5_unmodelled_loud", "ts")]);
+}
