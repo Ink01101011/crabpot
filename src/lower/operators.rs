@@ -358,6 +358,7 @@ impl<'s> Lowerer<'s> {
             // J105-LM5c: the row says how its helper takes the right operand (`bind`).
             rows::OpPick::Row(row) => {
                 let right = row.bind.iter().map(|word| Py::atom(word.clone()));
+                let value = self.alias_after(id, value);
                 let operands = std::iter::once(settled(value)).chain(right).collect();
                 self.write_op(row, operands, b.span)
             }
@@ -566,14 +567,10 @@ impl<'s> Lowerer<'s> {
                 is_null: true,
                 ..Py::atom("None")
             }),
-            Expression::Identifier(id)
-                if id.name == "undefined" && self.names_global("undefined") =>
-            {
-                Some(Py {
-                    is_undef: true,
-                    ..Py::atom("_JS_UNDEFINED")
-                })
-            }
+            Expression::Identifier(id) if self.is_undefined(id) => Some(Py {
+                is_undef: true,
+                ..Py::atom("_JS_UNDEFINED")
+            }),
             _ => None,
         };
         if let Some(sentinel) = literal(right) {

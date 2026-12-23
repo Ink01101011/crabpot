@@ -444,10 +444,10 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   J105-LM4: the core's read rows are `.constructor`, `.size` and `.length` (any receiver, a proven
   string, a proven array: `len({x})`, T), named `method.<name>.value` and `method.<name>.<receiver>`; a
   host row takes the place of one by its id (4.3 rule 2) or narrows it (a host's `.length` row in the place of
-  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Three phrases over them stay
+  the general one leaves a proven string's and a proven array's to their own rows, 4.3 rule 3). Four phrases over them stay
   code, keyed by the row's id and written only where the core's own row answers (7.2):
-  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`) and `.length` of
-  a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
+  `x.constructor.name` (`_js_constructor_name`), `s.split(sep).length` (`_js_split_len`), `[...s].length` of a
+  proven string (`len(s)`) and `.length` of a string whose UTF-16 view is hoisted (`len(<view>)`). With a host row in the place of a part, each
   part is written by its own row.
 
 - **I — `returns = "index"`** (J105-LM0c). A number that is an integer index: `"number"` with the facts
@@ -723,6 +723,13 @@ its own rows. Four phrases ask the host's row themselves: `Object.prototype.hasO
 a proven string or number `k` gives `object.hasOwn`'s helper `(o, k)`; `BigInt(Math.trunc(y))` of a proven finite float
 gives the row of `BigInt` of an integer `int(y)`; the sleep on a fresh buffer gives `atomics.wait.sleep`'s helper the
 timeout alone; `new Date().toISOString()` reads the clock of `date.now`'s helper, or is refused by it.
+
+**A builtin through its `const` alias** (`const M = Map`; J105-FM4, J105-LMF4). The rows of the builtin answer the
+site, and their text does not mention the alias. A site that may run before a module-level alias is bound (its
+dead zone) therefore reads the alias too, where JS reads it: `(M, <new M(x)>)[1]`, `(<x>, M)[0]` for the left side of
+`instanceof`. "May run before" is read from the module's text (`src/lower/alias_tdz.rs`): the code above the declaration,
+and every function or class it names; in an ordered import cycle all of them. Any other site keeps the row's text.
+The module's `_JS_TDZ_NAMES` makes the `NameError` Node's `ReferenceError`.
 
 ### 4.4 K2's facade rows (Q6 = yes)
 

@@ -87,18 +87,18 @@ impl<'s> Lowerer<'s> {
         let value = self.expr(value);
         self.rows.chose(m.object.span(), array);
         self.rows.chose(c.span, fill);
-        if !is_length && !quiet(&value) {
+        let filled = if !is_length && !quiet(&value) {
             let (array, fill) = (array.helper(), fill.helper());
-            return Some(Py {
-                is_list: true,
-                ..Py::atom(format!("{fill}({array}({}), {})", length.code, value.code))
-            });
-        }
-        Some(Py {
+            format!("{fill}({array}({}), {})", length.code, value.code)
+        } else {
+            format!("_js_array_filled({}, {})", length.code, value.code)
+        };
+        let filled = Py {
             is_list: true,
             pure: false,
-            ..Py::atom(format!("_js_array_filled({}, {})", length.code, value.code))
-        })
+            ..Py::atom(filled)
+        };
+        Some(self.alias_of_callee(callee, filled))
     }
 
     /// ADLC B3 (#27): `Object.prototype.hasOwnProperty.call(o, k)` (the builtin `Object`) is
@@ -1070,8 +1070,8 @@ impl<'s> Lowerer<'s> {
         let Expression::ComputedMemberExpression(read) = strip(&c.consequent) else {
             return None;
         };
-        let undefined = matches!(strip(&c.alternate), Expression::Identifier(u)
-            if u.name == "undefined" && self.names_global("undefined"));
+        let undefined =
+            matches!(strip(&c.alternate), Expression::Identifier(u) if self.is_undefined(u));
         let same_name = |a: &Expression<'_>, b: &Expression<'_>| matches!((strip(a), strip(b)), (Expression::Identifier(x), Expression::Identifier(y)) if x.name == y.name);
         let same_key = same_name(key, &read.expression)
             || matches!((strip(key), strip(&read.expression)),

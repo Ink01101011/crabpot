@@ -1612,6 +1612,7 @@ impl<'s> Lowerer<'s> {
             return self.node_import_value(&module, &export, span);
         }
         if self.globals.contains_key(name) {
+            self.note_alias_read(name, span.start);
             return self.global_read(name, span, true);
         }
         // J86: `undefined` and the two non-finite number globals. J105-LM1 (M02): their rows.
