@@ -52,6 +52,18 @@ pub(super) fn is_number_constant(name: &str) -> bool {
         })
 }
 
+/// J105-LM1 (M02): the global `name` is a constant (`NaN`, `Infinity`): its core value row answers
+/// `undefined` or a number without a call.
+pub(super) fn is_constant_global(name: &str) -> bool {
+    use dictionary::{Emit, Position, Returns};
+    dictionary::active().rows_of(name).any(|row| {
+        row.file.starts_with("ecma/")
+            && row.emit == Emit::Value
+            && row.guard.position() == Some(Position::Value)
+            && matches!(row.returns, Some(Returns::Undefined | Returns::Number))
+    })
+}
+
 impl<'s> Lowerer<'s> {
     /// J105-SCX (MOR f13): `name` at `pos` is bound only by block declarations of the functions
     /// around it, none in reach (`scope_of`), by nothing at module level, and is no property of
@@ -166,8 +178,12 @@ impl<'s> Lowerer<'s> {
     /// J105-LM1: `<ns>.<name>` read as a value, written by its `position = "value"` row, for an arm
     /// of the lowering that has checked where the phrase stands (shadowing, host adapters).
     pub(super) fn member_row(&mut self, ns: &str, name: &str, span: Span) -> Option<Py> {
+        self.value_row(rows::Phrase::Static(ns, name), span)
+    }
+
+    fn value_row(&mut self, phrase: rows::Phrase<'_>, span: Span) -> Option<Py> {
         let call = rows::RowCall {
-            phrase: rows::Phrase::Static(ns, name),
+            phrase,
             position: dictionary::Position::Value,
             receiver: None,
             args: &[],
@@ -178,6 +194,14 @@ impl<'s> Lowerer<'s> {
             rows::Pick::Done(py) => Some(py),
             rows::Pick::Base(_) | rows::Pick::None => None,
         }
+    }
+
+    /// J105-LM1 (M02): the constant global `name` (`is_constant_global`) read as a value.
+    pub(super) fn constant_global(&mut self, name: &str, span: Span) -> Option<Py> {
+        if !is_constant_global(name) {
+            return None;
+        }
+        self.value_row(rows::Phrase::Global(name), span)
     }
 
     /// J105-LM1: `m` is a phrase only its own arm of `static_member` reads by its core row. A `const`

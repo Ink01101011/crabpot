@@ -1,0 +1,7 @@
+{"id": "read-back", "program": "const x: any = NaN; result = [x, typeof x, String(x)];"}
+{"id": "in-a-container", "program": "const o: any = { v: NaN }; const a: any[] = [NaN, 1]; result = [o.v, a[0], a.length, JSON.stringify(o), JSON.stringify(a)];"}
+{"id": "argument-and-return", "program": "const f = (v: any): any => [v, NaN]; result = f(NaN);"}
+{"id": "default-parameter", "program": "const f = (v: any = 1): any => v; result = f(NaN);"}
+{"id": "conversions", "program": "const x: any = NaN; result = [x + 1, `${x}`, !x, x || \"or\", x ?? \"nullish\"];"}
+{"id": "identity-in-a-loop", "program": "const xs: any[] = []; for (let i = 0; i < 3; i++) xs.push(NaN); result = [xs, xs.includes(NaN), xs.indexOf(NaN), Object.is(xs[0], NaN)];"}
+{"id": "off-shadowed-parameter", "program": "const f = (NaN: any): any => NaN; result = f(\"mine\");", "guard": false}

@@ -94,3 +94,29 @@ fn m01_other_reads_of_number_are_unchanged() {
         ["number.isInteger.value"]
     );
 }
+
+// ---- M02: NaN, Infinity --------------------------------------------------------------------------
+
+#[test]
+fn m02_constant_globals_are_rows() {
+    for name in ["NaN", "Infinity"] {
+        assert_eq!(
+            selected(&format!("export const x = [{name}];")),
+            [format!("global.{name}.value")]
+        );
+    }
+    let code = with_row(
+        "id      = \"global.Infinity.value\"\njs      = \"Infinity\"\nwhen    = { position = \"value\" }\nemit    = \"value\"\npy      = \"_JS_INFINITY\"",
+        "id      = \"global.Infinity.value\"\njs      = \"Infinity\"\nwhen    = { position = \"value\" }\nemit    = \"value\"\npy      = \"_JS_NAN\"",
+        "export const x = [Infinity];",
+    );
+    assert!(code.contains("[_JS_NAN]"), "{code}");
+}
+
+#[test]
+fn m02_a_binding_of_the_name_is_no_row() {
+    assert!(
+        selected("export function f(NaN: any, Infinity: any) { return [NaN, Infinity]; }")
+            .is_empty()
+    );
+}

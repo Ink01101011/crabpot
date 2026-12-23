@@ -113,7 +113,8 @@ fn appendix_a_counts() {
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
-        ("ecma/global.toml", 79),
+        // J105-LM1: + NaN and Infinity.
+        ("ecma/global.toml", 81),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 3),
         ("ecma/date.toml", 49),
@@ -149,12 +150,13 @@ fn appendix_a_counts() {
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
     // J105-LM1: + 7 statics (the Number constants).
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 147);
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97);
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97 + 2);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
-/// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants.
-const LM1_ROWS: usize = 7;
+/// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants, the
+/// two constant globals.
+const LM1_ROWS: usize = 7 + 2;
 
 /// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
 const DATE_METHODS: &[&str] = &[

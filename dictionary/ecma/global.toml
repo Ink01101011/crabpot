@@ -1054,3 +1054,30 @@ node    = "26.13.0"
 proof   = "proofs/abortsignal.abort.jsonl"
 status  = "verified"
 why     = "AbortSignal.abort(reason): a signal aborted at once: aborted true, onabort null, reason the reason given or a new DOMException AbortError (code 20, 'This operation was aborted', instanceof Error, no own keys, tag [object DOMException]); throwIfAborted() throws the reason; a listener added later is never called"
+
+# J105-LM1 (M02): the constant globals (`undefined` is code in `resolve`).
+[[meaning]]
+id      = "global.NaN.value"
+js      = "NaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NAN"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/global.NaN.value.jsonl"
+status  = "verified"
+why     = "the number NaN itself, equal to nothing, as Number.NaN reads"
+
+[[meaning]]
+id      = "global.Infinity.value"
+js      = "Infinity"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_INFINITY"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/global.Infinity.value.jsonl"
+status  = "verified"
+why     = "the number Infinity itself, as Number.POSITIVE_INFINITY reads"
