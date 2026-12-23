@@ -381,11 +381,68 @@ impl Fact {
         }
     }
 
+    /// J105-LM7b: this fact with its contents (`tuple`, `elem`) at most `depth` levels deep: what lies
+    /// deeper proves nothing. A value that holds itself (`f = (n) => n ? [f(n - 1)] : null`) proves one
+    /// level more every round of the fixpoint, for ever; and each level is kept in `tuple`, `elem` and
+    /// `nn`, so its size is exponential in its depth. A fact of more than `CONTENTS_SIZE` parts keeps
+    /// fewer levels, but always two (a table's rows, as long as its source is).
+    pub fn bounded(self, depth: usize) -> Fact {
+        let fits = |f: &Fact| f.fits(depth, &mut { CONTENTS_SIZE });
+        if fits(&self) {
+            return self;
+        }
+        (3..=depth)
+            .rev()
+            .map(|d| self.cut(d))
+            .find(fits)
+            .unwrap_or_else(|| self.cut(depth.min(2)))
+    }
+
+    /// The contents are at most `depth` levels deep and have at most `left` parts.
+    fn fits(&self, depth: usize, left: &mut usize) -> bool {
+        if *left == 0 {
+            return false;
+        }
+        *left -= 1;
+        let contents = self.tuple.is_some() || self.elem.is_some();
+        (depth > 0 || !contents)
+            && self
+                .tuple
+                .iter()
+                .flatten()
+                .chain(self.elem.as_deref())
+                .all(|f| f.fits(depth - 1, left))
+            && self.nn.as_ref().is_none_or(|nn| nn.fits(depth, left))
+    }
+
+    fn cut(&self, depth: usize) -> Fact {
+        let inner = |f: &Fact| f.cut(depth - 1);
+        Fact {
+            tuple: self
+                .tuple
+                .as_ref()
+                .filter(|_| depth > 0)
+                .map(|t| t.iter().map(inner).collect()),
+            elem: self
+                .elem
+                .as_ref()
+                .filter(|_| depth > 0)
+                .map(|e| Box::new(inner(e))),
+            nn: self.nn.as_ref().map(|nn| Box::new(nn.cut(depth))),
+            ..*self
+        }
+    }
+
     /// Nothing proven.
     pub fn is_unknown(&self) -> bool {
         *self == Fact::default()
     }
 }
+
+/// J105-LM7b: how many levels of contents a fact keeps (`Fact::bounded`), and how many parts one of more
+/// than two levels may have.
+pub const CONTENTS_DEPTH: usize = 4;
+const CONTENTS_SIZE: usize = 1 << 14;
 
 /// J91-1 (#341): the largest `idx`. No index the compiler proves one exceeds it (a length is far
 /// below it: `lower.rs`, `len_idx`), and two of them add up to at most `2**53`, a double's exact int.
@@ -554,7 +611,8 @@ impl Observed {
             let fact = match assume.facts.get(key) {
                 Some(old) => old.meet(&seen),
                 None => seen,
-            };
+            }
+            .bounded(CONTENTS_DEPTH);
             // Still optimistic: kept absent, as it started.
             if !fact.top {
                 facts.insert(key.clone(), fact);

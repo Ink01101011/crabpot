@@ -147,3 +147,27 @@ fn a_method_a_class_declares_wins_over_the_inline_form() {
         "{code}"
     );
 }
+
+/// A fact about a value whose contents hold the value itself does not grow for ever: each of these ran without
+/// end (or ended with `type facts did not settle`) before J105-LM7b. Each compile has 60 s of wall time.
+#[test]
+fn a_recursive_value_has_a_bounded_fact() {
+    let (send, done) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        agree("recursion");
+        // A chain of functions, each answering the last one's array twice (2 ** 40 elements).
+        let mut chain = "function g0(): any { return [1]; }\n".to_string();
+        for i in 1..=40 {
+            let last = i - 1;
+            chain += &format!("function g{i}(): any {{ return [g{last}(), g{last}()]; }}\n");
+        }
+        chain += "export function f(): any { return g3(); }\n";
+        compile(&chain, ERASED).unwrap();
+        let nested = format!("export const x = {}1{};\n", "[".repeat(40), "]".repeat(40));
+        compile(&nested, ERASED).unwrap();
+        send.send(()).unwrap();
+    });
+    if let Err(e) = done.recv_timeout(std::time::Duration::from_secs(60)) {
+        panic!("{e}: a compile did not end, or a fixture above is wrong");
+    }
+}
