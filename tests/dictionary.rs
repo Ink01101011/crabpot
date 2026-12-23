@@ -106,7 +106,8 @@ fn appendix_a_counts() {
         ("ecma/reflect.toml", 14),
         ("ecma/symbol.toml", 17),
         ("ecma/math.toml", 20),
-        ("ecma/number.toml", 13),
+        // J105-LM1: + seven constants.
+        ("ecma/number.toml", 20),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
         ("ecma/collection.toml", 10),
         // J105-FM2b row 5: + global.Boolean.
@@ -146,10 +147,14 @@ fn appendix_a_counts() {
     // + 2 globals (`Reflect`, `Symbol` as values); J105-RF2: + 2 globals (`Object(v)`, `new Object(v)`).
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
-    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 140);
+    // J105-LM1: + 7 statics (the Number constants).
+    assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 147);
     assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 97);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
+
+/// J105-LM1: the verified value rows of `tests/lw_values.rs`: the seven Number constants.
+const LM1_ROWS: usize = 7;
 
 /// J105-DT2: the method rows of `Date.prototype` (`ecma/date.toml`, `protos = ["Date"]`).
 const DATE_METHODS: &[&str] = &[
@@ -328,7 +333,8 @@ fn every_py_is_defined_by_the_runtime() {
     for row in &dictionary::core().meanings {
         if let Some(py) = &row.py {
             // J105-OP1: a `binop` row's `py` is a Python operator (spec 2.3), not a runtime name.
-            if row.emit == dictionary::Emit::Binop {
+            // J105-LM1: nor is a numeric literal (X1), checked by the loader.
+            if row.emit == dictionary::Emit::Binop || dictionary::is_numeric_literal(py) {
                 continue;
             }
             assert!(runtime_defines(py), "{}: {py}", row.id);
@@ -517,6 +523,6 @@ fn every_verified_row_is_proven() {
     // object.getOwnPropertySymbols.value.
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + LM1_ROWS
     );
 }

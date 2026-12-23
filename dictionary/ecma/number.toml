@@ -172,3 +172,95 @@ node    = "26.13.0"
 proof   = "proofs/number.parseFloat.value.jsonl"
 status  = "verified"
 why     = "the global parseFloat itself as a value (Number.parseFloat === parseFloat), called with JS's arguments"
+
+# J105-LM1 (M01): the number constants. `Number.NEGATIVE_INFINITY` is code (a negated loanword is no `py`).
+[[meaning]]
+id      = "number.MAX_SAFE_INTEGER.value"
+js      = "Number.MAX_SAFE_INTEGER"
+when    = { position = "value" }
+emit    = "value"
+py      = "9007199254740991"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.MAX_SAFE_INTEGER.value.jsonl"
+status  = "verified"
+why     = "2^53 - 1, an integer exact in both languages"
+
+[[meaning]]
+id      = "number.MIN_SAFE_INTEGER.value"
+js      = "Number.MIN_SAFE_INTEGER"
+when    = { position = "value" }
+emit    = "value"
+py      = "-9007199254740991"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.MIN_SAFE_INTEGER.value.jsonl"
+status  = "verified"
+why     = "-(2^53 - 1), an integer exact in both languages"
+
+[[meaning]]
+id      = "number.POSITIVE_INFINITY.value"
+js      = "Number.POSITIVE_INFINITY"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_INFINITY"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.POSITIVE_INFINITY.value.jsonl"
+status  = "verified"
+why     = "the number Infinity itself, the same value the global Infinity reads"
+
+[[meaning]]
+id      = "number.NaN.value"
+js      = "Number.NaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NAN"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.NaN.value.jsonl"
+status  = "verified"
+why     = "the number NaN itself, equal to nothing, as the global NaN reads"
+
+[[meaning]]
+id      = "number.EPSILON.value"
+js      = "Number.EPSILON"
+when    = { position = "value" }
+emit    = "value"
+py      = "2.220446049250313e-16"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.EPSILON.value.jsonl"
+status  = "verified"
+why     = "2^-52, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "number.MAX_VALUE.value"
+js      = "Number.MAX_VALUE"
+when    = { position = "value" }
+emit    = "value"
+py      = "1.7976931348623157e+308"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.MAX_VALUE.value.jsonl"
+status  = "verified"
+why     = "the largest finite double, its shortest text the same in both languages"
+
+[[meaning]]
+id      = "number.MIN_VALUE.value"
+js      = "Number.MIN_VALUE"
+when    = { position = "value" }
+emit    = "value"
+py      = "5e-324"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.MIN_VALUE.value.jsonl"
+status  = "verified"
+why     = "the smallest positive double (a subnormal), its shortest text the same in both languages"

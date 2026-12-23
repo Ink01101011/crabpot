@@ -186,29 +186,24 @@ impl<'s> Lowerer<'s> {
             return self.refuse(m.span, ASYNC_MEMBER_REFUSAL);
         }
         // J87-3: `Number.MAX_SAFE_INTEGER`, the constant; `process.env.NAME`, the adapter.
+        // ADLC B3 (#27): and the other number constants. J105-LM1 (M01): their rows (`number.toml`).
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Number"
             && !self.is_local("Number")
-            && let Some(value) = match m.property.name.as_str() {
-                "MAX_SAFE_INTEGER" => Some("9007199254740991"),
-                // ADLC B3 (#27): and the other number constants (each double's exact shortest
-                // repr, as Python's `float` prints it).
-                "MIN_SAFE_INTEGER" => Some("(-9007199254740991)"),
-                "POSITIVE_INFINITY" => Some("_JS_INFINITY"),
-                "NEGATIVE_INFINITY" => Some("(-_JS_INFINITY)"),
-                "NaN" => Some("_JS_NAN"),
-                "EPSILON" => Some("2.220446049250313e-16"),
-                "MAX_VALUE" => Some("1.7976931348623157e+308"),
-                "MIN_VALUE" => Some("5e-324"),
-                _ => None,
-            }
         {
-            return Py {
-                is_num: true,
-                is_double: true,
-                pure: true,
-                ..Py::atom(value)
-            };
+            let name = m.property.name.as_str();
+            // No row's `py` says a negated loanword.
+            if name == "NEGATIVE_INFINITY" {
+                return Py {
+                    pure: true,
+                    ..returned(Ret::Num, "(-_JS_INFINITY)".to_string())
+                };
+            }
+            if is_number_constant(name)
+                && let Some(py) = self.member_row("Number", name, m.span)
+            {
+                return py;
+            }
         }
         if self.is_process_env(&m.object) {
             let key = py_str(m.property.name.as_str());
@@ -431,7 +426,9 @@ impl<'s> Lowerer<'s> {
             return py;
         }
         // J105-GE1: a `position = "value"` row of `Ns.name` (`rows.rs`).
-        if let Some(py) = self.pick_static_value(m) {
+        if !self.arm_row(m)
+            && let Some(py) = self.pick_static_value(m)
+        {
             return py;
         }
         // J105-FM4 (FM1 spec 7.1): a builtin read as a value answers `name`, `length` and the statics
