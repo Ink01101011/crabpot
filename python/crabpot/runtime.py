@@ -1056,8 +1056,10 @@ def _js_get(obj, key):
             return obj.description
         if key in _JS_OBJECT_PROTO_NAMES or key == "toString":
             raise _js_method_value(key)
-        _js_submodule("_class")  # J105-G1CY (G1CR B2): Symbol.prototype's answer, `this` the symbol
-        return _js_ob_chain_get(_js_cls_symbol_proto(), key, obj)
+        proto = _JS_PROTOTYPES.get("_JsSymbol")
+        if type(proto) is not _JsObj:
+            return _JS_UNDEFINED  # J105-G1CY (G1CR B2): else a made Symbol.prototype answers, `this` the symbol
+        return _js_ob_chain_get(proto, key, obj)
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
         # compiled code unconverted. JS would read its property; answering `undefined` here would

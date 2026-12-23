@@ -85,13 +85,16 @@ def _js_write_fails(obj, key):
     both modes, and a write outside the subset stays outside it: `False` for those. J105-G1CY
     (G1CR B1): a `_JsObj` or a class instance keeps its level (frozen, sealed, not extensible) and
     its non-plain properties in its side record, which `_js_write_fails_ob` reads."""
+    if type(obj) is _JsObj:
+        # First, so a promoted literal pays no other test; `Object.freeze` records none in `_JS_FROZEN`.
+        if obj._js_side is None and obj._js_proto is _JS_OBJECT_PROTOTYPE:
+            return False
+        return _js_write_fails_ob(obj, key if type(key) is str or type(key) is _JsSymbol else _js_str(key))
     if isinstance(obj, (str, int, float, _JsBigInt)):
         return True
     if isinstance(obj, (_JsMap, _JsSet)):
         return key == "size" and type(key) is str
     if isinstance(obj, (dict, list)):
-        if type(obj) is _JsObj and (obj._js_side is not None or obj._js_proto is not _JS_OBJECT_PROTOTYPE):
-            return _js_write_fails_ob(obj, key if type(key) is str or type(key) is _JsSymbol else _js_str(key))
         return bool(_JS_FROZEN) and id(obj) in _JS_FROZEN or isinstance(obj, _JsModuleNs)
     if isinstance(obj, _JS_OBJECT_CLASS):
         key = key if type(key) is str or type(key) is _JsSymbol else _js_str(key)
