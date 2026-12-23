@@ -98,7 +98,8 @@ fn appendix_a_counts() {
     }
     let expected: BTreeMap<&str, usize> = [
         // J105-TF1: + 3 string and 3 array method rows. J105-LM2 (M12): + `Array(...)`, `Array()`, `Map(...)`,
-        // `Set(...)` and `RegExp(...)` called without `new`.
+        // `Set(...)` and `RegExp(...)` called without `new`; (M15): + `new` of Set, WeakMap, WeakSet (empty),
+        // Error, TypeError and RangeError.
         ("ecma/string.toml", 35),
         ("ecma/array.toml", 30),
         // J105-RF1: + 10 descriptor and integrity rows; J105-RF2: + `Object(v)` and `new Object(v)`,
@@ -109,11 +110,11 @@ fn appendix_a_counts() {
         ("ecma/math.toml", 20),
         ("ecma/number.toml", 13),
         // J105-FM4 and J105-NG2X: + one row each; J105-NG1: + WeakSet with entries.
-        ("ecma/collection.toml", 12),
+        ("ecma/collection.toml", 15),
         // J105-FM2b row 5: + global.Boolean.
         // J105-FM4: + the builtin value rows (`<id>.value`, FM1 spec 7.1) of every file.
         // J105-BI1: + 3 rows. J105-NG1: + 14 (the Node host globals and their values).
-        ("ecma/global.toml", 79),
+        ("ecma/global.toml", 82),
         ("ecma/json.toml", 2),
         ("ecma/regexp.toml", 4),
         ("ecma/date.toml", 49),
@@ -148,8 +149,8 @@ fn appendix_a_counts() {
     // Merged in J105-RFX. J105-PM1: + 2 statics (`Object.create`, `Object.setPrototypeOf`).
     // J105-G1B: + 3 statics (`AbortSignal.abort`, `Object.create` and `Object.getOwnPropertySymbols` as values).
     assert_eq!(kinds(|j| matches!(j, Js::Static(..))), 140);
-    // J105-LM2: + 5 globals (a builtin constructor called without `new`).
-    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 102);
+    // J105-LM2: + 11 globals (5 builtin constructors called without `new`; 6 `new X(...)`).
+    assert_eq!(kinds(|j| matches!(j, Js::Global(_))), 108);
     assert_eq!(kinds(|j| matches!(j, Js::Op(_))), OP_ROWS);
 }
 
@@ -517,9 +518,10 @@ fn every_verified_row_is_proven() {
     // (object.create, object.setPrototypeOf).
     // J105-G1B: + node.crypto.createHash, abortsignal.abort, object.create.value,
     // object.getOwnPropertySymbols.value.
-    // J105-LM2 (M12): + 5 (Array (two rows), RegExp, Map and Set called without `new`).
+    // J105-LM2 (M12): + 5 (Array (two rows), RegExp, Map and Set called without `new`); (M15): + 6 (`new` of
+    // Set, WeakMap, Error, TypeError and RangeError, and `new WeakSet()`).
     assert_eq!(
         seen,
-        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5
+        232 + 15 + 47 + OP_ROWS + DATE_METHODS.len() + 13 - 1 + 4 + 5 + 6
     );
 }

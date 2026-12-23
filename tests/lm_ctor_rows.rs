@@ -124,3 +124,71 @@ fn a_shadowed_constructor_name_selects_no_row() {
     let rows = &modules[0].selected_rows;
     assert!(rows.iter().all(|r| !r.2.starts_with("global.")), "{rows:?}");
 }
+
+/// `new X(...)`: the class written is the row's `py`.
+#[test]
+fn a_new_expression_is_its_new_row() {
+    for (body, id, py, class) in [
+        ("new Set(x)", "global.Set.new", "_JsSet(x)", "_JsSet"),
+        (
+            "new Error(x)",
+            "global.Error.new",
+            "_JsError(x)",
+            "_JsError",
+        ),
+        (
+            "new TypeError(x)",
+            "global.TypeError.new",
+            "_JsTypeError(x)",
+            "_JsTypeError",
+        ),
+        (
+            "new RangeError()",
+            "global.RangeError.new",
+            "_JsRangeError()",
+            "_JsRangeError",
+        ),
+        (
+            "new WeakMap(x)",
+            "global.WeakMap.new",
+            "_JsWeakMap(x)",
+            "_JsWeakMap",
+        ),
+        (
+            "new WeakSet()",
+            "global.WeakSet.new.empty",
+            "_JsWeakSet()",
+            "_JsWeakSet",
+        ),
+        (
+            "new WeakSet(x)",
+            "global.WeakSet.new",
+            "_js_weak_set_new(x)",
+            "_js_weak_set_new",
+        ),
+    ] {
+        let changed = py.replace(class, "_JsBigInt");
+        row_decides(body, id, py, class, "_JsBigInt", &changed);
+    }
+}
+
+/// The fused phrases beside the rows stay as they were.
+#[test]
+fn the_fusions_beside_the_rows_stay() {
+    let (code, _) = compile("new Map(Object.entries(x))", &[]).unwrap();
+    assert!(code.contains("return _js_map_entries(x)"), "{code}");
+    let (code, _) = compile("[...new Set(x as string[])].sort()", &[]).unwrap();
+    assert!(code.contains("return _js_m_sort([*_JsSet(x)])"), "{code}");
+}
+
+/// The block bindings a new global row would refuse (`is_mapped_global`): `Proxy` and `WeakRef` have none.
+#[test]
+fn a_block_binding_of_proxy_or_weakref_still_compiles() {
+    for name in ["Proxy", "WeakRef"] {
+        let src = format!(
+            "export function f(): unknown {{\n  {{\n    const {name} = 1;\n    return {name};\n  }}\n}}\n"
+        );
+        crabpot::compile_modules(&[("src/a.ts", &src)], &options(&[]))
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
+}

@@ -1,6 +1,7 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::*;
+use crate::dictionary::{ArgSite, Meaning, Position, Site, V_ALL};
 
 impl<'s> Lowerer<'s> {
     /// `o.k` (lifted out of `expr_inner` for ADLC B3 #27: a link of an optional chain).
@@ -2154,6 +2155,25 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-LM2 (M15): the core row of `new <name>(...)` written with `args` arguments (a spread
+    /// counts as one: `args_py` refuses it). `None` when a host's row replaces it or reads what
+    /// only `pick` knows: `pick_new` chooses and writes that one.
+    pub(super) fn new_row(&self, name: &str, args: usize) -> Option<&'static Meaning> {
+        let d = dictionary::active();
+        let unknown = ArgSite {
+            values: V_ALL,
+            literal: None,
+        };
+        let site = Site {
+            position: Position::New,
+            receiver: V_ALL,
+            args: vec![unknown; args],
+            spread: false,
+        };
+        d.select(name, &site)
+            .filter(|row| !row.override_ && !d.typed(name))
+    }
+
     pub(super) fn new_expr(&mut self, n: &NewExpression<'_>) -> Py {
         if let Some(holey) = self.array_holey(&n.callee, &n.arguments) {
             return holey;
@@ -2217,15 +2237,16 @@ impl<'s> Lowerer<'s> {
             None
         } else {
             match name {
-                "Map" | "Set" => {
+                // `new Map(...)` has no row yet: `dict verify` reads the rows chosen in a case, and
+                // its generated `new Map(...)` receivers of `.set` would no longer pass (J105-LM2).
+                "Map" => {
                     if n.arguments.len() > 1 {
                         return self.refuse(n.span, "argument count for new Map/Set");
                     }
                     // J90-P: `new Map(Object.entries(x))` (or through a module `const` arrow
                     // `(v) => Object.entries(v)`): the Map built from the object's own keys at
                     // once (`_js_map_entries`), not through the entries array it would discard.
-                    if name == "Map"
-                        && let Some(object) = n.arguments.first().and_then(|a| a.as_expression())
+                    if let Some(object) = n.arguments.first().and_then(|a| a.as_expression())
                         && let Some(source) = self.entries_source(object)
                     {
                         let source = self.expr(source);
@@ -2235,21 +2256,23 @@ impl<'s> Lowerer<'s> {
                             ..Py::atom(format!("_js_map_entries({})", source.code))
                         };
                     }
-                    Some(if name == "Map" { "_JsMap" } else { "_JsSet" }.to_string())
+                    Some("_JsMap".to_string())
                 }
-                // J86: the built-in Errors the codec throws.
-                "Error" | "TypeError" | "RangeError" => {
+                // J105-LM2 (M15): the row says what is written (`_JsSet`, `_JsError`, ...); a host's
+                // row is `pick_new`'s below. More than one argument is refused.
+                "Set" | "Error" | "TypeError" | "RangeError" | "WeakMap" | "WeakSet" => {
                     if n.arguments.len() > 1 {
-                        return self.refuse(n.span, "argument count for new Error");
+                        let what = match name {
+                            "Set" => "Map/Set",
+                            "TypeError" | "RangeError" => "Error",
+                            other => other,
+                        };
+                        return self.refuse(n.span, format!("argument count for new {what}"));
                     }
-                    Some(
-                        match name {
-                            "Error" => "_JsError",
-                            "TypeError" => "_JsTypeError",
-                            _ => "_JsRangeError",
-                        }
-                        .to_string(),
-                    )
+                    self.new_row(name, n.arguments.len()).map(|row| {
+                        self.rows.selected.push((n.span, row.id.clone()));
+                        row.helper().to_string()
+                    })
                 }
                 "RegExp" => return self.dynamic_regex(n),
                 // J105-RF2 (object model 7.1): `new Proxy(target, handler)`. The target's
@@ -2265,28 +2288,14 @@ impl<'s> Lowerer<'s> {
                     }
                     Some("_js_px_new".to_string())
                 }
-                // ADLC B3 (#27), R2.19: `WeakMap` / `WeakSet`, identity-keyed. J105-RF2 (object
-                // model 7.3): built from an iterable too, and `WeakRef`.
-                "WeakMap" | "WeakSet" | "WeakRef" => {
+                // ADLC B3 (#27), R2.19; J105-RF2 (object model 7.3): identity-held. `Proxy` and
+                // `WeakRef` have no row: a global row makes a name one a block may not bind
+                // (`is_mapped_global`), and a block binding of either compiles today.
+                "WeakRef" => {
                     if n.arguments.len() > 1 {
-                        return self.refuse(n.span, format!("argument count for new {name}"));
+                        return self.refuse(n.span, "argument count for new WeakRef");
                     }
-                    // J105-NG1: `new WeakSet(iterable)`, its `position = "new"` row (merged in
-                    // J105-RFX: the row answers first, RF2's construction serves WeakMap / WeakRef).
-                    if name == "WeakSet"
-                        && n.arguments.len() == 1
-                        && let Some(py) = self.pick_new(name, n)
-                    {
-                        return py;
-                    }
-                    Some(
-                        match name {
-                            "WeakMap" => "_JsWeakMap",
-                            "WeakSet" => "_JsWeakSet",
-                            _ => "_JsWeakRef",
-                        }
-                        .to_string(),
-                    )
+                    Some("_JsWeakRef".to_string())
                 }
                 _ => match self.ctx.adapters.global(name) {
                     Some(adapter) if matches!(adapter.kind, AdapterKind::Class(_)) => {

@@ -104,7 +104,7 @@ names = [
     "union",
 ]
 
-# J105-NG1 (C12c): `new WeakSet(iterable)`; `new WeakSet()` stays the lowering's own (`_JsWeakSet()`).
+# J105-NG1 (C12c): `new WeakSet(iterable)`; `new WeakSet()` is `global.WeakSet.new.empty` (`_JsWeakSet()`).
 [[meaning]]
 id      = "global.WeakSet.new"
 js      = "WeakSet"
@@ -170,3 +170,41 @@ node    = "26.13.0"
 proof   = "proofs/global.Set.call.jsonl"
 status  = "verified"
 why     = "Set(...) without new: the arguments are evaluated, then V8's TypeError (Constructor Set requires 'new')"
+
+# J105-LM2 (M15): `new X(...)`: the runtime's class. The facts of the new value (its own, what its items are) stay
+# beside the selection (`new_expr`). `new Map(...)` is still the lowering's own.
+[[meaning]]
+id      = "global.Set.new"
+js      = "Set"
+when    = { position = "new" }
+py      = "_JsSet"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Set.new.jsonl"
+status  = "verified"
+why     = "new Set(items): each item of the iterable once, in first-seen order, SameValueZero (NaN is one item, -0 is +0), a string's code points; null, undefined and no argument give an empty Set; a value that does not iterate is V8's TypeError"
+
+[[meaning]]
+id      = "global.WeakMap.new"
+js      = "WeakMap"
+when    = { position = "new" }
+py      = "_JsWeakMap"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakMap.new.jsonl"
+status  = "verified"
+why     = "new WeakMap(entries): identity-keyed, each [key, value] of the iterable set; null, undefined and no argument give an empty one; a primitive key and a value that does not iterate are V8's TypeErrors"
+
+[[meaning]]
+id      = "global.WeakSet.new.empty"
+js      = "WeakSet"
+when    = { position = "new", spread = false, arity = [0, 0] }
+py      = "_JsWeakSet"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakSet.new.empty.jsonl"
+status  = "verified"
+why     = "new WeakSet(): an empty identity-held set (new WeakSet(iterable) is global.WeakSet.new)"

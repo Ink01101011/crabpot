@@ -6,4 +6,4 @@
 {"id": "prototypes", "program": "result = new WeakSet([Object.prototype]).has(Object.prototype);", "note": "a prototype as a member (zod's set of plain prototypes; Error.prototype is outside the subset)"}
 {"id": "from-set", "program": "const a = {}; result = new WeakSet(new Set([a])).has(a);"}
 {"id": "not-iterable", "program": "let r: unknown = 'none'; try { new WeakSet(5 as unknown as object[]); } catch (e) { r = (e as Error).name; } result = r;"}
-{"id": "off-no-argument", "program": "const a = {}; const w = new WeakSet(); w.add(a); result = w.has(a);", "guard": false, "note": "no argument: the lowering's own _JsWeakSet()"}
+{"id": "off-no-argument", "program": "const a = {}; const w = new WeakSet(); w.add(a); result = w.has(a);", "guard": false, "note": "no argument: global.WeakSet.new.empty's"}
