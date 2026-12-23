@@ -143,6 +143,12 @@ NAMED = [
      "instanceof, extends)", r"^expression: new\.target",
      "`new.target` where FM2 does not compile it (a function's is `undefined`, a constructor's `new.target.name` "
      "is J103-U4's)"),
+    # J105-G1B (row 1): a method of `Array.prototype` the value table does not list, read as a value through
+    # `Array.prototype` or a module alias of it; named from the start (no corpus line).
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
+     "instanceof, extends)", r"^Array\.prototype\.[A-Za-z]+ read as a value",
+     "`Array.prototype.m` (or `arrayProto.m`, a module alias only read through) read as a value where `m` is not "
+     "slice, splice or push (`_JS_OB_ARRAY_METHODS`): the stand-in would answer nothing, so it is refused by name"),
     # J105-FM2b: probe p48, named from the start.
     ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
      r"^function declaration used before a binding it reads is initialized",
