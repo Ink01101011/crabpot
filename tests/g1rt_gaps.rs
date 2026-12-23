@@ -76,3 +76,9 @@ fn instanceof_object_follows_the_chain() {
 fn string_builders_join_a_surrogate_pair() {
     agree(&[fixture!("r3_concat"), fixture!("r3_builders")]);
 }
+
+/// `new Map().get()` where a class declares `get`: a parameter not passed is `undefined`, a missing callback V8's TypeError.
+#[test]
+fn a_builtin_method_without_its_argument() {
+    agree(&[fixture!("r4_no_argument"), fixture!("r4_missing")]);
+}

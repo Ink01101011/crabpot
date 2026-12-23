@@ -143,6 +143,7 @@ __all__ = [
     "_js_member_stand_in",
     "_js_member_extra",
     "_js_member_arity",
+    "_js_member_missing",
     "_js_member_user",
     "_js_typeof_opt_get",
     "_js_m_fill",
@@ -690,6 +691,24 @@ def _js_member_arity(builtin):
         return 1 << 30
     positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
     return max(_js_b_sum(1 for p in params if p.kind in positional) - 1, 0)
+
+
+def _js_member_missing(receiver, builtin, passed):
+    """The `undefined`s for the parameters the helper `builtin` requires past the `passed` arguments of a call
+    (`new Map().get()`); a missing callback is V8's TypeError, thrown even where nothing would call it."""
+    code = getattr(builtin, "__code__", None)
+    if code is not None:
+        names = code.co_varnames[1 : code.co_argcount - len(builtin.__defaults__ or ())]
+    else:
+        import inspect
+
+        params = inspect.signature(builtin).parameters.values()
+        names = [p.name for p in params if p.default is p.empty and p.kind is not p.VAR_POSITIONAL][1:]
+    names = names[passed:]
+    each = (list, _JsMap, _JsSet) if builtin.__name__ == "_js_m_forEach" else list
+    if "callback" in names and isinstance(receiver, each):
+        raise _JsTypeError("undefined is not a function")
+    return [_JS_UNDEFINED] * len(names)
 
 
 def _js_member_user(receiver, name):

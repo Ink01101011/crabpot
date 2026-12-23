@@ -4818,7 +4818,14 @@ def _js_dispatch(receiver, name, builtin, *args):
             size = _JS_DISPATCH_ARITY[builtin] = _js_helper("_js_member_arity")(builtin)
         if len(args) > size:
             args = args[:size]
-    return builtin(receiver, *args)
+    try:
+        return builtin(receiver, *args)
+    except TypeError:
+        # A helper called with too few arguments never ran: JS passes `undefined`.
+        missing = _js_helper("_js_member_missing")(receiver, builtin, len(args))
+        if not missing:
+            raise
+    return builtin(receiver, *args, *missing)
 
 
 def _js_call_member(receiver, key, text, count=-1, read=_js_get):
@@ -7454,10 +7461,12 @@ def _js_trunc(value):
     return _js_double_out(whole)
 
 
-def _js_m_splice(receiver, start, *rest):
+def _js_m_splice(receiver, start=_JS_ABSENT, *rest):
     """`a.splice(start, deleteCount?, ...items)`: in place; returns the removed elements. `start`
     and `deleteCount` are ToIntegerOrInfinity, clamped as JS clamps them."""
     items = _js_array("splice", receiver)
+    if start is _JS_ABSENT:
+        start, rest = 0, (0,)
     if _JS_FROZEN and id(items) in _JS_FROZEN:
         _js_frozen_array("splice", items, (start, *rest))
     length = len(items)
