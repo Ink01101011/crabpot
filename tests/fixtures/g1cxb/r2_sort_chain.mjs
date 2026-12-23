@@ -1,0 +1,1 @@
+export function probe() { const a = [3, 1, 2]; a.tag = 3; return JSON.stringify([a.sort().tag, a.reverse().tag, a.fill(0).tag, a.sort((x, y) => x - y).tag, a.filter(Boolean).tag === undefined, Object.freeze(a).tag, [].concat(a).tag === undefined, a.flat().tag === undefined]); }

@@ -941,7 +941,7 @@ def _js_get(obj, key):
             return getattr(obj, key, _JS_UNDEFINED)
         if key in _JS_ARRAY_METHODS:
             raise _js_method_value(key)
-        return _JS_UNDEFINED
+        return _js_xp_props(obj).get(_js_str(key), _JS_UNDEFINED) if _JS_ARRAY_PROPS else _JS_UNDEFINED
     if type(key) is _JsSymbol:
         # J105-RF1: a symbol key (a string's or an array's: in its branch above).
         return _js_get_symbol(obj, key)
@@ -1158,8 +1158,9 @@ def _js_put(obj, key, value):
             if index == len(obj):
                 obj.append(value)
                 return
-            raise TypeError("crabpot: an array write past its end (a hole) is outside the subset")
-        raise TypeError("crabpot: a property write on an array is outside the subset")
+        _js_submodule("_rare")
+        _js_xp_put(obj, key, value)
+        return
     if type(obj) is _JS_HOLEY_CLASS:
         _js_put_holey(obj, key, value)
         return
@@ -5542,6 +5543,8 @@ def _js_new(ctor, text, *args):
 # ADLC B3 (#27), R2.2: Python cannot retag an existing `dict` / `list` in place, so a frozen plain
 # object or array is recorded by identity (the value is kept, so its id stays unique).
 _JS_FROZEN: dict = {}
+# J105-G1CXb: id of an array with properties of its own -> (the array, {key: value}) (`_js_xp_put`).
+_JS_ARRAY_PROPS: dict = {}
 
 
 def _js_freeze(value):
@@ -5610,7 +5613,7 @@ def _js_frozen_write(obj, key):
             and str(int(key)) == key
             and int(key) < len(obj)
             and not _js_is_hole(obj, int(key))
-        )
+        ) or _JS_ARRAY_PROPS and key in _js_xp_props(obj)
     else:
         exists = key in obj
     raise _js_frozen_error(obj, key, exists)
@@ -6265,7 +6268,7 @@ def _js_get_prototype_of(value):
 def _js_own_property_names(value):
     if type(value) is dict:
         return _js_own_keys(value)
-    if type(value) is list:
+    if type(value) is list and not _JS_ARRAY_PROPS:
         return [str(index) for index in range(len(value))]
     if (type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None:
         # J105-RF1 (3.3): the enumerable own string keys of a side record.
@@ -6281,13 +6284,10 @@ def _js_own_property_names(value):
         return _js_ob_own_names(value)
     if isinstance(value, list):
         kind = type(value)
-        if kind is list:
-            return [str(index) for index in range(len(value))]
-        if kind is _JS_HOLEY_CLASS:
-            if value._js_holes:
-                # ADLC B3 (#27): a hole is no own property.
-                return [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
-            return [str(index) for index in range(len(value))]
+        if kind is list or kind is _JS_HOLEY_CLASS:
+            # ADLC B3 (#27): a hole is no own property.
+            keys = [str(index) for index in range(len(value)) if not _js_is_hole(value, index)]
+            return [*keys, *_js_xp_props(value)] if _JS_ARRAY_PROPS else keys
         if kind is _JS_MATCH_ARRAY_CLASS:
             return _js_match_array_keys(value)
         # J105-CFX (CFR M1): any other list subclass may carry keys of its own.
@@ -7050,7 +7050,9 @@ def _js_object_has_own(obj, key):
         if key == "length":
             return True
         index = _js_index_key(key)
-        return index is not None and index < _js_len(obj) and not _js_is_hole(obj, index)
+        if index is None:
+            return bool(_JS_ARRAY_PROPS) and key in _js_xp_props(obj)
+        return index < _js_len(obj) and not _js_is_hole(obj, index)
     if isinstance(obj, (bool, int, float, _JsBigInt)):
         return False
     if isinstance(obj, _JsHostObject):
@@ -8919,6 +8921,9 @@ def _js_structured_clone_fill(source, out):
     else:
         for item in source:
             out.append((yield item))
+        if _JS_ARRAY_PROPS:
+            for key, item in list(_js_xp_props(source).items()):
+                _js_put(out, key, (yield item))
 
 
 def _js_structured_clone(value):
@@ -9011,7 +9016,9 @@ def _js_put_holey(obj, key, value):
         return
     index = _js_index_key(key)
     if index is None or _js_str(index) != _js_str(key) or not -1 < index < 2**32 - 1:
-        raise TypeError("crabpot: a property write on an array is outside the subset")
+        _js_submodule("_rare")
+        _js_xp_put(obj, key, value)
+        return
     if index < len(obj):
         obj[index] = value
         marks = obj._js_hole_at
@@ -10258,6 +10265,7 @@ _JS_SUBMODULES: _Final = {
         "_js_typeof_",
         "_js_update_with",
         "_js_weak_set_",
+        "_JS_XP_",
         "_js_xp_",
     ),
     "_numeric": (

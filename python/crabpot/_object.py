@@ -21,6 +21,7 @@ from .runtime import (  # noqa: F401
     _JS_THIS_FNS,
     _JS_ERROR_CLASS,
     _JS_FN_PROPS,
+    _JS_ARRAY_PROPS,
     _JS_FROZEN,
     _JS_FUNCTION_PROTOTYPE,
     _JS_GENERATOR_TYPE,
@@ -589,6 +590,8 @@ def _js_ob_own(obj, key):
                 return _JsObProp(False, obj[index], None, None, not frozen, True, not frozen)
             if type(obj) is _JS_MATCH_ARRAY_CLASS:
                 raise TypeError("crabpot: a descriptor of a match array is outside the subset")
+            if _JS_ARRAY_PROPS:
+                return _js_helper("_js_xp_own")(obj, key)
         return None
     if isinstance(obj, str):
         if key == "length":
@@ -687,7 +690,7 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
     if isinstance(obj, list):
         if type(obj) is _JS_MATCH_ARRAY_CLASS:
             raise TypeError("crabpot: the own property names of a match array are outside the subset")
-        return _js_own_property_names(obj) + ["length"]
+        return _js_helper("_js_xp_own_names")(obj)
     if isinstance(obj, str):
         return [str(i) for i in range(_js_len(obj))] + ["length"]
     if isinstance(obj, (bool, int, float, _JsBigInt, _JsSymbol, _JsMap, _JsSet)):
@@ -1417,8 +1420,8 @@ def _js_ob_define_array(obj, key, desc):
         return True
     if type(key) is str and key != "length" and _js_ob_plain(result) and not frozen:
         index = _js_index_key(key)
-        if index is not None and _js_str(index) == key and index <= len(obj):
-            _js_put(obj, index, result.value)
+        if index is None or _js_str(index) == key and index <= len(obj):
+            _js_put(obj, key, result.value)
             return True
     if key == "length" and current is not None and not result.accessor and result.writable == current.writable and (
         result.enumerable == current.enumerable and result.configurable == current.configurable

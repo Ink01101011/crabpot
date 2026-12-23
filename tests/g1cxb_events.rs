@@ -138,3 +138,43 @@ fn write_past_the_end() {
         fixture!("r3_huge_loud", "mjs"),
     ]);
 }
+
+/// Rows 2 and 5: `xs.k = v` on an array, seen through every reference: reads, `in`, `Object.hasOwn`, keys in order, `for-in`,
+/// spread, descriptors, a frozen array, `structuredClone`, a proxy, a holey array; JSON and what makes a new array leave it out.
+/// A name the runtime reads itself, a numeric or symbol key, `delete`, a hidden descriptor and a match array stop loudly.
+#[test]
+fn own_properties_of_an_array() {
+    agree(&[
+        fixture!("r2_basic", "mjs"),
+        fixture!("r2_order_mutation", "mjs"),
+        fixture!("r2_loop_instances", "mjs"),
+        fixture!("r2_frozen", "mjs"),
+        fixture!("r2_descriptors", "mjs"),
+        fixture!("r2_clone", "mjs"),
+        fixture!("r2_destructure", "mjs"),
+        fixture!("r2_proxy", "mjs"),
+        fixture!("r2_holey", "mjs"),
+        fixture!("r2_json_forms", "mjs"),
+        fixture!("r2_events_list", "mjs"),
+        fixture!("r2_string_text", "mjs"),
+        fixture!("r2_weird_keys", "mjs"),
+        fixture!("r2_forin_growth", "mjs"),
+        fixture!("r2_as_descriptor", "mjs"),
+        fixture!("r2_equal", "mjs"),
+        fixture!("r2_class_field", "mjs"),
+        fixture!("r2_async", "mjs"),
+        fixture!("r2_sort_chain", "mjs"),
+    ]);
+    loud(&[
+        fixture!("r2_hidden_descriptor_loud", "mjs"),
+        fixture!("r2_reserved_loud", "mjs"),
+        fixture!("r2_tojson_loud", "mjs"),
+        fixture!("r2_numeric_key_loud", "mjs"),
+        fixture!("r2_symbol_loud", "mjs"),
+        fixture!("r2_delete_loud", "mjs"),
+        fixture!("r2_assign_loud", "mjs"),
+        fixture!("r2_match_loud", "mjs"),
+        fixture!("r2_reflect_delete_loud", "mjs"),
+        fixture!("r2_seal", "mjs"),
+    ]);
+}

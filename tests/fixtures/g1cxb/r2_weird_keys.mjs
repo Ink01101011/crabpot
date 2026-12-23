@@ -1,0 +1,1 @@
+export function probe() { const a = [1]; for (const k of ["", " ", "x y", "true", "NaN", "é", "_x", "class", "__x", "items", "append"]) if (k) a[k] = k; a[true] = 1; a[null] = 2; a[undefined] = 3; a[NaN] = 4; return JSON.stringify([Object.keys(a), a.true, a[true], a[NaN], a[null], a.undefined, a.append, a._x]); }

@@ -1,0 +1,2 @@
+function eq(a, b) { if (a === b) return true; if (a && b && typeof a === "object" && typeof b === "object") { const ka = Object.keys(a); if (ka.length !== Object.keys(b).length) return false; return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && eq(a[k], b[k])); } return a !== a && b !== b; }
+export function probe() { const a = [1, [2]], b = [1, [2]]; const r = [eq(a, b)]; a.t = 1; r.push(eq(a, b)); b.t = 1; r.push(eq(a, b)); a[1].z = NaN; b[1].z = NaN; r.push(eq(a, b)); return JSON.stringify(r); }

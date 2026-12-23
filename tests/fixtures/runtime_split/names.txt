@@ -39,6 +39,7 @@ unguarded _js_for_in _js_cls_for_in _class
 unguarded _js_for_in _js_ob_for_in _object
 unguarded _js_for_of _js_ob_iterate _object
 unguarded _js_for_of _js_px_iterate _proxy
+unguarded _js_frozen_write _js_xp_props _rare
 unguarded _js_get _js_regexp_get _regex
 unguarded _js_has_own_member _js_ob_has_own _object
 unguarded _js_invoke _js_cls_invoke _class
@@ -59,10 +60,12 @@ unguarded _js_object_assign _js_ob_assign_from _object
 unguarded _js_object_has_own _js_ob_has_own _object
 unguarded _js_object_has_own _js_ob_key _object
 unguarded _js_object_has_own _js_regexp_bare _regex
+unguarded _js_object_has_own _js_xp_props _rare
 unguarded _js_object_rest _js_ob_enumerable_entries _object
 unguarded _js_object_rest _js_ob_rule_r _object
 unguarded _js_own_callable _js_ob_get_own_value _object
 unguarded _js_own_property_names _js_regexp_bare _regex
+unguarded _js_own_property_names _js_xp_props _rare
 unguarded _js_put _js_regexp_put _regex
 unguarded _js_split_limit _js_regexp_split _regex
 unguarded _js_spread _js_ob_spread _object
@@ -71,5 +74,6 @@ unguarded _js_spread_args _js_px_iterate _proxy
 unguarded _js_spread_list _js_ob_iterate _object
 unguarded _js_spread_list _js_px_iterate _proxy
 unguarded _js_str _js_regexp_to_string _regex
+unguarded _js_structured_clone_fill _js_xp_props _rare
 unguarded _js_to_primitive _js_ob_to_primitive _object
 nameerror _node _js_node_not_defined_self

@@ -1,0 +1,1 @@
+export function probe() { const a = [1, 2]; a.x = 1; const s = []; for (const k in a) { s.push(k); a["n" + k] = 1; if (k === "0") a.pop(); } let n = 0; for (const v of a) { n += v; a.late = n; } return JSON.stringify([s, Object.keys(a), n]); }
