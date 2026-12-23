@@ -1,0 +1,4 @@
+inner-log
+inner-info
+inner-debug
+["log:a","info:b","debug:c","error:d","warn:e"]

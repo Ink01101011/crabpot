@@ -1056,7 +1056,10 @@ def _js_get(obj, key):
             return obj.description
         if key in _JS_OBJECT_PROTO_NAMES or key == "toString":
             raise _js_method_value(key)
-        return _JS_UNDEFINED
+        proto = _JS_PROTOTYPES.get("_JsSymbol")
+        if type(proto) is not _JsObj:
+            return _JS_UNDEFINED  # J105-G1CY (G1CR B2): else a made Symbol.prototype answers, `this` the symbol
+        return _js_ob_chain_get(proto, key, obj)
     if not _js_is_subset_leaf(obj):
         # J103-U1: a hand-written Python object (a dataclass, a plain instance) that crossed into
         # compiled code unconverted. JS would read its property; answering `undefined` here would
@@ -5282,6 +5285,8 @@ class _JsBuiltin:
         if key == "prototype" and self._js_label in _JS_BUILTIN_PROTO_LABELS:
             # J105-G1C: `Ctor.prototype` read through a value (lodash's `isPrototype`).
             return _JS_OBJECT_PROTOTYPE if self._js_label == "Object" else _js_builtin_prototype(self._js_label)
+        if self._js_label == "Object":
+            return _js_helper("_js_member_object_static")(key)  # J105-G1CY (G1CR m1): `_rare`'s
         raise TypeError(
             f"crabpot: reading {_js_str(key)!r} of the builtin {self._js_label} is outside the subset"
         )

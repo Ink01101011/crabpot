@@ -34,6 +34,11 @@ __all__ = [
     "_js_console_debug",
     "_js_console_error",
     "_js_console_warn",
+    "_js_console_raw_log",
+    "_js_console_raw_info",
+    "_js_console_raw_debug",
+    "_js_console_raw_error",
+    "_js_console_raw_warn",
     "_js_console_dir",
     "_JS_PROGRAM_STATUS",
     "_js_program_end",
@@ -231,6 +236,46 @@ def _js_console_warn(*args):
     """`console.warn(...)`: `console.error`'s line on stderr."""
     if _JS_CONSOLE_OWN and "warn" in _JS_CONSOLE_OWN:
         return _js_console_own("warn", args)
+    stream = _js_sys.stderr
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+# J105-G1CY (G1CR B3): the methods `console.<method>` read as a value hands out (`_node`'s `_JsNodeConsole`): the
+# original methods, which never call an assignment, so `const orig = console.warn; console.warn = function () {
+# ...; orig.apply(console, arguments) }` prints once, as in Node. The static calls above keep the assignment check.
+
+
+def _js_console_raw_log(*args):
+    """`console.log` read as a value: its line on stdout, whatever `console.log` holds now."""
+    stream = _js_sys.stdout
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_raw_info(*args):
+    """`console.info` read as a value: its line on stdout, whatever `console.info` holds now."""
+    stream = _js_sys.stdout
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_raw_debug(*args):
+    """`console.debug` read as a value: its line on stdout, whatever `console.debug` holds now."""
+    stream = _js_sys.stdout
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_raw_error(*args):
+    """`console.error` read as a value: its line on stderr, whatever `console.error` holds now."""
+    stream = _js_sys.stderr
+    _js_console_write(stream, _js_console_format(args, stream))
+    return _JS_UNDEFINED
+
+
+def _js_console_raw_warn(*args):
+    """`console.warn` read as a value: its line on stderr, whatever `console.warn` holds now."""
     stream = _js_sys.stderr
     _js_console_write(stream, _js_console_format(args, stream))
     return _JS_UNDEFINED
