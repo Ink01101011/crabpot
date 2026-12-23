@@ -191,7 +191,7 @@ impl<'s> Lowerer<'s> {
         // ADLC B3 (#27): and the other number constants. J105-LM1 (M01): their rows (`number.toml`).
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "Number"
-            && !self.is_local("Number")
+            && self.names_global("Number")
         {
             let name = m.property.name.as_str();
             // No row's `py` says a negated loanword.
@@ -245,7 +245,7 @@ impl<'s> Lowerer<'s> {
         // cannot tell from the live object.
         if m.property.name == "env"
             && matches!(strip(&m.object), Expression::Identifier(p) if p.name == "process")
-            && !self.is_local("process")
+            && self.names_global("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.env.all") else {
                 // J105-NG1: without a host row, the live view of the environment (`_JsNodeEnv`).
@@ -261,7 +261,7 @@ impl<'s> Lowerer<'s> {
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "process"
             && m.property.name == "pid"
-            && !self.is_local("process")
+            && self.names_global("process")
         {
             let Some(adapter) = self.ctx.adapters.global("process.pid") else {
                 // J105-NG1: without a host row, the running process's id. J105-LM1 (M03): its row.
@@ -280,7 +280,7 @@ impl<'s> Lowerer<'s> {
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "process"
             && m.property.name == "argv"
-            && !self.is_local("process")
+            && self.names_global("process")
             && let Some(adapter) = self.ctx.adapters.global("process.argv")
         {
             self.imports
@@ -295,7 +295,7 @@ impl<'s> Lowerer<'s> {
         // (pinned, Q-P6-4) are decided at run time.
         if let Expression::Identifier(id) = strip(&m.object)
             && id.name == "process"
-            && self.is_host_global("process")
+            && self.names_global("process")
             && !matches!(
                 m.property.name.as_str(),
                 "env"
@@ -405,8 +405,8 @@ impl<'s> Lowerer<'s> {
         if let Expression::Identifier(id) = strip(&m.object)
             && m.property.name == "prototype"
             && match id.name.as_str() {
-                "Function" => self.is_host_global("Function"),
-                "Object" => !self.is_local("Object"),
+                "Function" => self.names_global("Function"),
+                "Object" => self.names_global("Object"),
                 _ => false,
             }
             && let Some(py) = self.member_row(id.name.as_str(), "prototype", m.span)
@@ -927,7 +927,7 @@ impl<'s> Lowerer<'s> {
             if env.property.name == "env"
                 && !env.optional
                 && matches!(strip(&env.object), Expression::Identifier(p)
-                    if p.name == "process" && !self.is_local("process")))
+                    if p.name == "process" && self.names_global("process")))
     }
 
     /// J105-LM1 (M03): `process.env` without a host adapter: its row, an object.

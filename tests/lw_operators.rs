@@ -293,3 +293,45 @@ fn the_cases_of_each_operator_agree_with_node() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// J105-LM5c: `bind` of an `op:instanceof` row with `when.right` is its right operand: one word, a Python
+/// literal or a class the runtime defines; no other `op:` row has a `bind`.
+#[test]
+fn b_load_rules_of_instanceof() {
+    let row = |op: &str, when: &str, bind: &str| {
+        load(&[format!(
+            "[[meaning]]\nid = \"lw.t\"\njs = \"op:{op}\"\n{when}py = \"_js_instanceof\"\nbind = {bind}\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"p.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+        )])
+    };
+    let right = "when = { right = \"Map\" }\n";
+    row("instanceof", right, "[\"_JsMap\"]").unwrap();
+    row("instanceof", right, "['\"Map\"']").unwrap();
+    let elsewhere = "bind is for emit = \"call\" rows of a method, a static, a global, a node: export or op:instanceof with when.right";
+    let one = "bind of an op:instanceof row is one word, its right operand";
+    for (op, when, bind, why) in [
+        ("instanceof", "", "[\"_JsMap\"]", elsewhere),
+        (
+            "===",
+            "when = { left = \"string\" }\n",
+            "[\"1\"]",
+            elsewhere,
+        ),
+        ("instanceof", right, "[]", "bind names at least one literal"),
+        ("instanceof", right, "[\"_JsMap\", \"1\"]", one),
+        (
+            "instanceof",
+            right,
+            "[\"_JsNoSuch\"]",
+            "bind \"_JsNoSuch\" is not defined by the runtime",
+        ),
+        (
+            "instanceof",
+            right,
+            "[\"Map\"]",
+            "bind \"Map\" is not a Python literal (a number, a double-quoted string, None, True, False)",
+        ),
+    ] {
+        let err = row(op, when, bind).unwrap_err();
+        assert!(err.ends_with(&format!("row lw.t: {why}")), "{bind}: {err}");
+    }
+}

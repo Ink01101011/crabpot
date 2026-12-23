@@ -674,7 +674,7 @@ impl<'s> Lowerer<'s> {
                     return false;
                 };
                 let name = m.property.name.as_str();
-                if matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Promise" && !self.is_local("Promise"))
+                if matches!(strip(&m.object), Expression::Identifier(id) if id.name == "Promise" && self.names_global("Promise"))
                 {
                     return matches!(name, "all" | "allSettled" | "race" | "any");
                 }
@@ -1132,7 +1132,10 @@ impl<'s> Lowerer<'s> {
                     handlers.push(self.handler(a).code);
                 }
                 Some(Expression::Identifier(id))
-                    if id.name == "undefined" && at == 0 && name == "then" =>
+                    if id.name == "undefined"
+                        && self.names_global("undefined")
+                        && at == 0
+                        && name == "then" =>
                 {
                     handlers.push("None".to_string());
                 }

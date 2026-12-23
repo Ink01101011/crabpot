@@ -64,9 +64,9 @@ impl<'s> Lowerer<'s> {
         self.note_compared_builtins(b); // J105-G1C (row 1, `reflect_values.rs`)
         // J103-CX: a Promise-callable name or member compared with `null` / `undefined`.
         if b.operator.is_equality() {
-            if is_nullish_literal(&b.right) {
+            if self.is_nullish_literal(&b.right) {
                 self.allow_async_read(&b.left);
-            } else if is_nullish_literal(&b.left) {
+            } else if self.is_nullish_literal(&b.left) {
                 self.allow_async_read(&b.right);
             }
         }
@@ -80,9 +80,9 @@ impl<'s> Lowerer<'s> {
                 let op = if negate { "!=" } else { "==" };
                 // J105-OP1: `x == null` (`undefined`): the operand is only peeked (J87). J105-LM5b (M22):
                 // where no more specific row holds of the operands as written, `op:==`'s row of `null`.
-                let nullish = if is_nullish_literal(&b.right) {
+                let nullish = if self.is_nullish_literal(&b.right) {
                     Some((&b.left, &b.right, true))
-                } else if is_nullish_literal(&b.left) {
+                } else if self.is_nullish_literal(&b.left) {
                     Some((&b.right, &b.left, false))
                 } else {
                     None
@@ -273,20 +273,16 @@ impl<'s> Lowerer<'s> {
             self.pm_used = true;
             return Py::boolean(format!("_js_p_is({})", value.code), ATOM);
         }
-        // J105-FM4: through a `const` alias these two are tested by name, not as their rows say (job LM
-        // keeps the bytes).
-        if name != builtin && matches!(builtin.as_str(), "Map" | "Date") {
-            let name = py_str(&builtin);
-            return Py::boolean(
-                format!("_js_instanceof_builtin({}, {name})", value.code),
-                ATOM,
-            );
-        }
         // The right operand is not lowered: nothing is proven of it but its name.
         let unread = Py::atom(String::new());
         let operands = [(&value, Some(&b.left)), (&unread, None)];
         match self.pick_op_named("instanceof", &operands, Some(&builtin), b.span) {
-            rows::OpPick::Row(row) => self.write_instance_of(row, value, &builtin, b.span),
+            // J105-LM5c: the row says how its helper takes the right operand (`bind`).
+            rows::OpPick::Row(row) => {
+                let right = row.bind.iter().map(|word| Py::atom(word.clone()));
+                let operands = std::iter::once(settled(value)).chain(right).collect();
+                self.write_op(row, operands, b.span)
+            }
             // A host global no row names (`Uint16Array`, ...) keeps its owner's refusal.
             rows::OpPick::None | rows::OpPick::Base(_) => {
                 self.refuse(b.span, "instanceof anything but a compiled or Error class")
@@ -307,30 +303,6 @@ impl<'s> Lowerer<'s> {
                 self.write_op(row, vec![settled(value), settled(ctor)], b.span)
             }
         }
-    }
-
-    /// J105-LM5 (M21): write `value instanceof <builtin>` with `row`. The row's helper says how it takes the
-    /// right operand: `_js_instanceof` the builtin's runtime class, `_js_instanceof_builtin` its name; any
-    /// other helper is the test of that one builtin.
-    fn write_instance_of(
-        &mut self,
-        row: &'static dictionary::Meaning,
-        value: Py,
-        builtin: &str,
-        span: Span,
-    ) -> Py {
-        let mut operands = vec![settled(value)];
-        match row.py.as_deref() {
-            Some("_js_instanceof") => match builtin_class(builtin) {
-                Some(class) => operands.push(Py::atom(class)),
-                None => {
-                    return self.refuse(span, "instanceof anything but a compiled or Error class");
-                }
-            },
-            Some("_js_instanceof_builtin") => operands.push(Py::atom(py_str(builtin))),
-            _ => {}
-        }
-        self.write_op(row, operands, span)
     }
 
     /// `-x`. J105-LM5 (M23): the row of `op:unary-` names the helper; a proven BigInt's row answers one
@@ -447,12 +419,12 @@ impl<'s> Lowerer<'s> {
             }
         }
         // J87: comparing a local with null or undefined does not let its value escape.
-        let l = if is_nullish_literal(right) {
+        let l = if self.is_nullish_literal(right) {
             self.peek(left)
         } else {
             self.eq_operand(left)
         };
-        let r = if is_nullish_literal(left) {
+        let r = if self.is_nullish_literal(left) {
             self.peek(right)
         } else {
             self.eq_operand(right)
@@ -514,7 +486,9 @@ impl<'s> Lowerer<'s> {
                 is_null: true,
                 ..Py::atom("None")
             }),
-            Expression::Identifier(id) if id.name == "undefined" && !self.is_local("undefined") => {
+            Expression::Identifier(id)
+                if id.name == "undefined" && self.names_global("undefined") =>
+            {
                 Some(Py {
                     is_undef: true,
                     ..Py::atom("_JS_UNDEFINED")
@@ -820,9 +794,7 @@ impl<'s> Lowerer<'s> {
                 // reach and Node has no global `x`: an unresolvable reference, `"undefined"`.
                 if let Expression::Identifier(id) = strip(&u.argument)
                     && ((self.ambient.contains(id.name.as_str())
-                        && !self.is_scoped(id.name.as_str())
-                        && !self.globals.contains_key(id.name.as_str())
-                        && !self.classes.contains_key(id.name.as_str()))
+                        && self.names_global(id.name.as_str()))
                         || self.free_cjs_global(id.name.as_str(), id.span.start)
                         || self.undeclared_global(id.name.as_str(), id.span.start))
                 {

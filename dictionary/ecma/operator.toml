@@ -162,8 +162,8 @@ why     = "J105-BIX (owner ruling 2026-12-22): ToNumeric of each operand; two nu
 
 # ---- instanceof (InstanceofOperator) -----------------------------------------------------------
 # J105-LM5 (M21): one row per builtin constructor whose instances the subset makes, chosen by the right
-# operand's name; the lowering passes the operand as the row's helper takes it: `_js_instanceof` the
-# builtin's runtime class, `_js_instanceof_builtin` its name, `_js_is_date` nothing. The unguarded row is a
+# operand's name; `bind` is the right operand as the row's helper takes it: `_js_instanceof` the builtin's
+# runtime class, `_js_instanceof_builtin` its name, `_js_is_date` nothing. The unguarded row is a
 # right operand the program computes. A builtin with no row here (`Uint16Array`, `Promise`) is refused.
 
 [[meaning]]
@@ -181,6 +181,7 @@ id      = "op.instanceof.Object"
 js      = "op:instanceof"
 when    = { right = "Object" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Object"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Object.jsonl"
@@ -192,6 +193,7 @@ id      = "op.instanceof.Function"
 js      = "op:instanceof"
 when    = { right = "Function" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Function"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Function.jsonl"
@@ -203,6 +205,7 @@ id      = "op.instanceof.String"
 js      = "op:instanceof"
 when    = { right = "String" }
 py      = "_js_instanceof_builtin"
+bind    = ['"String"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.String.jsonl"
@@ -214,6 +217,7 @@ id      = "op.instanceof.Number"
 js      = "op:instanceof"
 when    = { right = "Number" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Number"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Number.jsonl"
@@ -225,6 +229,7 @@ id      = "op.instanceof.Boolean"
 js      = "op:instanceof"
 when    = { right = "Boolean" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Boolean"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Boolean.jsonl"
@@ -236,6 +241,7 @@ id      = "op.instanceof.Array"
 js      = "op:instanceof"
 when    = { right = "Array" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Array"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Array.jsonl"
@@ -247,6 +253,7 @@ id      = "op.instanceof.Map"
 js      = "op:instanceof"
 when    = { right = "Map" }
 py      = "_js_instanceof"
+bind    = ["_JsMap"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Map.jsonl"
@@ -258,6 +265,7 @@ id      = "op.instanceof.Set"
 js      = "op:instanceof"
 when    = { right = "Set" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Set"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Set.jsonl"
@@ -280,6 +288,7 @@ id      = "op.instanceof.RegExp"
 js      = "op:instanceof"
 when    = { right = "RegExp" }
 py      = "_js_instanceof"
+bind    = ["_JsRegExp"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.RegExp.jsonl"
@@ -291,6 +300,7 @@ id      = "op.instanceof.Error"
 js      = "op:instanceof"
 when    = { right = "Error" }
 py      = "_js_instanceof"
+bind    = ["_JsError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Error.jsonl"
@@ -302,6 +312,7 @@ id      = "op.instanceof.TypeError"
 js      = "op:instanceof"
 when    = { right = "TypeError" }
 py      = "_js_instanceof"
+bind    = ["_JsTypeError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.TypeError.jsonl"
@@ -313,6 +324,7 @@ id      = "op.instanceof.RangeError"
 js      = "op:instanceof"
 when    = { right = "RangeError" }
 py      = "_js_instanceof"
+bind    = ["_JsRangeError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.RangeError.jsonl"
@@ -324,6 +336,7 @@ id      = "op.instanceof.SyntaxError"
 js      = "op:instanceof"
 when    = { right = "SyntaxError" }
 py      = "_js_instanceof"
+bind    = ["_JsSyntaxError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.SyntaxError.jsonl"
@@ -335,6 +348,7 @@ id      = "op.instanceof.EvalError"
 js      = "op:instanceof"
 when    = { right = "EvalError" }
 py      = "_js_instanceof"
+bind    = ["_JsEvalError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.EvalError.jsonl"
@@ -346,6 +360,7 @@ id      = "op.instanceof.ReferenceError"
 js      = "op:instanceof"
 when    = { right = "ReferenceError" }
 py      = "_js_instanceof"
+bind    = ["_JsReferenceError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.ReferenceError.jsonl"
@@ -357,6 +372,7 @@ id      = "op.instanceof.URIError"
 js      = "op:instanceof"
 when    = { right = "URIError" }
 py      = "_js_instanceof"
+bind    = ["_JsUriError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.URIError.jsonl"
@@ -368,6 +384,7 @@ id      = "op.instanceof.AggregateError"
 js      = "op:instanceof"
 when    = { right = "AggregateError" }
 py      = "_js_instanceof"
+bind    = ["_JsAggregateError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.AggregateError.jsonl"
@@ -379,6 +396,7 @@ id      = "op.instanceof.ArrayBuffer"
 js      = "op:instanceof"
 when    = { right = "ArrayBuffer" }
 py      = "_js_instanceof_builtin"
+bind    = ['"ArrayBuffer"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.ArrayBuffer.jsonl"
@@ -390,6 +408,7 @@ id      = "op.instanceof.DataView"
 js      = "op:instanceof"
 when    = { right = "DataView" }
 py      = "_js_instanceof_builtin"
+bind    = ['"DataView"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.DataView.jsonl"
@@ -401,6 +420,7 @@ id      = "op.instanceof.Uint8Array"
 js      = "op:instanceof"
 when    = { right = "Uint8Array" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Uint8Array"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Uint8Array.jsonl"
@@ -412,6 +432,7 @@ id      = "op.instanceof.Uint32Array"
 js      = "op:instanceof"
 when    = { right = "Uint32Array" }
 py      = "_js_instanceof_builtin"
+bind    = ['"Uint32Array"']
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Uint32Array.jsonl"
@@ -423,6 +444,7 @@ id      = "op.instanceof.URL"
 js      = "op:instanceof"
 when    = { right = "URL" }
 py      = "_js_instanceof"
+bind    = ["_JsURL"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.URL.jsonl"
@@ -434,6 +456,7 @@ id      = "op.instanceof.URLSearchParams"
 js      = "op:instanceof"
 when    = { right = "URLSearchParams" }
 py      = "_js_instanceof"
+bind    = ["_JsURLSearchParams"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.URLSearchParams.jsonl"

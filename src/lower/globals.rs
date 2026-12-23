@@ -103,6 +103,7 @@ impl<'s> Lowerer<'s> {
             && !self.node_imports.contains_key(name)
             && !self.catch_params.iter().any(|(n, _)| n == name)
             && !self.renames.iter().any(|(n, _)| n == name)
+            && self.self_name(name).is_none()
             && !dictionary::active().is_listed(dictionary::NamesKind::NodeGlobals, name)
     }
 
@@ -127,13 +128,40 @@ impl<'s> Lowerer<'s> {
         self.with_binding_facts(name, read)
     }
 
-    /// ADLC B3 (#27), R2.22: `name` is the host's own global, not a local, a module name, an
-    /// import or a class of this program.
-    pub(super) fn is_host_global(&self, name: &str) -> bool {
+    /// ADLC B3 (#27), R2.22; J105-LM5c: the global `name` itself is meant here, nothing the program
+    /// binds: a local or parameter, a module name, an import (compiled, `node:`, adapter or
+    /// namespace), a class, a `catch` parameter, or the own name of the function expression being
+    /// lowered. Every reader that compares an identifier with a builtin's name asks this one test.
+    pub(super) fn names_global(&self, name: &str) -> bool {
         !self.is_local(name)
             && !self.sigs.contains_key(name)
             && !self.classes.contains_key(name)
             && !self.namespaces.contains_key(name)
+            && !self.node_imports.contains_key(name)
+            && !self.catch_params.iter().any(|(n, _)| n == name)
+            && !self.self_names.iter().any(|(n, _, _)| n == name)
+    }
+
+    /// J105-LM5c: `name` is a namespace import (`import * as fs`) nothing nearer shadows.
+    pub(super) fn is_namespace(&self, name: &str) -> bool {
+        !self.is_local(name)
+            && self.namespaces.contains_key(name)
+            && self.catch_param(name).is_none()
+            && self.self_name(name).is_none()
+    }
+
+    /// `names_global`, by its older name.
+    pub(super) fn is_host_global(&self, name: &str) -> bool {
+        self.names_global(name)
+    }
+
+    /// J105-LM5c: `e` is `null`, or `undefined` meaning the global.
+    pub(super) fn is_nullish_literal(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::NullLiteral(_) => true,
+            Expression::Identifier(id) => id.name == "undefined" && self.names_global("undefined"),
+            _ => false,
+        }
     }
 
     /// J105-FM4 (FM1 spec 7.1): the builtin `name` names at `pos`: the unshadowed global itself when it
@@ -141,6 +169,10 @@ impl<'s> Lowerer<'s> {
     pub(super) fn builtin_named(&self, name: &str, pos: u32) -> Option<String> {
         if self.is_host_global(name) {
             return self.builtin_value(name).then(|| name.to_string());
+        }
+        // J105-LM5c: a nearer binding of the alias's own name (`const M = Map`) is not the alias.
+        if self.catch_param(name).is_some() || self.self_name(name).is_some() {
+            return None;
         }
         let binding = self.binding_at(name, pos)?;
         let builtin = match self.builtin_aliases.get(&binding) {

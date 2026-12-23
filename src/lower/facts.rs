@@ -675,7 +675,7 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
                         if !m.optional && m.property.name == "isArray"
                             && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Array"))
-                    && !self.is_local("Array") =>
+                    && self.names_global("Array") =>
             {
                 match c.arguments[0]
                     .as_expression()
@@ -695,7 +695,7 @@ impl<'s> Lowerer<'s> {
                     && matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
                         if !m.optional && m.property.name == "isFinite"
                             && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Number"))
-                    && !self.is_local("Number") =>
+                    && self.names_global("Number") =>
             {
                 let Some(key) = c.arguments[0]
                     .as_expression()
@@ -753,13 +753,8 @@ impl<'s> Lowerer<'s> {
                 }
                 // `x === null` / `x == undefined` ...: rules out what it names when unequal.
                 for (side, other) in [(&b.left, &b.right), (&b.right, &b.left)] {
-                    if !is_nullish_literal(other) {
+                    if !self.is_nullish_literal(other) {
                         continue;
-                    }
-                    if matches!(strip_parens(other), Expression::Identifier(_))
-                        && self.is_local("undefined")
-                    {
-                        return Vec::new();
                     }
                     let Some(key) = self.narrowable(side) else {
                         return Vec::new();
@@ -1220,7 +1215,7 @@ impl<'s> Lowerer<'s> {
             || m.optional
             || m.property.name != "trunc"
             || !matches!(strip(&m.object), Expression::Identifier(o) if o.name == "Math")
-            || self.is_local("Math")
+            || !self.names_global("Math")
         {
             return None;
         }
@@ -1254,7 +1249,7 @@ impl<'s> Lowerer<'s> {
         if !self.is_scoped(&name) || self.catch_params.iter().any(|(n, _)| *n == name) {
             return None;
         }
-        if self.is_local("Array") || self.is_local("undefined") {
+        if !self.names_global("Array") || !self.names_global("undefined") {
             return None;
         }
         let when = dict_decides(test, &name)?;
