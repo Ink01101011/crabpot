@@ -1205,7 +1205,7 @@ the base `_js_in` and `_js_delete` test for:
   by the dictionary. Every site of the lowering that tests a value
   asks the row (J105-LM5d, `truth_row`): a condition, `?:`, `!`, the left operand of `&&` / `||`, the answer of an
   inlined `filter`, `some` or `every` callback. The core's `_js_and` / `_js_or` test with `_js_truthy` themselves, so with
-  another row the operator is written inline (`(b if <row>(t := a) else t)`), and refused where Python allows no walrus.
+  another row the operator is written inline (`(b if <row>(t := a) else t)`), and refused where Python allows no walrus or the host also has a row of the operator that does not hold there.
   Out of a row's reach: a runtime helper that tests what a callback it was given answers (`xs.filter(f)`, `find`).
 - **Core rows** (`dictionary/ecma/operator.toml`, 11): `op.loose-eq` / `op.loose-ne` (`_js_loose_eq`,
   `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`

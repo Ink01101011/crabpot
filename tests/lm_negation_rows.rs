@@ -229,6 +229,27 @@ fn a_host_truth_row_for_one_type_holds_for_that_type() {
         code.contains("return _js_loose_eq(x, lambda: y)\n"),
         "{code}"
     );
+    // Beside a host's `&&` row that does not hold here, the core's `&&` cannot test with the host's row: refused.
+    let rows = [
+        row("op.truthy", "js = \"op:truthy\"\npy = \"_js_boolean\""),
+        row(
+            "h.and.boolean",
+            "js = \"op:&&\"\nwhen = { left = \"boolean\" }\npy = \"_js_loose_eq\"",
+        )
+        .replace("returns = \"boolean\"", "returns = \"any\""),
+    ]
+    .concat();
+    let host =
+        crabpot::Host::parse_named(&rows, std::path::Path::new("."), "t.toml", false).unwrap();
+    let src = "export const f = (x: any, y: any) => x && y;\n";
+    let text = crabpot::compile_modules(&[("src/a.ts", src)], &options(host, &[]))
+        .err()
+        .unwrap()
+        .join("\n");
+    assert!(
+        text.contains("its test is the row op.truthy, which cannot be written inline here"),
+        "{text}"
+    );
 }
 
 /// Python warns (a SyntaxWarning on stderr) of `is` beside a constant, and Node prints nothing: a literal is

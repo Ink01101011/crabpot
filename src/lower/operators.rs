@@ -623,9 +623,10 @@ impl<'s> Lowerer<'s> {
         // `op:truthy` row is written inline (and refused below where no walrus can hold the value).
         let truth = (l.operator != LogicalOperator::Coalesce)
             .then(|| self.truth_row(&left, Some(&l.left), l.left.span()))
-            .flatten()
-            .filter(|_| rows::all_core(js));
-        let inline = (truth.is_some() && self.walrus_ok())
+            .flatten();
+        // A host's row of the operator itself needs the right operand as a function (below).
+        let own_test = truth.is_some() && rows::all_core(js) && self.walrus_ok();
+        let inline = own_test
             || (has_assign(&l.right) && self.walrus_ok())
             || (self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
                 && word_count(&self.code_text(l.right.span()), "await") > 0);
@@ -670,10 +671,10 @@ impl<'s> Lowerer<'s> {
         // only where JS does, so a write there stays inline too).
         let both_bool = left.is_bool && right.is_bool && l.operator != LogicalOperator::Coalesce;
         if let Some(row) = truth
-            && !(inline && self.walrus_ok())
+            && !own_test
         {
             let construct = format!(
-                "operator {js} (its test is the row {}, which needs an assignment expression here)",
+                "operator {js} (its test is the row {}, which cannot be written inline here)",
                 row.id
             );
             return self.refuse(l.span, construct);
