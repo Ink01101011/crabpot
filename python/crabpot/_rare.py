@@ -656,11 +656,11 @@ def _js_member_symbol(obj, key):
     return False if tag is not None or isinstance(obj, _JsViewBase) else None
 
 
-def _js_member_symbol_own(obj, enumerable_only=False):
+def _js_member_symbol_own(obj, listed=False):
     """J105-G1CXc: the own symbol keys of `obj`, which has no side record: none, for the values the subset
     writes no symbol on; J105-EV3: a function's; any other value stops loudly."""
-    if type(obj) is _js_types.FunctionType or type(obj) is _JsBound:
-        return _js_helper("_js_ob_own_keys")(_JS_FN_PROPS.get(obj, {}), False, True, enumerable_only)
+    if type(obj) in (_js_types.FunctionType, _JsBound):
+        return _js_helper("_js_ob_own_keys")(_JS_FN_PROPS.get(obj, {}), False, True, listed)
     if (
         isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol, _JS_OBJECT_CLASS, _JsTimeBase))
         or type(obj).__name__ in _js_member_tags
@@ -681,7 +681,7 @@ def _js_member_put(obj, key, value):
 def _js_member_symbol_put(obj, key, value):
     """J105-G1CXc: a strict `obj[key] = value`, `key` a symbol: V8's error for an inherited `@@toStringTag` (a getter of
     `%TypedArray%.prototype`, else a read-only property); J105-EV3: a function's own; any other is outside the subset."""
-    if type(obj) is _js_types.FunctionType or type(obj) is _JsBound:
+    if type(obj) in (_js_types.FunctionType, _JsBound):
         return _js_helper("_js_ob_fn_put")(obj, key, value)
     tag = _js_member_tags.get(type(obj).__name__)
     if tag is None or key is not _JS_SYM_TO_STRING_TAG:
@@ -1234,7 +1234,7 @@ def _js_error_capture(target=_JS_UNDEFINED, *_rest):
     if _js_is_primitive(target) or type(target) is _JsSymbol:
         raise _JsTypeError("invalid_argument")
     side = getattr(target, "_js_side", None)
-    stack = None if side is None else side.props.get("stack")
+    stack = side and side.props.get("stack")
     if (
         not isinstance(target, _JsError)
         or "stack" in target.__dict__
@@ -1250,17 +1250,17 @@ def _js_error_capture(target=_JS_UNDEFINED, *_rest):
 def _js_error_side(obj, side, open_):
     """J105-RFX (RFR B2): an Error's own `stack` and `message` stay non-enumerable once it has a side
     record (V8 lists `stack` first), unless a subclass declares a field of that name."""
-    hidden = {"message", "stack"}
+    fields = set()
+    rest = (False, _JS_UNDEFINED, None, None, open_, False, open_)
     for cls in type(obj).__mro__:
         if cls is _JsError:
             break
-        hidden -= _js_helper("_js_cls_fields")(cls)
-    for key in ("message", "stack"):
-        if key in hidden and (key == "stack" or key in obj.__dict__):
-            if key == "stack":
-                side.order.insert(0, key)
-            kind = _js_helper("_JsObStackProp" if key == "stack" else "_JsObProp")
-            side.props[key] = kind(False, _JS_UNDEFINED, None, None, open_, False, open_)
+        fields |= _js_helper("_js_cls_fields")(cls)
+    if "message" in obj.__dict__ and "message" not in fields:
+        side.props["message"] = _js_helper("_JsObProp")(*rest)
+    if "stack" not in fields:
+        side.order.insert(0, "stack")
+        side.props["stack"] = _js_helper("_JsObStackProp")(*rest)
 
 
 class _js_gen_obj(_JsLiveIter):

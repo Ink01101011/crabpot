@@ -254,17 +254,16 @@ def _js_cls_proto_accessor(proto, key, desc):
     """J105-EV3: a new accessor, not enumerable, on the prototype object of a compiled class that nothing extends yet:
     one of the Python class, which an own property shadows. False (a loud stop) for anything else."""
     core = _js_submodule.__globals__
-    klass = core["_JS_OB_CLASS_OF"].get(id(proto))
+    klass = core["_JS_OB_CLASS_OF"].get(id(proto), type)
     side = proto._js_side
     if (
-        klass is None
-        or not _js_b_issubclass(klass, _JS_OBJECT_CLASS)
+        not _js_b_issubclass(klass, _JS_OBJECT_CLASS)
         or core.get(klass.__name__) is klass
         or klass.__subclasses__()
         or not (side.extensible and desc.is_accessor())
         or type(key) is not str
         or key[:1] == "_"
-        or key in ("constructor", "name", "message", "stack", "cause")
+        or key in ("stack", "cause")
         or key in side.props
         or key in _js_class_names(klass, "_js_own") - _js_class_names(klass, "_js_own_methods")
     ):
@@ -274,18 +273,20 @@ def _js_cls_proto_accessor(proto, key, desc):
         return False
     side.order.append(key)
     side.props[key] = prop
+    own = {key}
     setattr(klass, key, _js_shadowable(_js_cls_fn_accessor(prop), key))
 
-    def extended(cls, **rest):
-        super(klass, cls).__init_subclass__(**rest)
-        if _js_cls_fields(cls) & cls._js_late:
-            raise TypeError("crabpot: a field over an accessor defined on a prototype is outside the subset")
+    # What a base class does for a new subclass runs first (`object`'s own does nothing: `id` stands for it).
+    before = getattr(klass.__init_subclass__, "__func__", id)
 
-    klass._js_late = getattr(klass, "_js_late", frozenset()) | {key}
-    klass.__init_subclass__ = _js_b_classmethod(extended)
-    klass._js_own |= {key}
-    if key in _JS_CLS_PROTOCOL:
-        klass._js_own_methods |= {key}
+    def made(cls):
+        before(cls)
+        if key in _js_cls_fields(cls):
+            raise TypeError("crabpot: a field over a late accessor is outside the subset")
+
+    klass.__init_subclass__ = _js_b_classmethod(made)
+    klass._js_own |= own
+    klass._js_own_methods |= own & _JS_CLS_PROTOCOL
     core["_JS_CLASS_NAMES"].clear()
     return True
 
