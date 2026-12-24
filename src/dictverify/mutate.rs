@@ -210,7 +210,7 @@ fn mutants_of(row: &Table, file: &'static str, rows: &[Table]) -> Vec<Mutant> {
     }
 
     // J105-LM8: the claims beside the kind, each put on, taken off or changed
-    for key in ["fresh", "own_method"] {
+    for key in ["fresh", "own_method", "own_symbol"] {
         push("fact", key.to_string(), &|t| {
             if t.remove(key).is_none() {
                 t.insert(key.into(), Value::Boolean(true));

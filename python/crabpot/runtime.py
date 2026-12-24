@@ -406,7 +406,7 @@ def _js_own_callable(obj, name):
         value = _js_ob_get_own_value(obj, name)
     else:
         value = obj.__dict__.get(name)
-    return value if callable(value) and not isinstance(value, type) else None
+    return value if callable(value) else None
 
 
 def _js_to_string(value):
@@ -688,7 +688,7 @@ def _js_to_primitive(value, hint="number"):
         # J105-RFX (RFR M2): a plain object, its own members read inline (`_js_own_callable`).
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
             method = value.get(name)
-            if method is None or not callable(method) or isinstance(method, type):
+            if method is None or not callable(method):
                 if name == "toString" and name not in value:
                     return "[object Object]"
                 continue
@@ -2654,7 +2654,7 @@ def _js_to_json_of(value):
         return _js_own_callable(value, "toJSON")
     else:
         return None
-    return method if callable(method) and not isinstance(method, type) else None
+    return method if callable(method) else None
 
 
 _JS_JSON_PLAIN: _Final = frozenset({str, bool, type(None), int, list})
@@ -4904,7 +4904,7 @@ def _js_call_value(fn, text, *args):
         if getattr(fn, "_js_static_bound", None) is not None:
             return fn(*args)
         _js_submodule("_class")
-        return _js_cls_no_new(fn)
+        return _js_cls_no_new(fn, *args)
     if _js_typeof(fn) != "function":
         raise _JsTypeError(f"{text} is not a function")
     return fn(*args)
@@ -4957,7 +4957,7 @@ def _js_call_this(fn, this, args):
         return fn._js_apply(this, args)
     if isinstance(fn, type):
         _js_submodule("_class")
-        return _js_cls_no_new(fn)
+        return _js_cls_no_new(fn, *args)
     # J105-FM4: any other callable (a bound method, a builtin value) as JS calls it too.
     return _js_call_loose(fn, args)
 

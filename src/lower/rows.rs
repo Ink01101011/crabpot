@@ -680,6 +680,7 @@ impl Lowerer<'_> {
         });
         let py = row.helper();
         let mut dispatch = false;
+        let by_symbol = self.symbol_answers(row, &args);
         let code = match row.emit {
             Emit::Template => {
                 let r = receiver.as_ref().expect("a template's row has a receiver");
@@ -790,7 +791,8 @@ impl Lowerer<'_> {
         };
         let result = match row.returns {
             // J105-LM8: a class's own method may answer, whatever the row says of the builtin's.
-            _ if dispatch => Py::atom(code),
+            // J105-GF2: so may the first argument's symbol method.
+            _ if dispatch || by_symbol => Py::atom(code),
             // J105-GE1 (spec 2.4): a Python callable taking JS's arguments positionally: defined
             // (never `null` or `undefined`), nothing more. Held in a binding, a later call of it is
             // a call of that binding (`g(...)`, positionally); called where it stands
