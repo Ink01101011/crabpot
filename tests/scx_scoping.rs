@@ -387,3 +387,8 @@ fn fm_self_name_gives_way_to_block_and_catch_bindings() {
     );
     assert_eq!(got, node);
 }
+
+// J105-GF7: a parameter or local of a nested function that has the name of an enclosing shadowing
+// declaration (itself renamed) is its own binding: not in that declaration's dead zone, and not
+// its per-iteration cell.
+node_probe!(gf7_name_at_three_levels, "gf7_name_at_three_levels");

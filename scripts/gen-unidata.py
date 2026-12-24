@@ -37,8 +37,13 @@ Encoding (base 36, entries separated by a space, the fields of an entry by a com
   a fold table      `gap,count,step,delta`: the code points `s, s + step, ..., s + (count - 1) * step`
                     fold to themselves plus `delta`; `s` is the previous entry's `s` plus `gap` (0 first).
   a range table     `gap,length`: the code points `s .. s + length`; `s` is the previous range's last
-                    code point plus `gap` (0 first).
+                    code point plus `gap` (0 first). `gap` alone is a length of 0.
   a class table     `gap,length,class`: a range table whose code points have the combining class `class`.
+Four tables are written as their difference from another one (J105-SZ3), which `_js_unidata_table` undoes:
+  fold with `u`     the entries that differ from the lowercase; a delta of 0 is a code point that has only that.
+  fold without `u`  the same, from the lowercase turned round (each lowercase to its first code point).
+  ID_Continue       the ranges of the code points in one of it and ID_Start.
+  column width 0    the ranges of the code points in one of it and Case_Ignorable.
 The output is a function of the Unicode tables and the rules only: two runs write the same bytes.
 """
 import ast
@@ -228,9 +233,18 @@ def encode_ranges(cps):
     out = []
     at = 0
     for a, b in ranges:
-        out.append(f"{b36(a - at)},{b36(b - a)}")
+        out.append(f"{b36(a - at)},{b36(b - a)}" if a < b else b36(a - at))
         at = b
     return out
+
+
+def other_folds(folds, base):
+    """The entries of `folds` that `base` lacks or has otherwise, and to itself each code point only `base` has."""
+    return {c: folds.get(c, c) for c in {**base, **folds} if folds.get(c) != base.get(c)}
+
+
+def in_one(a, b):
+    return sorted(set(a) ^ set(b))
 
 
 def literal(name, entries, comment):
@@ -252,18 +266,19 @@ def block():
     nonu, u, ids, idc = tables()
     lower, ignorable, cased, classes = case_tables()
     zero, wide = width_tables()
+    raised = {low: c for c, low in reversed(lower.items()) if 127 < low < 0x10000}
     return (
         BEGIN
         + f'_JS_UNIDATA_PINNED: _Final = "{VERSION}"\n'
-        + literal("_JS_UNIDATA_FOLD_N", encode_folds(nonu), "the fold without `u`, U+0080..U+FFFF")
-        + literal("_JS_UNIDATA_FOLD_U", encode_folds(u), "the fold with `u`, U+0080..U+10FFFF")
+        + literal("_JS_UNIDATA_FOLD_N", encode_folds(other_folds(nonu, raised)), "the fold without `u`, U+0080..U+FFFF, from LOWER turned round")
+        + literal("_JS_UNIDATA_FOLD_U", encode_folds(other_folds(u, lower)), "the fold with `u`, U+0080..U+10FFFF, from LOWER")
         + literal("_JS_UNIDATA_ID_START", encode_ranges(ids), "ID_Start's categories, U+0080..U+10FFFF")
-        + literal("_JS_UNIDATA_ID_CONTINUE", encode_ranges(idc), "ID_Continue's categories, U+0080..U+10FFFF")
+        + literal("_JS_UNIDATA_ID_CONTINUE", encode_ranges(in_one(ids, idc)), "ID_Continue's categories, U+0080..U+10FFFF, from ID_START")
         + literal("_JS_UNIDATA_LOWER", encode_folds(lower), "the one-character lowercase, U+0080..U+10FFFF")
         + literal("_JS_UNIDATA_CASE_IGNORABLE", encode_ranges(ignorable), "Case_Ignorable, U+0000..U+10FFFF")
         + literal("_JS_UNIDATA_CASED", encode_ranges(cased), "Cased and not Case_Ignorable, U+0000..U+10FFFF")
         + literal("_JS_UNIDATA_CCC", encode_classes(classes), "the nonzero combining classes, U+0000..U+10FFFF")
-        + literal("_JS_UNIDATA_WIDTH_ZERO", encode_ranges(zero), "column width 0 (ICU), U+007F..U+10FFFF")
+        + literal("_JS_UNIDATA_WIDTH_ZERO", encode_ranges(in_one(zero, ignorable)), "column width 0 (ICU), U+007F..U+10FFFF, from CASE_IGNORABLE")
         + literal("_JS_UNIDATA_WIDTH_WIDE", encode_ranges(wide), "column width 2 (ICU), U+007F..U+10FFFF")
         + END
     )

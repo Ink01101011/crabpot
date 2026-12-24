@@ -575,7 +575,7 @@ fn array_from_refuses_a_map_fn_that_is_a_value() {
     let lines = crabpot::compile_modules(
         &[(
             "src/main.ts",
-            "export function f(x: number[]): number[] {\n  return Array.from(x, Math.max);\n}\n",
+            "export function f(x: number[]): number[] {\n  return Array.from(x, Math.sumPrecise);\n}\n",
         )],
         &cross_options(""),
     )
@@ -583,7 +583,9 @@ fn array_from_refuses_a_map_fn_that_is_a_value() {
     .unwrap_err();
     assert_eq!(
         lines,
-        ["src/main.ts:2:24: unsupported callback that is not an inline arrow function: Math.max"]
+        [
+            "src/main.ts:2:24: unsupported callback that is not an inline arrow function: Math.sumPrecise"
+        ]
     );
     let modules = crabpot::compile_modules(
         &[(

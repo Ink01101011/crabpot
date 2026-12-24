@@ -139,10 +139,10 @@ fn other_refusals() {
     // J105-FM2: a function value by name in a callback slot compiles (`_js_callback`,
     // `tests/fm2_functions.rs`); J105-FM2b row 5: a member read there too
     // (`_js_callback_member`, `tests/fm2b_functions.rs`). A builtin namespace's member that is
-    // no callback row (`Math.max`) is not.
+    // no value row (`Math.sumPrecise`; J105-GF6: `Math.max` has one) is not.
     assert_refused(
-        "export function f(xs: number[]): unknown {\n  return xs.map(Math.max);\n}\n",
-        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.max",
+        "export function f(xs: number[]): unknown {\n  return xs.map(Math.sumPrecise);\n}\n",
+        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.sumPrecise",
     );
     // J88-2: an arrow used as a value is a nested `def`; J105-OC1: inside a callback lambda too, the callback
     // then one itself (`tests/oc1.rs`).

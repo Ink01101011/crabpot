@@ -2505,6 +2505,34 @@ def selftest_class_call_check(allow, rules):
     return problems
 
 
+def selftest_kept_arrow_defaults(allow, rules):
+    """J105-OC3 item 2c: `kept-arrow-defaults` explains the default of a lambda's one parameter in a dispatched call, only in the
+    file it names; another call, another body, another parameter or another default are red."""
+    if "kept-arrow-defaults" not in {c["name"] for c in allow["class"]}:
+        return ["no class kept-arrow-defaults in the allow-list"]
+    problems = []
+    if any(r.get("only_files") is None for r in rules if r["class"] == "kept-arrow-defaults"):
+        problems.append("a kept-arrow-defaults rule names no files (`only_files`)")
+    ref = 'def f(doc):\n    return _js_dispatch(_js_get(doc, "omissions"), "find", _js_m_find, lambda o, *_: _js_get(o, "subject") == CAP)\n'
+    good = ref.replace("lambda o,", "lambda o=_JS_UNDEFINED,")
+    counts, unexplained, _ = classify_file(ref, good, rules, "docread.py")
+    if unexplained or "kept-arrow-defaults" not in counts:
+        problems.append(f"the kept arrow's default is not explained: {counts} {unexplained}")
+    plain = 'def f(doc):\n    return _js_m_find(doc, lambda o, *_: o == CAP)\n'
+    for before, out, name, label in (
+        (ref, good, "other.py", "a file the class does not name"),
+        (ref, good.replace("== CAP", "!= CAP"), "docread.py", "another body"),
+        (ref, good.replace("lambda o=", "lambda p="), "docread.py", "another parameter"),
+        (ref, good.replace("o=_JS_UNDEFINED", "o=None"), "docread.py", "another default"),
+        (ref, good.replace("_js_m_find", "_js_m_filter"), "docread.py", "another helper"),
+        (plain, plain.replace("lambda o,", "lambda o=_JS_UNDEFINED,"), "docread.py", "a call no class may answer"),
+    ):
+        counts, unexplained, _ = classify_file(before, out, rules, name)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -2540,6 +2568,7 @@ def selftest(allow, rules):
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
             + selftest_proven_receiver_direct(allow, rules) + selftest_class_call_check(allow, rules)
+            + selftest_kept_arrow_defaults(allow, rules)
             + selftest_weak_claim(allow, rules) + selftest_rethrow(allow, rules))
 
 

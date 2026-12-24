@@ -107,6 +107,11 @@ NAMED = [
      "an exported or default class, or a class imported under another name, whose Python name (in NFKC) is a Python "
      "builtin (`len`, `ｌｅｎ`, `sum`): the class keeps its spelling, so it would shadow the builtin the generated "
      "code calls in its module"),
+    # J105-GF4: a refusal it adds, named here at the merge of J105-SZ3 (ngx_findings c14).
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^arrow function a method may keep, inside a callback in a loop",
+     "an arrow that reads a loop's binding, handed to a method that may keep it, where no `def` can stand: kept, it "
+     "would see the binding's last value"),
     # J105-FX1 row 8 (NKR c): a refusal older than 0.2.0 that had no row, so it read as C14.
     ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
      r"^class name that is a Python keyword",

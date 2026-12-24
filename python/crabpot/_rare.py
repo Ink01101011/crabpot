@@ -55,6 +55,7 @@ from .runtime import (  # noqa: F401
     _JsWeakSet,
     _js_array,
     _js_b_bytearray,
+    _js_b_property,
     _js_b_sum,
     _js_base64,
     _js_builtin_kind,
@@ -110,6 +111,7 @@ from .runtime import (  # noqa: F401
     _js_to_string,
     _js_truthy,
     _js_typeof,
+    _js_types,
     _js_functools,
     _js_module_getattr,
 )
@@ -150,6 +152,7 @@ __all__ = [
     "_js_member_tags",
     "_js_member_symbol",
     "_js_member_symbol_own",
+    "_js_member_put",
     "_js_member_symbol_put",
     "_js_member_object_tag",
     "_js_member_array_method",
@@ -178,6 +181,7 @@ __all__ = [
     "_js_fdiv",
     "_js_xp_grow",
     "_js_xp_in",
+    "_js_xp_parsed",
     "_JS_XP_RESERVED",
     "_js_xp_props",
     "_js_xp_put",
@@ -192,7 +196,9 @@ __all__ = [
     "_js_error_static",
     "_js_error_is",
     "_js_error_capture",
+    "_js_error_side",
     "_js_gen_obj",
+    "_js_gen_instance",
     "_js_gen_loop",
     "_js_ns_absent",
 ]
@@ -554,7 +560,9 @@ def _js_typeof_get(obj, key):
         if isinstance(obj, _JS_OBJECT_CLASS):
             own = obj.__dict__
             if not (key in own and (key[:1] != "_" or key in _js_class_names(type(obj), "_js_own"))):
-                if key in _js_class_names(type(obj), "_js_own_methods"):
+                if key in _js_class_names(type(obj), "_js_own_methods") and not isinstance(
+                    getattr(type(obj), key), _js_b_property
+                ):
                     return "function"
         elif type(obj) is dict:
             if key not in obj and key in _JS_OBJECT_PROTO_NAMES:
@@ -649,26 +657,39 @@ def _js_member_symbol(obj, key):
     return False if tag is not None or isinstance(obj, _JsViewBase) else None
 
 
-def _js_member_symbol_own(obj):
-    """J105-G1CXc: whether `obj`, with no side record, owns a given symbol key: never, for the values the subset
-    writes no symbol on; any other value stops loudly."""
+def _js_member_symbol_own(obj, listed=False):
+    """J105-G1CXc: the own symbol keys of `obj`, which has no side record: none, for the values the subset
+    writes no symbol on; J105-EV3: a function's; any other value stops loudly."""
+    if type(obj) in (_js_types.FunctionType, _JsBound):
+        return _js_helper("_js_ob_own_keys")(_JS_FN_PROPS.get(obj, {}), False, True, listed)
     if (
         isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol, _JS_OBJECT_CLASS, _JsTimeBase))
         or type(obj).__name__ in _js_member_tags
     ):
-        return False
+        return []
     raise TypeError(f"crabpot: the own symbols of a {type(obj).__name__} are outside the subset")
 
 
-def _js_member_symbol_put(obj, key):
-    """J105-G1CXc: the error of a strict `obj[key] = value`, `key` a symbol: V8's for an inherited `@@toStringTag`
-    (a getter of `%TypedArray%.prototype`, else a read-only property); any other write is outside the subset."""
+def _js_member_put(obj, key, value):
+    """J105-EV3: `obj[key] = value` on a class instance, `key` a name its class does not list that `Object.prototype`
+    holds (loud) or that starts with `_`: a property its side record names (`_js_ob_hidden`)."""
+    if key in _JS_OBJECT_PROTO_NAMES or _js_helper("_js_ob_hidden")(obj, key) is None:
+        raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+    _js_helper("_js_ob_side")(obj)
+    _js_helper("_js_ob_put")(obj, key, value)
+
+
+def _js_member_symbol_put(obj, key, value):
+    """J105-G1CXc: a strict `obj[key] = value`, `key` a symbol: V8's error for an inherited `@@toStringTag` (a getter of
+    `%TypedArray%.prototype`, else a read-only property); J105-EV3: a function's own; any other is outside the subset."""
+    if type(obj) in (_js_types.FunctionType, _JsBound):
+        return _js_helper("_js_ob_fn_put")(obj, key, value)
     tag = _js_member_tags.get(type(obj).__name__)
     if tag is None or key is not _JS_SYM_TO_STRING_TAG:
-        return TypeError("crabpot: a symbol-keyed write on this value is outside the subset")
+        raise TypeError("crabpot: a symbol-keyed write on this value is outside the subset")
     if tag.endswith("Array"):
-        return _JsTypeError("Cannot set property Symbol(Symbol.toStringTag) of [object Object] which has only a getter")
-    return _JsTypeError(f"Cannot assign to read only property 'Symbol(Symbol.toStringTag)' of object '#<{tag}>'")
+        raise _JsTypeError("Cannot set property Symbol(Symbol.toStringTag) of [object Object] which has only a getter")
+    raise _JsTypeError(f"Cannot assign to read only property 'Symbol(Symbol.toStringTag)' of object '#<{tag}>'")
 
 
 def _js_member_object_tag(value):
@@ -1117,6 +1138,11 @@ def _js_xp_in(key, obj):
     return key in _js_xp_props(obj)
 
 
+def _js_xp_parsed(value):
+    """J105-EV3: a `JSON.parse` answer that meets a reflective write: a plain object as a `_JsObj`."""
+    return _JsObj(value) if type(value) is dict else value
+
+
 # J105-G1CXb (row 2): names an array's own property does not take: the runtime reads them itself, or a method call
 # of the name takes the builtin's path.
 _JS_XP_RESERVED: _Final = _JS_ARRAY_METHODS | {"toJSON", "then", "cause", "length"}
@@ -1208,15 +1234,34 @@ def _js_error_capture(target=_JS_UNDEFINED, *_rest):
     """An Error's own `stack` is written; no program reads its text (loud). Any other target is loud."""
     if _js_is_primitive(target) or type(target) is _JsSymbol:
         raise _JsTypeError("invalid_argument")
+    side = getattr(target, "_js_side", None)
+    stack = side and side.props.get("stack")
     if (
         not isinstance(target, _JsError)
         or "stack" in target.__dict__
         or hasattr(type(target), "stack")
-        or getattr(target, "_js_side", None) is not None
+        or side is not None
+        and not (type(stack).__name__ == "_JsObStackProp" and side.extensible and stack.configurable and stack.writable)
         or id(target) in _JS_FROZEN
     ):
         raise TypeError("crabpot: Error.captureStackTrace of this value is outside the subset")
     return _JS_UNDEFINED
+
+
+def _js_error_side(obj, side, open_):
+    """J105-RFX (RFR B2): an Error's own `stack` and `message` stay non-enumerable once it has a side
+    record (V8 lists `stack` first), unless a subclass declares a field of that name."""
+    fields = set()
+    rest = (False, _JS_UNDEFINED, None, None, open_, False, open_)
+    for cls in type(obj).__mro__:
+        if cls is _JsError:
+            break
+        fields |= _js_helper("_js_cls_fields")(cls)
+    if "message" in obj.__dict__ and "message" not in fields:
+        side.props["message"] = _js_helper("_JsObProp")(*rest)
+    if "stack" not in fields:
+        side.order.insert(0, "stack")
+        side.props["stack"] = _js_helper("_JsObStackProp")(*rest)
 
 
 class _js_gen_obj(_JsLiveIter):
@@ -1233,6 +1278,14 @@ class _js_gen_obj(_JsLiveIter):
         if self._walk.gi_running:
             raise _JsTypeError("Generator is already running")
         return _JsLiveIter._js_next(self)
+
+
+def _js_gen_instance(value, gen):
+    """J105-EV3: `value instanceof gen`, a generator function: the object of a call of one that exists once (a module's
+    declaration) runs the code written inside it. Anything else is loud."""
+    if type(value) is not _js_gen_obj or "<" in gen.__qualname__:
+        raise TypeError("crabpot: instanceof this generator function is outside the subset")
+    return value._walk.gi_code in gen.__code__.co_consts
 
 
 def _js_gen_loop(walk):

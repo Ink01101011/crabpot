@@ -93,9 +93,9 @@ fn the_rest_stays_refused() {
         "class C {\n  get #g(): number {\n    return 1;\n  }\n  f(): void {\n    this.#g++;\n  }\n}\n",
         "unsupported assignment target",
     );
-    // A Math function taking more than one argument.
+    // A Math function with no value row (J105-GF6: `Math.max` has one).
     refused(
-        "export function f(xs: number[]): number[] { return xs.map(Math.max); }\n",
+        "export function f(xs: number[]): number[] { return xs.map(Math.sumPrecise); }\n",
         "unsupported callback that is not an inline arrow function",
     );
     // J105-FM2b row 5: a shadowed Math is a module binding, so `Math.abs` is a member read

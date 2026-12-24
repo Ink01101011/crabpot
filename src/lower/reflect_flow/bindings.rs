@@ -160,6 +160,7 @@ impl<'a> Walk<'a> {
         }
         self.around.push(id);
         let (params, rest) = self.params(&f.params);
+        self.note_given(&f.params);
         self.functions[id].params = params;
         self.note_params(id, &f.params);
         self.functions[id].rest = rest;
@@ -367,6 +368,7 @@ impl<'a> Walk<'a> {
                 self.expr(&c.object, Use::node(object));
                 let key = self.make(None, Use::flag(COERCE));
                 self.expr(&c.expression, Use::node(key));
+                self.index_given(c);
                 let untyped = !self.typed || self.any_key(&c.expression);
                 self.keyed.push(KeyedWrite {
                     key,

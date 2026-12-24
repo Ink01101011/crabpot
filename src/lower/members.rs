@@ -122,6 +122,14 @@ impl<'s> Lowerer<'s> {
         if m.optional && self.substituted(&m.object).is_none() {
             return self.refuse(m.span, "optional chaining");
         }
+        if self.global_this_builtin(m)
+            && let Some(value) = self.pick_value(
+                super::rows::Phrase::Global(m.property.name.as_str()),
+                m.span,
+            )
+        {
+            return value;
+        }
         // J105-SYX (m2): `super.x` in a static initializer: the base class's `x`, through
         // `_js_get` (a static getter runs with no `this`, as static code has none in the subset).
         if let Expression::Super(_) = &m.object

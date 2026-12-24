@@ -568,9 +568,11 @@ impl<'s> Lowerer<'s> {
             _ => None,
         };
         let saved_mapped = std::mem::replace(&mut self.arguments_mapped, mapped);
+        let mut gen_at = out.len();
         self.rest_param_line(params, 1, out);
         self.param_defaults(params, &names, 1, out);
         self.hoist_params(params, 1, out);
+        let prologue = out.len() - gen_at;
         match (source, statements) {
             (_, Some(statements)) => {
                 self.block(statements, 1, out);
@@ -621,6 +623,7 @@ impl<'s> Lowerer<'s> {
         if !writes.is_empty() {
             let names: Vec<String> = writes.iter().map(|n| self.globals[n].clone()).collect();
             out.insert(def_at, format!("    global {}", names.join(", ")));
+            gen_at += 1;
         }
         // J103-UM1: a row is held to what the body does: a kept function awaits a kept function
         // (UM2: or runs work at once), a boundary crosses into one.
@@ -685,6 +688,15 @@ impl<'s> Lowerer<'s> {
         if reads_nt {
             out[head_at] = with_keyword_param(&out[head_at], "_js_new_target=_JS_UNDEFINED");
             out.push(format!("_js_ob_new_target_fn({name})"));
+        }
+        // J105-EV3: a `function*` declaration read as a value answers its generator object, as an expression's does:
+        // code that holds it may leave a loop early and iterate it again.
+        if generator && value_fn {
+            let marks = out.split_off(out.len() - usize::from(reads_this) - usize::from(reads_nt));
+            if !gen_wrap(out, head_at, gen_at, prologue, name) {
+                gen_wrap(out, head_at, gen_at, 0, name);
+            }
+            out.extend(marks);
         }
         // J105-PM1 (object model 6.1): a declaration `new` may construct: one that reads its own
         // `this`, or one the module uses as a constructor.
@@ -1267,7 +1279,7 @@ impl<'s> Lowerer<'s> {
                 method,
                 &receiver,
                 (None, false),
-                &args,
+                (&args, None),
                 |object, args| {
                     let mut all = vec![object.to_string(), py_str(&text)];
                     all.extend_from_slice(args);
@@ -2063,6 +2075,8 @@ impl<'s> Lowerer<'s> {
         }
         // J105-GF4: the loops around the function, for a write a callback makes (`callback_writes`).
         let around: Vec<(u32, u32)> = self.loops.iter().map(|l| l.span).collect();
+        // J105-GF5: a write in an earlier part of the statement runs after the `def` has bound its copy.
+        let before = (self.pre_from.min(span.start), span.start);
         // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
         for name in frame.reads.union(&frame.assigns) {
             // J105-MA2 (CPR F1): the declaration the function's reads reach (they all reach the
@@ -2119,8 +2133,9 @@ impl<'s> Lowerer<'s> {
                 });
                 match in_body {
                     Some(at) => {
-                        let inner: Vec<(u32, u32)> =
+                        let mut inner: Vec<(u32, u32)> =
                             self.loops[at + 1..].iter().map(|l| l.span).collect();
+                        inner.push(before);
                         self.loops[at]
                             .head_captures
                             .push((name.clone(), decl.end, span, inner));
@@ -2142,9 +2157,10 @@ impl<'s> Lowerer<'s> {
                     .get(name.as_str())
                     .is_some_and(|d| d.iter().any(|d| d.end == decl.end))
                 {
-                    let inner = around.iter().filter(|(s, _)| decl.end <= *s).copied();
-                    l.captures
-                        .push((name.clone(), decl.end, span, inner.collect()));
+                    let mut inner = around.clone();
+                    inner.retain(|(s, _)| decl.end <= *s);
+                    inner.push(before);
+                    l.captures.push((name.clone(), decl.end, span, inner));
                 }
             }
             let py = self.local_py(name);

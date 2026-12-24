@@ -198,7 +198,7 @@ impl<'s> Lowerer<'s> {
         // lambda's own scope). The lambda is tried first, so an arrow it can hold is written as before; the arrow
         // is lowered again as a `def` where the lambda stopped at one of those (`wants_def`).
         // So is one that holds a function only a `def` can be, which would stand outside the lambda.
-        let kept = std::mem::take(&mut self.kept_slot);
+        let kept = self.slot_kept;
         if a.r#async || a.body.as_expression().is_none() {
             return self.callback_lambda(a);
         }
@@ -262,6 +262,7 @@ impl<'s> Lowerer<'s> {
     }
 
     fn callback_lambda(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
+        let kept = std::mem::take(&mut self.slot_kept);
         if a.r#async {
             // J103-UM2: a kept function's async arrow handed to a combinator's `.map` or as a
             // promise handler.
@@ -370,7 +371,8 @@ impl<'s> Lowerer<'s> {
         // J105-FMX (m2): a parameter a slot may not pass reads `undefined` (JS's arity rule): every
         // callback slot of the subset passes at least the element and its index (a comparator its
         // two elements); any parameter after those takes the default.
-        for param in params.iter_mut().skip(2) {
+        // J105-OC3: a method of the program may pass none.
+        for param in params.iter_mut().skip(if kept { 0 } else { 2 }) {
             param.push_str("=_JS_UNDEFINED");
         }
         let callback_params: Vec<String> = scope.iter().cloned().collect();
@@ -446,7 +448,7 @@ impl<'s> Lowerer<'s> {
         // parameter name, so `lambda _, i, *_:` would not even import.
         if rest.is_some() {
             params.push("*_js_rest".to_string());
-        } else if params.iter().any(|p| p == "_") || self.is_local("_") {
+        } else if params.iter().any(|p| p == "_" || p == "_=_JS_UNDEFINED") || self.is_local("_") {
             // J105-SCX (EXR B2): or a source binding spelled `_` the body may read.
             params.push("*_js_extra".to_string());
         } else {
@@ -669,6 +671,27 @@ impl<'s> Lowerer<'s> {
             {
                 let py = method.to_ascii_lowercase();
                 let (r, lit) = (&receiver.code, &args[0].code);
+                // J105-OC3: an object of the compile, or a class of another module's function, may have its own.
+                let (object, local) = (self.object_slot(method), self.local_method(method));
+                if (object || local)
+                    && let Some(text) = callee_text(&call.callee)
+                {
+                    let name = py_str(method);
+                    let mut other = if local {
+                        format!("_js_dispatch({r}, {name}, _js_m_{method}, {lit})")
+                    } else {
+                        format!("_js_m_{method}({r}, {lit})")
+                    };
+                    if object {
+                        other = format!(
+                            "_js_call_member({r}, {name}, {}, 1)({lit}) if isinstance({r}, dict) else {other}",
+                            py_str(&text)
+                        );
+                    }
+                    return Some(Py::atom(format!(
+                        "({r}.{py}({lit}) if type({r}) is str else {other})"
+                    )));
+                }
                 Some(Py::boolean(
                     format!(
                         "({r}.{py}({lit}) if type({r}) is str else _js_m_{method}({r}, {lit}))"
@@ -1396,7 +1419,11 @@ impl<'s> Lowerer<'s> {
                 return self.allocated(c.span.start, py);
             }
         }
-        self.static_row_call(object, method, c)
+        let py = self.static_row_call(object, method, c);
+        if object == "JSON" && method == "parse" && self.is_host_global(object) {
+            return self.parsed(c.span.start, py);
+        }
+        py
     }
 
     /// `static_call` once rule P has seen the call.

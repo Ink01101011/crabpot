@@ -3034,6 +3034,7 @@ fn class_registry(
         }
     }
     ctx.class_infos = infos;
+    ctx.note_apart_statics();
     ctx.async_overrides = overrides;
 }
 

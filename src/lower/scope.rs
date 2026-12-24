@@ -30,6 +30,7 @@ pub(super) fn identifier_offsets(code: &str, name: &str) -> Vec<usize> {
 }
 impl<'s> Lowerer<'s> {
     pub(super) fn push_scope(&mut self, locals: HashSet<String>, owner: u32) {
+        self.mask_renames(&locals, owner);
         self.scopes.push(locals);
         self.scope_vars
             .push(std::mem::take(&mut self.collected_vars));
@@ -245,6 +246,23 @@ impl<'s> Lowerer<'s> {
         undo
     }
 
+    /// J105-GF7: `renames` is read by name (`local_base`), so an enclosing function's rename of a
+    /// name the function being entered binds itself (a parameter, a local) must not reach it: it
+    /// would give the parameter the enclosing declaration's dead zone or per-iteration cell. Each
+    /// such name gets its own spelling in front, until `pop_scope`.
+    fn mask_renames(&mut self, locals: &HashSet<String>, owner: u32) {
+        self.rename_depths.push(self.renames.len());
+        let mut names: Vec<&String> = locals
+            .iter()
+            .filter(|name| self.renames.iter().any(|(js, _)| js == *name))
+            .collect();
+        names.sort();
+        for name in names {
+            let py = self.claim_local(name, Span::new(owner, owner));
+            self.renames.push((name.clone(), py));
+        }
+    }
+
     pub(super) fn exit_renames(&mut self, undo: RenameUndo) {
         self.renames.truncate(undo.depth);
         for name in undo.inserted {
@@ -395,10 +413,15 @@ impl<'s> Lowerer<'s> {
     pub(super) fn local_base(&self, name: &str) -> String {
         match self.renames.iter().rev().find(|(js, _)| js == name) {
             Some((_, py)) => py.clone(),
-            None => match self.local_alias.get(name) {
-                Some(py) => py.clone(),
-                None => py_name(name, false, false),
-            },
+            None => self.own_spelling(name),
+        }
+    }
+
+    /// `name`'s Python spelling where no rename of a block declaration is in force.
+    fn own_spelling(&self, name: &str) -> String {
+        match self.local_alias.get(name) {
+            Some(py) => py.clone(),
+            None => py_name(name, false, false),
         }
     }
 
@@ -432,11 +455,10 @@ impl<'s> Lowerer<'s> {
     /// refusal: from now on every `local_py` of the name answers it, in every function of the
     /// module (the owners are the module's), so its declaration and every reference agree.
     pub(super) fn claim_local(&mut self, name: &str, span: Span) -> String {
-        let py = self.local_base(name);
+        // J105-GF7: the binding declared is not the one an enclosing declaration's rename spells.
+        let py = self.own_spelling(name);
         let py = match self.owners.get(&py_key(&py)) {
-            Some(owner) if owner != name && !self.renames.iter().any(|(js, _)| js == name) => {
-                self.fresh_alias(name, &py)
-            }
+            Some(owner) if owner != name => self.fresh_alias(name, &py),
             _ => py,
         };
         self.claim(name, &py, span);
@@ -573,6 +595,9 @@ impl<'s> Lowerer<'s> {
 
     pub(super) fn pop_scope(&mut self) {
         self.scopes.pop();
+        if let Some(depth) = self.rename_depths.pop() {
+            self.renames.truncate(depth);
+        }
         self.scope_vars.pop();
         self.scope_twins.pop();
         self.twin_candidates.pop();

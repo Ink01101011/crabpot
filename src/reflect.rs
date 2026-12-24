@@ -42,7 +42,9 @@
 //! and `Object.fromEntries(...)`; J105-G1CXd: and `Object.create(p)`, whose answer is a plain object
 //! when `p` is `Object.prototype`, also called through a name only ever bound to it (lodash-es
 //! `objectCreate(proto)`). A promoted one is written `Object.create(p, {})`, the same meaning, which
-//! the runtime always answers with a `_JsObj` (or the class's instance). A `JSON.parse` result is none: it stays rule R's loud stop.
+//! the runtime always answers with a `_JsObj` (or the class's instance). A `JSON.parse` result is one only
+//! where rule P.2 follows it to a reflective write (J105-EV3, `Plan::parsed`): the outermost object is promoted,
+//! what it holds stays a dict (rule R's loud stop), and the unit fallback never reaches one.
 //!
 //! A receiver that is `this` in a class body, a compiled class instance or a function needs no
 //! promotion (an instance gets its side record at run time; a function's own properties are
@@ -95,6 +97,8 @@ pub struct Site {
 pub struct Binds {
     /// The object literals bound to the name, by span start.
     pub literals: HashMap<String, BTreeSet<u32>>,
+    /// J105-EV3: the `JSON.parse(...)` calls of the module, by span start.
+    pub parsed: HashSet<u32>,
     /// The names bound to anything else somewhere (a parameter, a call result, ...).
     pub other: HashSet<String>,
     /// The names bound to a symbol (`Symbol(...)`, `Symbol.for(...)`, `Symbol.<name>`).
@@ -149,6 +153,9 @@ pub struct Plan {
     /// J105-G1CXe: the `[]` literals a computed-key write whose key is not proven can reach, as (module
     /// path, span start): each starts as an array that can hold holes.
     pub lists: BTreeSet<(String, u32)>,
+    /// J105-EV3: the `JSON.parse(...)` calls a followed name takes to a reflective write, as (module path,
+    /// span start).
+    pub parsed: BTreeSet<(String, u32)>,
     /// The sites that set `promote_all`, as `path:line:col: text`.
     pub causes: Vec<String>,
 }
@@ -177,6 +184,7 @@ impl Plan {
             && self.dicts == other.dicts
             && self.creates == other.creates
             && self.lists == other.lists
+            && self.parsed == other.parsed
     }
 }
 
@@ -237,6 +245,13 @@ pub fn plan<'a>(
                 .extend(followed.map(|at| (path.to_string(), *at)));
         }
         for site in sites.iter().chain(keyed) {
+            let followed = match &site.recv {
+                Recv::Literal(at) => BTreeSet::from([*at]),
+                Recv::Name(name) => binds.literals.get(name).cloned().unwrap_or_default(),
+                _ => BTreeSet::new(),
+            };
+            let parsed = followed.iter().filter(|at| binds.parsed.contains(at));
+            out.parsed.extend(parsed.map(|at| (path.to_string(), *at)));
             match &site.recv {
                 Recv::Instance => {}
                 Recv::Literal(at) => {

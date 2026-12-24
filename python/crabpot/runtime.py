@@ -1207,7 +1207,7 @@ def _js_put(obj, key, value):
         key = _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
-            raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+            return _js_helper("_js_member_put")(obj, key, value)
         # J105-CMX (B3): found in the class dicts without running a descriptor: `getattr` ran a
         # static getter of the same name, which JS never calls here.
         # `next` through its alias: an inlined runtime shares a module's globals (J105-FX2).
@@ -2322,10 +2322,9 @@ def _js_m_flatMap(receiver, callback):
             value = callback(items[index], index, receiver)
             if type(value) is list:
                 out.extend(value)
-            elif type(value) is _JS_HOLEY_CLASS:
-                # ADLC B3 (#27): flattening skips a hole, so one with holes left is refused.
-                _js_no_holes(".flatMap()", value)
-                out.extend(value)
+            elif type(value) not in _JS_FLAT_PLAIN and isinstance(value, (list, _JsProxyBase)):
+                # An array with holes, a proxy (J105-GF8).
+                out += _js_m_flat([value])
             else:
                 out.append(value)
         index += 1
@@ -2374,8 +2373,13 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
     while stack:
         values, level = stack[-1]
         for value in values:
-            if level > 0 and isinstance(value, list):
-                if type(value) is _JS_HOLEY_CLASS:
+            if level > 0 and (
+                (kind := type(value)) is list
+                or kind not in _JS_FLAT_PLAIN
+                # J105-GF8: a proxied array spreads through its traps.
+                and isinstance(value := _js_array(stack, value) if isinstance(value, _JsProxyBase) else value, list)
+            ):
+                if kind is _JS_HOLEY_CLASS:
                     _js_no_holes(".flat()", value)
                 if id(value) in open_ids:
                     raise TypeError("crabpot: flat() of a cyclic array is outside the subset")
@@ -2658,6 +2662,7 @@ def _js_to_json_of(value):
 
 
 _JS_JSON_PLAIN: _Final = frozenset({str, bool, type(None), int, list})
+_JS_FLAT_PLAIN: _Final = _JS_JSON_PLAIN | {dict, float}
 
 
 def _js_json_plain(values):
@@ -2706,7 +2711,11 @@ def _js_json_stringify(value):
             pass
         else:
             return text
-    text = _js_json(value)
+    try:
+        text = _js_json(value)
+    except _js_b_RecursionError:
+        # J105-GF6: a cycle is the TypeError JS throws; a value that is only too deep, a loud stop.
+        text = _js_json_full(value, None, "")
     return _JS_UNDEFINED if text is None else text
 
 
@@ -4727,7 +4736,7 @@ def _js_object_get(obj, key):
         if key in type(obj)._js_held:
             raise _js_held_read(obj, key)
         return own[key]
-    if key in _js_class_names(type(obj), "_js_own_methods"):
+    if key in _js_class_names(type(obj), "_js_own_methods") and not isinstance(getattr(type(obj), key), _js_b_property):
         return _js_helper("_js_cls_method")(obj, key)
     if key in _js_class_names(type(obj), "_js_own"):
         return getattr(obj, key)
@@ -4780,9 +4789,8 @@ def _js_invoke(receiver, name, *args):
         return _js_call_loose(method, args)
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_method(name)(*args)
-    if _js_b_hasattr(receiver, "_js_fn_base"):
-        return _js_cls_invoke(receiver, name, args)
-    raise _js_outside(name, receiver)
+    # J105-OC7: any other receiver may hold a function of the program under that name.
+    return _js_helper("_js_cls_invoke")(receiver, name, args)
 
 
 _JS_DISPATCH_ARITY: dict = {}
@@ -5022,6 +5030,9 @@ def _js_object_tag(value):
         # J105-AS2: an async function of package mode is `[object AsyncFunction]`.
         # J105-ASX: an async generator function `[object AsyncGeneratorFunction]`.
         tag = _js_is_async_fn(value) or "Function"
+        if value in _JS_FN_PROPS:
+            own = _js_get(value, _JS_SYM_TO_STRING_TAG)
+            tag = own if type(own) is str else tag
     elif type(value).__name__ == "_JsPromise":
         # J105-AS1: a promise of package mode (`_async`), `[object Promise]`.
         tag = "Promise"
@@ -6942,7 +6953,7 @@ def _js_object_rest(value, taken):
     order."""
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, _JsProxyBase)
+        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
     ):
         return _js_ob_spread(value, taken)
     return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
@@ -6995,8 +7006,8 @@ def _js_object_has_own(obj, key):
         # J105-RF2 (7.1): HasOwnProperty is the proxy's [[GetOwnProperty]].
         return obj._px_own(key) is not None
     if type(key) is _JsSymbol:
-        # J105-RF1: no other value of the subset has an own symbol-keyed property.
-        return False
+        # J105-RF1: no other value but a function (J105-EV3) has an own symbol-keyed property.
+        return callable(obj) and key in _js_helper("_js_member_symbol_own")(obj)
     if not isinstance(key, str):
         if not _js_is_primitive_key(key):
             raise TypeError("crabpot: Object.hasOwn of a non-primitive key is outside the subset")
@@ -7048,25 +7059,12 @@ def _js_has_own(obj, key):
     """J105-TF1: `Object.prototype.hasOwnProperty.call(obj, key)` for a key not proven a string or
     a number. The key is converted first (ToPropertyKey: an object through ToPrimitive with the
     string hint, so its `toString` runs before a nullish receiver throws), then the receiver
-    (ToObject: `null` / `undefined` is Node's TypeError), then the own-property test. No value of
-    the subset holds a symbol key, so a symbol is never an own key of an object (a nullish
-    receiver still throws)."""
+    (ToObject: `null` / `undefined` is Node's TypeError), then the own-property test."""
     if type(key) is not str:
         if type(key) is not _JsSymbol and not _js_is_primitive(key):
             key = _js_to_primitive(key, "string")
-        if type(key) is _JsSymbol:
-            if obj is None or obj is _JS_UNDEFINED:
-                raise _JsTypeError("Cannot convert undefined or null to object")
-            if isinstance(obj, _JsProxyBase) or (
-                (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None
-            ):
-                # J105-RFX (merge of FM #91): J105-RF1's symbol-keyed own properties.
-                return _js_object_has_own(obj, key)
-            if isinstance(obj, (dict, list)):
-                return False
-            # J105-G1CXc: `_rare`'s
-            return _js_helper("_js_member_symbol_own")(obj)
-        key = _js_str(key)
+        if type(key) is not _JsSymbol:
+            key = _js_str(key)
     return _js_object_has_own(obj, key)
 
 
@@ -7108,7 +7106,7 @@ def _js_spread(value):
         return {}
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, _JsProxyBase)
+        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
     ):
         # J105-RF1 / RF2 (3.3, 7.1): a side record's or a proxy's copy (`_object.py`).
         return _js_ob_spread(value)
@@ -8588,23 +8586,17 @@ def _js_json_full(value, replacer, gap):
             open_, close = "[", "]"
         else:
             parts = []
-            if items is None and (not isinstance(value, dict) or type(value) is _JsObj and value._js_side is not None):
+            if items is None:
                 # J105-RF1 (J105-OC4: a class instance's too): the enumerable own string keys, each read with [[Get]].
-                for k in _js_own_property_names(value):
-                    part = prop(_js_get(value, k), k, inner)
-                    if part is not None:
-                        parts.append(_js_json_quote(k) + (": " if gap else ":") + part)
-            elif items is None:
-                lookup = {k if isinstance(k, str) else _js_str(k): k for k in value}
-                for k in _js_own_keys(value):
-                    part = prop(value[lookup[k]], k, inner)
+                live = not isinstance(value, dict) or type(value) is _JsObj and value._js_side is not None
+                lookup = {} if live else {k if isinstance(k, str) else _js_str(k): k for k in value}
+                for k in _js_own_property_names(value) if live else _js_own_keys(value):
+                    part = prop(_js_get(value, k) if live else value[lookup[k]], k, inner)
                     if part is not None:
                         parts.append(_js_json_quote(k) + (": " if gap else ":") + part)
             open_, close = "{", "}"
         stack.pop()
-        if not parts:
-            return open_ + close
-        if not gap:
+        if not gap or not parts:
             return open_ + ",".join(parts) + close
         return open_ + "\n" + inner + (",\n" + inner).join(parts) + "\n" + indent + close
 

@@ -27,19 +27,36 @@ pub fn try_run_entry(
 ) -> Result<String, String> {
     // J105-RTS: `CRABPOT_TEST_LAYOUT=split` runs every probe in the shipped split layout.
     let split = std::env::var("CRABPOT_TEST_LAYOUT").is_ok_and(|v| v == "split");
-    try_run_in(name, sources, entry, function, split)
+    try_run_in(
+        name,
+        sources,
+        entry,
+        function,
+        if split { "split" } else { "single" },
+    )
 }
 
 /// J105-RTS: `try_run` with `runtime_single()`, whatever `CRABPOT_TEST_LAYOUT` says.
 pub fn try_run_single(name: &str, sources: &[(&str, &str)], entry: &str) -> Result<String, String> {
-    try_run_in(name, sources, entry, "probe", false)
+    try_run_in(name, sources, entry, "probe", "single")
 }
 
 /// J105-RFX (RFR M3a): `try_run` in the shipped split layout: the core and each lazy submodule as
 /// `--emit-runtime` writes them (`crabpot::runtime_files`), so a name a submodule forgets to import
 /// fails here as it fails for a user, where `runtime_single()` would hide it.
 pub fn try_run_split(name: &str, sources: &[(&str, &str)], entry: &str) -> Result<String, String> {
-    try_run_in(name, sources, entry, "probe", true)
+    try_run_in(name, sources, entry, "probe", "split")
+}
+
+/// J105-EV3: `try_run` of one file with the runtime inside it, as `crabpot main.ts -o main.py` writes it: a class
+/// of the program and one of the runtime have the same `__module__` and the same globals there.
+pub fn try_run_inlined(
+    name: &str,
+    sources: &[(&str, &str)],
+    entry: &str,
+) -> Result<String, String> {
+    assert_eq!(sources.len(), 1, "an inlined file is one module");
+    try_run_in(name, sources, entry, "probe", "inlined")
 }
 
 fn try_run_in(
@@ -47,12 +64,15 @@ fn try_run_in(
     sources: &[(&str, &str)],
     entry: &str,
     function: &str,
-    split: bool,
+    layout: &str,
 ) -> Result<String, String> {
-    let modules = crabpot::compile_modules(sources, &options())
+    let mut options = options();
+    if layout == "inlined" {
+        options.runtime_module = None;
+    }
+    let modules = crabpot::compile_modules(sources, &options)
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
-    let again = crabpot::compile_modules(sources, &options()).unwrap();
-    let layout = if split { "split" } else { "single" };
+    let again = crabpot::compile_modules(sources, &options).unwrap();
     // J105-RTS: a counter too, as two tests of one file may run one probe name in one layout at once.
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -64,14 +84,14 @@ fn try_run_in(
     let package = dir.join("pkg");
     std::fs::create_dir_all(&package).unwrap();
     std::fs::write(package.join("__init__.py"), "").unwrap();
-    if split {
+    if layout == "split" {
         let host = crabpot::Host::default();
         for (file, text) in
             crabpot::runtime_files("_crabpot_runtime", Some("._crabpot_runtime"), &host)
         {
             std::fs::write(package.join(file), text).unwrap();
         }
-    } else {
+    } else if layout == "single" {
         std::fs::write(
             package.join("_crabpot_runtime.py"),
             crabpot::runtime_single(),

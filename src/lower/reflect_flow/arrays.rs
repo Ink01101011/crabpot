@@ -7,6 +7,9 @@
 //! site is reached by a write of its own module (`INDEX` flows back to it), or it leaves (`ESC`,
 //! `LEAK`) in a unit with such a write on a receiver the walk does not know. A site missed is the
 //! runtime's loud stop, a site too many costs speed.
+//!
+//! J105-EV3: in a TypeScript module a write `p.value[i] = v` whose `i` is a parameter of the `function` around it
+//! reaches every `[]` the module puts in a property of that name, whatever object holds it.
 
 use oxc_ast::ast::*;
 
@@ -98,6 +101,53 @@ impl<'a> Walk<'a> {
                 .resolve(id.name.as_str(), self.scope)
                 .is_some_and(|n| self.anys.contains(&n)),
             _ => false,
+        }
+    }
+
+    /// J105-EV3: `value` is put in the property `name` (`p.value = []`).
+    pub(super) fn put_in(&mut self, name: &'a str, value: &Expression<'_>) {
+        match strip(value) {
+            Expression::ArrayExpression(a) if self.typed && a.elements.is_empty() => {
+                self.put.push((name, a.span.start));
+            }
+            Expression::ConditionalExpression(c) => {
+                self.put_in(name, &c.consequent);
+                self.put_in(name, &c.alternate);
+            }
+            Expression::LogicalExpression(l) => self.put_in(name, &l.right),
+            _ => {}
+        }
+    }
+
+    /// The `[]` a write of `index_given` can reach.
+    pub(super) fn lists_indexed(&self) -> Vec<u32> {
+        let reached = self
+            .put
+            .iter()
+            .filter(|(name, _)| self.indexed.contains(name));
+        reached.map(|(_, at)| *at).collect()
+    }
+
+    /// J105-EV3: `p.value[i] = v`, `i` a parameter of the function around it: the callers give the order, so the write
+    /// may land past the end (zod's `handleTupleResult(result, final, index)`).
+    pub(super) fn index_given(&mut self, m: &'a ComputedMemberExpression<'a>) {
+        if let Expression::Identifier(key) = strip(&m.expression)
+            && self.typed
+            && let Expression::StaticMemberExpression(object) = strip(&m.object)
+            && let Some(n) = self.resolve(key.name.as_str(), self.scope)
+            && self.given.contains(&n)
+        {
+            self.indexed.insert(object.property.name.as_str());
+        }
+    }
+
+    /// `params` are those of the `function` just opened.
+    pub(super) fn note_given(&mut self, params: &FormalParameters<'_>) {
+        for p in &params.items {
+            if let BindingPattern::BindingIdentifier(id) = &p.pattern {
+                self.given
+                    .extend(self.resolve(id.name.as_str(), self.scope));
+            }
         }
     }
 

@@ -9,16 +9,26 @@ fn text(name: &str) -> String {
     std::fs::read_to_string(dir.join(name)).unwrap()
 }
 
+/// In every layout: the runtime a module in one file, the shipped split one, and inside the program's own file.
 fn agrees(name: &str) {
     let source = text(&format!("{name}.ts"));
     let path = format!("src/{name}.ts");
-    let got = b3_support::try_run(&format!("ev2-{name}"), &[(&path, &source)], name)
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert_eq!(
-        got.trim_end(),
-        text(&format!("{name}.node.txt")).trim_end(),
-        "{name}"
-    );
+    for (layout, run) in [
+        (
+            "single",
+            b3_support::try_run_single as fn(&str, &[(&str, &str)], &str) -> Result<String, String>,
+        ),
+        ("split", b3_support::try_run_split),
+        ("inlined", b3_support::try_run_inlined),
+    ] {
+        let got = run(&format!("ev2-{name}"), &[(&path, &source)], name)
+            .unwrap_or_else(|e| panic!("{name} ({layout}): {e}"));
+        assert_eq!(
+            got.trim_end(),
+            text(&format!("{name}.node.txt")).trim_end(),
+            "{name} ({layout})"
+        );
+    }
 }
 
 #[test]
@@ -73,4 +83,10 @@ fn export_star_as_of_a_module_not_compiled() {
 #[test]
 fn a_programs_own_global() {
     agrees("global_own");
+}
+
+/// `K.prototype` lists what `K` declares, and only a class of the runtime has `name` and `message` there.
+#[test]
+fn the_prototype_of_a_class_of_the_program() {
+    agrees("class_prototypes");
 }

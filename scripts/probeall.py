@@ -110,7 +110,7 @@ def verdict(node, got):
     return "SILENT"
 
 
-def crabpot(binary, runtime, folder, node, pythons):
+def crabpot(binary, runtime, folder, node, pythons, inlined=False):
     """(verdict, Python's answer or the refusal) of one probe."""
     with tempfile.TemporaryDirectory() as work:
         pkg = os.path.join(work, "pkg")
@@ -118,6 +118,13 @@ def crabpot(binary, runtime, folder, node, pythons):
         open(os.path.join(pkg, "__init__.py"), "w").close()
         files = sorted(f for f in os.listdir(folder) if f.endswith(EXT) and not f.endswith(".d.ts"))
         flags = ["--out-dir", pkg, "--runtime-module", "._crabpot_runtime", "--package-root", "."]
+        if inlined:
+            if len(files) > 1:
+                return "MATCH", "more than one file: not inlined"
+            shutil.rmtree(pkg)
+            os.mkdir(pkg)
+            open(os.path.join(pkg, "__init__.py"), "w").close()
+            flags = ["-o", os.path.join(pkg, "main.py")]
         done = run([binary, *files, *flags], folder)
         if done.returncode:
             return "REFUSED", " ".join((done.stderr + done.stdout).split("\n")[:3])[:400]
@@ -140,6 +147,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=5)
     parser.add_argument("--prefix", default="")
     parser.add_argument("--all", action="store_true")
+    parser.add_argument("--inlined", action="store_true", help="the runtime inside main.py, as `-o main.py` writes it")
     args = parser.parse_args()
     if run(["node", "--version"], None).stdout.strip() != NODE:
         sys.exit(f"probeall.py: node is not {NODE}")
@@ -176,7 +184,7 @@ def main():
         def one(name):
             folder = os.path.join(root, name)
             node = node_answer(folder, probes[name])
-            return name, node, [crabpot(b, r, folder, node, pythons) for b, r in zip(binaries, runtimes)]
+            return name, node, [crabpot(b, r, folder, node, pythons, args.inlined) for b, r in zip(binaries, runtimes)]
 
         counts = [dict.fromkeys(RANK, 0) for _ in binaries]
         differ = bad = 0

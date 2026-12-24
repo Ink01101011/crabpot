@@ -14,6 +14,7 @@ from .runtime import (  # noqa: F401
     _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
+    _JS_FN_PROPS,
     _JS_FROZEN,
     _JS_UNDEFINED,
     _JS_OBJECT_PROTO_FACES,
@@ -22,6 +23,7 @@ from .runtime import (  # noqa: F401
     _JS_SYM_TO_STRING_TAG,
     _JsAggregateError,
     _JsObj,
+    _JsProxyBase,
     _JsPyArgsError,
     _JsSymbol,
     _js_symbol_text,
@@ -33,6 +35,7 @@ from .runtime import (  # noqa: F401
     _js_b_property,
     _js_b_staticmethod,
     _js_class_in,
+    _js_class_names,
     _js_get,
     _js_num_str,
     _js_getter_only,
@@ -45,6 +48,7 @@ from .runtime import (  # noqa: F401
     _js_static_accessor,
     _js_submodule,
     _js_typeof,
+    _js_types,
     _JsTypeError,
 )
 
@@ -58,6 +62,7 @@ __all__ = [
     "_JsClsFnNew",
     "_JsClsMember",
     "_js_cls_fn_accessor",
+    "_js_cls_proto_accessor",
     "_js_cls_called_on",
     "_js_cls_fields",
     "_JsClsErrorAccessor",
@@ -261,6 +266,47 @@ def _js_cls_fn_accessor(prop):
     )
 
 
+def _js_cls_proto_accessor(proto, key, desc):
+    """J105-EV3: a new accessor, not enumerable, on the prototype object of a compiled class that nothing extends yet:
+    one of the Python class, which an own property shadows. False (a loud stop) for anything else."""
+    core = _js_submodule.__globals__
+    klass = core["_JS_OB_CLASS_OF"].get(id(proto), type)
+    side = proto._js_side
+    if (
+        not _js_b_issubclass(klass, _JS_OBJECT_CLASS)
+        or core["_js_ob_of_runtime"](klass)
+        or klass.__subclasses__()
+        or not (side.extensible and desc.is_accessor())
+        or type(key) is not str
+        or key[:1] == "_"
+        or key in ("stack", "cause")
+        or key in side.props
+        or key in _js_class_names(klass, "_js_own") - _js_class_names(klass, "_js_own_methods")
+    ):
+        return False
+    prop = core["_js_ob_validate_and_apply"](None, desc, True, key)
+    if prop.enumerable:
+        return False
+    side.order.append(key)
+    side.props[key] = prop
+    own = {key}
+    setattr(klass, key, _js_shadowable(_js_cls_fn_accessor(prop), key))
+
+    # What a base class does for a new subclass runs first (`object`'s own does nothing: `id` stands for it).
+    before = getattr(klass.__init_subclass__, "__func__", id)
+
+    def made(cls):
+        before(cls)
+        if key in _js_cls_fields(cls):
+            raise TypeError("crabpot: a field over a late accessor is outside the subset")
+
+    klass.__init_subclass__ = _js_b_classmethod(made)
+    klass._js_own |= own
+    klass._js_own_methods |= own & _JS_CLS_PROTOCOL
+    core["_JS_CLASS_NAMES"].clear()
+    return True
+
+
 def _js_cls_called_on(value, this):
     """`super.m`, `m` found past a function base: a function as called with `this`, else the value."""
     return value if isinstance(value, type) or _js_typeof(value) != "function" else _js_with_this(value, this)
@@ -354,10 +400,15 @@ def _js_cls_names(cls, fn):
 
 def _js_cls_apply(value, this, args):
     """The method value `value` called with a `this` that is no instance of its class. A nullish one runs the method:
-    its first `this.x` raises, as in JS (`_js_cls_this_error`); any other is a loud stop, and so is a method that says
-    something else for `undefined` than JS: `type(self)` (`this.constructor`), `super`, a private name."""
-    if this is None or this is _JS_UNDEFINED:
-        fn = value._js_fn
+    its first `this.x` raises, as in JS (`_js_cls_this_error`), and any other runs one that never reads `this`;
+    the rest is a loud stop, and so is a method that says something else for `undefined` than JS: `type(self)`
+    (`this.constructor`), `super`, a private name."""
+    import dis
+
+    fn = value._js_fn
+    # J105-OC7: what an instruction names, two names in one of 3.13's.
+    said = [i.argval for i in dis.get_instructions(fn)]
+    if this is None or this is _JS_UNDEFINED or not any("self" in (a if type(a) is tuple else [a]) for a in said):
         if not any(n in ("type", "super", "_js_private_in") or n[:6] == "_js_p_" for n in _js_cls_names(value._js_owner, fn)):
             try:
                 return _js_call_loose(fn, [this, *args])
@@ -441,13 +492,27 @@ def _js_cls_no_new(fn, *args):
 
 
 def _js_cls_invoke(receiver, name, args):
-    """`receiver.name(...args)`, `name` also a method of another compiled class, on an instance of a class that
-    extends a function (or on that class): the function `[[Get]]` finds, called with `this` = `receiver`."""
-    core = _js_submodule.__globals__
+    """`receiver.name(...args)`, `name` also a method of a compiled class the receiver is no instance of (J105-OC7: a
+    plain object, ...): the function `[[Get]]` finds, called with `this` = `receiver`; anything else is a loud stop,
+    and so is a call with arguments whose member a getter or a `get` trap answers: JS runs that before the arguments."""
     fn = _js_get(receiver, name)
-    if isinstance(fn, type) or _js_typeof(fn) != "function":
-        raise core["_js_outside"](name, receiver)
-    return core["_js_call_this"](fn, receiver, args)
+    late = isinstance(fn, type) or _js_typeof(fn) != "function"
+    if args and not late:
+        at = receiver
+        while isinstance(at, _JsProxyBase):
+            late = late or _js_in("get", at._px_handler)
+            at = at._px_target
+        if type(at) is _js_types.FunctionType:
+            at = _JS_FN_PROPS.get(at)
+        late = late or isinstance(getattr(type(at), name, None), _js_b_property) or _js_b_hasattr(at, "_js_s_" + name)
+        if type(at) is _JsObj:
+            found = _js_helper("_js_ob_chain_find")(at, name)
+            late = late or found and found[1].accessor
+        elif side := getattr(at, "_js_side", None):
+            late = late or name in side.props and side.props[name].accessor
+    if late:
+        raise _js_helper("_js_outside")(name, receiver)
+    return _js_helper("_js_call_this")(fn, receiver, args)
 
 
 # The methods a conversion or `await` finds on an instance through its class's `_js_own_methods`.

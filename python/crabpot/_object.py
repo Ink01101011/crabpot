@@ -152,7 +152,6 @@ __all__ = [
     "_JsObClassSide",
     "_js_ob_locked",
     "_js_ob_side",
-    "_js_ob_error_side",
     "_JsObStackProp",
     "_JS_OB_RULE_R",
     "_JS_OB_COUNT_RULE_R",
@@ -200,6 +199,7 @@ __all__ = [
     "_js_ob_define",
     "_js_ob_reorder",
     "_js_ob_rule_r_define",
+    "_js_ob_hidden",
     "_js_ob_define_instance",
     "_js_ob_define_array",
     "_js_ob_define_property",
@@ -296,6 +296,7 @@ __all__ = [
     "_JS_OB_CLASS_PROTOS",
     "_JS_OB_CLASS_OF",
     "_js_ob_class_of",
+    "_js_ob_of_runtime",
     "_js_ob_class_proto",
     "_js_ob_method_value",
     "_js_ob_fn_holder",
@@ -303,6 +304,7 @@ __all__ = [
     "_js_ob_fn_get",
     "_js_ob_fn_put",
     "_js_ob_fn_delete",
+    "_JS_OB_FN_SYMBOLS",
     "_JS_OB_FN_PROTO_NAMES",
     "_js_ob_fn_in",
     "_js_ob_construct",
@@ -339,7 +341,7 @@ __all__ = [
 ]
 
 
-# ---------------------------------------------------------------- the records (2.4)
+# ---- the records (2.4)
 
 
 class _JsObProp:
@@ -408,25 +410,9 @@ def _js_ob_side(obj):
                     side.props[key] = _JsObProp(False, _JS_UNDEFINED, None, None, False, True, False)
                 side.extensible = False
             if isinstance(obj, _JS_ERROR_CLASS):
-                _js_ob_error_side(obj, side, frozen is not True)
+                _js_helper("_js_error_side")(obj, side, frozen is not True)
             object.__setattr__(obj, "_js_frozen", side)
     return side
-
-
-def _js_ob_error_side(obj, side, open_):
-    """J105-RFX (RFR B2): an Error's own `stack` and `message` stay non-enumerable once it has a side
-    record (V8 lists `stack` first), unless a subclass declares a field of that name."""
-    hidden = {"message", "stack"}
-    for cls in type(obj).__mro__:
-        if cls is _JsError:
-            break
-        hidden -= _js_helper("_js_cls_fields")(cls)
-    for key in ("message", "stack"):
-        if key in hidden and (key == "stack" or key in obj.__dict__):
-            if key == "stack":
-                side.order.insert(0, key)
-            kind = _JsObStackProp if key == "stack" else _JsObProp
-            side.props[key] = kind(False, _JS_UNDEFINED, None, None, open_, False, open_)
 
 
 class _JsObStackProp(_JsObProp):
@@ -547,7 +533,7 @@ def _js_ob_is_object(value):
     return not (_js_is_primitive(value) or type(value) is _JsSymbol)
 
 
-# ---------------------------------------------------------------- own properties
+# ---- own properties
 
 
 def _js_ob_own(obj, key):
@@ -666,10 +652,10 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
             keys = [k for k in keys if (prop := obj._px_own(k)) is not None and prop.enumerable]
         return keys
     if not strings:
-        if isinstance(obj, _JsRegExp) or not _js_helper("_js_member_symbol_own")(obj):
-            return []
+        return [] if isinstance(obj, _JsRegExp) else _js_helper("_js_member_symbol_own")(obj, enumerable_only)
     if enumerable_only:
-        return _js_own_property_names(obj)
+        own = symbols and kind in (_js_types.FunctionType, _JsBound)
+        return _js_own_property_names(obj) + (_js_ob_own_keys(obj, False, True, True) if own else [])
     if isinstance(obj, _JS_OBJECT_CLASS):
         if isinstance(obj, _JS_ERROR_CLASS):
             raise TypeError("crabpot: the own property names of an Error are outside the subset")
@@ -810,7 +796,7 @@ def _js_ob_pairs(source):
         isinstance(source, _JS_OBJECT_CLASS) and source._js_side is not None
     ):
         return _js_ob_enumerable_entries(source)
-    return [(key, _js_get(source, key)) for key in _js_own_property_names(source)]
+    return [(key, _js_get(source, key)) for key in _js_ob_own_keys(source, True, True, True)]
 
 
 def _js_ob_in(key, obj):
@@ -826,7 +812,7 @@ def _js_ob_in(key, obj):
     return type(key) is str and key in _JS_OBJECT_PROTO_NAMES
 
 
-# ---------------------------------------------------------------- [[Get]], [[Set]], [[Delete]]
+# ---- [[Get]], [[Set]], [[Delete]]
 
 
 def _js_ob_get(obj, key, receiver):
@@ -846,6 +832,8 @@ def _js_ob_get(obj, key, receiver):
                     return _JS_UNDEFINED if prop.get is _JS_UNDEFINED else _js_ob_call(prop.get, receiver, ())
                 if kind is _JsObj or type(key) is _JsSymbol:
                     return prop.value
+                if key == "stack" and key not in obj.__dict__:
+                    return prop.value  # an Error's own `stack`: the loud stop
                 return obj.__dict__.get(key, _JS_UNDEFINED)
         if kind is _JsObj:
             proto = obj._js_proto
@@ -984,7 +972,7 @@ def _js_ob_put(obj, key, value, receiver=None):
             if _JS_FROZEN and id(obj) in _JS_FROZEN:
                 raise _JsTypeError(f"Cannot add property {_js_symbol_text(key)}, object is not extensible")
             raise _js_ob_rule_r()
-        raise _js_helper("_js_member_symbol_put")(obj, key)
+        return _js_helper("_js_member_symbol_put")(obj, key, value)
     _js_put(obj, key, value)
 
 
@@ -1010,7 +998,8 @@ def _js_ob_setattr(obj, key, value):
     if type(key) is str and key in obj.__dict__:
         object.__setattr__(obj, key, value)
         return
-    if type(key) is str and key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
+    hidden = _js_ob_hidden(obj, key)
+    if hidden is None:
         # A Python-side attribute of the runtime (none is a JS property): set as it is.
         object.__setattr__(obj, key, value)
         return
@@ -1019,7 +1008,7 @@ def _js_ob_setattr(obj, key, value):
     side.order.append(key)
     if type(key) is str:
         object.__setattr__(obj, key, value)
-    else:
+    if hidden or type(key) is not str:
         side.props[key] = _JsObProp(False, value, None, None, True, True, True)
 
 
@@ -1065,7 +1054,13 @@ def _js_ob_delete(obj, key):
         prop = side.props.get(key)
         if prop is not None and not prop.configurable:
             raise _JsTypeError(f"Cannot delete property '{_js_ob_key_text(key)}' of {_js_ob_instance_text(obj)}")
-        raise TypeError("crabpot: delete on a class instance is outside the subset")
+        if isinstance(obj, _JS_ERROR_CLASS):
+            raise TypeError("crabpot: delete on a class instance is outside the subset")
+        if key in side.order and _js_ob_hidden(obj, key) is not None:
+            side.order.remove(key)
+            side.props.pop(key, None)
+            obj.__dict__.pop(key, None)
+        return True
     _js_ob_to_object(obj)
     if isinstance(obj, _JsProxyBase):
         if obj._px_delete(key):
@@ -1074,7 +1069,7 @@ def _js_ob_delete(obj, key):
     raise TypeError("crabpot: delete on anything but a plain object is outside the subset")
 
 
-# ---------------------------------------------------------------- descriptors (3.1, 3.2)
+# ---- descriptors (3.1, 3.2)
 
 
 class _JsObDesc:
@@ -1208,6 +1203,8 @@ def _js_ob_define(obj, key, desc, throw):
     and 3.7 (J105-RF2: and a proxy, whose invariant TypeErrors throw either way); any other stops
     loudly."""
     if type(obj) is _JsObj and (type(obj._js_side) is _JsObClassSide or _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj):
+        if _js_helper("_js_cls_proto_accessor")(obj, key, desc):
+            return True
         _js_ob_locked(obj)
     kind = type(obj)
     if isinstance(obj, _JsProxyBase):
@@ -1277,7 +1274,7 @@ def _js_ob_define(obj, key, desc, throw):
                 if not _js_ob_is_ctor(obj):
                     raise TypeError("crabpot: defining 'prototype' of a function not known as a constructor is outside the subset")
                 _js_ob_fn_prototype(obj)
-            return _js_ob_define(_js_ob_fn_holder(obj, True), key, desc, throw)
+            return _js_ob_define(_js_ob_fn_holder(obj, True, key), key, desc, throw)
         if isinstance(obj, _JS_OBJECT_CLASS):
             return _js_ob_define_instance(obj, key, desc)
         if isinstance(obj, list):
@@ -1318,6 +1315,14 @@ def _js_ob_rule_r_define(obj, key, desc):
     raise _js_ob_rule_r()
 
 
+def _js_ob_hidden(obj, key):
+    """J105-EV3: whether `key` is a `_` name the class does not declare: no reflective read sees the bare
+    attribute, so its side record names it. `None` for a name the runtime or Python uses itself."""
+    if type(key) is not str or key[:1] != "_" or key in _js_class_names(type(obj), "_js_own"):
+        return False
+    return None if key[:4] == "_js_" or key[:2] == key[-2:] == "__" else True
+
+
 def _js_ob_define_instance(obj, key, desc):
     """A define on a compiled class instance (2.5): the side record holds the flags (and an
     accessor); a data property's value stays the instance attribute."""
@@ -1327,12 +1332,14 @@ def _js_ob_define_instance(obj, key, desc):
     result = _js_ob_validate_and_apply(current, desc, extensible, key)
     if result is current:
         return True
-    if type(key) is str and key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
+    hidden = _js_ob_hidden(obj, key)
+    if hidden is None or type(key) is str and type(getattr(type(obj), key, None)) is _js_b_property:
+        # An accessor of the class would hide the instance's own property from Python's lookup.
         raise TypeError(f"crabpot: defining {key!r} on an instance is outside the subset")
-    if side is None and type(key) is str and _js_ob_plain(result) and not (
+    if side is None and type(key) is str and _js_ob_plain(result) and not hidden and not (
         key in ("message", "stack") and isinstance(obj, _JS_ERROR_CLASS)
     ):
-        object.__setattr__(obj, key, result.value)
+        obj.__dict__[key] = result.value
         return True
     side = _js_ob_side(obj)
     if current is None:
@@ -1343,8 +1350,8 @@ def _js_ob_define_instance(obj, key, desc):
         side.props[key] = result
         return True
     if type(key) is str:
-        object.__setattr__(obj, key, result.value)
-        if _js_ob_plain(result) and not isinstance(obj, _JS_ERROR_CLASS):
+        obj.__dict__[key] = result.value
+        if _js_ob_plain(result) and not hidden and not isinstance(obj, _JS_ERROR_CLASS):
             side.props.pop(key, None)
             return True
         result.value = _JS_UNDEFINED
@@ -1457,7 +1464,7 @@ def _js_ob_get_own_property_symbols(obj=_JS_UNDEFINED):
     return _js_ob_own_keys(obj, False, True, False)
 
 
-# ---------------------------------------------------------------- integrity levels (3.5)
+# ---- integrity levels (3.5)
 
 
 def _js_ob_freeze(obj):
@@ -1581,7 +1588,7 @@ def _js_ob_is_extensible(obj=_JS_UNDEFINED):
     return not isinstance(obj, _JsProxyBase) or obj._px_is_extensible()
 
 
-# ---------------------------------------------------------------- promoted literals (2.3)
+# ---- promoted literals (2.3)
 
 # J105-PM1: the marker key of a literal's `__proto__: v` in a `_js_ob_build` pair.
 _JS_OB_PROTO_KEY: _Final = _JsObAbsent()
@@ -1731,7 +1738,7 @@ def _js_ob_iterable(value):
     raise TypeError("crabpot: iterating this value is outside the subset")
 
 
-# ---------------------------------------------------------------- builtin symbol-keyed methods (4.3)
+# ---- builtin symbol-keyed methods (4.3)
 
 
 class _JsObBuiltinMethod:
@@ -1779,7 +1786,7 @@ def _js_ob_builtin_method(obj, key):
     return method
 
 
-# ---------------------------------------------------------------- Symbol as a value (4.1)
+# ---- Symbol as a value (4.1)
 
 
 _JS_OB_WELL_KNOWN: _Final = {
@@ -1850,7 +1857,7 @@ _JS_OB_SYMBOL: _Final = _JsObSymbolFn()
 
 
 
-# ---------------------------------------------------------------- builtin prototypes as values (5.5, 7.2)
+# ---- builtin prototypes as values (5.5, 7.2)
 
 
 def _js_ob_proto_is_prototype_of(value=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
@@ -1990,7 +1997,7 @@ def _js_ob_proto_member(key):
     return member
 
 
-# ---------------------------------------------------------------- Object(value) (5.6, o41)
+# ---- Object(value) (5.6, o41)
 
 
 class _JsObWrapper:
@@ -2056,7 +2063,7 @@ def _js_ob_object(value=_JS_UNDEFINED):
     return value
 
 
-# ---------------------------------------------------------------- Reflect (3.6)
+# ---- Reflect (3.6)
 
 
 def _js_ob_needs_object(method, obj):
@@ -2290,7 +2297,7 @@ def _js_ob_make_reflect():
 _JS_OB_REFLECT: _Final = _js_ob_make_reflect()
 
 
-# ---------------------------------------------------------------- core helpers few programs use (J105-RF2)
+# ---- core helpers few programs use (J105-RF2)
 # symbol keys on builtin values (RF1, 4.2-4.3) and the weak tables' holders (RF2, 7.3): run only when a symbol key or a
 # weak collection is met, which loads this file.
 
@@ -2317,6 +2324,8 @@ def _js_ob_in_symbol(key, obj):
         if isinstance(obj, _JS_OBJECT_CLASS) and key is _JS_SYM_ITERATOR:
             return any("__iter__" in k.__dict__ for k in type(obj).__mro__)
         return False
+    if callable(obj) and obj in _JS_FN_PROPS and _js_ob_own(_JS_FN_PROPS[obj], key) is not None:
+        return True
     found = _js_ob_builtin_symbol(obj._js_value if type(obj) is _JsObWrapper else obj, key)
     if found is not None:
         return found is not False
@@ -2374,6 +2383,8 @@ def _js_ob_get_symbol(obj, key):
         )
     if isinstance(obj, _JsProxyBase):
         return obj._px_get(key, obj)
+    if callable(obj) and obj in _JS_FN_PROPS and (own := _js_ob_fn_get(obj, key)) is not _JS_OB_MISSING:
+        return own
     if isinstance(obj, _JS_OBJECT_CLASS):
         if obj._js_side is not None:
             return _js_ob_get(obj, key, obj)
@@ -2436,7 +2447,7 @@ def _js_ob_weak_entries(entries, add, what):
             add(entry)
 
 
-# ---------------------------------------------------------------- core helpers few programs use (J105-RFX)
+# ---- core helpers few programs use (J105-RFX)
 
 
 def _js_ob_define_data(obj, key, value):
@@ -2475,17 +2486,23 @@ def _js_ob_json_own(value):
     return "{" + ",".join(parts) + "}"
 
 
-def _js_ob_spread(value, taken=()):
+def _js_ob_spread(value, rest=None):
     """J105-RF1 (object model 3.3, o24, o68) / RF2 (7.1): `{...value}` of an object with a side
-    record (getters run, values copied) or a proxy (CopyDataProperties, each enumerable own key
-    read in turn); an enumerable symbol key would be copied too, which a plain `dict` cannot hold
-    (rule R)."""
+    record (getters run, values copied), a proxy (CopyDataProperties, each enumerable own key
+    read in turn) or a function (J105-EV3); an enumerable symbol key would be copied too, which a
+    plain `dict` cannot hold (rule R). `rest`: a pattern's `...rest`, the keys it named; a new object,
+    promoted for a symbol key."""
+    taken = rest or ()
     if isinstance(value, _JsProxyBase):
         pairs = value._px_enumerable_entries(taken)
+    elif callable(value):
+        pairs = [pair for pair in _js_ob_pairs(value) if pair[0] not in taken]
     else:
         pairs = _js_ob_enumerable_entries(value, taken)
     if any(type(key) is _JsSymbol for key, _ in pairs):
-        raise _js_ob_rule_r()
+        if rest is None:
+            raise _js_ob_rule_r()
+        return _js_ob_build(*pairs)
     return dict(pairs)
 
 
@@ -2543,7 +2560,7 @@ def _js_ob_own_names(value):
     return value._js_keys()
 
 
-# ---------------------------------------------------------------- J105-PM1: prototype chains (5), constructors (6)
+# ---- J105-PM1: prototype chains (5), constructors (6)
 
 # What a lookup that did not find a key answers (a function's own-property read falls back to its face).
 _JS_OB_MISSING: _Final = _JsObAbsent()
@@ -2746,6 +2763,12 @@ def _js_ob_class_of(proto):
     return klass if klass is not None and _JS_OB_CLASS_PROTOS.get(klass) is proto else None
 
 
+def _js_ob_of_runtime(klass):
+    """J105-EV3: whether `klass` (an Error, a Map) is one of the runtime's own: every class of a program
+    declares `_js_own_methods` itself. Its module does not tell: an inlined file holds both."""
+    return klass is _JsError or "_js_own_methods" not in klass.__dict__
+
+
 def _js_ob_class_proto(klass):
     """`K.prototype` of a compiled class `K` (5.3, o71, o11): one object per class: its `constructor`, then
     the methods and accessors `K` declares, non-enumerable; its prototype the base class's, or `Object.prototype`."""
@@ -2758,7 +2781,7 @@ def _js_ob_class_proto(klass):
     side = proto._js_side = _JsObClassSide([])
     side.order.append("constructor")
     side.props["constructor"] = _JsObProp(False, klass, None, None, True, False, True)
-    if klass.__module__ == _JsError.__module__:
+    if _js_b_issubclass(klass, _JsError) and _js_ob_of_runtime(klass):
         for name in ("name", "message"):
             side.order.append(name)
             side.props[name] = _JsObProp(False, getattr(klass, name), None, None, True, False, True)
@@ -2798,11 +2821,14 @@ def _js_ob_method_value(klass, name, fn):
     return value
 
 
-# ---------------------------------------------------------------- function properties (6.2, 6.7)
+# ---- function properties (6.2, 6.7)
 
 
-def _js_ob_fn_holder(fn, create):
-    """The `_JsObj` holding `fn`'s own properties (made at the first one when `create`)."""
+def _js_ob_fn_holder(fn, create, key=None):
+    """The `_JsObj` holding `fn`'s own properties (made at the first one when `create`). J105-EV3: `key`, a symbol
+    about to be stored, is no well-known one but the two whose reader looks at a function's own."""
+    if type(key) is _JsSymbol and key not in _JS_OB_FN_SYMBOLS and str(key.description)[:7] == "Symbol.":
+        raise TypeError(f"crabpot: {key} as a property of a function is outside the subset")
     plain = type(fn) is _js_types.FunctionType or type(fn) is _JsBound  # J105-G1C row 4
     holder = _JS_FN_PROPS.get(fn) if plain else None
     if holder is None and create:
@@ -2868,7 +2894,7 @@ def _js_ob_fn_put(fn, key, value):
         _js_ob_fn_prototype(fn)
     if key in _JS_OB_FN_PROTO_NAMES and _js_ob_fn_get(fn, key) is _JS_OB_MISSING:
         raise TypeError(f"crabpot: assigning {key!r} on a function (shadowing Function.prototype) is outside the subset")
-    holder = _js_ob_fn_holder(fn, True)
+    holder = _js_ob_fn_holder(fn, True, key)
     _js_ob_put(holder, key, value, fn)
 
 
@@ -2879,9 +2905,10 @@ def _js_ob_fn_delete(fn, key):
     return _js_ob_delete(holder, key)
 
 
+_JS_OB_FN_SYMBOLS: _Final = (_JS_SYM_TO_STRING_TAG, _JS_SYM_HAS_INSTANCE)
 # `Function.prototype`'s own names (and `Object.prototype`'s), which `in` finds on every function.
 _JS_OB_FN_PROTO_NAMES: _Final = frozenset(
-    {"apply", "bind", "call", "toString", "constructor", "caller", "arguments", "length", "name"}
+    {"apply", "bind", "call", "toString", "constructor", "caller", "arguments", "length", "name", _JS_SYM_HAS_INSTANCE}
 )
 
 
@@ -2898,7 +2925,7 @@ def _js_ob_fn_in(key, fn):
     return _js_ob_fn_get(fn, key) is not _JS_OB_MISSING
 
 
-# ---------------------------------------------------------------- `new` (6.1, 6.5) and `instanceof` (6.3)
+# ---- `new` (6.1, 6.5) and `instanceof` (6.3)
 
 
 def _js_ob_construct(ctor, text, *args):
@@ -3029,13 +3056,15 @@ def _js_ob_instance_of(value, ctor):
         return _js_ob_on_chain(value, _js_get(ctor, "prototype"))
     if not (_js_ob_is_ctor(ctor) or (type(ctor) is _js_types.FunctionType and ctor in _JS_FN_PROPS)):
         if _js_ob_ctor_state(ctor) is False:
+            if "*" in _js_function_entry(ctor)[1].split("(")[0]:
+                return _js_helper("_js_gen_instance")(value, ctor)
             # J105-PM2: no `prototype` (an arrow, a method): OrdinaryHasInstance's TypeError.
             raise _JsTypeError("Function has non-object prototype 'undefined' in instanceof check")
         raise TypeError("crabpot: instanceof a function not known as a constructor is outside the subset")
     return _js_ob_on_chain(value, _js_get(ctor, "prototype"))
 
 
-# ---------------------------------------------------------------- the arguments object (6.8)
+# ---- the arguments object (6.8)
 
 
 def _js_ob_arguments_values(*_ignored, _js_this=_JS_UNDEFINED):
@@ -3078,7 +3107,7 @@ def _js_ob_arguments(args):
     return obj
 
 
-# ---------------------------------------------------------------- class values (6.6)
+# ---- class values (6.6)
 
 
 def _js_ob_class_extends(base, name):
@@ -3086,13 +3115,14 @@ def _js_ob_class_extends(base, name):
     a Python subclass of a compiled or Error class, its own JS name `name`; `null` and a
     constructor function stay outside the subset; any other value is V8's TypeError."""
     if isinstance(base, type) and (_js_ob_issubclass(base) or _js_b_issubclass(base, _JS_ERROR_CLASS)):
-        return type(base.__name__, (base,), {"_js_name": name, "__module__": base.__module__})
+        members = {"_js_name": name, "_js_own_methods": frozenset(), "__module__": base.__module__}
+        return type(base.__name__, (base,), members)
     if base is None or _js_ob_callable(base):
         raise TypeError("crabpot: a class that extends null or a function is outside the subset")
     raise _JsTypeError(f"Class extends value {_js_ob_text(base)} is not a constructor or null")
 
 
-# ---------------------------------------------------------------- constructors (6.1, 6.5)
+# ---- constructors (6.1, 6.5)
 
 # J105-PMX (PMR B1): code objects of compiled functions that read `new.target`: they take it as
 # the keyword-only `_js_new_target`, which only `new` passes (every other call: `undefined`).
@@ -3178,7 +3208,7 @@ class _JsObStaticThis(staticmethod):
         return _js_functools.partial(self.__func__, _js_this=owner if obj is None else type(obj))
 
 
-# ---------------------------------------------------------------- core helpers few programs use (J105-PMX)
+# ---- core helpers few programs use (J105-PMX)
 
 
 def _js_ob_get_prototype_of(value):
@@ -3344,7 +3374,7 @@ def _js_ob_cjs_ns(exports, module, package, names):
     return ns
 
 
-# ---------------------------------------------------------------- J105-G1B (row 3): a hole in an array literal
+# ---- J105-G1B (row 3): a hole in an array literal
 # `[a, , b]` / `[, -0]`: the elision's slot is a hole, as the slot `new Array(n)` makes (`_JsHoleyArray`, ADLC B3
 # #27): it reads as `undefined`, `in` / `Object.keys` / `Object.hasOwn` leave it out, JSON writes `null`, and
 # what tells a hole from `undefined` (forEach, map, ...) stops outside the subset while a hole is left.
@@ -3366,7 +3396,7 @@ def _js_ob_array_holes(pattern, *values):
     return out
 
 
-# ---------------------------------------------------------------- J105-G1B (row 1): builtins read as values
+# ---- J105-G1B (row 1): builtins read as values
 # `var objectCreate = Object.create`, `if (Object.getOwnPropertySymbols)`: each static's one value object
 # (`_JsBuiltin`, as FM4's `_JS_V_*`), called with JS's arguments; `name` / `length` are Node v26.13.0's
 # (`Object.create`: "create", 2; `Object.getOwnPropertySymbols`: "getOwnPropertySymbols", 1).
