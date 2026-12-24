@@ -854,7 +854,17 @@ impl<'s> Lowerer<'s> {
             && !self.strict_spans.iter().any(|&(s, e)| s <= at && at < e)
     }
 
-    pub(super) fn tdz_put(&self, name: &str, right: &Expression<'_>, value: String) -> String {
+    pub(super) fn tdz_put(
+        &mut self,
+        id: &IdentifierReference<'_>,
+        right: &Expression<'_>,
+        value: String,
+    ) -> String {
+        let name = id.name.as_str();
+        // J105-LMX2: a local, written by a function that may run before its declaration.
+        if let Some(check) = self.early_check(name, id.span.start) {
+            return format!("[{value}, {check}][0]");
+        }
         // A right side that always reads the binding itself raises there first (Node's TDZ
         // ReferenceError at the read, `_JS_TDZ_NAMES`): no check of the write (`count = count + 1`).
         let guarded = !reads_always(right, name)
@@ -1568,7 +1578,10 @@ impl<'s> Lowerer<'s> {
                 }
             }
             // J105-SC1: a shadowing binding read in its TDZ. J105-LMX1: any other.
-            if self.shadow_tdz(name, at, span) || self.dead_local(name, at, span.start) {
+            if self.shadow_tdz(name, at, span)
+                || self.dead_local(name, at, span.start)
+                || self.dead_param(name, at, span.start)
+            {
                 return Py::atom(format!("_js_tdz({})", py_str(name)));
             }
             // J105-SCX (SCR M3): a read in another clause of the `switch` whose body declares it.
@@ -1578,7 +1591,7 @@ impl<'s> Lowerer<'s> {
             }
             self.tdz_read = false;
             self.check_block_capture(name, at, span, true);
-            if std::mem::take(&mut self.tdz_read) {
+            if std::mem::take(&mut self.tdz_read) || self.early_read(name, at, span.start) {
                 let py = self.local_py(name);
                 return Py::atom(format!("_js_tdz_read({py}, {})", py_str(name)));
             }

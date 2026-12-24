@@ -482,6 +482,10 @@ impl Lowerer<'_> {
             }
         }
         let target = self.local_target(name, id.span).code;
+        let get = match self.early_check(name, id.span.start) {
+            Some(check) => format!("[{get}, {check}][0]"),
+            None => get,
+        };
         match default {
             None => pat.steps.push(Step::Bind(target, get)),
             Some(d) if is_literal(strip(d)) => {

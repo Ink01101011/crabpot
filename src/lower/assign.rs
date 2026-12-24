@@ -33,6 +33,9 @@ impl<'s> Lowerer<'s> {
             return;
         };
         let target = self.local_target(id.name.as_str(), id.span);
+        if let Some(check) = self.early_check(id.name.as_str(), id.span.start) {
+            out.push(format!("{}{check}", pad(indent)));
+        }
         if !target.is_num {
             self.check_carried(id.name.as_str(), &target);
         }
@@ -160,6 +163,19 @@ impl<'s> Lowerer<'s> {
     }
 
     pub(super) fn assign_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
+        // J105-LMX2: every operator but `=` reads the name first.
+        let check = match &a.left {
+            AssignmentTarget::AssignmentTargetIdentifier(id)
+                if a.operator != AssignmentOperator::Assign =>
+            {
+                self.early_check(id.name.as_str(), id.span.start)
+            }
+            _ => None,
+        };
+        checked_first(check, self.assign_value(a))
+    }
+
+    fn assign_value(&mut self, a: &AssignmentExpression<'_>) -> Py {
         const REFUSAL: &str = "assignment inside an expression";
         self.note_assign_binds(a);
         // J105-SY1 (row 3): an assignment to a private member, used as a value.
@@ -242,7 +258,7 @@ impl<'s> Lowerer<'s> {
         // does the value: it is what `x` holds, reachable through `x` from here on.
         self.bind(name, combined.fact().shallow());
         let written = if a.operator == AssignmentOperator::Assign {
-            self.tdz_put(name, &a.right, combined.code.clone())
+            self.tdz_put(id, &a.right, combined.code.clone())
         } else {
             combined.code.clone()
         };
@@ -269,6 +285,16 @@ impl<'s> Lowerer<'s> {
     /// binds another scope or is a SyntaxError. The value is impure, so no expansion reads it
     /// twice.
     pub(super) fn update_expr(&mut self, u: &UpdateExpression<'_>) -> Py {
+        let check = match &u.argument {
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(id) => {
+                self.early_check(id.name.as_str(), id.span.start)
+            }
+            _ => None,
+        };
+        checked_first(check, self.update_value(u))
+    }
+
+    fn update_value(&mut self, u: &UpdateExpression<'_>) -> Py {
         const REFUSAL: &str = "update expression (++/--) used as a value, other than of a local name named nowhere else in its expression, declaration, return or throw statement, outside any callback, lambda or comprehension";
         // J105-SY1 (row 3): `this.#n++` used as a value.
         if let Some(value) = self.private_update(u, false) {
@@ -773,7 +799,7 @@ impl<'s> Lowerer<'s> {
             // J105-MOX (MOR M1): JS writes right to left (the innermost target first); each
             // write checks its binding.
             for id in targets.iter().rev() {
-                code = self.tdz_put(id.name.as_str(), &current.right, code);
+                code = self.tdz_put(id, &current.right, code);
             }
             // J105-SCX (SCR M4): JS puts the value right to left; Python's `a = b = v` assigns
             // left to right, which a target in its dead zone (it throws) would show.
@@ -812,6 +838,12 @@ impl<'s> Lowerer<'s> {
         match place(&a.left) {
             Place::Name(id) => {
                 let target = self.local_target(id.name.as_str(), id.span);
+                // A compound operator reads the name first.
+                if op.is_some()
+                    && let Some(check) = self.early_check(id.name.as_str(), id.span.start)
+                {
+                    out.push(format!("{p}{check}"));
+                }
                 if op == Some(BinaryOperator::Addition) {
                     let one = self.is_code_point(&a.right);
                     let right = self.expr(&a.right);
@@ -830,7 +862,7 @@ impl<'s> Lowerer<'s> {
                 // J105-MOX (MOR M1): a plain `=` reads nothing first (a compound one reads the
                 // binding, which raises in its dead zone).
                 let code = if op.is_none() {
-                    self.tdz_put(id.name.as_str(), &a.right, value.code.clone())
+                    self.tdz_put(id, &a.right, value.code.clone())
                 } else {
                     value.code.clone()
                 };
@@ -1085,7 +1117,10 @@ impl<'s> Lowerer<'s> {
         // J105-SCX (SCR M4): a write in the shadowing declaration's dead zone is Node's
         // ReferenceError once JS puts the value (after evaluating it), or reads the binding (a
         // compound assignment, an update, before): `_JS_TDZ[name]` raises it on either.
-        if self.shadow_tdz(name, index, span) || self.dead_local(name, index, span.start) {
+        if self.shadow_tdz(name, index, span)
+            || self.dead_local(name, index, span.start)
+            || self.dead_param(name, index, span.start)
+        {
             return Py::atom(tdz_target(name));
         }
         // J105-SCX (SCR M3): JS throws if its clause has not run, after evaluating the value.
@@ -1294,4 +1329,16 @@ fn str_append(p: &str, target: &Py, right: &Py, value: &Py, one: bool) -> Vec<St
         }
     }
     vec![format!("{p}{t} = {}", value.code)]
+}
+
+/// `value`, evaluated after `check` (`Lowerer::early_check`), which may throw.
+fn checked_first(check: Option<String>, value: Py) -> Py {
+    match check {
+        None => value,
+        Some(check) => Py {
+            code: format!("[{check}, {}][1]", value.code),
+            prec: ATOM,
+            ..value
+        },
+    }
 }

@@ -789,6 +789,9 @@ impl<'s> Lowerer<'s> {
                 }
                 Some(AssignmentTargetMaybeDefault::AssignmentTargetIdentifier(id)) => {
                     let target = self.local_target(id.name.as_str(), id.span);
+                    if let Some(check) = self.early_check(id.name.as_str(), id.span.start) {
+                        out.push(format!("{}{check}", pad(indent)));
+                    }
                     names.push(target.code);
                     sources.push(Some(id.name.as_str()));
                 }

@@ -904,6 +904,9 @@ pub struct Lowerer<'s> {
     module_builtin_inits: HashMap<String, String>,
     /// J105-LMF4: which code may run before each module-level name is bound (`dead_zone.rs`).
     run_times: dead_zone::RunTimes,
+    /// J105-LMX2: the blocks and the parameter lists being lowered whose names a function may read early.
+    early_blocks: Vec<dead_zone::EarlyBlock>,
+    early_params: Vec<dead_zone::EarlyParams>,
     /// J105-LMF4: the module-level `const` and class names some site reads there (for `_JS_TDZ_NAMES`).
     early_reads: BTreeSet<String>,
     /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through

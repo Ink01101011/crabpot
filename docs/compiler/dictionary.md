@@ -553,8 +553,9 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
     does not hold and `method.push.array` writes the site. The guarded store of a loop (`hot_stmt`) does the
     same. An item that holds a name in its dead zone (`z`, `[z]`, `{ z }`, `z + 1`, `z.length`) is so bound first, and
     throws there: a name the same function reads before its declaration is written as the throw (`_js_tdz("z")`),
-    wherever it stands; a module's is its `NameError` (`_JS_TDZ_NAMES`). A closure's early read of a local is
-    Python's `NameError`, which no `catch` of the program sees: loud, not yet Node's error.
+    wherever it stands; a module's is its `NameError` (`_JS_TDZ_NAMES`). A local that a function may read or
+    write before its declaration has run starts as the TDZ mark, and that function asks for it (`_js_tdz_read`;
+    J105-LMX2). A parameter is in its dead zone until its own default has run.
   - `{0} in {x}` is written where both operands are quiet or one of them is fixed.
 
   A new template that writes an operand twice, or in another order than JS, needs the same test, and a hand

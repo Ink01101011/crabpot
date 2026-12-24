@@ -32,6 +32,85 @@ fn an_item_in_its_dead_zone_throws_before_the_array_is_tested() {
     );
 }
 
+/// J105-LMX2.
+#[test]
+fn a_function_that_runs_early_meets_the_dead_zone_of_a_local() {
+    answers_as_node(
+        "lm_dead_zone_closure",
+        include_str!("fixtures/lm_dead_zone/closure.ts"),
+        include_str!("fixtures/lm_dead_zone/closure.node.txt"),
+    );
+}
+
+/// J105-LMX2.
+#[test]
+fn a_parameter_is_in_its_dead_zone_until_its_default_has_run() {
+    answers_as_node(
+        "lm_dead_zone_params",
+        include_str!("fixtures/lm_dead_zone/params.ts"),
+        include_str!("fixtures/lm_dead_zone/params.node.txt"),
+    );
+}
+
+/// J105-LMX2: only a local (a parameter) that a function may meet early has a mark, and only that function's read asks.
+#[test]
+fn only_a_local_a_function_may_meet_early_is_marked() {
+    for (body, marked) in [
+        ("const g = () => q; const q = x; return g();", false),
+        (
+            "function g(): any { return q; } const q = x; return g();",
+            false,
+        ),
+        (
+            "const o = { m() { return q; } }; const q = x; return o.m();",
+            false,
+        ),
+        (
+            "class K { m(): any { return q; } } const q = x; return new K().m();",
+            false,
+        ),
+        (
+            "const a = () => b; const c = [a]; const b = x; return c;",
+            false,
+        ),
+        (
+            "const q: any = (n: number) => n < 1 ? 0 : q(n - 1); return q(x);",
+            false,
+        ),
+        (
+            "const g = (q: any) => q; g(1); const q = x; return q;",
+            false,
+        ),
+        (
+            "const g = () => { const q = 1; return q; }; g(); const q = x; return q;",
+            false,
+        ),
+        ("const g = () => q; g(); var q: any = x; return q;", false),
+        (
+            "const f = (a: any = () => b, b: any = 2) => [a, b]; return f();",
+            false,
+        ),
+        (
+            "const f = (a: any = 1, b: any = a) => [a, b]; return f();",
+            false,
+        ),
+        ("const g = () => q; g(); const q = x; return q;", true),
+        (
+            "const g = () => q; const q = [x, 1].map(() => 1); return g();",
+            false,
+        ),
+        ("const g = () => q; x(g); const q = 1; return q;", true),
+        (
+            "const f = (a: any = x(() => b), b: any = 2) => [a, b]; return f();",
+            true,
+        ),
+    ] {
+        let code = compile(&format!("export function f0(x: any): any {{ {body} }}"));
+        assert_eq!(code.contains("_JS_TDZ_MARK"), marked, "{body}: {code}");
+        assert_eq!(code.contains("_js_tdz_read("), marked, "{body}: {code}");
+    }
+}
+
 fn compile(src: &str) -> String {
     let options = lm_support::options(crabpot::Host::default(), &[]);
     crabpot::compile_modules(&[("src/a.ts", src)], &options)

@@ -208,6 +208,8 @@ impl<'s> Lowerer<'s> {
             builtin_aliases: HashMap::new(),
             module_builtin_inits: HashMap::new(),
             run_times: Default::default(),
+            early_blocks: Vec::new(),
+            early_params: Vec::new(),
             early_reads: BTreeSet::new(),
             array_proto_aliases: HashSet::new(),
             array_proto_inits: HashSet::new(),

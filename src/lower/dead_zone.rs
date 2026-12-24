@@ -1,7 +1,12 @@
 //! J105-LMX1: the temporal dead zone: whether code may read a `let`, `const` or class before its declaration has run.
 //!
 //! **In a function** a read that stands before the declaration in its block, or in the declaration's own value, with no
-//! function made in between, always throws (`dead_local`). One in a function made before the declaration ends may.
+//! function made in between, always throws (`dead_local`). One in a function that may run before the declaration ends
+//! (J105-LMX2: the rules of the module level, for the statements of one block, `EarlyBlock`) reads a local that starts
+//! as the TDZ mark, through `_js_tdz_read`. No other local has a mark.
+//!
+//! **A parameter** is in its dead zone until its own default has run (`EarlyParams`): a default that reads one directly
+//! throws, and one a function made in a default may read early holds the mark until then.
 //!
 //! **At module level** (J105-LMF4, `RunTimes`) code runs before a declaration when it stands above it, or when such
 //! code names (in any position but a member name) a function or class that is bound by then: a function declaration
@@ -45,7 +50,36 @@ pub(super) struct RunTimes {
 
 impl RunTimes {
     pub(super) fn of(program: &Program<'_>, src: &str, ordered_cycle: bool) -> Self {
-        let mut units = units(program);
+        Self::of_statements(&program.body, src, ordered_cycle)
+    }
+
+    fn of_statements(body: &[Statement<'_>], src: &str, ordered_cycle: bool) -> Self {
+        let mut bound = HashMap::new();
+        for stmt in body {
+            match declaration(stmt) {
+                Some(Declaration::VariableDeclaration(v)) => {
+                    for d in &v.declarations {
+                        let mut names = Vec::new();
+                        binding_names(&d.id, &mut names);
+                        bound.extend(names.into_iter().map(|n| (n, d.span.end)));
+                    }
+                }
+                Some(Declaration::ClassDeclaration(c)) => {
+                    // The class's own code may name it: its inner binding is ready by then.
+                    bound.extend(c.id.iter().map(|id| (id.name.to_string(), c.span.start)));
+                }
+                _ => {}
+            }
+        }
+        Self::timed(units(body), bound, src, ordered_cycle)
+    }
+
+    fn timed(
+        mut units: Vec<Unit<'_>>,
+        bound: HashMap<String, u32>,
+        src: &str,
+        ordered_cycle: bool,
+    ) -> Self {
         units.sort_by_key(|u| (u.at.start, std::cmp::Reverse(u.at.end)));
         let mut by_name: HashMap<(bool, &str), Vec<usize>> = HashMap::new();
         // The earliest time of each unit found so far; the units in the order they are reached.
@@ -80,23 +114,6 @@ impl RunTimes {
                 }
             }
         }
-        let mut bound = HashMap::new();
-        for stmt in &program.body {
-            match declaration(stmt) {
-                Some(Declaration::VariableDeclaration(v)) => {
-                    for d in &v.declarations {
-                        let mut names = Vec::new();
-                        binding_names(&d.id, &mut names);
-                        bound.extend(names.into_iter().map(|n| (n, d.span.end)));
-                    }
-                }
-                Some(Declaration::ClassDeclaration(c)) => {
-                    // The class's own code may name it: its inner binding is ready by then.
-                    bound.extend(c.id.iter().map(|id| (id.name.to_string(), c.span.start)));
-                }
-                _ => {}
-            }
-        }
         let units = units.iter().map(|u| u.at).zip(times).collect();
         Self { units, bound }
     }
@@ -116,7 +133,237 @@ impl RunTimes {
     }
 }
 
+/// A block of a function being lowered, one of whose functions may read a declaration of the block before it has run.
+pub(super) struct EarlyBlock {
+    at: Span,
+    scope: usize,
+    times: RunTimes,
+    /// The Python locals that start as the TDZ mark.
+    marks: BTreeSet<String>,
+}
+
+/// The parameters whose defaults are being lowered.
+pub(super) struct EarlyParams {
+    at: Span,
+    scope: usize,
+    times: RunTimes,
+    /// The parameters a function read early while the default at hand was lowered.
+    asked: BTreeSet<String>,
+    /// Each parameter that holds the mark, with the local its argument waits in.
+    held: Vec<(String, String)>,
+    /// The parameters that take an argument in a local of their own name (a pattern's names have none).
+    named: Vec<String>,
+}
+
+impl EarlyParams {
+    /// `None` when no default names a parameter bound after it, or itself.
+    fn of(params: &FormalParameters<'_>, scope: usize, src: &str) -> Option<Self> {
+        let mut early = false;
+        let mut after: Vec<&str> = match params.rest.as_ref().map(|r| &r.rest.argument) {
+            Some(BindingPattern::BindingIdentifier(id)) => vec![id.name.as_str()],
+            _ => Vec::new(),
+        };
+        for p in params.items.iter().rev() {
+            if let BindingPattern::BindingIdentifier(id) = &p.pattern {
+                after.push(id.name.as_str());
+            }
+            let at = match (&p.pattern, &p.initializer) {
+                (BindingPattern::BindingIdentifier(_), Some(init)) if !strip(init).is_literal() => {
+                    Some(init.span())
+                }
+                (BindingPattern::BindingIdentifier(_), _) => None,
+                // The defaults in it, and its own.
+                _ => Some(p.span),
+            };
+            if let Some(at) = at {
+                early |= words(&src[at.start as usize..at.end as usize])
+                    .any(|(w, member)| !member && after.contains(&w.as_ref()));
+            }
+        }
+        if !early {
+            return None;
+        }
+        let mut bound = HashMap::new();
+        let mut units = Vec::new();
+        let named = after.into_iter().map(str::to_string).collect();
+        for p in &params.items {
+            if let BindingPattern::BindingIdentifier(id) = &p.pattern {
+                bound.insert(id.name.to_string(), p.span.end);
+                if let Some(init) = &p.initializer {
+                    units.push(Unit {
+                        waits: Some(Wait::Name(Some(id.name.as_str()))),
+                        ..in_place(p.span)
+                    });
+                    value(init, &mut units);
+                }
+            } else {
+                units.push(in_place(p.span));
+                pattern_bounds(&p.pattern, &mut bound);
+            }
+        }
+        if let Some(rest) = &params.rest
+            && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
+        {
+            bound.insert(id.name.to_string(), rest.span.end);
+        }
+        Some(Self {
+            at: params.span,
+            scope,
+            times: RunTimes::timed(units, bound, src, false),
+            asked: BTreeSet::new(),
+            held: Vec::new(),
+            named,
+        })
+    }
+}
+
 impl Lowerer<'_> {
+    /// Before the statements of a block of a function are lowered: whether one was opened (`leave_early_block`).
+    pub(super) fn enter_early_block(&mut self, stmts: &[Statement<'_>]) -> bool {
+        let (Some(first), Some(last)) = (stmts.first(), stmts.last()) else {
+            return false;
+        };
+        if self.scopes.is_empty() || !names_early(stmts, self.src) {
+            return false;
+        }
+        self.early_blocks.push(EarlyBlock {
+            at: Span::new(first.span().start, last.span().end),
+            scope: self.scopes.len() - 1,
+            times: RunTimes::of_statements(stmts, self.src, false),
+            marks: BTreeSet::new(),
+        });
+        true
+    }
+
+    /// The lines that start the block's marked locals.
+    pub(super) fn leave_early_block(&mut self, indent: usize) -> Vec<String> {
+        let block = self.early_blocks.pop().expect("entered");
+        block
+            .marks
+            .iter()
+            .map(|py| format!("{}{py} = _JS_TDZ_MARK", pad(indent)))
+            .collect()
+    }
+
+    /// The local `name` of the scope `at`, read at `pos` in a function that may run before the declaration it reaches:
+    /// the local is marked, and the read asks for the mark.
+    pub(super) fn early_read(&mut self, name: &str, at: usize, pos: u32) -> bool {
+        if self.early_blocks.is_empty() && self.early_params.is_empty()
+            || self.made_since(at).next().is_none()
+        {
+            return false;
+        }
+        let holds = |span: &Span| span.start <= pos && pos < span.end;
+        if let Some(params) = self
+            .early_params
+            .iter_mut()
+            .rfind(|p| p.scope == at && holds(&p.at))
+        {
+            let early = params.times.before(name, pos);
+            if early {
+                params.asked.insert(name.to_string());
+            }
+            return early;
+        }
+        let Some(start) = self.lexical_site(name, at, pos).map(|site| site.start) else {
+            return false;
+        };
+        let py = self.local_py(name);
+        let Some(block) = self
+            .early_blocks
+            .iter_mut()
+            .rfind(|b| b.scope == at && start <= b.at.start && b.times.bound.contains_key(name))
+        else {
+            return false;
+        };
+        let early = holds(&block.at) && block.times.before(name, pos);
+        if early {
+            block.marks.insert(py);
+        }
+        early
+    }
+
+    /// The read that throws where the assignment at `pos` finds the local `name` in its dead zone, for one that stands
+    /// in a function `early_read` tells of.
+    pub(super) fn early_check(&mut self, name: &str, pos: u32) -> Option<String> {
+        let at = self.scope_of(name, pos)?;
+        self.early_read(name, at, pos)
+            .then(|| format!("_js_tdz_read({}, {})", self.local_py(name), py_str(name)))
+    }
+
+    /// A parameter read by a default at `pos`, directly, before its own default has run.
+    pub(super) fn dead_param(&self, name: &str, at: usize, pos: u32) -> bool {
+        self.early_params
+            .iter()
+            .rfind(|p| p.scope == at && p.at.start <= pos && pos < p.at.end)
+            .is_some_and(|p| p.times.before(name, pos))
+            && self.made_since(at).next().is_none()
+    }
+
+    pub(super) fn enter_early_params(&mut self, params: &FormalParameters<'_>) -> bool {
+        let early = EarlyParams::of(params, self.scopes.len() - 1, self.src);
+        let entered = early.is_some();
+        self.early_params.extend(early);
+        entered
+    }
+
+    /// The parameter `name` is bound next: its argument back in its local, where the mark was.
+    pub(super) fn bind_early_param(&mut self, name: &str, indent: usize, out: &mut Vec<String>) {
+        let Some(params) = self.early_params.last_mut() else {
+            return;
+        };
+        let Some(i) = params.held.iter().position(|(n, _)| n == name) else {
+            return;
+        };
+        let (_, temp) = params.held.remove(i);
+        out.push(format!("{}{} = {temp}", pad(indent), self.local_py(name)));
+    }
+
+    /// The default of `own` is lowered: the lines that mark the later parameters a function in it may read, which go
+    /// before its test, and the one that marks `own`, which goes under it.
+    pub(super) fn mark_early_params(
+        &mut self,
+        own: &str,
+        indent: usize,
+    ) -> (Vec<String>, Vec<String>) {
+        let (mut before, mut under) = (Vec::new(), Vec::new());
+        let Some(asked) = self
+            .early_params
+            .last_mut()
+            .map(|p| std::mem::take(&mut p.asked))
+        else {
+            return (before, under);
+        };
+        for name in asked {
+            let py = self.local_py(&name);
+            if name == own {
+                under.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent + 1)));
+                continue;
+            }
+            let params = self.early_params.last_mut().expect("asked");
+            if params.held.iter().any(|(n, _)| *n == name) {
+                continue;
+            }
+            let temp = format!("_js_arg{}", self.tmp);
+            self.tmp += 1;
+            if params.named.contains(&name) {
+                before.push(format!("{}{temp} = {py}", pad(indent)));
+                params.held.push((name, temp));
+            }
+            before.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
+        }
+        (before, under)
+    }
+
+    /// Every default has run: a parameter that has none (the rest) gets its argument back.
+    pub(super) fn leave_early_params(&mut self, indent: usize, out: &mut Vec<String>) {
+        let names = self.early_params.last().expect("entered").held.clone();
+        for (name, _) in names {
+            self.bind_early_param(&name, indent, out);
+        }
+        self.early_params.pop();
+    }
+
     /// The binding of `name` in the scope `at`, read at `pos` directly (no function made in between, which may run
     /// later), is in its dead zone: Node's ReferenceError.
     pub(super) fn dead_local(&self, name: &str, at: usize, pos: u32) -> bool {
@@ -178,6 +425,85 @@ impl Lowerer<'_> {
     }
 }
 
+/// Where each name of a parameter's pattern is bound: after its own default.
+fn pattern_bounds(pattern: &BindingPattern<'_>, bound: &mut HashMap<String, u32>) {
+    match pattern {
+        BindingPattern::BindingIdentifier(id) => {
+            bound.insert(id.name.to_string(), id.span.end);
+        }
+        BindingPattern::AssignmentPattern(d) => {
+            pattern_bounds(&d.left, bound);
+            if let BindingPattern::BindingIdentifier(id) = &d.left {
+                bound.insert(id.name.to_string(), d.span.end);
+            }
+        }
+        BindingPattern::ArrayPattern(a) => {
+            let elements = a.elements.iter().flatten();
+            elements.for_each(|e| pattern_bounds(e, bound));
+            a.rest
+                .iter()
+                .for_each(|r| pattern_bounds(&r.argument, bound));
+        }
+        BindingPattern::ObjectPattern(o) => {
+            o.properties
+                .iter()
+                .for_each(|p| pattern_bounds(&p.value, bound));
+            o.rest
+                .iter()
+                .for_each(|r| pattern_bounds(&r.argument, bound));
+        }
+    }
+}
+
+/// A `let`, `const` or class of `stmts` is named before its declaration ends, or in a function declaration, which is
+/// bound before all of them.
+fn names_early(stmts: &[Statement<'_>], src: &str) -> bool {
+    let mut declared = Vec::new();
+    for stmt in stmts {
+        match stmt {
+            Statement::VariableDeclaration(v) if v.kind != VariableDeclarationKind::Var => {
+                for d in &v.declarations {
+                    let mut ids = Vec::new();
+                    binding_ids(&d.id, &mut ids);
+                    declared.extend(ids.into_iter().map(|(at, name)| (name, at, d.span.end)));
+                }
+            }
+            Statement::ClassDeclaration(c) => {
+                let id = c.id.iter();
+                declared.extend(id.map(|id| (id.name.to_string(), id.span.start, c.span.start)));
+            }
+            _ => {}
+        }
+    }
+    let Some(last) = declared.iter().map(|(_, _, end)| *end).max() else {
+        return false;
+    };
+    let names = |at: Span, hoisted: bool| {
+        let text = &src[at.start as usize..at.end as usize];
+        words(text).any(|(word, member)| {
+            !member && {
+                // Where the word starts (an escaped one has no place in `text`: it counts).
+                let here = match &word {
+                    Cow::Borrowed(w) => {
+                        at.start + (w.as_ptr() as usize - text.as_ptr() as usize) as u32
+                    }
+                    Cow::Owned(_) => 0,
+                };
+                declared.iter().any(|(name, id, end)| {
+                    *name == *word && here != *id && (hoisted || here < *end)
+                })
+            }
+        })
+    };
+    stmts.iter().any(|s| {
+        let at = s.span();
+        match s {
+            Statement::FunctionDeclaration(_) => names(at, true),
+            _ => at.start < last && names(at, false),
+        }
+    })
+}
+
 /// The words of `text`, each with whether it is a member name (`.w`), as JS reads them: an identifier may be spelled
 /// with escapes (`\u0066()` calls `f`).
 fn words(text: &str) -> impl Iterator<Item = (Cow<'_, str>, bool)> {
@@ -236,9 +562,9 @@ fn declaration<'p, 'a>(stmt: &'p Statement<'a>) -> Option<&'p Declaration<'a>> {
     }
 }
 
-fn units<'p>(program: &'p Program<'_>) -> Vec<Unit<'p>> {
+fn units<'p>(body: &'p [Statement<'_>]) -> Vec<Unit<'p>> {
     let mut out = Vec::new();
-    for stmt in &program.body {
+    for stmt in body {
         match (declaration(stmt), stmt) {
             (Some(Declaration::VariableDeclaration(v)), _) => {
                 v.declarations.iter().for_each(|d| variable(d, &mut out));
@@ -389,6 +715,11 @@ fn class<'p>(c: &'p Class<'_>, out: &mut Vec<Unit<'p>>) {
     if !quiet {
         return out.push(in_place(c.span));
     }
+    // A superclass is read, not run, where the class stands.
+    out.extend(c.heritage.iter().map(|h| Unit {
+        code: Vec::new(),
+        ..in_place(h.expression.span())
+    }));
     let mut code = Vec::new();
     let mut from = c.span.start;
     for member in &c.body.body {

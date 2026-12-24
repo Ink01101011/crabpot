@@ -1,0 +1,108 @@
+later([]): ReferenceError: Cannot access 'b' before initialization
+later([null,7]): ReferenceError: Cannot access 'b' before initialization
+later([1]): [1,2]
+later([1,2]): [1,2]
+later([null,null]): ReferenceError: Cannot access 'b' before initialization
+arrow([]): ReferenceError: Cannot access 'b' before initialization
+arrow([null,7]): ReferenceError: Cannot access 'b' before initialization
+arrow([1]): [1,2]
+arrow([1,2]): [1,2]
+arrow([null,null]): ReferenceError: Cannot access 'b' before initialization
+expression([]): ReferenceError: Cannot access 'b' before initialization
+expression([null,7]): ReferenceError: Cannot access 'b' before initialization
+expression([1]): [1,2]
+expression([1,2]): [1,2]
+expression([null,null]): ReferenceError: Cannot access 'b' before initialization
+itself([]): ReferenceError: Cannot access 'a' before initialization
+itself([null,7]): ReferenceError: Cannot access 'a' before initialization
+itself([1]): [1,null]
+itself([1,2]): [1,2]
+itself([null,null]): ReferenceError: Cannot access 'a' before initialization
+no default([]): ReferenceError: Cannot access 'b' before initialization
+no default([null,7]): ReferenceError: Cannot access 'b' before initialization
+no default([1]): [1,null]
+no default([1,2]): [1,2]
+no default([null,null]): ReferenceError: Cannot access 'b' before initialization
+before it([]): [1,1]
+before it([null,7]): [1,7]
+before it([1]): [1,1]
+before it([1,2]): [1,2]
+before it([null,null]): [1,null]
+type([]): ReferenceError: Cannot access 'b' before initialization
+type([null,7]): ReferenceError: Cannot access 'b' before initialization
+type([1]): [1,2]
+type([1,2]): [1,2]
+type([null,null]): ReferenceError: Cannot access 'b' before initialization
+element([]): ReferenceError: Cannot access 'b' before initialization
+element([null,7]): TypeError: number 7 is not iterable (cannot read property Symbol(Symbol.iterator))
+element([1]): ReferenceError: Cannot access 'b' before initialization
+element([1,2]): TypeError: number 2 is not iterable (cannot read property Symbol(Symbol.iterator))
+element([null,null]): TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator))
+constructor([]): ReferenceError: Cannot access 'b' before initialization
+constructor([null,7]): ReferenceError: Cannot access 'b' before initialization
+constructor([1]): [1,2]
+constructor([1,2]): [1,2]
+constructor([null,null]): ReferenceError: Cannot access 'b' before initialization
+method([]): ReferenceError: Cannot access 'b' before initialization
+method([null,7]): ReferenceError: Cannot access 'b' before initialization
+method([1]): ReferenceError: Cannot access 'b' before initialization
+method([1,2]): ReferenceError: Cannot access 'b' before initialization
+method([null,null]): ReferenceError: Cannot access 'b' before initialization
+constructor([]): [1,2]
+constructor([null,7]): [1,2]
+constructor([1]): [1,1]
+constructor([1,2]): [1,1]
+constructor([null,null]): [1,2]
+method([]): ReferenceError: Cannot access 'b' before initialization
+method([null,7]): ReferenceError: Cannot access 'b' before initialization
+method([1]): [1,2]
+method([1,2]): [1,2]
+method([null,null]): ReferenceError: Cannot access 'b' before initialization
+static([]): ReferenceError: Cannot access 'b' before initialization
+static([null,7]): ReferenceError: Cannot access 'b' before initialization
+static([1]): [1,2]
+static([1,2]): [1,2]
+static([null,null]): ReferenceError: Cannot access 'b' before initialization
+generator([]): ReferenceError: Cannot access 'b' before initialization
+generator([null,7]): ReferenceError: Cannot access 'b' before initialization
+generator([1]): [1,2]
+generator([1,2]): [1,2]
+generator([null,null]): ReferenceError: Cannot access 'b' before initialization
+rest: ReferenceError: Cannot access 'r' before initialization
+rest: ReferenceError: Cannot access 'r' before initialization
+rest: [0,[1]]
+early([]): ReferenceError: Cannot access 'b' before initialization
+early([null,7]): ReferenceError: Cannot access 'b' before initialization
+early([1]): [1,2]
+early([1,2]): [1,2]
+early([null,null]): ReferenceError: Cannot access 'b' before initialization
+early itself([]): ReferenceError: Cannot access 'a' before initialization
+early itself([null,7]): ReferenceError: Cannot access 'a' before initialization
+early itself([1]): [1,2]
+early itself([1,2]): [1,2]
+early itself([null,null]): ReferenceError: Cannot access 'a' before initialization
+early twice([]): ReferenceError: Cannot access 'b' before initialization
+early twice([null,7]): ReferenceError: Cannot access 'b' before initialization
+early twice([1]): [1,1,1]
+early twice([1,2]): [1,2,2]
+early twice([null,null]): ReferenceError: Cannot access 'b' before initialization
+by name([]): ReferenceError: Cannot access 'd' before initialization
+by name([null,7]): ReferenceError: Cannot access 'd' before initialization
+by name([1]): ReferenceError: Cannot access 'd' before initialization
+by name([1,2]): ReferenceError: Cannot access 'd' before initialization
+by name([null,null]): ReferenceError: Cannot access 'd' before initialization
+held([]): [2,2]
+held([null,7]): [7,7]
+held([1]): [1,2]
+held([1,2]): [1,2]
+held([null,null]): [null,null]
+held in an object([]): [2,2]
+held in an object([null,7]): [7,7]
+held in an object([1]): [1,2]
+held in an object([1,2]): [1,2]
+held in an object([null,null]): [null,null]
+write([]): ReferenceError: Cannot access 'b' before initialization
+write([null,7]): ReferenceError: Cannot access 'b' before initialization
+write([1]): [1,2]
+write([1,2]): [1,2]
+write([null,null]): ReferenceError: Cannot access 'b' before initialization
