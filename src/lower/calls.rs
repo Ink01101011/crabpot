@@ -183,6 +183,18 @@ impl<'s> Lowerer<'s> {
                     {
                         out.push(self.builtin_callback(row, id.name.as_str(), id.span)?);
                     }
+                    // J105-OC1: the same builtin read off the global object (`xs.map(globalThis.String)`), which
+                    // the program cannot have changed: a write to `globalThis` stops loudly.
+                    Expression::StaticMemberExpression(m)
+                        if !m.optional
+                            && matches!(strip(&m.object), Expression::Identifier(o)
+                                if o.name == "globalThis")
+                            && self.names_global("globalThis")
+                            && let Some(row) =
+                                dictionary::active().callback_row(m.property.name.as_str()) =>
+                    {
+                        out.push(self.builtin_callback(row, m.property.name.as_str(), m.span)?);
+                    }
                     // J105-FM2 row 3 (FM1 spec 3.4): a function value by name (a parameter, a local,
                     // a module binding that holds one): handed over as it is, cut to the arguments
                     // it declares (`_js_callback`, `_js_loosen`); a value that is not a

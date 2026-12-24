@@ -73,3 +73,21 @@ fn a_block_bodied_callback_stands_where_a_concise_one_does() {
     answers_as_node("block_callbacks");
     answers_as_node("block_callbacks_axes");
 }
+
+/// A builtin read off `globalThis` as a callback is the builtin, whatever its bare name is bound to.
+#[test]
+fn a_builtin_of_the_global_object_is_a_callback() {
+    answers_as_node("global_callbacks");
+}
+
+/// The premise: a program cannot replace it, as a write to `globalThis` stops.
+#[test]
+fn a_write_to_the_global_object_stops() {
+    let source = "(globalThis as any).String = (x: any) => 'w' + x;\nexport function probe(): string { return JSON.stringify([1].map(globalThis.String)); }\n";
+    let err =
+        b3_support::try_run("oc1_global_write", &[("src/main.ts", source)], "main").unwrap_err();
+    assert!(
+        err.contains("crabpot: property assignment on a non-object"),
+        "{err}"
+    );
+}
