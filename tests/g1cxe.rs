@@ -61,7 +61,9 @@ fn a_class_is_not_called_without_new() {
     ]);
 }
 
-/// Row 2: the check is written per call, only where a class may get to it.
+/// Row 2: the check is written per call, only where a class may get to it. J105-G1IN: a caller in another compile
+/// unit may hand over a class, so a call of a parameter is checked in every module; one of a function the module
+/// names is not.
 #[test]
 fn only_a_call_a_class_may_reach_is_checked() {
     let checks = |source: &str| {
@@ -69,18 +71,23 @@ fn only_a_call_a_class_may_reach_is_checked() {
         code.matches("isinstance(").count()
     };
     let call = "export function run(f, x) { return f(x); }\n";
-    // No class, or one that is only constructed, extended, exported, tested or read.
-    assert_eq!(checks(call), 0);
+    assert_eq!(checks(call), 1);
+    // A function of the module by its name, or by a variable that holds only it.
+    let inner = "const g = (a) => a; export function go(x) { let h = g; return [g(x), h(x)]; }\n";
+    assert_eq!(checks(inner), 0);
+    // A class that is only constructed, extended, exported, tested or read adds none.
     let own = "export class A { static n = 1 } class B extends A { }\n\
                export function make(x) { return [new B(), x instanceof A, A.n]; }\n";
-    assert_eq!(checks(&format!("{call}{own}")), 0);
+    assert_eq!(checks(&format!("{call}{own}")), 1);
+    assert_eq!(checks(&format!("{inner}{own}")), 0);
     // One that is handed on, and a call of a function of the module beside it.
     let handed = "class A { } export function get() { return A; }\n\
                   function plain(x) { return x; } export function other(x) { return plain(x); }\n";
     assert_eq!(checks(&format!("{call}{handed}")), 1);
     // One handed only to a function of the module that calls nothing.
     let followed = "class A { } function make(C) { return new C(); } export function get() { return make(A); }\n";
-    assert_eq!(checks(&format!("{call}{followed}")), 0);
+    assert_eq!(checks(&format!("{call}{followed}")), 1);
+    assert_eq!(checks(&format!("{inner}{followed}")), 0);
 }
 
 /// Row 3: a static method that reads `this` in a closure forwards it by name, whatever parameters it has (none left

@@ -497,7 +497,20 @@ impl<'a> Walk<'a> {
 
     /// Per node, whether it can hold a value of kind `made`.
     fn holding(&self, made: Made) -> Vec<bool> {
-        let mut out: Vec<bool> = self.nodes.iter().map(|n| n.made == Some(made)).collect();
+        self.reached(self.nodes.iter().map(|n| n.made == Some(made)).collect())
+    }
+
+    /// J105-G1F: per node, whether it can hold a class of another compile unit: a value the walk does not
+    /// know, in TypeScript only one no written type says is a function (`any`, `unknown`, a cast).
+    fn foreign(&self) -> Vec<bool> {
+        if !self.typed {
+            return self.holding(Made::Other);
+        }
+        self.reached(self.nodes.iter().map(|n| n.flags & UNTYPED != 0).collect())
+    }
+
+    /// The nodes the values of `out` reach.
+    fn reached(&self, mut out: Vec<bool>) -> Vec<bool> {
         let mut work: Vec<usize> = (0..out.len()).filter(|n| out[*n]).collect();
         while let Some(n) = work.pop() {
             for &t in &self.nodes[n].to {
@@ -594,7 +607,8 @@ impl<'a> Walk<'a> {
         if self.opaque {
             let read = !self.constructors.is_empty();
             // The arguments are not in place: a class expression may go anywhere.
-            let class = self.holding(Made::Class);
+            let (class, foreign) = (self.holding(Made::Class), self.foreign());
+            let class: Vec<bool> = class.iter().zip(foreign).map(|(c, f)| *c || f).collect();
             let holds = |(name, scope, _): &(&str, usize, u32)| {
                 self.resolve(name, *scope).is_some_and(|n| class[n])
             };
@@ -662,13 +676,14 @@ impl<'a> Walk<'a> {
         // J105-G1CXe: with the arguments in place, a parameter may hold a class.
         let class = self.holding(Made::Class);
         let other = self.holding(Made::Other);
+        let foreign = self.foreign();
         let class_calls = std::mem::take(&mut self.called)
             .into_iter()
             .filter_map(|(name, scope, at)| {
                 let n = self.resolve(name, scope)?;
                 // An import that is a class is refused; a class of a function is called here.
                 let value = !self.imports.contains(&n) && (class[n] || other[n]);
-                value.then_some((at, class[n]))
+                value.then_some((at, class[n] || foreign[n]))
             })
             .collect();
         let mut writes = HashMap::new();
