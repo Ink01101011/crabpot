@@ -112,6 +112,14 @@ NAMED = [
      r"^arrow function a method may keep, inside a callback in a loop",
      "an arrow that reads a loop's binding, handed to a method that may keep it, where no `def` can stand: kept, it "
      "would see the binding's last value"),
+    # J105-OC8: two refusals it adds, named at its merge.
+    ("C04 private #fields, TS declare namespace, other class syntax",
+     r"^super\.m\(\.\.\.\) in a static getter or setter",
+     "`super.m()` in a static accessor: the accessor does not get the class it was read on, so the method would see "
+     "the writing class as `this`"),
+    ("C07 operator & expression semantics (==, unary +, void, compound/chained/in-expression assignment, ++ as value)",
+     r"^a call whose argument writes the called member",
+     "`w.q.push(o.push = 3)` on a receiver not proven a builtin: JS reads the member before the arguments run"),
     # J105-FX1 row 8 (NKR c): a refusal older than 0.2.0 that had no row, so it read as C14.
     ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
      r"^class name that is a Python keyword",
