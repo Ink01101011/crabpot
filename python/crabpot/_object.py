@@ -341,7 +341,7 @@ __all__ = [
 ]
 
 
-# ---------------------------------------------------------------- the records (2.4)
+# ---- the records (2.4)
 
 
 class _JsObProp:
@@ -533,7 +533,7 @@ def _js_ob_is_object(value):
     return not (_js_is_primitive(value) or type(value) is _JsSymbol)
 
 
-# ---------------------------------------------------------------- own properties
+# ---- own properties
 
 
 def _js_ob_own(obj, key):
@@ -812,7 +812,7 @@ def _js_ob_in(key, obj):
     return type(key) is str and key in _JS_OBJECT_PROTO_NAMES
 
 
-# ---------------------------------------------------------------- [[Get]], [[Set]], [[Delete]]
+# ---- [[Get]], [[Set]], [[Delete]]
 
 
 def _js_ob_get(obj, key, receiver):
@@ -1067,7 +1067,7 @@ def _js_ob_delete(obj, key):
     raise TypeError("crabpot: delete on anything but a plain object is outside the subset")
 
 
-# ---------------------------------------------------------------- descriptors (3.1, 3.2)
+# ---- descriptors (3.1, 3.2)
 
 
 class _JsObDesc:
@@ -1462,7 +1462,7 @@ def _js_ob_get_own_property_symbols(obj=_JS_UNDEFINED):
     return _js_ob_own_keys(obj, False, True, False)
 
 
-# ---------------------------------------------------------------- integrity levels (3.5)
+# ---- integrity levels (3.5)
 
 
 def _js_ob_freeze(obj):
@@ -1586,7 +1586,7 @@ def _js_ob_is_extensible(obj=_JS_UNDEFINED):
     return not isinstance(obj, _JsProxyBase) or obj._px_is_extensible()
 
 
-# ---------------------------------------------------------------- promoted literals (2.3)
+# ---- promoted literals (2.3)
 
 # J105-PM1: the marker key of a literal's `__proto__: v` in a `_js_ob_build` pair.
 _JS_OB_PROTO_KEY: _Final = _JsObAbsent()
@@ -1736,7 +1736,7 @@ def _js_ob_iterable(value):
     raise TypeError("crabpot: iterating this value is outside the subset")
 
 
-# ---------------------------------------------------------------- builtin symbol-keyed methods (4.3)
+# ---- builtin symbol-keyed methods (4.3)
 
 
 class _JsObBuiltinMethod:
@@ -1784,7 +1784,7 @@ def _js_ob_builtin_method(obj, key):
     return method
 
 
-# ---------------------------------------------------------------- Symbol as a value (4.1)
+# ---- Symbol as a value (4.1)
 
 
 _JS_OB_WELL_KNOWN: _Final = {
@@ -1855,7 +1855,7 @@ _JS_OB_SYMBOL: _Final = _JsObSymbolFn()
 
 
 
-# ---------------------------------------------------------------- builtin prototypes as values (5.5, 7.2)
+# ---- builtin prototypes as values (5.5, 7.2)
 
 
 def _js_ob_proto_is_prototype_of(value=_JS_UNDEFINED, *, _js_this=_JS_UNDEFINED):
@@ -1995,7 +1995,7 @@ def _js_ob_proto_member(key):
     return member
 
 
-# ---------------------------------------------------------------- Object(value) (5.6, o41)
+# ---- Object(value) (5.6, o41)
 
 
 class _JsObWrapper:
@@ -2061,7 +2061,7 @@ def _js_ob_object(value=_JS_UNDEFINED):
     return value
 
 
-# ---------------------------------------------------------------- Reflect (3.6)
+# ---- Reflect (3.6)
 
 
 def _js_ob_needs_object(method, obj):
@@ -2295,7 +2295,7 @@ def _js_ob_make_reflect():
 _JS_OB_REFLECT: _Final = _js_ob_make_reflect()
 
 
-# ---------------------------------------------------------------- core helpers few programs use (J105-RF2)
+# ---- core helpers few programs use (J105-RF2)
 # symbol keys on builtin values (RF1, 4.2-4.3) and the weak tables' holders (RF2, 7.3): run only when a symbol key or a
 # weak collection is met, which loads this file.
 
@@ -2445,7 +2445,7 @@ def _js_ob_weak_entries(entries, add, what):
             add(entry)
 
 
-# ---------------------------------------------------------------- core helpers few programs use (J105-RFX)
+# ---- core helpers few programs use (J105-RFX)
 
 
 def _js_ob_define_data(obj, key, value):
@@ -2558,7 +2558,7 @@ def _js_ob_own_names(value):
     return value._js_keys()
 
 
-# ---------------------------------------------------------------- J105-PM1: prototype chains (5), constructors (6)
+# ---- J105-PM1: prototype chains (5), constructors (6)
 
 # What a lookup that did not find a key answers (a function's own-property read falls back to its face).
 _JS_OB_MISSING: _Final = _JsObAbsent()
@@ -2819,7 +2819,7 @@ def _js_ob_method_value(klass, name, fn):
     return value
 
 
-# ---------------------------------------------------------------- function properties (6.2, 6.7)
+# ---- function properties (6.2, 6.7)
 
 
 def _js_ob_fn_holder(fn, create, key=None):
@@ -2923,7 +2923,7 @@ def _js_ob_fn_in(key, fn):
     return _js_ob_fn_get(fn, key) is not _JS_OB_MISSING
 
 
-# ---------------------------------------------------------------- `new` (6.1, 6.5) and `instanceof` (6.3)
+# ---- `new` (6.1, 6.5) and `instanceof` (6.3)
 
 
 def _js_ob_construct(ctor, text, *args):
@@ -3062,7 +3062,7 @@ def _js_ob_instance_of(value, ctor):
     return _js_ob_on_chain(value, _js_get(ctor, "prototype"))
 
 
-# ---------------------------------------------------------------- the arguments object (6.8)
+# ---- the arguments object (6.8)
 
 
 def _js_ob_arguments_values(*_ignored, _js_this=_JS_UNDEFINED):
@@ -3105,7 +3105,7 @@ def _js_ob_arguments(args):
     return obj
 
 
-# ---------------------------------------------------------------- class values (6.6)
+# ---- class values (6.6)
 
 
 def _js_ob_class_extends(base, name):
@@ -3120,7 +3120,7 @@ def _js_ob_class_extends(base, name):
     raise _JsTypeError(f"Class extends value {_js_ob_text(base)} is not a constructor or null")
 
 
-# ---------------------------------------------------------------- constructors (6.1, 6.5)
+# ---- constructors (6.1, 6.5)
 
 # J105-PMX (PMR B1): code objects of compiled functions that read `new.target`: they take it as
 # the keyword-only `_js_new_target`, which only `new` passes (every other call: `undefined`).
@@ -3206,7 +3206,7 @@ class _JsObStaticThis(staticmethod):
         return _js_functools.partial(self.__func__, _js_this=owner if obj is None else type(obj))
 
 
-# ---------------------------------------------------------------- core helpers few programs use (J105-PMX)
+# ---- core helpers few programs use (J105-PMX)
 
 
 def _js_ob_get_prototype_of(value):
@@ -3372,7 +3372,7 @@ def _js_ob_cjs_ns(exports, module, package, names):
     return ns
 
 
-# ---------------------------------------------------------------- J105-G1B (row 3): a hole in an array literal
+# ---- J105-G1B (row 3): a hole in an array literal
 # `[a, , b]` / `[, -0]`: the elision's slot is a hole, as the slot `new Array(n)` makes (`_JsHoleyArray`, ADLC B3
 # #27): it reads as `undefined`, `in` / `Object.keys` / `Object.hasOwn` leave it out, JSON writes `null`, and
 # what tells a hole from `undefined` (forEach, map, ...) stops outside the subset while a hole is left.
@@ -3394,7 +3394,7 @@ def _js_ob_array_holes(pattern, *values):
     return out
 
 
-# ---------------------------------------------------------------- J105-G1B (row 1): builtins read as values
+# ---- J105-G1B (row 1): builtins read as values
 # `var objectCreate = Object.create`, `if (Object.getOwnPropertySymbols)`: each static's one value object
 # (`_JsBuiltin`, as FM4's `_JS_V_*`), called with JS's arguments; `name` / `length` are Node v26.13.0's
 # (`Object.create`: "create", 2; `Object.getOwnPropertySymbols`: "getOwnPropertySymbols", 1).
