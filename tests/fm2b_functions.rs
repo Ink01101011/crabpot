@@ -74,6 +74,18 @@ fn a_method_read_as_a_value_still_refuses_or_stops() {
     );
 }
 
+/// J105-LMX3: `name` and `String(f)` where the source's letters are not Python's (NFKC folds them, or no Python name
+/// holds them), or are written as an escape.
+#[test]
+fn a_name_python_spells_otherwise_is_the_sources() {
+    agrees(
+        "names",
+        "ts",
+        fixture!("names.ts"),
+        fixture!("names.node.txt"),
+    );
+}
+
 /// Row 2 (FM1 spec 2.2, 5.1, 5.2; probes p03, p04, p73 were LOUD): `name` and `length` of a
 /// function the compiler wrote, read through a value it does not prove, are the face the
 /// sidecar records: the NamedEvaluation name (a declaration, a named function expression, a

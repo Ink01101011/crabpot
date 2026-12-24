@@ -7,8 +7,9 @@
 Python reads every identifier in NFKC (the language reference, "Identifiers and keywords"): `ﬁx` and `fix`,
 `ｘ` and `x`, `K` (U+212A) and `K` name one variable, where JavaScript keeps them apart. The compiler compares
 emitted names by `pyfmt::py_key`, which is NFKD with the canonical order; two strings have the same NFKC
-exactly when they have the same NFKD, so the key needs no composition table. Hangul syllables decompose by
-the algorithm of Unicode chapter 3.12 and are not listed.
+exactly when they have the same NFKD, so the key needs no composition table. The name itself, as CPython
+stores it (`__qualname__`), is `pyfmt::py_nfkc`: it composes by the `p` lines (J105-LMX3). Hangul syllables
+decompose and compose by the algorithm of Unicode chapter 3.12 and are not listed.
 
 The compiler reads this table at compile time; no Python runs. A code point Unicode 17.0 assigns and an
 older Python does not is no identifier character there (a loud SyntaxError at import), and the
@@ -20,6 +21,7 @@ Format (hex code points, one entry a line; the output is a function of the Unico
   unicode <version>
   d <code point> <its full compatibility decomposition, NFKD, as code points>
   c <first> <last> <canonical combining class>   (ranges of code points with one nonzero class)
+  p <first> <second> <the code point the pair composes to>
 """
 import sys
 import unicodedata
@@ -54,6 +56,10 @@ def table():
         if run:
             lines.append("c %X %X %d" % tuple(run))
         run = [cp, cp, ccc] if ccc else None
+    for cp in range(0x110000):
+        pair = unicodedata.decomposition(chr(cp)).split()
+        if len(pair) == 2 and not pair[0].startswith("<") and unicodedata.normalize("NFC", chr(cp)) == chr(cp):
+            lines.append("p %s %s %X" % (pair[0].lstrip("0"), pair[1].lstrip("0"), cp))
     return "\n".join(lines) + "\n"
 
 

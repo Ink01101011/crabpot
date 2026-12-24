@@ -468,13 +468,57 @@ pub fn py_key(py: &str) -> String {
     out.into_iter().collect()
 }
 
+/// J105-LMX3: the identifier `py` as Python keeps it, in NFKC (a function's `__qualname__`): `py_key` with every
+/// pair composed that Unicode composes.
+pub fn py_nfkc(py: &str) -> String {
+    if py.is_ascii() {
+        return py.to_string();
+    }
+    let tables = nfkc_tables();
+    let mut out: Vec<char> = Vec::with_capacity(py.len());
+    // The last starter in `out`, and the class of the character after it that was kept last (0: none is between).
+    let mut starter: Option<usize> = None;
+    let mut before = 0;
+    for c in py_key(py).chars() {
+        let class = tables.combining_class(c);
+        if let Some(at) = starter
+            && (before < class || before == 0 && at + 1 == out.len())
+            && let Some(composed) = tables.compose(out[at], c)
+        {
+            out[at] = composed;
+            continue;
+        }
+        if class == 0 {
+            starter = Some(out.len());
+        }
+        before = class;
+        out.push(c);
+    }
+    out.into_iter().collect()
+}
+
 struct NfkcTables {
     decomposition: std::collections::HashMap<char, Vec<char>>,
+    /// The pairs that compose.
+    pairs: std::collections::HashMap<(char, char), char>,
     /// `(first, last, class)`, sorted, for every code point whose combining class is not 0.
     classes: Vec<(u32, u32, u8)>,
 }
 
 impl NfkcTables {
+    fn compose(&self, first: char, second: char) -> Option<char> {
+        // Unicode 3.12: a leading and a vowel jamo, or a syllable without a trailing one and that.
+        let (a, b) = (first as u32, second as u32);
+        if (0x1100..0x1113).contains(&a) && (0x1161..0x1176).contains(&b) {
+            return char::from_u32(0xAC00 + ((a - 0x1100) * 21 + b - 0x1161) * 28);
+        }
+        let open = (0xAC00..0xD7A4).contains(&a) && (a - 0xAC00).is_multiple_of(28);
+        if open && (0x11A8..0x11C3).contains(&b) {
+            return char::from_u32(a + b - 0x11A7);
+        }
+        self.pairs.get(&(first, second)).copied()
+    }
+
     fn combining_class(&self, c: char) -> u8 {
         let cp = c as u32;
         let i = self.classes.partition_point(|&(_, last, _)| last < cp);
@@ -493,6 +537,7 @@ fn nfkc_tables() -> &'static NfkcTables {
         let ch = |t: &str| char::from_u32(hex(t)).expect("a code point in nfkc.txt");
         let mut tables = NfkcTables {
             decomposition: std::collections::HashMap::new(),
+            pairs: std::collections::HashMap::new(),
             classes: Vec::new(),
         };
         for line in include_str!("pyfmt/nfkc.txt").lines() {
@@ -507,6 +552,11 @@ fn nfkc_tables() -> &'static NfkcTables {
                     let last = hex(fields.next().expect("a last code point"));
                     let class = fields.next().expect("a class").parse().expect("a class");
                     tables.classes.push((first, last, class));
+                }
+                Some("p") => {
+                    let mut next = || ch(fields.next().expect("a code point"));
+                    let pair = (next(), next());
+                    tables.pairs.insert(pair, next());
                 }
                 _ => {}
             }
