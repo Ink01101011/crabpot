@@ -37,6 +37,11 @@ fn a_nullish_object_ends_the_chain_before_its_key() {
     as_in_node("chain_key", &[]);
 }
 
+#[test]
+fn a_filled_set_is_a_set_and_an_own_object_is_not() {
+    as_in_node("filled", &[]);
+}
+
 /// A builtin constructor and a class of the module keep the proof: the call tests nothing.
 #[test]
 fn a_plain_constructor_proves_a_receiver() {
@@ -90,5 +95,28 @@ fn a_still_key_is_an_argument() {
 }
 
 /// LMR6 M1: the Set is filled, and then something else can reach it.
+#[test]
+fn a_filled_set_keeps_its_claim_when_it_is_passed_on() {
+    for (made, put) in [
+        ("new Set<any>()", "s.add(x);"),
+        ("new Set<any>()", "s.add(1).add(x);"),
+        ("new Map<any, any>()", "s.set(x, 1);"),
+    ] {
+        let py = compile(&format!(
+            "export function f(x: any, g: any): any {{ const s = {made}; {put} if (s.has(x)) return 1; return g(s); }}"
+        ));
+        assert!(py.contains("if _js_m_has(s, x):"), "{made} {put}\n{py}");
+    }
+}
+
 /// LMR6 M2: a body whose typed copy differs in a temporary's number alone has no typed copy.
+#[test]
+fn a_usual_temporarys_number_makes_no_typed_twin() {
+    let py = compile(
+        "function g(t: string, s: any): any { let n = 0; for (const x of [1, 2]) { if (s.has(x + 1)) n = 1; } return t + n; }\nexport const h = (s: any): any => g('a', s);",
+    );
+    assert!(py.contains("_js_usual"), "{py}");
+    assert!(!py.contains("def _g__typed("), "{py}");
+}
+
 /// LMR6 group 1: `BigInt(x)` is a BigInt or throws.
