@@ -4780,9 +4780,8 @@ def _js_invoke(receiver, name, *args):
         return _js_call_loose(method, args)
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_method(name)(*args)
-    if _js_b_hasattr(receiver, "_js_fn_base"):
-        return _js_cls_invoke(receiver, name, args)
-    raise _js_outside(name, receiver)
+    # J105-OC7: any other receiver may hold a function of the program under that name.
+    return _js_helper("_js_cls_invoke")(receiver, name, args)
 
 
 _JS_DISPATCH_ARITY: dict = {}

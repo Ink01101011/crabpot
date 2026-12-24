@@ -14,6 +14,7 @@ from .runtime import (  # noqa: F401
     _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
+    _JS_FN_PROPS,
     _JS_FROZEN,
     _JS_UNDEFINED,
     _JS_OBJECT_PROTO_FACES,
@@ -22,6 +23,7 @@ from .runtime import (  # noqa: F401
     _JS_SYM_TO_STRING_TAG,
     _JsAggregateError,
     _JsObj,
+    _JsProxyBase,
     _JsPyArgsError,
     _JsSymbol,
     _js_symbol_text,
@@ -45,6 +47,7 @@ from .runtime import (  # noqa: F401
     _js_static_accessor,
     _js_submodule,
     _js_typeof,
+    _js_types,
     _JsTypeError,
 )
 
@@ -354,10 +357,15 @@ def _js_cls_names(cls, fn):
 
 def _js_cls_apply(value, this, args):
     """The method value `value` called with a `this` that is no instance of its class. A nullish one runs the method:
-    its first `this.x` raises, as in JS (`_js_cls_this_error`); any other is a loud stop, and so is a method that says
-    something else for `undefined` than JS: `type(self)` (`this.constructor`), `super`, a private name."""
-    if this is None or this is _JS_UNDEFINED:
-        fn = value._js_fn
+    its first `this.x` raises, as in JS (`_js_cls_this_error`), and any other runs one that never reads `this`;
+    the rest is a loud stop, and so is a method that says something else for `undefined` than JS: `type(self)`
+    (`this.constructor`), `super`, a private name."""
+    import dis
+
+    fn = value._js_fn
+    # J105-OC7: what an instruction names, two names in one of 3.13's.
+    said = [i.argval for i in dis.get_instructions(fn)]
+    if this is None or this is _JS_UNDEFINED or not any("self" in (a if type(a) is tuple else [a]) for a in said):
         if not any(n in ("type", "super", "_js_private_in") or n[:6] == "_js_p_" for n in _js_cls_names(value._js_owner, fn)):
             try:
                 return _js_call_loose(fn, [this, *args])
@@ -439,13 +447,27 @@ def _js_cls_no_new(fn, *args):
 
 
 def _js_cls_invoke(receiver, name, args):
-    """`receiver.name(...args)`, `name` also a method of another compiled class, on an instance of a class that
-    extends a function (or on that class): the function `[[Get]]` finds, called with `this` = `receiver`."""
-    core = _js_submodule.__globals__
+    """`receiver.name(...args)`, `name` also a method of a compiled class the receiver is no instance of (J105-OC7: a
+    plain object, ...): the function `[[Get]]` finds, called with `this` = `receiver`; anything else is a loud stop,
+    and so is a call with arguments whose member a getter or a `get` trap answers: JS runs that before the arguments."""
     fn = _js_get(receiver, name)
-    if isinstance(fn, type) or _js_typeof(fn) != "function":
-        raise core["_js_outside"](name, receiver)
-    return core["_js_call_this"](fn, receiver, args)
+    late = isinstance(fn, type) or _js_typeof(fn) != "function"
+    if args and not late:
+        at = receiver
+        while isinstance(at, _JsProxyBase):
+            late = late or _js_in("get", at._px_handler)
+            at = at._px_target
+        if type(at) is _js_types.FunctionType:
+            at = _JS_FN_PROPS.get(at)
+        late = late or isinstance(getattr(type(at), name, None), _js_b_property) or _js_b_hasattr(at, "_js_s_" + name)
+        if type(at) is _JsObj:
+            found = _js_helper("_js_ob_chain_find")(at, name)
+            late = late or found and found[1].accessor
+        elif side := getattr(at, "_js_side", None):
+            late = late or name in side.props and side.props[name].accessor
+    if late:
+        raise _js_helper("_js_outside")(name, receiver)
+    return _js_helper("_js_call_this")(fn, receiver, args)
 
 
 # The methods a conversion or `await` finds on an instance through its class's `_js_own_methods`.
