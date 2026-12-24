@@ -16,8 +16,8 @@ under `tests/` unless a path is given).
 - PY3 (#71): the runtime package requires Python 3.11 or later. (runtime_package)
 - Runtime limits (#83, #86): the size limits were raised while this release's jobs merged; RTS set the final ones. (dr_budget)
 - RTS (#100): cold runtime code moved into lazily loaded submodules, so a program loads only what it uses. (runtime_split, dr_budget)
-- CPU (#98): compile time brought back down; the emitted code is byte for byte the same. (cpu_prepass)
-- RX (#62): the RegExp engine is faster, thread-safe, and still answers as Node does. (dr_regex_end_start, dr_engine)
+- CPU (#98): work on compile time; the emitted code is byte for byte the same (no speed figure is claimed). (cpu_prepass)
+- RX (#62): the RegExp engine is thread-safe and still answers as Node does (speed work; no figure is claimed). (dr_regex_end_start, dr_engine)
 
 ### Modules and scopes
 
@@ -89,6 +89,13 @@ Packages, gate cases and the object model:
 - G1SZ: repeated runtime code removed to fit the size limits (dr_budget).
 - EV: `eval` and `Function` read as values are values; calling one throws the catchable `EvalError` (ev_values).
 
+- EV2: `zod` core compiles; `Function(x)` converts its arguments before the `EvalError`; `File`, the statics of the Error constructors, generator function expressions, `export * as` and a program's own `globalThis` names (ev2_constructs, export_star).
+- SZ2: more array methods of a proxied array, `s.match(string)`, and the runtime back under its size limits (dr_budget).
+- GF1: a thrown class instance that is no Error no longer crashes, and modules of one `--out-dir` run that import each other share one runtime, so `undefined`, `instanceof` and `catch` agree between them (gf1).
+- GF2: a pattern with its own `Symbol.split` family keeps no type claim; a class stored as `toString` throws as in Node (gf2).
+- GF3: any thrown value is caught as in Node; a missing `--out-dir` is made when the run shares a runtime (gf3).
+- OC1, OC3 (first part): functions in static and instance class fields, assignment in a concise callback, a class's own methods named like array methods, `globalThis.String` as a callback (oc1).
+
 The dictionary move (job LM) and the lowering split:
 
 - LS: `src/lower.rs` split into grouped modules under `src/lower/`, with no logic change (when it was made: 0 of 35,260 output files differed).
@@ -100,4 +107,4 @@ The dictionary move (job LM) and the lowering split:
 Tooling (not shipped to users):
 
 - TST: no test limits wall-clock time; `scripts/probeall.py` runs probes against Node.
-- EV2 and SZ2: `<GATE:ev2_sz2_entries>`
+- ORD: whole programs written without regard to the subset are a counted list with Node's answers, red on a silent difference or a lost match (ordinary; scripts/corpus/ordinary.py).
