@@ -35,6 +35,7 @@ from .runtime import (  # noqa: F401
     _JsBound,
     _JsError,
     _JsHoleyArray,
+    _JsLiveIter,
     _JsMap,
     _JsModuleNs,
     _JsNullProto,
@@ -186,6 +187,8 @@ __all__ = [
     "_js_error_static",
     "_js_error_is",
     "_js_error_capture",
+    "_js_gen_obj",
+    "_js_gen_loop",
 ]
 
 
@@ -1105,7 +1108,9 @@ def _js_code_fn(*args):
 
 
 def _js_code_ctor(fn):
-    kind = _js_is_async_fn(fn) or ("GeneratorFunction" if getattr(getattr(fn, "__code__", None), "co_flags", 0) & 32 else "Function")
+    code = getattr(fn, "__code__", None)
+    gen = getattr(code, "co_flags", 0) & 32 or "_js_gen_obj" in getattr(code, "co_names", ())
+    kind = _js_is_async_fn(fn) or ("GeneratorFunction" if gen else "Function")
     if kind not in _JS_BUILTIN_VALUES:
         _JS_BUILTIN_VALUES[kind] = _JsBuiltin(kind, 1, "_js_code_fn", 0, 1 << 30, "_js_code_fn")
     return _JS_BUILTIN_VALUES[kind]
@@ -1151,3 +1156,27 @@ def _js_error_capture(target=_JS_UNDEFINED, *_rest):
     ):
         raise TypeError("crabpot: Error.captureStackTrace of this value is outside the subset")
     return _JS_UNDEFINED
+
+
+class _js_gen_obj(_JsLiveIter):
+    """J105-EV2: what a `function*` expression's call answers; a loop left early ends it."""
+
+    __slots__ = ()
+
+    def __iter__(self):
+        walk = _js_gen_loop(self._walk)
+        next(walk)
+        return walk
+
+    def _js_next(self, *_ignored):
+        if self._walk.gi_running:
+            raise _JsTypeError("Generator is already running")
+        return _JsLiveIter._js_next(self)
+
+
+def _js_gen_loop(walk):
+    try:
+        yield
+        yield from walk
+    finally:
+        walk.close()

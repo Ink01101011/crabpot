@@ -1482,7 +1482,7 @@ impl<'s> Lowerer<'s> {
     /// `arguments` or `new.target` is, as a value, the nested `def` an arrow used as a value is
     /// (`hoisted_arrow`): every parameter defaults to `undefined` and extra arguments are taken by
     /// `*_js_extra`. A named one's name is bound inside it to the function itself (`self_name`).
-    /// One that reads `this` is FM3's, an async or generator one stays refused.
+    /// One that reads `this` is FM3's; a `function*` answers its generator object (`gen_wrap`).
     pub(super) fn function_value(&mut self, f: &Function<'_>) -> Py {
         let Some(body) = f.body.as_ref() else {
             return self.refuse(f.span, "function expression");
@@ -1490,7 +1490,7 @@ impl<'s> Lowerer<'s> {
         // J105-FM3: a TypeScript `this` parameter is a type only.
         // J105-ASX: in package mode an `async function` or `async function*` expression is an
         // async function value (`pm_async_wrap`) or an async generator function value.
-        if (f.r#async && !self.ctx.promise_model) || (f.generator && !f.r#async) {
+        if f.r#async && !self.ctx.promise_model {
             return self.refuse(f.span, "function expression");
         }
         let text = self.code_text(f.span);
@@ -1546,11 +1546,12 @@ impl<'s> Lowerer<'s> {
         self.next_this_fn = true;
         self.next_pm_async = f.r#async;
         self.next_pm_agen = f.r#async && f.generator;
-        self.next_ctor = Some(
+        self.next_gen = f.generator && !f.r#async;
+        self.next_ctor = (!self.next_gen).then(|| {
             f.id.as_ref()
                 .map(|id| id.name.to_string())
-                .unwrap_or_default(),
-        );
+                .unwrap_or_default()
+        });
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
@@ -1674,6 +1675,7 @@ impl<'s> Lowerer<'s> {
         let pm = std::mem::take(&mut self.next_pm_async);
         let agen = std::mem::take(&mut self.next_pm_agen);
         let pm_handler = std::mem::take(&mut self.next_pm_handler);
+        let gen_fn = std::mem::take(&mut self.next_gen);
         let ctor = self.next_ctor.take();
         let saved_arguments = self.arguments_fn;
         let saved_argval = self.arguments_value;
@@ -1784,11 +1786,14 @@ impl<'s> Lowerer<'s> {
         self.defs.push((self.scopes.len() - 1, BTreeSet::new()));
         self.def_globals.push(BTreeSet::new());
         let saved_breaks = std::mem::take(&mut self.breaks);
-        let saved_generator = std::mem::replace(&mut self.in_generator, false);
+        let saved_generator = std::mem::replace(&mut self.in_generator, gen_fn);
+        let saved_yields = std::mem::replace(&mut self.yields, 0);
+        let saved_try = std::mem::replace(&mut self.try_depth, 0);
         let mut body_out = Vec::new();
         self.rest_param_line(a.params, indent + 1, &mut body_out);
         self.param_defaults(a.params, &names, indent + 1, &mut body_out);
         self.hoist_params(a.params, indent + 1, &mut body_out);
+        let mut prologue = body_out.len();
         match &a.body {
             ClosureBody::Block(body) => {
                 self.block(&body.statements, indent + 1, &mut body_out);
@@ -1827,6 +1832,14 @@ impl<'s> Lowerer<'s> {
                 pad(indent + 1)
             ));
         }
+        if gen_fn && self.yields == 0 {
+            body_out.push(format!(
+                "{}yield  # a function* is a generator",
+                pad(indent + 1)
+            ));
+        }
+        self.yields = saved_yields;
+        self.try_depth = saved_try;
         self.unconsumed = saved_unconsumed;
         (self.async_fn, self.async_concurrent) = saved_async;
         // J103-U3: the meet of its returns (a body that only throws returns nothing: no fact).
@@ -1879,6 +1892,7 @@ impl<'s> Lowerer<'s> {
                     pad(indent + 1)
                 ));
             }
+            prologue += lines.len();
             body_out.splice(0..0, lines);
             "*_js_args".to_string()
         } else if names.iter().any(|(_, py)| py.starts_with('*')) {
@@ -1919,7 +1933,11 @@ impl<'s> Lowerer<'s> {
             let names: Vec<String> = globals.iter().map(|n| self.globals[n].clone()).collect();
             out.push(format!("{}global {}", pad(indent + 1), names.join(", ")));
         }
+        let body_at = out.len();
         out.extend(body_out);
+        if gen_fn && !gen_wrap(out, def_at, body_at, prologue, name) {
+            self.refuse(a.span, "function expression");
+        }
         if pm {
             self.pm_check_lambdas(&out[def_at..], a.span);
             let wrapper = if agen {
@@ -1945,8 +1963,8 @@ impl<'s> Lowerer<'s> {
         {
             out.push(format!("{}_js_ob_ctor_fn({name})", pad(indent)));
         }
-        if pm {
-            // Its call answers a promise, of which nothing is proven.
+        if pm || gen_fn {
+            // Its call answers a promise or a generator object, of which nothing is proven.
             return Some(Fact::default());
         }
         returns.filter(|f| !f.top)

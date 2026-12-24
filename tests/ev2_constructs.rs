@@ -35,3 +35,8 @@ fn file_read_as_a_value_and_tested() {
 fn members_of_the_error_constructors() {
     agrees("error_members");
 }
+
+#[test]
+fn generator_function_expressions() {
+    agrees("generator_expression");
+}

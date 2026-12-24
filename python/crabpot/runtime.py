@@ -10222,6 +10222,7 @@ _JS_SUBMODULES: _Final = {
         "_js_error_",
         "_js_fn_apply",
         "_js_fn_bind",
+        "_js_gen_",
         "_js_instanceof_",
         "_js_list_from_",
         "_js_logical_",

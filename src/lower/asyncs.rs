@@ -1831,6 +1831,67 @@ pub(super) fn pm_agen_wrap(head: &mut String, name: &str, method: bool) -> Vec<S
     ]
 }
 
+/// J105-EV2: a `function*` expression's `def` (from `def_at`; its body from `body_at`, the first `prologue`
+/// lines of which bind the parameters) runs that part at the call, as JS does, and answers the generator object
+/// (`_js_gen_obj`) of its body `_js_ab_<name>`, which takes each bound name. `false` where the prologue makes a
+/// function: it would read the parameter, not the body's.
+pub(super) fn gen_wrap(
+    out: &mut Vec<String>,
+    def_at: usize,
+    body_at: usize,
+    prologue: usize,
+    name: &str,
+) -> bool {
+    let head = &out[def_at];
+    let indent: String = head.chars().take_while(|c| *c == ' ').collect();
+    let open = head.find('(').expect("a def line");
+    let close = balanced_close(head, open).expect("a def line closes its parameters");
+    let mut names: Vec<String> = pass_params(&head[open + 1..close])
+        .iter()
+        .map(|p| p.trim_start_matches('*'))
+        .map(|p| p.split('=').next().unwrap_or(p).to_string())
+        .filter(|p| p != "_js_extra")
+        .collect();
+    let scope = out[def_at + 1..body_at].to_vec();
+    let body = out.split_off(body_at + prologue);
+    let word = |w: &str| {
+        w.starts_with(|c: char| c.is_alphabetic() || c == '_')
+            && w.chars().all(|c| c.is_alphanumeric() || c == '_')
+    };
+    for line in &out[body_at..] {
+        if line.contains("lambda") || line.trim_start().starts_with("def ") {
+            return false;
+        }
+        let Some((left, _)) = line.trim_start().split_once(" = ") else {
+            continue;
+        };
+        for target in left.split(", ") {
+            let target = target.split(':').next().unwrap_or(target);
+            let shared = scope
+                .iter()
+                .any(|l| l.split([' ', ',']).any(|w| w == target));
+            if word(target) && !shared && !names.iter().any(|n| n == target) {
+                names.push(target.to_string());
+            }
+        }
+    }
+    let names = names.join(", ");
+    let deeper = |l: &String| {
+        if l.is_empty() {
+            l.clone()
+        } else {
+            format!("    {l}")
+        }
+    };
+    out.push(format!("{indent}    def _js_ab_{name}({names}):"));
+    out.extend(scope.iter().map(deeper));
+    out.extend(body.iter().map(deeper));
+    out.push(format!(
+        "{indent}    return _js_gen_obj(_js_ab_{name}({names}))"
+    ));
+    true
+}
+
 /// J105-AS1: the first argument is an expression-bodied, non-async arrow: a callback lambda
 /// (`callback`) where it is written. A block-bodied one is the `def` an arrow value is.
 pub(super) fn expr_arrow_first(args: &[Argument<'_>]) -> bool {

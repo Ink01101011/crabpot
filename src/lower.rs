@@ -1116,6 +1116,8 @@ pub struct Lowerer<'s> {
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
     /// two places a generator function may be called.
     generator_call_ok: bool,
+    /// J105-EV2: the next nested `def` is a `function*` expression (`gen_wrap`).
+    next_gen: bool,
     /// J103-C1: the module-level names a call of which is an async call: the `async function`s
     /// this module declares or imports from a compiled module, and the adapter functions whose
     /// row says `promise = true`. Each may only be called, as the operand of `await`.
