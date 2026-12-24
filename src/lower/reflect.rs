@@ -32,6 +32,7 @@ impl<'s> Lowerer<'s> {
         match &a.left {
             AssignmentTarget::StaticMemberExpression(m) => {
                 self.note_object_name(m.property.name.as_str());
+                self.note_held(m.property.name.as_str(), &a.right);
             }
             AssignmentTarget::ComputedMemberExpression(m) => {
                 self.note_computed_write(m);

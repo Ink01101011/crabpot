@@ -1,6 +1,6 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
-use super::object_methods::{SlotCall, dispatch_with_text, function_literal};
+use super::object_methods::{SlotCall, dispatch_with_text, function_literal, is_data_literal};
 use super::static_methods::StaticCallee;
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
@@ -103,11 +103,11 @@ impl<'s> Lowerer<'s> {
                     }
                     slot_raw = Some(value.code.clone());
                     if !known {
-                        out.push(Py::atom(if self.callback_sort {
+                        out.push(Py::atom(with_this(if self.callback_sort {
                             format!("_js_callback_member({}, True)", value.code)
                         } else {
                             format!("_js_callback({})", value.code)
-                        }));
+                        })));
                         continue;
                     }
                 }
@@ -1582,7 +1582,13 @@ impl<'s> Lowerer<'s> {
                 // row in its place is written the general way) and takes the site's one argument as
                 // its callback; what the site claims is the row's `returns`. The forms' own helpers
                 // (`_js_bounded`, `_js_every_*`, `_js_sort_*`) stay in code: no row can name them.
-                let fused = if c.arguments.len() == 1 && callback == Some(0) && row.is_cores_own() {
+                // J105-OC3: a receiver that may be an object with its own function of the name is asked, so
+                // the call is written the general way.
+                let fused = if c.arguments.len() == 1
+                    && callback == Some(0)
+                    && row.is_cores_own()
+                    && !(self.object_slot(method) && !self.never_object(&m.object))
+                {
                     row.id.as_str()
                 } else {
                     ""
@@ -1605,10 +1611,11 @@ impl<'s> Lowerer<'s> {
                                 | Expression::ArrowFunctionExpression(_)
                         )
                     });
-                let this_arg = (!class_method
-                    && callback == Some(0)
+                let this_arg = (callback == Some(0)
                     && c.arguments.len() == max + 1
-                    && takes_this_arg(method))
+                    && takes_this_arg(method)
+                    // No function: the receiver has its own method, or the call throws.
+                    && !c.arguments[0].as_expression().is_some_and(is_data_literal))
                 .then(|| c.arguments.last().and_then(Argument::as_expression))
                 .flatten()
                 .filter(|t| {
@@ -1869,10 +1876,13 @@ impl<'s> Lowerer<'s> {
                     ))
                 .then(|| element_param(&receiver));
                 self.slot_sync = !class_method;
-                self.slot_class = class_method;
+                let object_slot = callback.is_some() && self.object_slot(method);
+                self.slot_class = class_method || object_slot;
                 self.callback_sort = matches!(method, "sort" | "toSorted");
+                let mut this_code = None;
                 if let Some(t) = this_arg {
                     let t = self.expr(t);
+                    this_code = Some(t.code.clone());
                     self.callback_this = Some(t.code);
                 }
                 // J105-FX4: what a container keeps (an array's new elements, a Map's key and
@@ -2050,7 +2060,38 @@ impl<'s> Lowerer<'s> {
                 // J105-OC1: a value in the callback slot is the instance's as it is, the builtin's checked.
                 let mut receiver = receiver;
                 let mut own_test = None;
-                if let Some(raw) = slot_raw.filter(|_| class_method) {
+                // J105-OC3: an own method is given the `thisArg` as the argument it is.
+                let written: Option<Vec<String>> = this_code.map(|t| {
+                    let bound = format!(", {t})");
+                    let callback = slot_raw.clone().unwrap_or_else(|| {
+                        args[0]
+                            .strip_prefix("_js_with_this(")
+                            .and_then(|a| a.strip_suffix(&bound))
+                            .unwrap_or(&args[0])
+                            .to_string()
+                    });
+                    vec![callback, t]
+                });
+                if class_method && let Some(written) = &written {
+                    let called = Py::atom(Self::this_arg_dispatch(
+                        &receiver.code,
+                        method,
+                        row.helper(),
+                        written,
+                        &args[0],
+                    ));
+                    return if optimistic {
+                        called.with_fact(None)
+                    } else {
+                        called
+                    };
+                }
+                if let Some(raw) = slot_raw.filter(|_| {
+                    class_method
+                        || object_slot
+                            && written.is_none()
+                            && !rows::never_instance(&receiver.fact())
+                }) {
                     match self.slot_value_call(&receiver.code, method, row.helper(), &raw, &args) {
                         SlotCall::Whole(code) => {
                             let called = Py::atom(code);
@@ -2077,7 +2118,7 @@ impl<'s> Lowerer<'s> {
                     method,
                     &receiver,
                     (row.own_args, row.own_partly()),
-                    &args,
+                    (&args, written.as_deref()),
                     |object, args| {
                         let mut all = vec![object.to_string()];
                         if class_method {
@@ -2695,7 +2736,7 @@ impl<'s> Lowerer<'s> {
     /// be a string, number, boolean, array,
     /// `Map`, match or BigInt here (so a builtin method row's arity says nothing of its call; a
     /// plain object has no such method of its own).
-    fn receiver_unproven(&mut self, e: &Expression<'_>) -> bool {
+    pub(super) fn receiver_unproven(&mut self, e: &Expression<'_>) -> bool {
         // Not a cast, nor a binding TypeScript types (it checked the call's arity there).
         let Expression::Identifier(id) = strip_parens(e) else {
             return false;

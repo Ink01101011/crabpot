@@ -15,6 +15,7 @@ use oxc_ast::ast::{
     ComputedMemberExpression, Expression, VariableDeclaration, VariableDeclarationKind,
 };
 
+use super::object_methods::stops_at_objects;
 use super::{Lowerer, ModuleCtx, is_method_row, strip};
 use crate::dictverify::Json;
 use crate::types::Key;
@@ -24,6 +25,9 @@ use crate::types::Key;
 pub enum Owner {
     /// A plain object: its own property, a function or an accessor.
     Object,
+    /// J105-OC3: a plain object given a function under the name where the text shows it (`{ test: (s) => ... }`),
+    /// asked for where the builtin's helper stops at any object (`object_methods::stops_at_objects`).
+    Held,
     /// J105-LMX3: anything else that holds properties of its own (a class's instance), given one later: by
     /// any of the ways an object is, or by `this[k] = f`.
     Late,
@@ -56,6 +60,10 @@ impl ModuleCtx {
         let late = object || plain && (noted(Owner::Late, name) || noted(Owner::Late, ANY));
         [
             (Owner::Object, object),
+            (
+                Owner::Held,
+                !object && stops_at_objects(name) && noted(Owner::Held, name),
+            ),
             (Owner::Late, late),
             (Owner::Instance, noted(Owner::Instance, name)),
             (Owner::Class, noted(Owner::Class, name)),
@@ -79,6 +87,20 @@ impl Lowerer<'_> {
     /// function is Node's TypeError, never the builtin's answer.
     pub(super) fn note_object_name(&mut self, name: &str) {
         self.note_own_name(Owner::Object, name);
+    }
+
+    /// J105-OC3: a property `name` of an object holds `value`.
+    pub(super) fn note_held(&mut self, name: &str, value: &Expression<'_>) {
+        let function = match strip(value) {
+            Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => true,
+            Expression::Identifier(id) => {
+                !self.is_scoped(id.name.as_str()) && self.sigs.contains_key(id.name.as_str())
+            }
+            _ => false,
+        };
+        if function && stops_at_objects(name) {
+            self.object_names.insert((Owner::Held, name.to_string()));
+        }
     }
 
     fn note_own_name(&mut self, owner: Owner, name: &str) {
@@ -162,7 +184,7 @@ impl Lowerer<'_> {
     }
 
     /// `e` is never a plain object: an array, a Map, a primitive, an instance's `this`.
-    fn never_object(&mut self, e: &Expression<'_>) -> bool {
+    pub(super) fn never_object(&mut self, e: &Expression<'_>) -> bool {
         if self.typed_array(e).is_some() {
             return true;
         }

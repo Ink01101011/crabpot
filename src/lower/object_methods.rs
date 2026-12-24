@@ -45,6 +45,65 @@ fn loses(arguments: &[Argument<'_>], own: Option<(usize, usize)>) -> bool {
     own.is_none_or(|(min, max)| least < min || most > max)
 }
 
+/// J105-OC3: the methods whose helper stops loudly at any plain object, one with its own function of the name too
+/// (`tests/oc3.rs` holds the list to the helpers). Any other helper of a builtin's method calls that function.
+pub(super) fn stops_at_objects(method: &str) -> bool {
+    STOPS_AT_OBJECTS.binary_search(&method).is_ok()
+}
+
+pub const STOPS_AT_OBJECTS: [&str; 50] = [
+    "at",
+    "charAt",
+    "charCodeAt",
+    "codePointAt",
+    "copyWithin",
+    "endsWith",
+    "equals",
+    "every",
+    "exec",
+    "fill",
+    "filter",
+    "find",
+    "findIndex",
+    "flat",
+    "flatMap",
+    "forEach",
+    "indexOf",
+    "join",
+    "lastIndexOf",
+    "localeCompare",
+    "map",
+    "match",
+    "matchAll",
+    "normalize",
+    "padEnd",
+    "padStart",
+    "pop",
+    "reduce",
+    "repeat",
+    "replace",
+    "replaceAll",
+    "reverse",
+    "search",
+    "slice",
+    "some",
+    "sort",
+    "splice",
+    "startsWith",
+    "subarray",
+    "substr",
+    "substring",
+    "test",
+    "toExponential",
+    "toLowerCase",
+    "toUpperCase",
+    "trim",
+    "trimEnd",
+    "trimStart",
+    "unshift",
+    "valueOf",
+];
+
 /// A `:=` as an operand.
 fn in_parens(first: &str) -> String {
     match first.contains(":=") {
@@ -60,10 +119,10 @@ fn in_parens(first: &str) -> String {
 fn declares(owner: Owner, first: &str, object: &str, method: &str, dispatched: bool) -> String {
     let name = py_str(method);
     match owner {
-        Owner::Object if is_object_proto_name(method) => {
+        Owner::Object | Owner::Held if is_object_proto_name(method) => {
             format!("({name} in {object} if type({first}) is dict else isinstance({object}, dict))")
         }
-        Owner::Object => format!("isinstance({first}, dict)"),
+        Owner::Object | Owner::Held => format!("isinstance({first}, dict)"),
         Owner::Late => {
             format!("isinstance({first}, _JsObject) and _js_object_has_own({object}, {name})")
         }
@@ -113,7 +172,48 @@ pub(super) fn function_literal(e: &Expression<'_>) -> bool {
     )
 }
 
+/// A literal that is no function.
+pub(super) fn is_data_literal(e: &Expression<'_>) -> bool {
+    matches!(
+        strip(e),
+        Expression::StringLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::NullLiteral(_)
+            | Expression::TemplateLiteral(_)
+            | Expression::ObjectExpression(_)
+            | Expression::ArrayExpression(_)
+            | Expression::RegExpLiteral(_)
+    )
+}
+
+/// `_js_f` as the builtin is given it, bound to the `thisArg` `_js_t`; `callback`: the one the call lowered.
+fn bound_callback(callback: &str) -> String {
+    if callback.starts_with("_js_with_this(_js_callback(") {
+        "_js_with_this(_js_callback(_js_f), _js_t)".to_string()
+    } else {
+        "_js_with_this(_js_f, _js_t)".to_string()
+    }
+}
+
 impl Lowerer<'_> {
+    /// J105-OC3: `receiver.method(callback, thisArg)` where a class declares `method`: its instance and a plain object
+    /// are given the two arguments (`written`), the builtin the callback bound to the second.
+    pub(super) fn this_arg_dispatch(
+        receiver: &str,
+        method: &str,
+        helper: &str,
+        written: &[String],
+        callback: &str,
+    ) -> String {
+        let to = format!("_js_dispatch(_js_o, {}, {helper}", py_str(method));
+        format!(
+            "(lambda _js_o, _js_f, _js_t: {to}, _js_f, _js_t) if isinstance(_js_o, (_JsObject, dict)) else {to}, {}))({receiver}, {})",
+            bound_callback(callback),
+            written.join(", ")
+        )
+    }
+
     /// The call `receiver.method(raw, ...)` of an instance or a plain object: its own method takes the value as it
     /// is, whatever it is, where the builtin takes a function (`args`, whose first is `raw` checked to be one).
     pub(super) fn slot_value_call(
@@ -152,6 +252,14 @@ impl Lowerer<'_> {
         ))
     }
 
+    /// J105-OC3: a plain object holds a function under `method`, whose callback slot may then be given any value.
+    pub(super) fn object_slot(&mut self, method: &str) -> bool {
+        let owners = self.ctx.owners_of(method, false);
+        self.object_asks
+            .insert((method.to_string(), false), owners.len());
+        owners.contains(&Owner::Held)
+    }
+
     /// `receiver.method(...)` (`args` lowered) where an object may declare `method` itself and
     /// `builtin` (the builtin's call, given the receiver and the arguments) would answer it wrongly;
     /// `None` where the builtin's own lowering stands. `own`: what the row says of it (`Meaning::own_args`), and
@@ -162,7 +270,8 @@ impl Lowerer<'_> {
         method: &str,
         receiver: &Py,
         (own, partly): (Option<(usize, usize)>, bool),
-        args: &[String],
+        // J105-OC3: and, where they bind a `thisArg` to the callback, the arguments as the call wrote them.
+        (args, written): (&[String], Option<&[String]>),
         builtin: impl Fn(&str, &[String]) -> String,
     ) -> Option<String> {
         let count = arg_count(arguments);
@@ -203,9 +312,9 @@ impl Lowerer<'_> {
             .unwrap_or_else(|| format!("(intermediate value).{method}"));
         let (name, text) = (py_str(method), py_str(&text));
         let read = |object: &str| format!("_js_call_member({object}, {name}, {text}, {count})");
-        let passed = args.join(", ");
+        let passed = written.unwrap_or(args).join(", ");
         let plain = fact.dict_ && !fact.top;
-        if plain && !owners.contains(&Owner::Object) {
+        if plain && !owners.contains(&Owner::Object) && !owners.contains(&Owner::Held) {
             return None;
         }
         if plain && !is_object_proto_name(method) {
@@ -236,7 +345,7 @@ impl Lowerer<'_> {
             of.join(" or ")
         };
         // The arguments stand in both branches where that is short, and nothing is made to call one.
-        if passed.len() <= WRITTEN_TWICE
+        if (passed.len() <= WRITTEN_TWICE || written.is_some())
             && let Some(Reread { first, name, given }) = self.reread(&receiver.code, &name)
         {
             return Some(format!(
@@ -244,6 +353,15 @@ impl Lowerer<'_> {
                 read(&name),
                 asks(&first, &name),
                 builtin(&given, args)
+            ));
+        }
+        if written.is_some() {
+            return Some(format!(
+                "(lambda _js_o, _js_f, _js_t: {}(_js_f, _js_t) if {} else {})({}, {passed})",
+                read("_js_o"),
+                asks("_js_o", "_js_o"),
+                builtin("_js_o", &[bound_callback(&args[0])]),
+                receiver.code
             ));
         }
         Some(format!(

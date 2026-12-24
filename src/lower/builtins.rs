@@ -638,6 +638,7 @@ impl<'s> Lowerer<'s> {
             "endsWith" | "startsWith"
                 if args.len() == 1
                     && !self.class_method(method)
+                    && !self.object_slot(method)
                     && !receiver.is_str
                     && is_name(&receiver.code)
                     && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),

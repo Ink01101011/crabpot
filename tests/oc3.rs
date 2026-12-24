@@ -97,3 +97,52 @@ fn a_write_to_a_shared_static_method_stops() {
 fn a_static_method_no_class_has_is_not_a_function() {
     answers_as_node("static_unknown");
 }
+
+/// J105-OC3 (item 2): a plain object's own function under any builtin method's name is called where nothing proves
+/// what the receiver is, whatever it is given; every other receiver answers as before.
+#[test]
+fn an_objects_own_function_under_a_builtin_name_is_called() {
+    for name in [
+        "own_function_receivers",
+        "own_function_names",
+        "own_function_shadows",
+        "own_method_this_arg",
+        "own_class_method_two",
+        "this_arg_beside_class",
+        "this_arg_function",
+    ] {
+        answers_as_node(name);
+    }
+}
+
+/// The same for each method name a row of the dictionary has, with none to three arguments.
+#[test]
+fn every_builtin_method_name_is_an_objects_own() {
+    let mut names: Vec<&str> = crabpot::dictionary::active()
+        .meanings
+        .iter()
+        .filter_map(|row| match &row.js {
+            crabpot::dictionary::Js::Method(name) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    assert!(names.len() > 100, "{names:?}");
+    let mut source = String::new();
+    let mut calls = Vec::new();
+    for name in &names {
+        for (n, args) in ["", "'x'", "'x', 2", "'x', 2, 3"].iter().enumerate() {
+            source += &format!("function {name}_{n}(o: any) {{ return o.{name}({args}); }}\n");
+            calls.push(format!(
+                "['{name}', {n}, {name}_{n}({{ {name}: (...a: any[]) => a }})]"
+            ));
+        }
+    }
+    source += &format!(
+        "export function probe(): string {{\n  const wrong = [{}].filter((r: any) => JSON.stringify(r[2]) !== JSON.stringify(['x', 2, 3].slice(0, r[1])));\n  return JSON.stringify(wrong);\n}}\n",
+        calls.join(",\n")
+    );
+    let answer = b3_support::run("oc3_every_name", &[("src/main.ts", &source)], "main");
+    assert_eq!(answer.trim(), "[]");
+}

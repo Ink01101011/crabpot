@@ -206,6 +206,7 @@ impl<'s> Lowerer<'s> {
                     match &p.key {
                         PropertyKey::StaticIdentifier(id) => {
                             self.note_object_name(id.name.as_str());
+                            self.note_held(id.name.as_str(), &p.value);
                         }
                         key => {
                             if let Some(key) = key.as_expression() {
