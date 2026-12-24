@@ -648,15 +648,12 @@ def _js_to_number(value):
     if value is _JS_UNDEFINED:
         return _js_math.nan
     if type(value) is _JsSymbol:
-        # J105-RF1 (4.1): ToNumber of a symbol throws.
+        # J105-RF1 (4.1): ToNumber of a symbol throws (one a `valueOf` / `toString` answered, too).
         raise _JsTypeError("Cannot convert a Symbol value to a number")
     if value is None:
         return 0
     if isinstance(value, bool):
         return int(value)
-    if type(value) is _JsSymbol:
-        # J105-TF1X (B3): ToNumber of a Symbol (one a `valueOf` / `toString` answered, too).
-        raise _JsTypeError("Cannot convert a Symbol value to a number")
     text = value.strip(_JS_WHITESPACE)
     if text == "":
         return 0
