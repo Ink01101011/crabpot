@@ -1,0 +1,55 @@
+//! J105-EV3: what stopped zod-v4-core at run time, each in general: `tests/fixtures/ev3/<name>.ts` has a
+//! `probe()`; the `.node.txt` beside it is Node v26.13.0's answer.
+mod b3_support;
+
+use std::path::Path;
+
+fn text(name: &str) -> String {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ev3");
+    std::fs::read_to_string(dir.join(name)).unwrap()
+}
+
+fn agrees(name: &str) {
+    let source = text(&format!("{name}.ts"));
+    let path = format!("src/{name}.ts");
+    let got = b3_support::try_run(&format!("ev3-{name}"), &[(&path, &source)], name)
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert_eq!(
+        got.trim_end(),
+        text(&format!("{name}.node.txt")).trim_end(),
+        "{name}"
+    );
+}
+
+#[test]
+fn an_underscore_key_on_an_instance() {
+    agrees("underscore_key");
+}
+
+/// The premise of `_js_ob_hidden`: the runtime's own attributes of an instance are named `_js_...` or like Python's
+/// own (`__x__`), so any other `_` key is the program's.
+#[test]
+fn the_runtime_names_its_attributes_js() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("python/crabpot");
+    let mut seen = 0;
+    for file in std::fs::read_dir(dir).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|e| e != "py") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        for line in text.lines() {
+            let line = line.trim();
+            let named = [
+                ".__setattr__(self, \"_",
+                ".__setattr__(obj, \"_",
+                ".__dict__[\"_",
+            ];
+            for name in named.iter().filter_map(|n| line.split_once(n)) {
+                seen += 1;
+                assert!(name.1.starts_with("js_"), "{}: {line}", path.display());
+            }
+        }
+    }
+    assert!(seen > 0);
+}

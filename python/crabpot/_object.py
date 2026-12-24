@@ -200,6 +200,7 @@ __all__ = [
     "_js_ob_define",
     "_js_ob_reorder",
     "_js_ob_rule_r_define",
+    "_js_ob_hidden",
     "_js_ob_define_instance",
     "_js_ob_define_array",
     "_js_ob_define_property",
@@ -1010,7 +1011,8 @@ def _js_ob_setattr(obj, key, value):
     if type(key) is str and key in obj.__dict__:
         object.__setattr__(obj, key, value)
         return
-    if type(key) is str and key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
+    hidden = _js_ob_hidden(obj, key)
+    if hidden is None:
         # A Python-side attribute of the runtime (none is a JS property): set as it is.
         object.__setattr__(obj, key, value)
         return
@@ -1019,7 +1021,7 @@ def _js_ob_setattr(obj, key, value):
     side.order.append(key)
     if type(key) is str:
         object.__setattr__(obj, key, value)
-    else:
+    if hidden or type(key) is not str:
         side.props[key] = _JsObProp(False, value, None, None, True, True, True)
 
 
@@ -1065,7 +1067,13 @@ def _js_ob_delete(obj, key):
         prop = side.props.get(key)
         if prop is not None and not prop.configurable:
             raise _JsTypeError(f"Cannot delete property '{_js_ob_key_text(key)}' of {_js_ob_instance_text(obj)}")
-        raise TypeError("crabpot: delete on a class instance is outside the subset")
+        if isinstance(obj, _JS_ERROR_CLASS):
+            raise TypeError("crabpot: delete on a class instance is outside the subset")
+        if key in side.order and _js_ob_hidden(obj, key) is not None:
+            side.order.remove(key)
+            side.props.pop(key, None)
+            obj.__dict__.pop(key, None)
+        return True
     _js_ob_to_object(obj)
     if isinstance(obj, _JsProxyBase):
         if obj._px_delete(key):
@@ -1318,6 +1326,14 @@ def _js_ob_rule_r_define(obj, key, desc):
     raise _js_ob_rule_r()
 
 
+def _js_ob_hidden(obj, key):
+    """J105-EV3: whether `key` is a `_` name the class does not declare: no reflective read sees the bare
+    attribute, so its side record names it. `None` for a name the runtime or Python uses itself."""
+    if type(key) is not str or key[:1] != "_" or key in _js_class_names(type(obj), "_js_own"):
+        return False
+    return None if key[:4] == "_js_" or key[:2] == key[-2:] == "__" else True
+
+
 def _js_ob_define_instance(obj, key, desc):
     """A define on a compiled class instance (2.5): the side record holds the flags (and an
     accessor); a data property's value stays the instance attribute."""
@@ -1327,9 +1343,10 @@ def _js_ob_define_instance(obj, key, desc):
     result = _js_ob_validate_and_apply(current, desc, extensible, key)
     if result is current:
         return True
-    if type(key) is str and key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
+    hidden = _js_ob_hidden(obj, key)
+    if hidden is None:
         raise TypeError(f"crabpot: defining {key!r} on an instance is outside the subset")
-    if side is None and type(key) is str and _js_ob_plain(result) and not (
+    if side is None and type(key) is str and _js_ob_plain(result) and not hidden and not (
         key in ("message", "stack") and isinstance(obj, _JS_ERROR_CLASS)
     ):
         object.__setattr__(obj, key, result.value)
@@ -1344,7 +1361,7 @@ def _js_ob_define_instance(obj, key, desc):
         return True
     if type(key) is str:
         object.__setattr__(obj, key, result.value)
-        if _js_ob_plain(result) and not isinstance(obj, _JS_ERROR_CLASS):
+        if _js_ob_plain(result) and not hidden and not isinstance(obj, _JS_ERROR_CLASS):
             side.props.pop(key, None)
             return True
         result.value = _JS_UNDEFINED

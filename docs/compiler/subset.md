@@ -751,7 +751,11 @@ it); its abstract methods and properties are type-only and emit nothing (fixture
 `ma3/t34_abstract_class`). A member named `_x` (any other `_` prefix) is its own Python attribute:
 the class lists it in `_js_own`, and the runtime shows a `_`-prefixed instance attribute to JS
 reads, writes, `Object.keys`, spread and `in` only when the class lists it (fixture
-`ma3/t36_underscore_members`).
+`ma3/t36_underscore_members`), or when the program gave it to the instance by a key
+(`Object.defineProperty(o, "_x", ...)`, `o[k] = v`, `Object.assign`; J105-EV3, fixture
+`ev3/underscore_key`): its side record then names it. A key that starts with `_js_` or is spelled
+`__x__` stays refused there. `delete` on an instance that has a side record removes the property
+(not on an Error; without a side record it is refused).
 
 **Untyped members, the attribute bag (J105-CM1, C05).** A member no declaration names, which the
 class's own code assigns (`this.x = e`, any compound operator, `++` / `--`, in the constructor, a

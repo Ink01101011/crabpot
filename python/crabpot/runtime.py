@@ -1207,7 +1207,12 @@ def _js_put(obj, key, value):
         key = _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
-            raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+            _js_submodule("_object")
+            if key in _JS_OBJECT_PROTO_NAMES or _js_ob_hidden(obj, key) is None:
+                raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+            _js_ob_side(obj)
+            _js_ob_put(obj, key, value)
+            return
         # J105-CMX (B3): found in the class dicts without running a descriptor: `getattr` ran a
         # static getter of the same name, which JS never calls here.
         # `next` through its alias: an inlined runtime shares a module's globals (J105-FX2).

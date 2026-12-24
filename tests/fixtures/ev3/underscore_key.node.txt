@@ -1,0 +1,22 @@
+us-assign [{"x":1,"_p":1,"q":2},3,["x","_p","q"]]
+us-delete [true,[true,false,["x"]],["x","_z"],7,"TypeErrorCannot delete property '_z' of #<A>"]
+us-delete-field [[true,true,false,true,true,"function"],{"x":5},["_z","x"],6]
+us-delete-internal [[true,true,true],13,["x","_z","_y"]]
+us-desc [{"value":5,"writable":false,"enumerable":false,"configurable":false},{"value":6,"writable":true,"enumerable":true,"configurable":true},["x"],["x","_z"],{"x":1,"_z":6},{"x":{"value":1,"writable":true,"enumerable":true,"configurable":true},"_z":{"value":6,"writable":true,"enumerable":true,"configurable":true}}]
+us-error ["M1",{"message":"M1","_y":2},["message","_y"],[1],true,true,"Error: M1"]
+us-freeze Cannot assign to read only property '_z' of object '#<A>'Cannot add property _w, object is not extensible[1,true,{"value":1,"writable":false,"enumerable":true,"configurable":false}]
+us-frozen-first TypeErrorCannot define property _z, object is not extensibleCannot add property _w, object is not extensible[{"x":1},false]
+us-getter [11,11,{"x":1,"_z":11},{"x":1,"_z":11},["x","_z"]]4Cannot set property _z of #<A> which has only a getter
+us-hidden [6,5,true,["x"],["x","_z"],true,{"x":1},{"x":1},1]
+us-inspect x1_z1[object Object]false
+us-mix [{"d":2,"_w":1},6,{},1,2,true,[],["_own"],true,true]
+us-private [3,2,{"x":1,"_q":2,"#q":5},5]
+us-readonly TypeError:Cannot assign to read only property '_z' of object '#<A>'4Cannot redefine property: _z
+us-reserved-names ["_jsx",1,"_JS_X",1,"_",1,"__x",1,["x","_jsx","_JS_X","_","__x"]]
+us-reserved-put [5,true,6,true,2,true,4,true,4,true,["x","_jsx","_JS_X","_","__x","_x1"]]
+us-setter [18,18,["x"]]
+us-sub [10,{"x":1},3,{"x":1,"_z":3},["x"],["x","_z"],true]
+us-two [{"x":1},true,false],[{"x":1},false,true],[{"x":1,"_z":2},true,false]
+us-write [4,{"x":1,"_q":4,"y":2},["x","_q","y"],true,true,{"x":1,"_q":4,"y":2},[1,4,2]]
+us-write-dot [4,{"x":1,"_q":4,"y":2},["x","_q","y"],true,true,{"x":1,"_q":4,"y":2}]
+us-write-order [{"x":1,"_z":8,"y":2},["x","_z","y"],{"x":1,"_z":8,"y":2},{"x":1,"_z":8,"y":2}]
