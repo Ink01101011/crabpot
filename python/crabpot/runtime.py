@@ -7286,9 +7286,13 @@ def _js_destructure_rest(value, count, text=None, call=False):
         return list(items) + [_JS_UNDEFINED] * (count - len(items)) + [value[count:]]
     if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)) or _js_rf_iterable(value):
         walk = iter(value if not _js_rf_iterable(value) else _js_iterable(value))
-        items = list(_js_itertools.islice(walk, count))
-        missing = count - len(items)
-        return items + [_JS_UNDEFINED] * missing + [[] if missing else list(walk)]
+        items = []
+        for _ in range(count):
+            try:
+                items.append(_js_b_next(walk))
+            except _js_b_StopIteration:
+                return items + [_JS_UNDEFINED] * (count - len(items)) + [[]]
+        return items + [list(walk)]
     return _js_destructure(value, count, text, call)
 
 
@@ -8786,7 +8790,9 @@ def _js_array_filled(length, value):
     [0, 2**32 - 1], else Node's RangeError) and gives `n` copies of `v`; any other `n` is the
     one-element array `[n]`, filled: `[v]`."""
     if _js_is_number(length):
-        return [value] * _js_array_length(length)
+        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
+            raise _JsRangeError("Invalid array length")
+        return [value] * int(length)
     return [value]
 
 
@@ -9756,10 +9762,11 @@ def _js_sort_num(items, descending, compare):
     item its own key. A list of two or more plain ints a double holds exactly is sorted by value:
     `_js_sort_keyed`'s stable order by key, since items that tie are equal ints and no order of
     them differs from another. Anything else: `_js_sort_keyed`, as before."""
+    if _JS_FROZEN and id(items) in _JS_FROZEN:
+        return _js_m_sort(items, compare)
     if (
         type(items) is list
         and len(items) > 1
-        and id(items) not in _JS_FROZEN
         and set(_js_b_map(type, items)) == _JS_INT_ONLY
         and _JS_SAFE_MIN <= min(items)
         and max(items) <= _JS_SAFE_MAX

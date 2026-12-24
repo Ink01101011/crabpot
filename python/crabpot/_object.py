@@ -1617,7 +1617,7 @@ def _js_ob_get_iterator(obj):
     if not _js_ob_callable(method):
         return None
     iterator = _js_ob_call(method, obj, ())
-    if not isinstance(iterator, _JS_ITER_TYPES) and not _js_ob_is_object(iterator):
+    if not _js_ob_is_object(iterator):
         raise _JsTypeError("Result of the Symbol.iterator method is not an object")
     return iterator
 
@@ -3171,7 +3171,8 @@ def _js_ob_get_prototype_of(value):
     instance, a distinct stand-in for every other kind of value."""
     if type(value) is dict:
         return _JS_OBJECT_PROTOTYPE
-    _js_ob_to_object(value)
+    if value is None or value is _JS_UNDEFINED:
+        raise _JsTypeError("Cannot convert undefined or null to object")
     if isinstance(value, dict):
         # J105-RF2 (5.4): a null-prototype object answers `null`.
         if isinstance(value, _JsNullProto):

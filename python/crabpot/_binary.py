@@ -341,14 +341,10 @@ class _JsBinTyped(_JsTypedBase):
     def _js_json_text(self):
         return "{" + ",".join(f'"{index}":{value}' for index, value in enumerate(self._js_view)) + "}"
 
-    def _js_range(self, start, end):
-        """The bounds `start` and `end` name, as Array's slice reads them."""
-        size = self._js_length
-        return _js_slice_bound(start, size, 0), _js_slice_bound(end, size, size)
-
     def _js_slice(self, start, end):
         """`.slice(start, end)`: a new typed array of the same kind holding a copy (bounds as Array's slice)."""
-        lo, hi = self._js_range(start, end)
+        lo = _js_slice_bound(start, self._js_length, 0)
+        hi = _js_slice_bound(end, self._js_length, self._js_length)
         count = max(hi - lo, 0)
         out = type(self)(_js_bin_buffer(count * self._js_size), 0, count)
         out._js_view[:] = self._js_view[lo : lo + count]
@@ -356,7 +352,8 @@ class _JsBinTyped(_JsTypedBase):
 
     def _js_subarray(self, start, end):
         """`.subarray(begin, end)`: a view of the same kind over the same buffer (bounds as Array's slice)."""
-        lo, hi = self._js_range(start, end)
+        lo = _js_slice_bound(start, self._js_length, 0)
+        hi = _js_slice_bound(end, self._js_length, self._js_length)
         return type(self)(self._js_buffer, self._js_offset + lo * self._js_size, max(hi - lo, 0))
 
     def _js_set_from(self, source, offset):
@@ -384,7 +381,8 @@ class _JsBinTyped(_JsTypedBase):
         """`.fill(value, start, end)`: the value converted once, then written from `start` to `end` (bounds as
         Array's slice); the array itself is the answer."""
         number = self._js_convert(value)
-        lo, hi = self._js_range(start, end)
+        lo = _js_slice_bound(start, self._js_length, 0)
+        hi = _js_slice_bound(end, self._js_length, self._js_length)
         view = self._js_view
         for index in range(lo, hi):
             view[index] = number
