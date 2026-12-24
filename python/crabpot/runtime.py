@@ -8430,6 +8430,9 @@ def _js_object_assign(target, *sources):
             if source in _JS_FN_PROPS:
                 _js_ob_assign_from(target, _JS_FN_PROPS[source], source)
             continue
+        if isinstance(source, type):
+            # J105-G1RT4: a compiled class: its static fields
+            source = _js_spread(source)
         if not isinstance(source, dict):
             raise TypeError(
                 "crabpot: Object.assign from anything but a plain object is outside the subset"

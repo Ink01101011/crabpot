@@ -41,3 +41,9 @@ macro_rules! fixture {
 fn a_symbol_method_of_the_pattern_answers() {
     agree(&[fixture!("symbol_methods")]);
 }
+
+/// `for..in`, `Object.keys`, `values`, `entries`, spread and `Object.assign` agree on a class's own and inherited statics.
+#[test]
+fn the_statics_of_a_class_are_listed_alike() {
+    agree(&[fixture!("class_statics")]);
+}
