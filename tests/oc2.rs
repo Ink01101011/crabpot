@@ -63,6 +63,35 @@ fn a_json_replacer_reads_its_holder_and_class_instances_are_written() {
     agree(&[fixture!("json_this")]);
 }
 
+/// J105-GF6: Node hands a reviver a third argument, the context. One that cannot see it answers as Node; one that can
+/// stops loudly and says so, never with an answer made from two.
+#[test]
+fn a_reviver_that_can_see_the_context_argument_stops_loudly() {
+    agree(&[fixture!("revivers")]);
+    let own = include_str!("fixtures/oc2/own.mjs");
+    for (name, reviver) in [
+        ("arguments", "function () { return arguments.length; }"),
+        ("rest", "(k, ...rest) => rest.length"),
+        ("third", "(k, v, c) => typeof c"),
+        ("default", "(k, v, c = 3) => c"),
+        ("builtin", "Math.max"),
+        ("bound_rest", "((...a) => a.length).bind(null)"),
+        ("bound_partial", "((x, k, v, c) => typeof c).bind(null, 1)"),
+        ("class", "K"),
+    ] {
+        let source = format!(
+            "class K {{ a = 1; }}\nexport function probe() {{ return String(JSON.parse('1', {reviver})); }}\n"
+        );
+        let sources = [("src/main.mjs", source.as_str()), ("src/own.mjs", own)];
+        let run = b3_support::try_run_entry(&format!("gf6-{name}"), &sources, "main", "probe");
+        let stderr = run.expect_err(name);
+        assert!(
+            stderr.contains("its third argument (the context)"),
+            "{name}: {stderr}"
+        );
+    }
+}
+
 #[test]
 fn the_newer_array_set_and_grouping_methods_answer_as_node() {
     agree(&[
