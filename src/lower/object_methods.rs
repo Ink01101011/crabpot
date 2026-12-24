@@ -312,8 +312,9 @@ impl Lowerer<'_> {
         if !partly || is_object_proto_name(method) {
             owners.retain(|o| *o != Owner::Late);
         }
-        // Asked by the site's dispatch.
-        owners.retain(|o| *o != Owner::Local);
+        // Where a class declares the name, the dispatch asks for an object's own function.
+        let dispatched = builtin(&receiver.code, &[]).starts_with("_js_dispatch(");
+        owners.retain(|o| *o != Owner::Local && !(dispatched && *o == Owner::Held));
         if owners.is_empty() {
             return None;
         }
