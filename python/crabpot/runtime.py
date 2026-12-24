@@ -4733,7 +4733,8 @@ def _js_object_get(obj, key):
         return getattr(obj, key)
     if key in _JS_OBJECT_PROTO_NAMES:
         return _js_inherited_read(key)
-    if key in ("stack", "cause") and isinstance(obj, _JS_ERROR_CLASS):
+    if isinstance(obj, _JS_ERROR_CLASS) and (key == "stack" or key == "cause" and len(obj.args) > 1):
+        # J105-OC5: more than one argument is a `[[python_args]]` error's, which took no options.
         raise TypeError(f"crabpot: reading an Error's {key!r} is outside the subset")
     return _JS_UNDEFINED
 
@@ -5050,7 +5051,7 @@ def _js_object_proto_has_own_property(key=_JS_UNDEFINED, *_args, _js_this=_JS_UN
 def _js_object_proto_property_is_enumerable(key=_JS_UNDEFINED, *_args, _js_this=_JS_UNDEFINED):
     """J105-FMX: `Object.prototype.propertyIsEnumerable` read as a value: an own property of its
     `this` that is enumerable (an array's or string's `length`, an Error's `stack` / `message` /
-    `cause` / `errors`, a RegExp's `lastIndex` and `Object.prototype`'s own members are not).
+    `errors`, a RegExp's `lastIndex` and `Object.prototype`'s own members are not).
     J105-RFX: a side record's or a proxy's own property (`_object.py`)."""
     if type(key) is not str and type(key) is not _JsSymbol and not _js_is_primitive(key):
         key = _js_to_primitive(key, "string")
@@ -5068,7 +5069,7 @@ def _js_object_proto_property_is_enumerable(key=_JS_UNDEFINED, *_args, _js_this=
         return True
     if isinstance(this, (list, str)):
         return key != "length"
-    if isinstance(this, _JS_ERROR_CLASS) and key in ("stack", "message", "cause", "errors"):
+    if isinstance(this, _JS_ERROR_CLASS) and key in ("stack", "message", "errors"):
         return False
     if isinstance(this, _JsRegExp) or this is _JS_OBJECT_PROTOTYPE:
         return False
@@ -5715,10 +5716,8 @@ class _JsError(_JsObject, Exception):
             else:
                 # J105-G6E: an own data property, which runs no setter of the class.
                 self.__dict__["message"] = message
-        if rest and _js_error_options_cause(rest[0]):
-            # J105-TF1X (M3): InstallErrorCause made an own `cause` (reading it stays refused);
-            # only `Object.hasOwn` / `hasOwnProperty` ask whether it is there.
-            self.__dict__["_js_cause_own"] = True
+        if rest and rest[0] is not _JS_UNDEFINED:
+            _js_helper("_js_cls_error_cause")(self, rest[0])
 
     @classmethod
     def __init_subclass__(cls, **kwargs):
@@ -5745,15 +5744,6 @@ class _JsError(_JsObject, Exception):
 
 
 _JS_ERROR_CLASS: type = _JsError
-
-
-def _js_error_options_cause(options):
-    """J105-TF1X (M3): InstallErrorCause's test: `options` is an object with a `cause` property."""
-    if isinstance(options, dict):
-        return "cause" in options
-    if isinstance(options, _JS_OBJECT_CLASS):
-        return _js_in("cause", options)
-    return False
 
 
 # J103-UX2 (row d): the compiled classes of every `[[python_args]]` family, each with its JS name
@@ -5976,8 +5966,8 @@ class _JsAggregateError(_JsError):
     _js_own = frozenset({"message", "name", "toString", "errors"})
     name = "AggregateError"
 
-    def __init__(self, errors=_JS_UNDEFINED, message=_JS_UNDEFINED, *_):
-        _JsError.__init__(self, message)
+    def __init__(self, errors=_JS_UNDEFINED, message=_JS_UNDEFINED, *rest):
+        _JsError.__init__(self, message, *rest)
         if isinstance(errors, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
             self.errors = list(errors)
             return
@@ -6013,9 +6003,9 @@ _JS_V_URIERROR: _Final = _JsUriError
 _JS_V_AGGREGATEERROR: _Final = _JsAggregateError
 
 
-def _js_make_aggregate_error(errors=_JS_UNDEFINED, message=_JS_UNDEFINED):
-    """`AggregateError(errors, message)` and `new AggregateError(errors, message)` (one object)."""
-    return _JsAggregateError(errors, message)
+def _js_make_aggregate_error(*args):
+    """`AggregateError(errors, message, options)`, and with `new` (one object)."""
+    return _JsAggregateError(*args)
 
 
 def _js_code_generation_disallowed(*_args):
@@ -6068,9 +6058,9 @@ def _js_global_own(obj, key):
     return obj is _JS_GLOBAL_THIS and str(key)[:2] == "__" and key not in _JS_OBJECT_PROTO_NAMES
 
 
-def _js_make_reference_error(message=_JS_UNDEFINED):
+def _js_make_reference_error(*args):
     """`ReferenceError(message)` and `new ReferenceError(message)`, as `_js_make_error`."""
-    return _JsReferenceError(message)
+    return _JsReferenceError(*args)
 
 
 def _js_tdz(name):
@@ -7047,13 +7037,11 @@ def _js_object_has_own(obj, key):
     if isinstance(obj, _JS_OBJECT_CLASS):
         if isinstance(obj, _JS_ERROR_CLASS):
             # J105-TF1X (M3): V8 gives every Error an own `stack`; `message` is own once passed
-            # (or assigned), `cause` once the options passed one; neither is enumerable.
+            # (or assigned); neither is enumerable (nor a `cause` option's: `_js_cls_error_cause`).
             if key == "stack":
                 return True
             if key == "message":
                 return "message" in obj.__dict__
-            if key == "cause":
-                return "_js_cause_own" in obj.__dict__
             if key == "errors" and isinstance(obj, _JsAggregateError):
                 return True
         # J105-TF1: a compiled class instance owns its fields (what `Object.keys` lists: every own
@@ -7181,9 +7169,6 @@ def _js_in(key, obj):
         if key == "stack" and isinstance(obj, _JS_ERROR_CLASS):
             # J105-CMX (M1): V8 gives every Error an own `stack` from construction on.
             return True
-        if key == "cause" and isinstance(obj, _JS_ERROR_CLASS):
-            # J105-TF1X (M3): an own `cause` from the constructor's options (`_JsError`).
-            return "_js_cause_own" in obj.__dict__
         return (
             key in own and any(key in klass.__dict__ for klass in type(obj).__mro__)
         ) or key in _JS_OBJECT_PROTO_NAMES

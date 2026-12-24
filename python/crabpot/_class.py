@@ -16,6 +16,7 @@ from .runtime import (  # noqa: F401
     _JS_PROTOTYPES,
     _JS_SYM_TO_PRIMITIVE,
     _JS_SYM_TO_STRING_TAG,
+    _JsAggregateError,
     _JsObj,
     _JsPyArgsError,
     _JsSymbol,
@@ -31,6 +32,8 @@ from .runtime import (  # noqa: F401
     _js_get,
     _js_num_str,
     _js_getter_only,
+    _js_helper,
+    _js_in,
     _js_own_keys,
     _js_py_args_late,
     _js_shadowable,
@@ -53,6 +56,7 @@ __all__ = [
     "_js_cls_called_on",
     "_js_cls_fields",
     "_JsClsErrorAccessor",
+    "_js_cls_error_cause",
     "_js_cls_error_accessor",
     "_js_cls_keys",
     "_js_cls_for_in",
@@ -256,7 +260,7 @@ def _js_cls_called_on(value, this):
 def _js_cls_fields(cls):
     """J105-G6E: the names of `cls`'s own `_js_own` that are fields: a method or an accessor is in the class's dict
     under its name (a static method may share a field's)."""
-    own = cls.__dict__
+    own = {} if cls is _JsAggregateError else cls.__dict__
     return {k for k in own.get("_js_own", ()) if k not in own or type(own[k]) is _js_b_staticmethod}
 
 
@@ -264,7 +268,7 @@ class _JsClsErrorAccessor(_js_shadowable):
     """J105-G6E: an accessor `message`, `stack` or `cause` of an Error subclass. V8's Error constructor DEFINES an own
     data property of the name on the instance (`message` when one is passed, `cause` when the options have one,
     `stack` always), so a read finds that first and a write goes to it; the getter and setter answer only without
-    it. The text of a `stack` and the value of a `cause` the constructor made are not modelled: a loud stop."""
+    it. The text of a `stack` is not modelled: a loud stop."""
 
     def _js_is_own(self, obj):
         own = obj.__dict__
@@ -272,7 +276,7 @@ class _JsClsErrorAccessor(_js_shadowable):
         if key in own or key == "stack":
             return True
         if key == "cause":
-            return "_js_cause_own" in own
+            return len(obj.args) > 1  # J105-OC5: a `[[python_args]]` error's
         if isinstance(obj, _JsPyArgsError) and obj.args:
             # J103-UX3 (B2): made at its first read
             own[key] = _js_py_args_late(obj.args[0])
@@ -296,6 +300,25 @@ class _JsClsErrorAccessor(_js_shadowable):
             raise _js_getter_only(obj, self._js_key)
         else:
             self.fset(obj, value)
+
+
+def _js_cls_error_cause(error, options):
+    """J105-OC5: InstallErrorCause: when `options` is an object with a `cause` property (an inherited one too), its
+    value is an own, non-enumerable `cause` of `error`; one a subclass declares as a field is defined again by the
+    field, enumerable."""
+    if options is None or _js_typeof(options) not in ("object", "function") or not _js_in("cause", options):
+        return
+    value = _js_get(options, "cause")
+    if not any("cause" in _js_cls_fields(cls) for cls in type(error).__mro__):
+        # The side record first: it lists the error's keys as they are.
+        side = _js_helper("_js_ob_side")(error)
+        side.order.append("cause")
+        prop = _js_helper("_JsObProp")
+        side.props["cause"] = prop(False, _JS_UNDEFINED, None, None, True, False, True)
+        if isinstance(error, _JsAggregateError):
+            side.order.append("errors")
+            side.props["errors"] = prop(False, _JS_UNDEFINED, None, None, True, False, True)
+    error.__dict__["cause"] = value
 
 
 def _js_cls_error_accessor(cls, key):

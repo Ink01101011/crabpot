@@ -299,30 +299,30 @@ def _js_function_return_this(_source):
     return anonymous
 
 
-def _js_make_error(message=_JS_UNDEFINED):
-    """`Error(message)` and `new Error(message)`: the message is ToString of the argument, none
-    when it is `undefined`."""
-    return _JsError(message)
+def _js_make_error(*args):
+    """`Error(message, options)`, and with `new`: the message is ToString of the argument, none
+    when it is `undefined`; an options object's `cause` is an own property."""
+    return _JsError(*args)
 
 
-def _js_make_type_error(message=_JS_UNDEFINED):
+def _js_make_type_error(*args):
     """`TypeError(message)` and `new TypeError(message)`, as `_js_make_error`."""
-    return _JsTypeError(message)
+    return _JsTypeError(*args)
 
 
-def _js_make_range_error(message=_JS_UNDEFINED):
+def _js_make_range_error(*args):
     """`RangeError(message)` and `new RangeError(message)`, as `_js_make_error`."""
-    return _JsRangeError(message)
+    return _JsRangeError(*args)
 
 
-def _js_make_syntax_error(message=_JS_UNDEFINED):
+def _js_make_syntax_error(*args):
     """`SyntaxError(message)` and `new SyntaxError(message)`, as `_js_make_error`."""
-    return _JsSyntaxError(message)
+    return _JsSyntaxError(*args)
 
 
-def _js_make_eval_error(message=_JS_UNDEFINED):
+def _js_make_eval_error(*args):
     """`EvalError(message)` and `new EvalError(message)`, as `_js_make_error`."""
-    return _JsEvalError(message)
+    return _JsEvalError(*args)
 
 
 class _JsTdzMark:
@@ -394,6 +394,6 @@ def _js_esm_scope(error):
     error.args = (message,)
 
 
-def _js_make_uri_error(message=_JS_UNDEFINED):
+def _js_make_uri_error(*args):
     """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
-    return _JsUriError(message)
+    return _JsUriError(*args)
