@@ -174,7 +174,10 @@ the top-level one-line import lines are the same multiset on both sides (and the
 its import in the imports' order), the output's imports are put back in the reference's order in the slots they occupy, and
 the rest is classified as before; an import whose text changed, an added or dropped import or a moved non-import line still
 fails. A file that is identical once its import order is undone is listed as `order_only_files`; it is the only change a file
-identical in the baseline may make. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
+identical in the baseline may make. `weak-claim` (J105-LM8c, `weak_claim.py`) also comes before the per-line rule: where the
+output reads a value through a general helper because its receiver is not proven a builtin's, the reference's text is put
+back, for a fixed list of pairs, at the same receiver, name and arguments, never from careful to plain. A name of the compiler
+that an output binds nowhere is an unexplained line. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
 are rewritten to one form on both sides of a hunk; a line is explained when it then pairs with a line of the other side, or
 when a `line` rule names it as a pure addition or deletion (an emitted guard, a regex definition). Any other changed line is
 UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. `member_bantamkit.py
