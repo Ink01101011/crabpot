@@ -2723,19 +2723,18 @@ counts them: `<GATE:g3>`.
 | C01 CommonJS | `require(expr)` in a CommonJS module, a `require` inside a function, `with` and other sloppy-only syntax | the module set must be known at compile time; `with` makes names unknown until run time |
 | C02 ESM forms | `import(expr)`; an import with no compiled module and no adapter; an `export * as` of a module not in the call | the module or name cannot be resolved at compile time |
 | C03 module state | a module-level read before its declaration whose Python name is a builtin (`map`) | Python would find its builtin where Node throws a `ReferenceError` |
-| C04 other class syntax | a `namespace` that holds code | a TypeScript-only construct that emits code is not lowered |
+| C04 other class syntax | an `enum`; a `namespace` that holds code | a TypeScript-only construct that emits code is not lowered |
 | C06 / C06b function objects and prototypes | `extends` of a built-in other than `Error` (`extends Array`); a few function expression and `instanceof` forms the compiler cannot place | a built-in's exotic instances are not modelled |
 | C07 operators | a hole in an array literal beside a spread element (`[...xs, , 2]`) | that literal is not built as a holey array |
+| C07 operators | a tagged template (`String.raw`) | the array of strings a tag gets is not modelled |
 | C08 functions as values | a call of a computed callee (`(a || b)[k]()`) | the callee and its `this` are not known at the site |
 | C09 block scoping | the name collisions and redeclarations listed under *C14 lines given a class* | Python has one local per name per function |
+| C10 control flow | a `yield` read as a value, a `return v` in a generator | the generator is a Python iterator: `next(v)` and the returned value have no place in it |
 | C11 async | the package-mode forms listed under *Async functions* | Node's order cannot be kept there |
 | C12a binary data | typed arrays the dictionary does not model, read as values (`Float32Array`, `Int8Array`, ...) | no row yet |
 | C12b reflection | `Object`, `Function`, `Proxy`, `WeakMap`, `WeakRef`, `WeakSet` read as values in some positions | the built-in has no value form in that position |
 | C12c other built-ins | `Math.log`, `Intl`, `BigInt64Array`, `SharedArrayBuffer`; `Array`, `String`, `Math`, `JSON` and others read as values in some positions | no row yet; V8's `Math.log` last bit is not the same function on every platform |
 | C13 cascade | `Atomics`, `FinalizationRegistry`, `Float16Array`, `HTMLElement`, `File`, `window` | a name no row or import binds |
-
-Also refused, without a corpus line and without a class in `classify.py`: `enum`, a `namespace` that holds code, tagged
-templates, and a `yield` used as a value.
 
 Rows that the last compiler units still change: `<GATE:ev2_sz2_entries>`.
 
@@ -2870,6 +2869,9 @@ on any C14 line.
 | `array destructuring rest that is a pattern`, `nested object pattern with no property`, `nested or defaulted destructuring` (J105-SC1; no corpus line) | C09 | a rest pattern form that is neither an array nor an object pattern (J105-SCX, SCR m1, lowers `[a, ...[b]]`); `{ a: {} }` under a source whose text is unknown (V8 words its TypeError with the enclosing pattern's source); an array-element form left unmodelled |
 | `assignment to `x` in another clause of the switch that declares it` (J105-SCX, SCR M3; no corpus line) | C09 | a write from one `case` to a declaration made directly in another `case` of the same `switch`: the clause that declares it may not have run (TDZ). J105-SCX (SCR M4): a write before its shadowing declaration is no longer refused (Node's ReferenceError) |
 | `assignment to a catch binding from a nested function` (J105-SCX, SCR m4; no corpus line) | C09 | a function made in a catch block assigns the catch binding: the local holding what was caught is not the function's to rebind |
+| `enum: ...`, `declaration: namespace ...` (J105-G1K; no corpus line) | C04 | TypeScript-only declarations that emit code |
+| `tagged template: ...` (J105-G1K; no corpus line) | C07 | a call with the array of the strings, the same one each time, which is not modelled |
+| `yield: ...`, `return with a value in a generator function` (J105-G1K; no corpus line) | C10 | a `yield` read as a value, a `return v` in a generator: the generator is a Python iterator, which hands neither value over |
 | `default that is not the last, separate switch case` | C10 | switch fall-through order (job CF). J105-CF1 lowers it (*Statements*): no line remains |
 | `generator method` | C04 | an async generator method (`async *m()`): an async iterator (job AS); plain generator methods compile (J105-SY1) |
 | `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS). J105-MS1 reads it through the module object; the line remains only for a renamed re-export of one |
