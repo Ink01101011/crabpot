@@ -1393,6 +1393,9 @@ pub struct Lowerer<'s> {
     /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
     /// it may hold an update expression whose value is used (`update_expr`).
     stmt_spans: Vec<(Span, bool)>,
+    /// J105-GF5: where the statement starts before which `pre` is written: a `def` made in it binds its defaults
+    /// there, before anything the statement does (`loop_binds`).
+    pre_from: u32,
     /// ADLC B3 (#27): lowering a module-level initializer (`module_init_expr`).
     module_init: bool,
     /// J105-OC1: the callback slot of the call being lowered belongs to a name some class declares too, whose own
@@ -1798,6 +1801,7 @@ impl<'s> Lowerer<'s> {
         let start = out.len();
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let saved_from = std::mem::replace(&mut self.pre_from, s.span().start);
         // ADLC B3 (#27): a statement lowered once, its expressions in JS order (no loop header).
         let updates = matches!(
             s,
@@ -1905,6 +1909,7 @@ impl<'s> Lowerer<'s> {
         }
         self.stmt_spans.pop();
         self.cur_indent = saved_indent;
+        self.pre_from = saved_from;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
         if !pre.is_empty() {
             out.splice(start..start, pre);
