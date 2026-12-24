@@ -708,7 +708,7 @@ def main(argv=None):
         parts.append(f"G1 {snap['g1']}/16; G2 as-is {snap['corpus']['as_is']['refusal_lines']}, rename {snap['corpus']['rename']['refusal_lines']}; "
                      f"G3 C14 {snap['corpus']['as_is']['c14']}/{snap['corpus']['rename']['c14']}")
     if "differential" in snap:
-        parts.append(f"G4 {snap['differential']['silent_mismatches']}; G5 {snap['g5']['state']}")
+        parts.append(f"G4 {snap['differential']['silent_mismatches']}; G5 {snap['g5']['state']} ({snap['g5']['eval_matched']}/{snap['g5']['eval_cases']})")
     print("; ".join(parts))
     if "dictionary" in now:
         print(f"dictionary: {now['dictionary']['rows']} rows, {now['dictionary']['failed']} failed")

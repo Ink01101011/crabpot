@@ -3216,8 +3216,9 @@ def _js_ob_get_prototype_of(value):
     if type(value) is _JsSymbol:
         return _js_module_getattr("_js_cls_symbol_proto")()  # J105-G1C row 2: `Symbol.prototype`
     if not isinstance(value, type) and _js_typeof(value) == "function":
-        # J105-RF2 (5.5): every function's prototype is `Function.prototype`.
-        return _JS_FUNCTION_PROTOTYPE
+        # J105-RF2 (5.5), J105-EV: `Function.prototype`, or its kind's
+        kind = _js_helper("_js_code_ctor")(value)._js_label
+        return _JS_FUNCTION_PROTOTYPE if kind == "Function" else _js_builtin_prototype(kind)
     # J105-FM4: a builtin's values share its prototype stand-in with `<Builtin>.prototype`.
     kind = _js_builtin_kind(value) or (
         "Boolean"
@@ -3268,9 +3269,9 @@ def _js_ob_constructor_of(value):
     if kind is not None and kind in _JS_BUILTIN_TABLE:
         return _JS_BUILTIN_VALUES[kind]
     if _js_typeof(value) == "function":
-        # any function's (a class's too)
-        # constructor is the `Function` builtin value.
-        return _JS_BUILTIN_VALUES["Function"]
+        return _js_helper("_js_code_ctor")(value)
+    if isinstance(value, _JsPrototype):
+        return _js_get(value, "constructor")
     raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
 
 

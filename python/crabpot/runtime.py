@@ -1045,6 +1045,8 @@ def _js_get(obj, key):
         # J105-RF1: a runtime value that answers its own members (`Symbol` read as a value).
         return reader(obj, key)
     if isinstance(key, str) and key in _js_methods_of(obj):
+        if key == "constructor":
+            return _js_constructor_of(obj)
         raise _js_method_value(key)
     if isinstance(key, str):
         # J103-UX (review F4): a property JS answers on a function (`name`, `length`) or a regular
@@ -5387,9 +5389,8 @@ _JS_BUILTIN_TABLE: _Final = {
     "Math.round": ("round", 1, "_js_round", 1, 1, None, None),
     "Math.sign": ("sign", 1, "_js_sign", 1, 1, None, None),
     "Math.pow": ("pow", 2, "_js_math_pow", 2, 2, None, None),
-    # J105-FMX (gate: dequal): what a function's `constructor` answers; calling or constructing it
-    # (code from a string) stays outside the subset.
-    "Function": ("Function", 1, "", 0, 0, None, None),
+    # J105-FMX, J105-EV: what a function's `constructor` answers
+    "Function": ("Function", 1, "_js_code_fn", 0, _JS_INF, "_js_code_fn", None),
 }
 
 
@@ -6044,6 +6045,8 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
     "self": None,
     # J105-G1X (from J105-G1B): the builtins a package reads off the global object (lodash-es
     # `root.Symbol`, `global.Object === Object`): the very values the global names read as.
+    "Function": "_JS_CODE_FUNCTION",
+    "eval": "_JS_CODE_EVAL",
     "Object": "_JS_V_OBJECT",
     "Symbol": "_JS_OB_SYMBOL",
     "Map": "_JS_V_MAP",
@@ -8512,8 +8515,8 @@ def _js_constructor_name(value):
     if type(value).__name__ == "_JsBinBuffer":
         return "Buffer"
     if _js_typeof(value) == "function":
-        # J105-FMX: a function's constructor is `Function`.
-        return "Function"
+        # J105-FMX, J105-EV
+        return _js_helper("_js_code_ctor")(value)._js_label
     raise TypeError(f"crabpot: the constructor of {type(value).__name__} is outside the subset")
 
 
@@ -10199,6 +10202,7 @@ _JS_SUBMODULES: _Final = {
     ),
     "_rare": (
         "_JS_BASE64_",
+        "_JS_CODE_",
         "_JS_COLLECTION_",
         "_JsInvalidCharacterError",
         "_js_arguments_at",
@@ -10208,6 +10212,8 @@ _JS_SUBMODULES: _Final = {
         "_js_callback",
         "_js_clamp_index",
         "_js_clz32",
+        "_js_code_ctor",
+        "_js_code_fn",
         "_js_concat_",
         "_js_fdiv",
         "_js_fn_apply",

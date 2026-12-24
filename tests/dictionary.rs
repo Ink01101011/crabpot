@@ -241,7 +241,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             }
         }
         // J105-VR2: only the position-guarded global rows (the eval class, the Error constructors) and the
-        // `spread = false` console rows are guarded, and `global.eval.value` was the one core refuse row.
+        // `spread = false` console rows are guarded.
         // J105-VRX (m1): every other guarded row is guarded by `spread = false` alone, so a spread argument
         // is refused as a builtin call (C12) and not as `spread argument` (C14).
         // J105-RF1: a static member read as a value (`Symbol.iterator`, the 15 well-known symbols) is guarded
@@ -273,8 +273,7 @@ fn every_row_has_the_keys_the_spec_requires() {
             // J105-LM2 (M15): and `new Float64Array` outside a const.
             // J105-LM1: and the legacy accessors of `Object.prototype` read as values.
             assert!(
-                id == "global.eval.value"
-                    || id == "global.Float64Array.new"
+                id == "global.Float64Array.new"
                     || id == "global.Float64Array.new.none"
                     || id == "global.Float64Array.new.many"
                     || LM_STATICS.contains(&id.as_str())
