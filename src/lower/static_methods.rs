@@ -243,6 +243,16 @@ impl Lowerer<'_> {
         }
     }
 
+    /// J105-OC10: the nearest class above `key` that has a static member `name` has a field or an accessor of it.
+    pub(super) fn base_static_value(&self, key: &str, name: &str) -> bool {
+        self.ctx
+            .chain(key)
+            .iter()
+            .skip(1)
+            .find_map(|k| self.ctx.class_infos.get(k)?.statics.get(name))
+            == Some(&false)
+    }
+
     /// `C.name(...)` of the class named `class` here.
     pub(super) fn static_callee(&self, class: &str, name: &str) -> StaticCallee {
         // The function-local class being lowered, by its own name.

@@ -236,3 +236,27 @@ fn only_an_object_with_its_own_method_is_made_a_callback() {
     let text = "if type(v) is not list and isinstance(v, dict) else any(_js_strict_eq(x, k) for x in _js_bounded(_js_array(\"some\", v))))";
     assert!(code.contains(text), "{code}");
 }
+
+/// J105-OC10: `super.m()` in a static method runs the nearest class's static field or getter of the name, in both
+/// layouts and across modules, not the static method of a class above it.
+#[test]
+fn a_static_field_hides_a_static_method_from_super() {
+    for name in ["static_field_super", "static_field_super_two"] {
+        let (main, lib) = (
+            fixture(&format!("{name}.ts")),
+            fixture("static_field_super_two_lib.ts"),
+        );
+        let mut sources = vec![("src/main.ts", main.as_str())];
+        if name.ends_with("_two") {
+            sources.push(("src/static_field_super_two_lib.ts", lib.as_str()));
+        }
+        for (layout, run) in [
+            ("single", b3_support::try_run_single as fn(&_, &_, &_) -> _),
+            ("split", b3_support::try_run_split),
+        ] {
+            let answer = run(&format!("oc10_{name}_{layout}"), &sources, "main").unwrap();
+            let node = fixture(&format!("{name}.node.txt"));
+            assert_eq!(answer.trim(), node.trim(), "{name} {layout}");
+        }
+    }
+}
