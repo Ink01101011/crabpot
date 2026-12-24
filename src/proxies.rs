@@ -10,7 +10,7 @@ pub(crate) fn made(sources: &[(&str, &str)], host: &Host) -> bool {
     let named = |text: &str| text.contains("Proxy") || text.contains("_js_px");
     sources
         .iter()
-        .any(|(_, text)| text.contains("Proxy") || escaped(text))
+        .any(|(_, text)| text.contains("Proxy") || escaped(text, "Proxy"))
         || host.adapter_source.as_deref().is_some_and(named)
         || host.dictionary.as_ref().is_some_and(|layer| {
             let rows = &layer.dictionary.meanings;
@@ -19,8 +19,8 @@ pub(crate) fn made(sources: &[(&str, &str)], host: &Host) -> bool {
         })
 }
 
-/// A letter of the name written as an escape (`Pr\u006fxy`).
-fn escaped(text: &str) -> bool {
+/// A letter of `name` written as an escape (`Pr\u006fxy`).
+pub(crate) fn escaped(text: &str, name: &str) -> bool {
     text.match_indices("\\u").any(|(at, _)| {
         let rest = &text[at + 2..];
         let hex = match rest.strip_prefix('{') {
@@ -29,7 +29,7 @@ fn escaped(text: &str) -> bool {
         };
         hex.and_then(|h| u32::from_str_radix(h, 16).ok())
             .and_then(char::from_u32)
-            .is_some_and(|c| "Proxy".contains(c))
+            .is_some_and(|c| name.contains(c))
     })
 }
 

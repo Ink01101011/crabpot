@@ -194,6 +194,50 @@ impl<'s> Lowerer<'s> {
     /// passes after the element. A parameter may be an array pattern of names (J86), read through
     /// the iterator as a declaration's pattern is.
     pub(super) fn callback(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
+        // J105-OC1: a concise body may hold what only a `def` can (`(x) => (t += x)`: Python's `:=` binds a
+        // lambda's own scope). The lambda is tried first, so an arrow it can hold is written as before; the arrow
+        // is lowered again as a `def` where the lambda stopped at one of those (`wants_def`).
+        // So is one that holds a function only a `def` can be, which would stand outside the lambda.
+        if a.r#async || a.body.as_expression().is_none() || !self.def_may_stand() {
+            return self.callback_lambda(a);
+        }
+        let marks = (
+            self.refusals.len(),
+            self.pre.len(),
+            self.fn_sources.len(),
+            self.rows.selected.len(),
+            self.rows.warnings.len(),
+        );
+        let (sync, reduce) = (self.sync_slot, self.reduce_cb);
+        let outer = std::mem::replace(&mut self.wants_def, false);
+        let value = self.callback_lambda(a);
+        let wants_def = std::mem::replace(&mut self.wants_def, outer);
+        if !wants_def || self.refusals.len() == marks.0 {
+            return value;
+        }
+        self.refusals.truncate(marks.0);
+        self.pre.truncate(marks.1);
+        self.fn_sources.truncate(marks.2);
+        self.rows.selected.truncate(marks.3);
+        self.rows.warnings.truncate(marks.4);
+        (self.sync_slot, self.reduce_cb) = (sync, reduce);
+        self.hoisted_arrow(a)
+    }
+
+    /// J105-OC1: a `def` may stand before the statement for a function value written here: not in a lambda (an
+    /// optional chain's own, which binds no name of the program, is none), nor in a class body's Python.
+    fn def_may_stand(&self) -> bool {
+        self.in_callback <= self.chain_lambdas && (!self.scopes.is_empty() || self.module_init)
+    }
+
+    /// `def_may_stand` for a value only a `def` can be: `false` in a callback's lambda has the callback itself made
+    /// a `def` (`wants_def`).
+    pub(super) fn def_stands(&mut self) -> bool {
+        self.wants_def |= self.in_callback > self.chain_lambdas;
+        self.def_may_stand()
+    }
+
+    fn callback_lambda(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
         if a.r#async {
             // J103-UM2: a kept function's async arrow handed to a combinator's `.map` or as a
             // promise handler.
@@ -218,7 +262,7 @@ impl<'s> Lowerer<'s> {
         let body = match &a.body {
             // J88-2: a block body is a loose nested `def` before the statement (`hoisted_arrow`).
             ArrowFunctionBody::FunctionBody(b) => {
-                if self.in_callback > 0 || self.scopes.is_empty() {
+                if !self.def_stands() {
                     return self.refuse(b.span, "block-bodied arrow function in a callback");
                 }
                 return self.hoisted_arrow(a);
@@ -313,6 +357,7 @@ impl<'s> Lowerer<'s> {
         let element = self.sort_elem.take().unwrap_or_default();
         self.open_lambda(a.span.start);
         self.push_scope(scope, a.span.start);
+        self.note_field_binds(&a.params, a.span, body.span());
         if let Some((name, _)) = &rest {
             self.bind_decl(
                 name,
@@ -455,6 +500,7 @@ impl<'s> Lowerer<'s> {
                 a.params.items[0].pattern,
                 BindingPattern::BindingIdentifier(_)
             )
+            && !assigns_a_name(body)
             && !text.contains("=>")
             && !text.contains("function")
             && !text.contains("class")
@@ -481,6 +527,7 @@ impl<'s> Lowerer<'s> {
         let mut scope = HashSet::new();
         scope.insert(id.name.to_string());
         self.push_scope(scope, a.span.start);
+        self.note_field_binds(&a.params, a.span, body.span());
         if genexp {
             self.genexp_scopes.push(self.scopes.len() - 1);
         }
@@ -1778,4 +1825,42 @@ pub(super) fn takes_this_arg(method: &str) -> bool {
 /// prototype of the subset has.
 pub(super) fn is_legacy_html_method(name: &str) -> bool {
     dictionary::active().is_listed(dictionary::NamesKind::LegacyHtml, name)
+}
+
+/// J105-OC1: a concise body that assigns a name (`(x) => (t += x)`, `() => n++`), or names by a pattern, itself or
+/// in an operand. A form not listed here is no error: the assignment in it stays refused.
+fn assigns_a_name(body: &Expression<'_>) -> bool {
+    match strip(body) {
+        Expression::AssignmentExpression(a) => {
+            matches!(
+                &a.left,
+                AssignmentTarget::AssignmentTargetIdentifier(_)
+                    | AssignmentTarget::ArrayAssignmentTarget(_)
+                    | AssignmentTarget::ObjectAssignmentTarget(_)
+            ) || assigns_a_name(&a.right)
+        }
+        Expression::UpdateExpression(u) => matches!(
+            &u.argument,
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(_)
+        ),
+        Expression::LogicalExpression(l) => assigns_a_name(&l.left) || assigns_a_name(&l.right),
+        Expression::BinaryExpression(b) => assigns_a_name(&b.left) || assigns_a_name(&b.right),
+        Expression::ConditionalExpression(c) => [&c.test, &c.consequent, &c.alternate]
+            .into_iter()
+            .any(assigns_a_name),
+        Expression::SequenceExpression(s) => s.expressions.iter().any(assigns_a_name),
+        Expression::UnaryExpression(u) => assigns_a_name(&u.argument),
+        Expression::TemplateLiteral(t) => t.expressions.iter().any(assigns_a_name),
+        Expression::ArrayExpression(a) => a
+            .elements
+            .iter()
+            .filter_map(|e| e.as_expression())
+            .any(assigns_a_name),
+        Expression::CallExpression(c) => c
+            .arguments
+            .iter()
+            .filter_map(Argument::as_expression)
+            .any(assigns_a_name),
+        _ => false,
+    }
 }

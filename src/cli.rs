@@ -10,6 +10,9 @@
 //! `crabpot --emit-runtime <runtime.py> [--runtime-module M]` (and its submodules beside it, J105-HP3;
 //! an absolute `M` is how they import the core, J105-HPX) / `crabpot --emit-adapters <adapters.py> [--runtime-module M]`
 //!
+//! With `--out-dir` and no `--runtime-module`, modules that import each other share one runtime, written into `<dir>`
+//! as `_crabpot_runtime.py` and its submodules (J105-GF1); any other module holds its own.
+//!
 //! `--config` names the host file (`host.rs`): the adapter rows, the adapter module, the names the
 //! headers print. Without it the host is empty and `--emit-adapters` has nothing to write.
 //!
@@ -20,6 +23,9 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+/// J105-GF1: the shared runtime's core in `--out-dir` (`shared_runtime`), the name `--runtime-module` examples use.
+const SHARED_RUNTIME: &str = "_crabpot_runtime";
 
 pub const USAGE: &str = "usage: crabpot --version\n       crabpot <input.ts> -o <output.py> [--runtime-module MODULE] [--config FILE]\n       crabpot <input.ts>... --out-dir <dir> [--runtime-module MODULE] [--adapter-module MODULE] [--package-root DIR] [--package NAME[/SUB]=DIR]... [--config FILE]\n       crabpot --emit-runtime <runtime.py> [--runtime-module MODULE] [--config FILE]\n       crabpot --emit-adapters <adapters.py> [--runtime-module MODULE] --config FILE";
 
@@ -234,8 +240,18 @@ pub fn run(args: Vec<String>) -> ExitCode {
         .iter()
         .map(|(path, source)| (path.as_str(), source.as_str()))
         .collect();
+    if out_dir.is_some() {
+        options.shared_runtime = Some(format!(".{SHARED_RUNTIME}"));
+    }
     match crate::compile_modules(&pairs, &options) {
         Ok(modules) => {
+            if let Some(dir) = &out_dir
+                && modules.iter().any(|m| m.shares_runtime)
+                && let Err(err) = shared_runtime(Path::new(dir), &modules, &options.host)
+            {
+                eprintln!("crabpot: {err}");
+                return ExitCode::from(2);
+            }
             // J105-GE1: a dictionary row's `warn`, one line per translated site (exit unchanged).
             for line in modules.iter().flat_map(|m| &m.warnings) {
                 eprintln!("{line}");
@@ -290,6 +306,56 @@ pub fn run(args: Vec<String>) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// J105-GF1 (owner ruling 2026-12-24): writes the runtime the modules that import each other share into `dir`, as
+/// `--emit-runtime <dir>/_crabpot_runtime.py` does. Nothing is written when an output of the run, or a file
+/// crabpot did not write, holds one of its names.
+fn shared_runtime(
+    dir: &Path,
+    modules: &[crate::Compiled],
+    host: &crate::Host,
+) -> Result<(), String> {
+    let why = "the runtime that the modules of this run share";
+    if dir.exists() && !dir.is_dir() {
+        return Err(format!("--out-dir {} is not a folder", dir.display()));
+    }
+    let files = crate::runtime_files(SHARED_RUNTIME, None, host);
+    for (name, _) in &files {
+        let stem = name.trim_end_matches(".py");
+        // A file `x.py`, or anything below a folder `x`, which Python finds first. Some file systems fold case.
+        if let Some(module) = modules.iter().find(|m| {
+            let top = m.file.split('/').next().unwrap_or_default();
+            top.trim_end_matches(".py").eq_ignore_ascii_case(stem)
+        }) {
+            return Err(format!(
+                "{} compiles to {}, but {why} has the file {name}: rename the source, or name a runtime with --runtime-module",
+                module.path, module.file
+            ));
+        }
+        let path = dir.join(name);
+        let foreign = match std::fs::read(&path) {
+            Ok(text) => (!text.starts_with(b"# crabpot runtime ")).then(|| path.clone()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+            Err(err) => return Err(format!("cannot read {}: {err}", path.display())),
+        };
+        let folder = Some(dir.join(stem)).filter(|d| d.join("__init__.py").exists());
+        if let Some(found) = foreign.or(folder) {
+            return Err(format!(
+                "{} is not a file crabpot wrote, but {why} needs its name: move it, or name a runtime with --runtime-module",
+                found.display()
+            ));
+        }
+    }
+    // After every check: a run that stops leaves no folder behind.
+    std::fs::create_dir_all(dir)
+        .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
+    for (name, text) in files {
+        let path = dir.join(name);
+        std::fs::write(&path, text)
+            .map_err(|err| format!("cannot write {}: {err}", path.display()))?;
+    }
+    Ok(())
 }
 
 /// ADLC B3 (#27): the `--package` arguments: the packages (`NAME=DIR`), each with the export map

@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// What a non-arrow function hides of the `this` around it (`enter_this_fn`): the class context, whether
+/// `super()` is still to run, and a static initializer's `this` and `super`.
+type SavedThis = (
+    Option<ClassCtx>,
+    bool,
+    Option<(String, BTreeSet<String>)>,
+    Option<String>,
+);
+
 impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- functions
 
@@ -893,7 +902,7 @@ impl<'s> Lowerer<'s> {
                         BindingPattern::ObjectPattern(o) => {
                             self.object_pattern_decl(
                                 o,
-                                PatternSource::Param(&temp, false),
+                                PatternSource::Param(&temp, p.initializer.is_some()),
                                 p.span,
                                 indent,
                                 out,
@@ -1356,18 +1365,26 @@ impl<'s> Lowerer<'s> {
 
     /// J105-FM3: the body of a non-arrow function begins: its `this` is its own, whatever class
     /// encloses it. Answers what `leave_this_fn` restores.
-    fn enter_this_fn(&mut self) -> (Option<ClassCtx>, bool) {
+    fn enter_this_fn(&mut self) -> SavedThis {
         self.this_frames.push(Some(false));
         self.new_target_frames.push((self.this_frames.len(), false));
         (
             self.class_ctx.take(),
             std::mem::replace(&mut self.before_super, false),
+            // J105-OC1: nor is it the class whose static initializer the function stands in.
+            self.static_this.take(),
+            self.static_super.take(),
         )
     }
 
     /// J105-FM3: the body of a non-arrow function ends: whether it read its own `this`.
-    fn leave_this_fn(&mut self, saved: (Option<ClassCtx>, bool)) -> bool {
-        (self.class_ctx, self.before_super) = saved;
+    fn leave_this_fn(&mut self, saved: SavedThis) -> bool {
+        (
+            self.class_ctx,
+            self.before_super,
+            self.static_this,
+            self.static_super,
+        ) = saved;
         self.new_target_read = self.new_target_frames.pop().is_some_and(|(_, read)| read);
         self.this_frames.pop().flatten().unwrap_or(false)
     }
@@ -1414,7 +1431,7 @@ impl<'s> Lowerer<'s> {
         }
         // ADLC B3 (#27): a module-level initializer's arrow is a module-level `def` emitted before
         // the binding (`module_init`).
-        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
+        if !self.def_stands() {
             return self.refuse(a.span, "arrow function outside a callback argument");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -1484,7 +1501,7 @@ impl<'s> Lowerer<'s> {
     /// `arguments` or `new.target` is, as a value, the nested `def` an arrow used as a value is
     /// (`hoisted_arrow`): every parameter defaults to `undefined` and extra arguments are taken by
     /// `*_js_extra`. A named one's name is bound inside it to the function itself (`self_name`).
-    /// One that reads `this` is FM3's, an async or generator one stays refused.
+    /// One that reads `this` is FM3's; a `function*` answers its generator object (`gen_wrap`).
     pub(super) fn function_value(&mut self, f: &Function<'_>) -> Py {
         let Some(body) = f.body.as_ref() else {
             return self.refuse(f.span, "function expression");
@@ -1492,7 +1509,7 @@ impl<'s> Lowerer<'s> {
         // J105-FM3: a TypeScript `this` parameter is a type only.
         // J105-ASX: in package mode an `async function` or `async function*` expression is an
         // async function value (`pm_async_wrap`) or an async generator function value.
-        if (f.r#async && !self.ctx.promise_model) || (f.generator && !f.r#async) {
+        if f.r#async && !self.ctx.promise_model {
             return self.refuse(f.span, "function expression");
         }
         let text = self.code_text(f.span);
@@ -1503,7 +1520,7 @@ impl<'s> Lowerer<'s> {
         {
             return self.refuse(f.span, "function expression");
         }
-        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
+        if !self.def_stands() {
             return self.refuse(f.span, "function expression");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -1548,11 +1565,12 @@ impl<'s> Lowerer<'s> {
         self.next_this_fn = true;
         self.next_pm_async = f.r#async;
         self.next_pm_agen = f.r#async && f.generator;
-        self.next_ctor = Some(
+        self.next_gen = f.generator && !f.r#async;
+        self.next_ctor = (!self.next_gen).then(|| {
             f.id.as_ref()
                 .map(|id| id.name.to_string())
-                .unwrap_or_default(),
-        );
+                .unwrap_or_default()
+        });
         let returns = self.nested_def_closure(&name, &closure, indent, &mut lines, true);
         if named {
             self.self_names.pop();
@@ -1570,7 +1588,7 @@ impl<'s> Lowerer<'s> {
     /// ADLC B3 (#27), R2.7: an object-literal method shorthand (checked by `object`) as the nested
     /// `def` an arrow used as a value is.
     pub(super) fn hoisted_method(&mut self, f: &Function<'_>) -> Py {
-        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+        if !self.def_stands() {
             return self.refuse(
                 f.span,
                 "object method inside a callback or outside a function",
@@ -1675,7 +1693,7 @@ impl<'s> Lowerer<'s> {
         let this_fn = std::mem::take(&mut self.next_this_fn);
         let pm = std::mem::take(&mut self.next_pm_async);
         let agen = std::mem::take(&mut self.next_pm_agen);
-        let pm_handler = std::mem::take(&mut self.next_pm_handler);
+        let gen_fn = std::mem::take(&mut self.next_gen);
         let ctor = self.next_ctor.take();
         let saved_arguments = self.arguments_fn;
         let saved_argval = self.arguments_value;
@@ -1747,7 +1765,17 @@ impl<'s> Lowerer<'s> {
             (self.collect_outer, self.collect_fn) = saved;
         }
         self.push_scope(locals, a.span.start);
+        let body = match &a.body {
+            ClosureBody::Block(b) => b.span,
+            ClosureBody::Expr(e) => e.span(),
+        };
+        self.note_field_binds(a.params, a.span, body);
         let saved_this = this_fn.then(|| self.enter_this_fn());
+        // J105-OC1: the lambdas around the `def` are not around its body.
+        let saved_lambdas = (
+            std::mem::take(&mut self.in_callback),
+            std::mem::take(&mut self.chain_lambdas),
+        );
         self.def_frames.push(DefFrame {
             scope: self.scopes.len() - 1,
             catches: self.catch_params.len(),
@@ -1770,10 +1798,6 @@ impl<'s> Lowerer<'s> {
         if pm {
             self.pm_used = true;
         }
-        let saved_pm_throw = std::mem::replace(
-            &mut self.pm_throw_depth,
-            pm_handler.then_some(self.rets.len()),
-        );
         // J103-UM2: an async arrow's body is a kept body that runs work at once, with its own
         // promise locals.
         let saved_async = (self.async_fn, self.async_concurrent);
@@ -1786,11 +1810,14 @@ impl<'s> Lowerer<'s> {
         self.defs.push((self.scopes.len() - 1, BTreeSet::new()));
         self.def_globals.push(BTreeSet::new());
         let saved_breaks = std::mem::take(&mut self.breaks);
-        let saved_generator = std::mem::replace(&mut self.in_generator, false);
+        let saved_generator = std::mem::replace(&mut self.in_generator, gen_fn);
+        let saved_yields = std::mem::replace(&mut self.yields, 0);
+        let saved_try = std::mem::replace(&mut self.try_depth, 0);
         let mut body_out = Vec::new();
         self.rest_param_line(a.params, indent + 1, &mut body_out);
         self.param_defaults(a.params, &names, indent + 1, &mut body_out);
         self.hoist_params(a.params, indent + 1, &mut body_out);
+        let mut prologue = body_out.len();
         match &a.body {
             ClosureBody::Block(body) => {
                 self.block(&body.statements, indent + 1, &mut body_out);
@@ -1822,13 +1849,20 @@ impl<'s> Lowerer<'s> {
         let pm_yields = std::mem::replace(&mut self.pm_yields, saved_pm_yields);
         self.pm_async = saved_pm;
         self.pm_agen = saved_agen;
-        self.pm_throw_depth = saved_pm_throw;
         if agen && pm_yields == 0 {
             body_out.push(format!(
                 "{}yield  # an async function* is a generator",
                 pad(indent + 1)
             ));
         }
+        if gen_fn && self.yields == 0 {
+            body_out.push(format!(
+                "{}yield  # a function* is a generator",
+                pad(indent + 1)
+            ));
+        }
+        self.yields = saved_yields;
+        self.try_depth = saved_try;
         self.unconsumed = saved_unconsumed;
         (self.async_fn, self.async_concurrent) = saved_async;
         // J103-U3: the meet of its returns (a body that only throws returns nothing: no fact).
@@ -1838,6 +1872,7 @@ impl<'s> Lowerer<'s> {
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
         let globals = self.def_globals.pop().expect("pushed with defs");
         self.new_target_read = false;
+        (self.in_callback, self.chain_lambdas) = saved_lambdas;
         let reads_this = saved_this.is_some_and(|saved| self.leave_this_fn(saved));
         let reads_nt = std::mem::take(&mut self.new_target_read);
         self.rets.pop();
@@ -1881,6 +1916,7 @@ impl<'s> Lowerer<'s> {
                     pad(indent + 1)
                 ));
             }
+            prologue += lines.len();
             body_out.splice(0..0, lines);
             "*_js_args".to_string()
         } else if names.iter().any(|(_, py)| py.starts_with('*')) {
@@ -1921,7 +1957,11 @@ impl<'s> Lowerer<'s> {
             let names: Vec<String> = globals.iter().map(|n| self.globals[n].clone()).collect();
             out.push(format!("{}global {}", pad(indent + 1), names.join(", ")));
         }
+        let body_at = out.len();
         out.extend(body_out);
+        if gen_fn && !gen_wrap(out, def_at, body_at, prologue, name) {
+            self.refuse(a.span, "function expression");
+        }
         if pm {
             self.pm_check_lambdas(&out[def_at..], a.span);
             let wrapper = if agen {
@@ -1947,8 +1987,8 @@ impl<'s> Lowerer<'s> {
         {
             out.push(format!("{}_js_ob_ctor_fn({name})", pad(indent)));
         }
-        if pm {
-            // Its call answers a promise, of which nothing is proven.
+        if pm || gen_fn {
+            // Its call answers a promise or a generator object, of which nothing is proven.
             return Some(Fact::default());
         }
         returns.filter(|f| !f.top)

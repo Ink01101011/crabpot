@@ -15,6 +15,7 @@ pub mod lower;
 mod proxies;
 pub mod pyfmt;
 pub mod reflect;
+mod symbols;
 pub mod types;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -266,6 +267,11 @@ pub fn shipped(text: &str, note: &str) -> String {
 pub struct Options {
     /// Import the runtime helpers from this module (e.g. `._crabpot_runtime`) instead of inlining them.
     pub runtime_module: Option<String>,
+    /// J105-GF1 (owner ruling 2026-12-24): with no `runtime_module`, the module that the modules of the call which
+    /// import each other take one runtime from (`Compiled::shares_runtime`; the CLI writes it into `--out-dir`), so
+    /// `undefined`, a class of the runtime and an object's identity are the same in each. `None`: every module
+    /// holds a runtime of its own.
+    pub shared_runtime: Option<String>,
     /// J86: import adapters from this module (default `._crabpot_adapters`).
     pub adapter_module: Option<String>,
     /// #337: what the project being compiled supplies (`host.rs`); empty by default.
@@ -298,6 +304,8 @@ pub type FileExists = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// One compiled module (J86).
 pub struct Compiled {
+    /// J105-GF1: it takes its runtime from `Options::shared_runtime`.
+    pub shares_runtime: bool,
     /// The TypeScript path, as printed.
     pub path: String,
     /// The Python module name (the file's stem): `<py_module>.py`. ADLC B3 (#27): in the package
@@ -426,6 +434,35 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
         dotted.pop();
     }
     Ok(Layout { dotted, init })
+}
+
+/// J105-GF1: the modules of the call (`places`: each by its dotted path below the output directory) that
+/// `from <module> import <names>` binds something of, written in the package `package`: the module itself, or
+/// a module of it that `names` names (`from . import b`). An absolute module is none.
+fn imported_places<'p>(
+    package: &[String],
+    module: &str,
+    names: &BTreeSet<String>,
+    places: &HashMap<Vec<String>, &'p str>,
+) -> Vec<&'p str> {
+    let rest = module.trim_start_matches('.');
+    let up = (module.len() - rest.len()).checked_sub(1);
+    let Some(base) = up.and_then(|up| package.len().checked_sub(up)) else {
+        return Vec::new();
+    };
+    let mut at = package[..base].to_vec();
+    at.extend(
+        rest.split('.')
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+    );
+    let mut found: Vec<&'p str> = places.get(&at).copied().into_iter().collect();
+    for name in names {
+        let mut inner = at.clone();
+        inner.push(name.split(" as ").next().unwrap_or(name).to_string());
+        found.extend(places.get(&inner).copied());
+    }
+    found
 }
 
 /// ADLC B3 (#27): a relative module (`._crabpot_runtime`) as seen from a package `depth` levels
@@ -979,6 +1016,7 @@ pub fn compile_modules(
     }
 
     // What each module exports, before anything is lowered, so imports between them resolve.
+    let proxies = proxies::made(sources, &options.host);
     let mut ctx = lower::ModuleCtx {
         adapter_module: options
             .adapter_module
@@ -988,7 +1026,8 @@ pub fn compile_modules(
         mixed: !options.host.async_kept.is_empty(),
         packages: packages.clone(),
         promise_model: !options.host.host_file,
-        proxies: proxies::made(sources, &options.host),
+        proxies,
+        symbol_methods: symbols::made(&programs, &options.host, proxies),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -1802,6 +1841,40 @@ pub fn compile_modules(
         })
         .map(|((path, _), _)| *path)
         .collect();
+    // J105-GF1: the modules that import a module of the call, or are imported by one.
+    let shared = match (&options.runtime_module, &options.shared_runtime) {
+        (None, Some(module)) => Some(Options {
+            runtime_module: Some(module.clone()),
+            ..options.clone()
+        }),
+        _ => None,
+    };
+    let mut linked: HashSet<String> = HashSet::new();
+    if shared.is_some() {
+        let place = |path: &str, stem: &str| match layouts.get(path) {
+            Some(layout) => (layout.dotted.clone(), layout.package()),
+            None => (vec![stem.to_string()], Vec::new()),
+        };
+        let places: HashMap<Vec<String>, &str> = (sources.iter().zip(&stems))
+            .map(|((path, _), stem)| (place(path, stem).0, *path))
+            .collect();
+        for (((path, _), stem), (lowerer, ..)) in sources.iter().zip(&stems).zip(&settled) {
+            let (_, package) = place(path, stem);
+            let mut targets: HashSet<&str> = HashSet::new();
+            for (module, names) in lowerer.imports.iter().chain(&lowerer.late_imports) {
+                targets.extend(imported_places(&package, module, names, &places));
+            }
+            if let Some(c) = desugared.get(*path).and_then(|d| d.cjs.as_ref()) {
+                let known = |t: &&String| ctx.modules.contains_key(*t);
+                targets.extend(c.targets.iter().filter(known).map(String::as_str));
+            }
+            targets.remove(path);
+            if !targets.is_empty() {
+                linked.insert(path.to_string());
+                linked.extend(targets.into_iter().map(str::to_string));
+            }
+        }
+    }
     let mut out = Vec::new();
     for ((((display_path, source), program), stem), (mut lowerer, body, rounds)) in
         sources.iter().zip(&programs).zip(stems).zip(settled)
@@ -1862,7 +1935,12 @@ pub fn compile_modules(
         let depth = layout.map_or(0, |l| l.package().len());
         let wrap = esm_scope.contains(*display_path);
         let at = profile.now();
-        let mut code = emit(source, display_path, options, depth, &lowerer, body, wrap);
+        let shares_runtime = linked.contains(*display_path);
+        let own = shared
+            .as_ref()
+            .filter(|_| shares_runtime)
+            .unwrap_or(options);
+        let mut code = emit(source, display_path, own, depth, &lowerer, body, wrap);
         // J105-OC2: the ticks of a CommonJS entry run before its promise jobs, those of an ES module after them.
         if uses(&code, "_js_node_defer")
             && display_path.ends_with(".ts")
@@ -1898,6 +1976,7 @@ pub fn compile_modules(
             })
             .unzip();
         out.push(Compiled {
+            shares_runtime,
             path: display_path.to_string(),
             sidecar_file: fnsrc::sidecar_file(&file),
             file,

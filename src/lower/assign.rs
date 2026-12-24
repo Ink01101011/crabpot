@@ -207,6 +207,7 @@ impl<'s> Lowerer<'s> {
             && self.module_lets.contains(name)
             && (!self.def_globals.is_empty() || !self.global_writes.is_empty());
         if !(self.walrus_ok() && (self.is_scoped(name) || module_let)) {
+            self.wants_def |= self.in_callback > 0;
             return self.refuse(a.span, REFUSAL);
         }
         // J103-CX: a binding annotated Promise-callable may be assigned one.
@@ -332,6 +333,7 @@ impl<'s> Lowerer<'s> {
         // elsewhere in the statement too (`i = i++ + ++i`, `a[i++] = i`): Python evaluates the
         // walrus where JS evaluates the update, and every other read in its place, left to right.
         if !self.walrus_ok() {
+            self.wants_def |= self.in_callback > 0;
             return self.refuse(u.span, REFUSAL);
         }
         let target = self.local_target(name, id.span);

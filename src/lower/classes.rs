@@ -1,5 +1,6 @@
 //! classes: declarations, members, private names, statics, the class's `this` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::field_names::{bound_inside, without_strings};
 use super::object_names::Owner;
 use super::*;
 
@@ -1044,6 +1045,12 @@ impl<'s> Lowerer<'s> {
                 // arrow does.
                 let saved_pre = std::mem::take(&mut self.pre);
                 let saved_indent = std::mem::replace(&mut self.cur_indent, 2);
+                let names = ctor_names.iter().chain(params.iter().map(|(js, _)| js));
+                let tokens = match &field.value {
+                    Some(init) => self.field_tokens(init.span(), names),
+                    None => Vec::new(),
+                };
+                let saved_tokens = std::mem::replace(&mut self.field_tokens, tokens);
                 let value = match &field.value {
                     Some(init) => self.expr(init).code,
                     // ES2022 class fields: a declared field is an own property holding undefined.
@@ -1055,11 +1062,18 @@ impl<'s> Lowerer<'s> {
                 // Python's `__init__` scope does: a bare name both declare would read the
                 // constructor's, where JS reads the module's.
                 if let Some(init) = &field.value {
-                    let text = format!("{}\n{value}", pre.join("\n"));
-                    let shadowed = ctor_names
+                    let text = without_strings(&format!("{}\n{value}", pre.join("\n")));
+                    let own: Vec<(&String, String)> = ctor_names
                         .iter()
-                        .chain(params.iter().map(|(_, py)| py))
-                        .find(|name| reads_bare_name(&text, name));
+                        .map(|js| (js, self.local_base(js)))
+                        .chain(params.iter().map(|(js, py)| (js, py.clone())))
+                        .collect();
+                    let shadowed = own
+                        .iter()
+                        .find(|(js, py)| {
+                            reads_bare_name(&text, py) && !bound_inside(&self.field_tokens, js)
+                        })
+                        .map(|(js, _)| js);
                     if let Some(name) = shadowed {
                         let construct = format!(
                             "class field initializer that reads `{name}`, also declared by the constructor"
@@ -1067,6 +1081,7 @@ impl<'s> Lowerer<'s> {
                         self.refuse(init.span(), construct);
                     }
                 }
+                self.field_tokens = saved_tokens;
                 // J105-SY3: the field again, for a `this` a base constructor's object return made:
                 // only a public field whose initializer names no `this` and needs no lines before it.
                 rebound_fields.push((
@@ -1515,10 +1530,15 @@ impl<'s> Lowerer<'s> {
                 StaticInit::Field(p, key) => {
                     let saved_pre = std::mem::take(&mut self.pre);
                     let saved_indent = std::mem::replace(&mut self.cur_indent, 0);
+                    // J105-OC1: a module's class runs it as the module runs an initializer, so a function
+                    // value in it is a module-level `def` written before the field's line.
+                    let at_module = self.module_init || self.scopes.is_empty();
+                    let saved_init = std::mem::replace(&mut self.module_init, at_module);
                     let value = match &p.value {
                         Some(init) => self.expr(init).code,
                         None => "_JS_UNDEFINED".to_string(),
                     };
+                    self.module_init = saved_init;
                     self.cur_indent = saved_indent;
                     let pre = std::mem::replace(&mut self.pre, saved_pre);
                     lines.extend(pre);
@@ -2439,18 +2459,37 @@ impl<'s> Lowerer<'s> {
         self.classes.get(name).cloned()
     }
 
-    /// `throw new X(...)` with X a class or a built-in Error: raised as itself.
+    /// `throw new X(...)` with X a built-in Error or a class whose bases end at the global `Error`: raised as
+    /// itself. Any other class makes no Python exception (J105-GF1); a name `Error` of the program is no proof.
     pub(super) fn is_error_construction(&self, e: &Expression<'_>) -> bool {
-        match strip(e) {
-            Expression::NewExpression(n) => {
-                self.compiled_class(&n.callee).is_some()
-                    || matches!(strip(&n.callee), Expression::Identifier(id)
-                    if self.instanceof_builtin(id).is_some_and(|name| {
-                        (name == "RegExp" || name.ends_with("Error")) && tests_a_class(&name)
-                    }))
-            }
-            _ => false,
+        let Expression::NewExpression(n) = strip(e) else {
+            return false;
+        };
+        let Expression::Identifier(id) = strip(&n.callee) else {
+            return false;
+        };
+        if self.compiled_class(&n.callee).is_none() {
+            return self
+                .instanceof_builtin(id)
+                .is_some_and(|name| name.ends_with("Error") && tests_a_class(&name));
         }
+        let name = id.name.as_str();
+        let Some(key) = self.class_key(name) else {
+            return false;
+        };
+        let last = self.class_chain(&key).pop().unwrap_or(key);
+        // No facts of it: an adapter's class.
+        let Some(info) = self.ctx.class_infos.get(&last) else {
+            return self.error_classes.contains(name);
+        };
+        let global = match last.rsplit_once('#') {
+            Some((module, _)) if module != self.ctx.path => (self.ctx.modules.get(module))
+                .is_none_or(|m| {
+                    !m.names.contains_key("Error") && !m.fn_decls.contains_key("Error")
+                }),
+            _ => self.names_global("Error"),
+        };
+        info.base.as_deref() == Some("Error") && global
     }
 }
 

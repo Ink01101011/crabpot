@@ -52,9 +52,11 @@ fn what_cannot_be_exact_stays_refused() {
         "parameter default that reads a later binding or a body local",
     );
     let later_param = "function f({ a }: { a: number }, b: number = c, c: number = 1): number {\n  return a + b;\n}\nexport function probe(): string {\n  return JSON.stringify(f({ a: 1 }));\n}\n";
-    b3_support::refused(
-        &[("src/r2.ts", later_param)],
-        "parameter default that reads a later binding or a body local",
+    // it compiles now and throws as Node does (its dead zone)
+    let stderr = b3_support::try_run("r2", &[("src/r2.ts", later_param)], "r2").unwrap_err();
+    assert!(
+        stderr.contains("ReferenceError: Cannot access 'c' before initialization"),
+        "{stderr}"
     );
     let outer = "const base = 1;\nfunction f({ a }: { a: number }, b: number = a): number {\n  const x = 2;\n  return a + b + x;\n}\nfunction g([a]: number[], { b = a }: { b?: number } = {}): number {\n  const a2 = b as number;\n  return a2;\n}\nexport function probe(): string {\n  return JSON.stringify([f({ a: 1 }), g([1])]);\n}\n";
     // legal: a default reading an earlier binding compiles and runs

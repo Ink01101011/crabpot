@@ -4,3 +4,5 @@
 {"id": "none", "program": "result = [...'abc'.matchAll(/x/g)].length;"}
 {"id": "empty-matches", "program": "result = [...'ab'.matchAll(/x*/g)].length;"}
 {"id": "non-global-throws", "program": "try { result = [...'abc'.matchAll(/b/)].length; } catch (e) { result = (e as Error).name; }"}
+{"id": "own-symbol", "program": "const o: any = { [Symbol.matchAll]: () => ('mine') }; result = 'a,b'.matchAll(o);", "note": "J105-GF2: a pattern's own Symbol.matchAll answers, whatever it answers"}
+{"id": "own-symbol-used", "program": "const o: any = { [Symbol.matchAll]: () => ('mine') }; const r = 'a,b'.matchAll(o); result = [r + 1, r.length, [...'a,b'.matchAll(o)].length];"}

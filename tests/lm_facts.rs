@@ -294,6 +294,11 @@ fn a_claim_the_lowering_cannot_read_is_a_load_error() {
             "own_method is for emit = \"call\" rows of a method's call",
         ),
         (
+            "method.slice",
+            Box::new(set("own_symbol", "true")),
+            "own_symbol is for emit = \"call\" rows of a method's call",
+        ),
+        (
             "method.slice.string",
             Box::new(set("own_method", "true")),
             "own_method needs a receiver that may be \"object\"",
@@ -540,6 +545,18 @@ fn dict_verify_fails_a_wrong_claim() {
         ("method.sort", same, fresh, false_claim),
         ("method.reverse", "\"array\"", fresh, false_claim),
         // `own_method`: whose answer it is
+        (
+            "method.search",
+            "\"number\"\nown_symbol = true",
+            "\"number\"",
+            "returns = \"number\", but Node's answer",
+        ),
+        (
+            "method.padStart",
+            "\"string\"",
+            "\"string\"\nown_symbol = true",
+            "no program ends in the phrase with an argument whose own symbol method",
+        ),
         (
             "method.split",
             "\"array\"\nown_method = true",

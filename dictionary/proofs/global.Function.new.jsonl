@@ -2,7 +2,7 @@
 {"id": "params-and-body", "args": ["a", "b", "return a+b"]}
 {"id": "no-argument", "args": [], "note": "Function() throws too"}
 {"id": "empty-string", "args": [""]}
-{"id": "non-string", "args": [42], "note": "ToString never runs: throws all the same"}
+{"id": "non-string", "args": [42], "note": "its ToString has no effect: throws all the same"}
 {"id": "undefined-arg", "args": [{"$": "undefined"}]}
 {"id": "null-arg", "args": [null]}
 {"id": "phrase-two-spaces", "args": ["return  this"], "note": "not the fixed phrase 'return this' (one space): the eval row answers"}
@@ -12,3 +12,6 @@
 {"id": "catch-class", "program": "try { new Function('return 1'); result = 'no error'; } catch (e) { result = [e instanceof Error, (e as Error).name, (e as Error).message, String(e)]; }"}
 {"id": "off-call-form", "program": "try { Function('return 1'); result = 'no error'; } catch (e) { result = String(e); }", "guard": false, "note": "the call form: the other eval-class row"}
 {"id": "off-spread", "program": "const a = ['return 1']; result = typeof new Function(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}
+{"id": "to-string-runs", "program": "const log: string[] = []; const o = (n: string): any => ({ toString() { log.push(n); return n; } }); try { new Function(o('p'), o('q'), o('body')); log.push('no'); } catch (e: any) { log.push(e.name); } result = log;", "note": "J105-EV2: CreateDynamicFunction converts every argument, in order, before HostEnsureCanCompileStrings throws"}
+{"id": "to-string-throws", "program": "const bad: any = { toString() { throw new RangeError('mine'); } }; try { new Function('a', bad); result = 'no'; } catch (e: any) { result = [e.name, e.message]; }"}
+{"id": "symbol", "program": "const s: any = Symbol('x'); try { new Function(s); result = 'no'; } catch (e: any) { result = [e.name, e.message]; }"}

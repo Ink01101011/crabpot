@@ -406,7 +406,7 @@ def _js_own_callable(obj, name):
         value = _js_ob_get_own_value(obj, name)
     else:
         value = obj.__dict__.get(name)
-    return value if callable(value) and not isinstance(value, type) else None
+    return value if callable(value) else None
 
 
 def _js_to_string(value):
@@ -529,7 +529,7 @@ def _js_function_source(f):
     face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _js_types.FunctionType else None
     if face is not None:
         return f"function {face[0]}() {{ [native code] }}"
-    if type(f) is _JsBuiltin:
+    if type(f) is _JsBuiltin and f._js_label != "File":
         # J105-FM4: V8's text for a builtin function.
         return f"function {f._js_label}() {{ [native code] }}"
     if f is _JS_FUNCTION_PROTOTYPE:
@@ -688,7 +688,7 @@ def _js_to_primitive(value, hint="number"):
         # J105-RFX (RFR M2): a plain object, its own members read inline (`_js_own_callable`).
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
             method = value.get(name)
-            if method is None or not callable(method) or isinstance(method, type):
+            if method is None or not callable(method):
                 if name == "toString" and name not in value:
                     return "[object Object]"
                 continue
@@ -978,13 +978,13 @@ def _js_get(obj, key):
     if isinstance(obj, _JsViewBase):
         # J105-VR3: an ArrayBuffer, a typed array, a DataView or `crypto` (`_binary`) answers itself.
         return obj._js_read(key)
-    if obj is _JS_GLOBAL_THIS and key in _JS_GLOBAL_THIS_KEYS:
-        # J105-VR3: `globalThis.crypto`, `_binary`'s Crypto object (the submodule loads here). J105-NGX (NGR m4):
-        # `global.process`, `.console`, `.navigator` are the very objects the globals name (`_node` loads here);
-        # `global` and `globalThis` are the global object; `self` is not a property in Node (`undefined`).
-        name = _JS_GLOBAL_THIS_KEYS[key]
+    if obj is _JS_GLOBAL_THIS and (key in _JS_GLOBAL_THIS_KEYS or _js_global_own(obj, key)):
+        # J105-VR3, J105-NGX (NGR m4): the very objects the globals name (a submodule loads here).
+        name = _JS_GLOBAL_THIS_KEYS.get(key)
         if name is None:
             return _JS_UNDEFINED
+        if type(name) is tuple:
+            return name[0]
         return _JS_GLOBAL_THIS if name == "_JS_GLOBAL_THIS" else _js_helper(name)
     if isinstance(obj, BaseException) and not isinstance(obj, _JS_OBJECT_CLASS):
         # J88-2: a Python exception a `catch` holds (an adapter's OSError, the runtime's JS-worded
@@ -1235,6 +1235,9 @@ def _js_put(obj, key, value):
                 _js_class_put(obj, key, value)
             else:
                 setattr(obj, slot, value)
+            return
+        if _js_global_own(obj, key):
+            _JS_GLOBAL_THIS_KEYS[key] = (value,)
             return
         error = _js_put_error(obj, key)
         if error is not None:
@@ -2651,7 +2654,7 @@ def _js_to_json_of(value):
         return _js_own_callable(value, "toJSON")
     else:
         return None
-    return method if callable(method) and not isinstance(method, type) else None
+    return method if callable(method) else None
 
 
 _JS_JSON_PLAIN: _Final = frozenset({str, bool, type(None), int, list})
@@ -4685,7 +4688,7 @@ def _js_class_put(cls, key, value):
         own = klass.__dict__
         if slot in own:
             member = own[slot]
-            if type(member) is _js_static_accessor:
+            if type(member) is _js_static_accessor and (klass is not _JsError or cls is klass):
                 if member.fset is None:
                     raise _JsTypeError(
                         f"Cannot set property {key} of {_js_function_source(cls)}"
@@ -4901,7 +4904,7 @@ def _js_call_value(fn, text, *args):
         if getattr(fn, "_js_static_bound", None) is not None:
             return fn(*args)
         _js_submodule("_class")
-        return _js_cls_no_new(fn)
+        return _js_cls_no_new(fn, *args)
     if _js_typeof(fn) != "function":
         raise _JsTypeError(f"{text} is not a function")
     return fn(*args)
@@ -4954,7 +4957,7 @@ def _js_call_this(fn, this, args):
         return fn._js_apply(this, args)
     if isinstance(fn, type):
         _js_submodule("_class")
-        return _js_cls_no_new(fn)
+        return _js_cls_no_new(fn, *args)
     # J105-FM4: any other callable (a bound method, a builtin value) as JS calls it too.
     return _js_call_loose(fn, args)
 
@@ -5276,7 +5279,7 @@ class _JsBuiltin:
         )
 
 
-_JS_BUILTIN_PROTO_LABELS: _Final = frozenset("Object Number String Boolean Array Date RegExp Map Set".split())
+_JS_BUILTIN_PROTO_LABELS: _Final = frozenset("Object Number String Boolean Array Date RegExp Map Set File".split())
 
 
 def _js_helper(name):
@@ -5991,12 +5994,14 @@ class _JsAggregateError(_JsError):
         raise _JsTypeError(f"{shown} is not iterable (cannot read property Symbol(Symbol.iterator))")
 
 
-# J105-FM4: the builtin Error constructors read as values (their value rows) are their classes.
-# J105-FMX (merge of SY #87): a builtin Error constructor read as a value answers V8's `length`
-# (`_js_class_get` reads an own `_js_length`; the lowered `__init__` is not JS's signature).
+# J105-FM4, J105-EV2: a builtin Error constructor as a value is its class, with V8's `length` and statics.
 for _js_c, _js_n in ((_JsError, 1), (_JsTypeError, 1), (_JsRangeError, 1), (_JsSyntaxError, 1),
                      (_JsEvalError, 1), (_JsReferenceError, 1), (_JsUriError, 1), (_JsAggregateError, 2)):
     _js_c._js_length = _js_n
+_JsError._js_s_stackTraceLimit = 10
+for _js_c in ("captureStackTrace", "isError", "prepareStackTrace"):
+    _js_n = lambda *v, k=_js_c: _js_helper("_js_error_static")(k, *v)
+    setattr(_JsError, "_js_s_" + _js_c, _js_static_accessor(_js_n, _js_n))
 del _js_c, _js_n
 _JS_V_ERROR: _Final = _JsError
 _JS_V_TYPEERROR: _Final = _JsTypeError
@@ -6023,18 +6028,16 @@ def _js_code_generation_disallowed(*_args):
 
 @_mypyc_attr(native_class=False)
 class _JsGlobalThis:
-    """J105-VR2: `globalThis` (and what `Function('return this')()` answers) in the subset: one
-    opaque object. It can be passed around, compared by identity and asked its `typeof`
-    (`"object"`); a property read, `String()` of it and any other use is a loud refusal (the
-    Python-object refusal of `_js_get`, `_js_str`): the real global object's attributes are what the
-    host defines, which the subset does not model."""
+    """J105-VR2: `globalThis` (and what `Function('return this')()` answers): one object, compared by
+    identity; it answers `_JS_GLOBAL_THIS_KEYS` and a program's own `__name`s. Any other use is a loud
+    refusal (`_js_get`, `_js_str`): the subset does not model what the host defines."""
 
     __slots__ = ()
 
 
 _JS_GLOBAL_THIS: _Final = _JsGlobalThis()
 # The properties of the global object the subset answers (`_js_get`): the runtime name of each value, None for
-# `undefined`.
+# `undefined` (Node has no `self`), a tuple of the value of one the program wrote.
 _JS_GLOBAL_THIS_KEYS: _Final = {
     "crypto": "_JS_BIN_CRYPTO",
     "process": "_JS_NODE_PROCESS",
@@ -6057,9 +6060,12 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
     "DataView": "_JS_V_DATAVIEW",
     "Uint8Array": "_JS_BIN_UINT8ARRAY",
     "Buffer": "_JS_BIN_BUFFER",
-    # core-js's shared store: not a property of Node's global object.
-    "__core-js_shared__": None,
 }
+
+
+def _js_global_own(obj, key):
+    """J105-EV2: no `__name` is a property of Node's global object: a program's own."""
+    return obj is _JS_GLOBAL_THIS and str(key)[:2] == "__" and key not in _JS_OBJECT_PROTO_NAMES
 
 
 def _js_make_reference_error(message=_JS_UNDEFINED):
@@ -6185,21 +6191,21 @@ _JS_BUILTIN_ERRORS: _Final = frozenset(
 
 
 class _JsThrownValue(Exception):
-    """J105-AS1: a promise's rejection reason that is not an Error, thrown into an async body at its
-    `await` (async-model.md 1.3). Uncaught, it rejects the body's promise with the value, as JS
-    does; a `catch` refuses it loudly (the subset throws Errors only)."""
+    """A JS throw of `value`, which is not an Error (J105-GF3). A Python caller catches this class
+    and reads `.value`; its text is the line Node prints for the value uncaught."""
 
     def __init__(self, value):
-        Exception.__init__(self, "crabpot: a JS throw of a value that is not an Error")
         self.value = value
+
+    def __str__(self):
+        return _js_helper("_js_insp_thrown")(self.value)
 
 
 def _js_throw(value):
-    """`throw value`: an Error (any Python exception) is raised as itself; throwing anything else
-    is outside the subset."""
+    """What `throw value` raises: an Error (any Python exception) itself, else a `_JsThrownValue`."""
     if isinstance(value, BaseException):
         return value
-    return TypeError("crabpot: throwing a value that is not an Error is outside the subset")
+    return _JsThrownValue(value)
 
 
 _JS_PROTOTYPES: dict = {}
@@ -7672,8 +7678,10 @@ def _js_catch(error):
         if names and error.name in names:
             return _JsReferenceError(f"Cannot access '{names[error.name]}' before initialization")
     if type(error) is _JsThrownValue:
-        # J105-AS1: an awaited rejection whose reason is not an Error, caught: the `throw` rule.
-        raise TypeError("crabpot: throwing a value that is not an Error is outside the subset") from None
+        if error.value is None:
+            # The output reads `None` as "nothing was caught".
+            raise TypeError("crabpot: catching a thrown null is outside the subset") from None
+        return error.value
     raise error
 
 
@@ -10204,6 +10212,7 @@ _JS_SUBMODULES: _Final = {
         "_JS_BASE64_",
         "_JS_CODE_",
         "_JS_COLLECTION_",
+        "_JS_FILE",
         "_JsInvalidCharacterError",
         "_js_arguments_at",
         "_js_atob",
@@ -10216,8 +10225,10 @@ _JS_SUBMODULES: _Final = {
         "_js_code_fn",
         "_js_concat_",
         "_js_fdiv",
+        "_js_error_",
         "_js_fn_apply",
         "_js_fn_bind",
+        "_js_gen_",
         "_js_instanceof_",
         "_js_list_from_",
         "_js_logical_",
@@ -10227,6 +10238,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_set1",
         "_js_m_shift",
         "_js_m_substr",
+        "_js_ns_absent",
         "_js_m_toExponential",
         "_js_m_trimEnd",
         "_js_m_trimStart",

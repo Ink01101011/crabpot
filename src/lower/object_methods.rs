@@ -96,7 +96,62 @@ pub(super) fn dispatch_with_text(
     )
 }
 
+/// J105-OC1: a call of a callback method's name some class declares too, a value in its callback slot
+/// (`repo.find('a')`, `r.find(id)`).
+pub(super) enum SlotCall {
+    /// The whole call.
+    Whole(String),
+    /// `<the object's own call> if <it is one>`, to be followed by `else` and the builtin's call on `given`.
+    First { test: String, given: String },
+}
+
+/// A function written where it stands: the callback slot's own lowering takes it.
+pub(super) fn function_literal(e: &Expression<'_>) -> bool {
+    matches!(
+        strip(e),
+        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+    )
+}
+
 impl Lowerer<'_> {
+    /// The call `receiver.method(raw, ...)` of an instance or a plain object: its own method takes the value as it
+    /// is, whatever it is, where the builtin takes a function (`args`, whose first is `raw` checked to be one).
+    pub(super) fn slot_value_call(
+        &mut self,
+        receiver: &str,
+        method: &str,
+        helper: &str,
+        raw: &str,
+        args: &[String],
+    ) -> SlotCall {
+        let name = py_str(method);
+        let passed: Vec<&str> = std::iter::once(raw)
+            .chain(args.iter().skip(1).map(String::as_str))
+            .collect();
+        let passed = passed.join(", ");
+        // An array, the common receiver of these names, is told first.
+        let own = "(_JsObject, dict)";
+        if passed.len() <= WRITTEN_TWICE
+            && let Some(Reread {
+                first,
+                name: object,
+                given,
+            }) = self.reread(receiver, &name)
+        {
+            let test = format!(
+                "_js_dispatch({object}, {name}, {helper}, {passed}) if type({first}) is not list and isinstance({object}, {own})"
+            );
+            return SlotCall::First { test, given };
+        }
+        let checked = match args[0].starts_with("_js_callback_member(") {
+            true => "_js_callback_member(_js_f, True)",
+            false => "_js_callback(_js_f)",
+        };
+        SlotCall::Whole(format!(
+            "(lambda _js_o, _js_f, *_js_a: _js_dispatch(_js_o, {name}, {helper}, _js_f, *_js_a) if isinstance(_js_o, {own}) else _js_dispatch(_js_o, {name}, {helper}, {checked}, *_js_a))({receiver}, {passed})"
+        ))
+    }
+
     /// `receiver.method(...)` (`args` lowered) where an object may declare `method` itself and
     /// `builtin` (the builtin's call, given the receiver and the arguments) would answer it wrongly;
     /// `None` where the builtin's own lowering stands. `own`: what the row says of it (`Meaning::own_args`), and

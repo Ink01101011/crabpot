@@ -640,6 +640,11 @@ def main(argv=None):
             raise Setup(f"{work} exists; the gate needs a fresh work directory")
         work.mkdir(parents=True)
         args.clones = {k: str(Path(v).resolve()) for k, v in parse_repos(args.repo).items()}
+        if args.members == "auto" and args.rows != list(ALL_ROWS) and not args.from_github:
+            asked = {"g6": ("bantamkit",), "g7": ("ex-workflow", "ex-flow", "exsorted")}
+            gone = [f"{r} (no clone of {n})" for r in args.rows for n in asked.get(r, ()) if n not in args.clones]
+            if gone:
+                raise Setup(f"--rows names what cannot run: {', '.join(gone)} (--repo NAME=PATH, CRABPOT_CORPUS_REPOS or --members skip)")
         if args.members == "require":
             need = [] if args.from_github else [n for n in ("bantamkit", "ex-workflow", "ex-flow", "exsorted") if n not in args.clones]
             if need:

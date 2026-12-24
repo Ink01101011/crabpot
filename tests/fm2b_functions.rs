@@ -70,7 +70,7 @@ fn a_method_read_as_a_value_still_refuses_or_stops() {
         "class K { at(i: number): number { return i; } } \
          function read(x: any): unknown { return x.at; } \
          export function probe(): string { new K().at(1); return String(read([1, 2])); }",
-        "reading the method 'at' as a value is outside the subset",
+        "String() of a function whose source text is not known is outside the subset",
     );
 }
 

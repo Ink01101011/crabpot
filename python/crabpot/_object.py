@@ -2747,11 +2747,8 @@ def _js_ob_class_of(proto):
 
 
 def _js_ob_class_proto(klass):
-    """`K.prototype` and `Object.getPrototypeOf(k)` of a compiled class `K` (5.3, o71, o11): one
-    object per class, not the class: a non-enumerable `constructor` = `K`, then the methods and
-    accessors `K` itself declares, each non-enumerable (a method as its method value, the same
-    object `k.m` reads); its own prototype is the base class's prototype object, or
-    `Object.prototype`."""
+    """`K.prototype` of a compiled class `K` (5.3, o71, o11): one object per class: its `constructor`, then
+    the methods and accessors `K` declares, non-enumerable; its prototype the base class's, or `Object.prototype`."""
     proto = _JS_OB_CLASS_PROTOS.get(klass)
     if proto is not None:
         return proto
@@ -2761,6 +2758,10 @@ def _js_ob_class_proto(klass):
     side = proto._js_side = _JsObClassSide([])
     side.order.append("constructor")
     side.props["constructor"] = _JsObProp(False, klass, None, None, True, False, True)
+    if klass.__module__ == _JsError.__module__:
+        for name in ("name", "message"):
+            side.order.append(name)
+            side.props[name] = _JsObProp(False, getattr(klass, name), None, None, True, False, True)
     methods = _js_class_names(klass, "_js_own_methods")
     for name, member in klass.__dict__.items():
         if name[:1] == "_" or name == "constructor":
@@ -2981,10 +2982,8 @@ def _js_ob_on_chain(value, proto):
 
 
 def _js_ob_instance_of(value, ctor):
-    """`value instanceof ctor` (6.3, InstanceofOperator): a compiled class is `isinstance`; a
-    function walks `value`'s chain for its `prototype` (a bound one uses its target's); V8's
-    TypeErrors for a right side that is not an object, not callable, or whose `prototype` is not
-    an object. An own `@@hasInstance` is J105-PM2's."""
+    """`value instanceof ctor` (6.3, InstanceofOperator): a compiled class is `isinstance`; a function
+    walks `value`'s chain for its `prototype` (a bound one uses its target's)."""
     if isinstance(ctor, type):
         if _js_ob_issubclass(ctor):
             return _js_instanceof(value, ctor)
@@ -3214,7 +3213,8 @@ def _js_ob_get_prototype_of(value):
     if type(value) is _JsSymbol:
         return _js_module_getattr("_js_cls_symbol_proto")()  # J105-G1C row 2: `Symbol.prototype`
     if not isinstance(value, type) and _js_typeof(value) == "function":
-        # J105-RF2 (5.5), J105-EV: `Function.prototype`, or its kind's
+        if getattr(value, "_js_label", "") == "File":
+            raise TypeError("crabpot: the prototype of File is outside the subset")
         kind = _js_helper("_js_code_ctor")(value)._js_label
         return _JS_FUNCTION_PROTOTYPE if kind == "Function" else _js_builtin_prototype(kind)
     # J105-FM4: a builtin's values share its prototype stand-in with `<Builtin>.prototype`.

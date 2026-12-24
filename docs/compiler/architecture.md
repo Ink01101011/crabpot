@@ -108,7 +108,9 @@ the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).
 - Package (`--runtime-module crabpot_runtime`): the wheel holds `crabpot_runtime/__init__.py` (the core),
   `crabpot_runtime/_regex.py`, `crabpot_runtime/_unidata.py` (`from . import (`) and `py.typed`. `RUNTIME_SHA256` is the sha256 of the core's
   source followed by each submodule's source, in index order (`crabpot::runtime_sha256`).
-- Inlined (no `--runtime-module`): the runtime is pasted into the module as one text, `crabpot::runtime_single()`:
+- Inlined (no `--runtime-module`, except for the modules of an `--out-dir` run that import each other, for which
+  crabpot writes one shared `_crabpot_runtime.py` and its submodules into the output directory, J105-GF1): the
+  runtime is pasted into the module as one text, `crabpot::runtime_single()`:
   the core, then each submodule's body (its import line and `__all__` left out), then a line that marks it
   loaded. Tests that write the runtime as one file use the same text.
 - mypyc (the core and its submodules compiled in one group, as bantamkit's build compiles every file of
@@ -207,7 +209,7 @@ subset stops loudly rather than exhaust the host).
 with its reactions, the statics and combinators, `_js_async` / `_js_p_step` (an async body is a generator), the
 checkpoint, `run_loop`, a program entry's `_js_p_main` and the exit note. A module compiled with a host file never names
 it; a package-mode module loads it at the first promise form it runs. The core keeps two hooks: `_JsThrownValue` (a
-non-Error rejection reason thrown into a body, which `_js_catch` refuses) and the `_js_face` lookup of
+thrown value that is no Error, which `_js_catch` unwraps) and the `_js_face` lookup of
 `_js_function_face` (the resolving functions' `name` and `length`).
 
 ### `_date`: the Date value (J105-DT1, C12c `Date`)

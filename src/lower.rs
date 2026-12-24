@@ -41,6 +41,7 @@ mod control;
 mod destructure;
 mod early_reads;
 mod facts;
+mod field_names;
 mod fn_arguments;
 mod functions;
 mod globals;
@@ -128,7 +129,8 @@ const UNARY: u8 = 13;
 const ATOM: u8 = 16;
 
 /// ADLC B3 (#27), R2.13: what a destructuring pattern unpacks: a declaration's initializer, or a
-/// parameter's positional temporary (`true`: an object pattern parameter comes before it).
+/// parameter's positional temporary (an array pattern's `true`: an object pattern parameter comes before it; an
+/// object pattern's `true`: it has a default).
 #[derive(Clone, Copy)]
 enum PatternSource<'a, 'b> {
     Init(Option<&'a Expression<'b>>),
@@ -472,6 +474,9 @@ pub struct ModuleCtx {
     /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one) that proves no list, not the inline
     /// `isinstance(x, list)`. J105-RFX (RFR B4) asked it of the module's own text.
     pub proxies: bool,
+    /// J105-GF2: a file of the compile can make an object with its own `Symbol.split` or one of its family
+    /// (`symbols.rs`), which answers for `s.split(o)`.
+    pub symbol_methods: bool,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J105-LM7c: builtin method names an object of some compiled module declares itself (a
@@ -1116,6 +1121,8 @@ pub struct Lowerer<'s> {
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
     /// two places a generator function may be called.
     generator_call_ok: bool,
+    /// J105-EV2: the next nested `def` is a `function*` expression (`gen_wrap`).
+    next_gen: bool,
     /// J103-C1: the module-level names a call of which is an async call: the `async function`s
     /// this module declares or imports from a compiled module, and the adapter functions whose
     /// row says `promise = true`. Each may only be called, as the operand of `await`.
@@ -1310,14 +1317,9 @@ pub struct Lowerer<'s> {
     /// J105-ASX: the next nested `def` is an `async function*` (package mode): its body an async
     /// generator's (`pm_agen`), its name answering the generator object (`pm_agen_wrap`).
     next_pm_agen: bool,
-    /// J105-AS1: the next `nested_def_closure` is a promise job's own function (a `.then`
-    /// handler, an executor, `Promise.try`'s callback): its `throw` of any value rejects.
-    next_pm_handler: bool,
     /// J105-AS2: arrows handed to a timer global of package mode (`setTimeout(() => ..., d)`):
     /// each runs later, as a promise handler does (`handler`).
     timer_args: HashSet<Span>,
-    /// J105-AS1: the `rets` depth of the promise job function being lowered.
-    pm_throw_depth: Option<usize>,
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
     /// entry) when set.
     next_this_fn: bool,
@@ -1393,6 +1395,15 @@ pub struct Lowerer<'s> {
     stmt_spans: Vec<(Span, bool)>,
     /// ADLC B3 (#27): lowering a module-level initializer (`module_init_expr`).
     module_init: bool,
+    /// J105-OC1: the callback slot of the call being lowered belongs to a name some class declares too, whose own
+    /// method takes any value there (`args_py`), and the code of the value it was given (`calls.rs`).
+    slot_class: bool,
+    slot_raw: Option<String>,
+    /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).
+    wants_def: bool,
+    /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and
+    /// whether a function of the initializer binds it there (`field_names.rs`).
+    field_tokens: Vec<field_names::Token>,
     /// J91-1 (#341): per Python name, what the last read of it proved, stamped with `fact_seq`
     /// when it was read. A guarded expansion takes an operand's fact only from a read made while
     /// lowering that very expression (`proven`): every operand it would test is a name read there.
@@ -2132,30 +2143,11 @@ impl<'s> Lowerer<'s> {
             Statement::ForStatement(f) => self.c_for(f, indent, out),
             Statement::TryStatement(t) => self.try_stmt(t, indent, out),
             Statement::SwitchStatement(sw) => self.switch(sw, indent, out),
-            // J87-3: `throw e` inside `catch (e)` rethrows what was caught, as it is.
-            Statement::ThrowStatement(t)
-                if matches!(strip(&t.argument), Expression::Identifier(id)
-                    if self.catch_param(id.name.as_str()).is_some()) =>
-            {
-                let Expression::Identifier(id) = strip(&t.argument) else {
-                    unreachable!("matched above")
-                };
-                let index = self.catch_param(id.name.as_str()).expect("matched above");
-                let caught = self.catch_params[index].1.clone();
-                self.unobserved_before(t.span);
-                out.push(format!("{p}raise {caught}"));
-            }
             Statement::ThrowStatement(t) => {
                 let value = self.expr(&t.argument);
                 self.unobserved_before(t.span);
                 if self.is_error_construction(&t.argument) {
                     out.push(format!("{p}raise {}", value.code));
-                } else if self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
-                    || self.pm_throw_depth == Some(self.rets.len())
-                {
-                    // J105-AS1 (a40): a package-mode async body rejects its promise with any
-                    // value; a `catch` that would take a non-Error stays the `throw` refusal.
-                    out.push(format!("{p}raise _js_p_throw({})", value.code));
                 } else {
                     out.push(format!("{p}raise _js_throw({})", value.code));
                 }

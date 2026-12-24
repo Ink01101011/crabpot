@@ -946,7 +946,7 @@ impl<'s> Lowerer<'s> {
             // ADLC B3 (#27): `export * from './m'` (`export type *` exports types only).
             Statement::ExportAllDeclaration(e) => {
                 if !e.export_kind.is_type() {
-                    self.export_star(e);
+                    self.export_star(e, out);
                 }
             }
             Statement::ExportDefaultDeclaration(e) => self.export_default(e),

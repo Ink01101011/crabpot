@@ -1,0 +1,6 @@
+glob-destr [5,6]
+glob-fn [3,4,"function"]
+glob-frozen [[1,2],true]
+glob-null [null,false,true,"process","string",8]
+glob-own [true,1,true,1,2]
+glob-this [true]

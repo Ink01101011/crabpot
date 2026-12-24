@@ -143,12 +143,8 @@ fn other_refusals() {
         "export function f(xs: number[]): unknown {\n  return xs.map(Math.max);\n}\n",
         "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.max",
     );
-    // J88-2: an arrow used as a value is a nested `def`, but not inside a callback lambda (the
-    // `def` would be hoisted out of reach of the lambda's parameters).
-    assert_refused(
-        "export function f(xs: number[]): unknown {\n  return xs.map((x) => () => x);\n}\n",
-        "t.ts:2:24: unsupported arrow function outside a callback argument: () => x",
-    );
+    // J88-2: an arrow used as a value is a nested `def`; J105-OC1: inside a callback lambda too, the callback
+    // then one itself (`tests/oc1.rs`).
     // J105-SC1: a block binding that shadows an enclosing one compiles now (its own Python
     // local, `tests/sc1_scoping.rs`); J105-SCX: one directly in a `switch` body too (another
     // clause reads it through the TDZ mark), but a write there from another clause is refused.
@@ -335,12 +331,6 @@ fn g2_refusals() {
     assert_refused(
         "export function f(a: Int32Array): void {\n  Atomics.wait(a, 0, 0, 5);\n}\n",
         "t.ts:2:3: unsupported Atomics.wait other than a sleep on a fresh buffer: Atomics.wait(a, 0, 0, 5)",
-    );
-    // J105-EX1: `(this as any)[k] += 1` is lowered now (`_js_put(self, k, ..)`, fixture
-    // `ex1/m07`); a name written as a value inside a callback still is not.
-    assert_refused(
-        "export function f(xs: number[]): number[] {\n  let n = 0;\n  return xs.map((x) => (n += x));\n}\n",
-        "t.ts:3:25: unsupported assignment inside an expression: n += x",
     );
 }
 

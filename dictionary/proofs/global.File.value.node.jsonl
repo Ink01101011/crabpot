@@ -1,0 +1,8 @@
+{"node": "26.13.0", "flags": []}
+{"id": "typeof", "canon": "[\"function\",true]"}
+{"id": "identity", "canon": "[true,true,false]"}
+{"id": "face", "canon": "[\"File\",2,true]"}
+{"id": "passed", "canon": "true"}
+{"id": "call", "canon": "[\"TypeError\",\"Class constructor File cannot be invoked without 'new'\"]"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "<function>"}

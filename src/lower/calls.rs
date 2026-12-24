@@ -1,6 +1,6 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
-use super::object_methods::dispatch_with_text;
+use super::object_methods::{SlotCall, dispatch_with_text, function_literal};
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
 
@@ -38,6 +38,8 @@ impl<'s> Lowerer<'s> {
         let spread_call = std::mem::take(&mut self.spread_call);
         let exit_from = self.exit_args.take();
         let walrus = std::mem::take(&mut self.exit_walrus_args);
+        let slot_class = std::mem::take(&mut self.slot_class);
+        let mut slot_raw = None;
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let Some(e) = arg.as_expression() else {
@@ -86,6 +88,28 @@ impl<'s> Lowerer<'s> {
                     Some(t) => format!("_js_with_this({code}, {t})"),
                     None => code,
                 };
+                // J105-OC1: an instance's own method of the name is given the value itself (`slot_raw`),
+                // the builtin the value checked to be a function.
+                if slot_class && !function_literal(e) {
+                    let known = matches!(strip(e), Expression::Identifier(id)
+                        if !self.is_scoped(id.name.as_str())
+                            && (self.sigs.contains_key(id.name.as_str())
+                                || self.names_global(id.name.as_str())
+                                    && dictionary::active().callback_row(id.name.as_str()).is_some()));
+                    let value = self.expr(e);
+                    if value.code == "None" && !matches!(strip(e), Expression::NullLiteral(_)) {
+                        return None;
+                    }
+                    slot_raw = Some(value.code.clone());
+                    if !known {
+                        out.push(Py::atom(if self.callback_sort {
+                            format!("_js_callback_member({}, True)", value.code)
+                        } else {
+                            format!("_js_callback({})", value.code)
+                        }));
+                        continue;
+                    }
+                }
                 match strip(e) {
                     Expression::ArrowFunctionExpression(a) => {
                         self.sync_slot = self.slot_sync;
@@ -183,6 +207,18 @@ impl<'s> Lowerer<'s> {
                     {
                         out.push(self.builtin_callback(row, id.name.as_str(), id.span)?);
                     }
+                    // J105-OC1: the same builtin read off the global object (`xs.map(globalThis.String)`), which
+                    // the program cannot have changed: a write to `globalThis` stops loudly.
+                    Expression::StaticMemberExpression(m)
+                        if !m.optional
+                            && matches!(strip(&m.object), Expression::Identifier(o)
+                                if o.name == "globalThis")
+                            && self.names_global("globalThis")
+                            && let Some(row) =
+                                dictionary::active().callback_row(m.property.name.as_str()) =>
+                    {
+                        out.push(self.builtin_callback(row, m.property.name.as_str(), m.span)?);
+                    }
                     // J105-FM2 row 3 (FM1 spec 3.4): a function value by name (a parameter, a local,
                     // a module binding that holds one): handed over as it is, cut to the arguments
                     // it declares (`_js_callback`, `_js_loosen`); a value that is not a
@@ -254,6 +290,7 @@ impl<'s> Lowerer<'s> {
                 out.push(self.expr(e));
             }
         }
+        self.slot_raw = slot_raw;
         Some(out)
     }
 
@@ -1302,6 +1339,27 @@ impl<'s> Lowerer<'s> {
                         args.join(", ")
                     ));
                 }
+                // J105-EV2: `Error.captureStackTrace(e)`: what the class holds now (a program may write it).
+                if let Expression::Identifier(object) = strip(&m.object)
+                    && self
+                        .builtin_named(object.name.as_str(), object.span.start)
+                        .is_some_and(|b| b.ends_with("Error"))
+                    && let Some(text) = callee_text(&c.callee)
+                {
+                    let receiver = self.expr(&m.object);
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    return Py::atom(format!(
+                        "_js_call_member({}, {}, {}, {})({})",
+                        receiver.code,
+                        py_str(method),
+                        py_str(&text),
+                        arg_count(&c.arguments),
+                        args.join(", ")
+                    ));
+                }
                 if let Expression::Identifier(object) = strip(&m.object)
                     && (self.names_global(object.name.as_str())
                         || self.is_namespace(object.name.as_str()))
@@ -1807,6 +1865,7 @@ impl<'s> Lowerer<'s> {
                     ))
                 .then(|| element_param(&receiver));
                 self.slot_sync = !class_method;
+                self.slot_class = class_method;
                 self.callback_sort = matches!(method, "sort" | "toSorted");
                 if let Some(t) = this_arg {
                     let t = self.expr(t);
@@ -1828,6 +1887,7 @@ impl<'s> Lowerer<'s> {
                 self.callback_sort = false;
                 self.slot_sync = false;
                 self.sort_elem = None;
+                let slot_raw = self.slot_raw.take();
                 let Some(args) = lowered else {
                     return Py::atom("None");
                 };
@@ -1982,7 +2042,31 @@ impl<'s> Lowerer<'s> {
                     [cb] if method == "map" => cb.returns.clone(),
                     _ => None,
                 };
+                let by_symbol = self.symbol_answers(row, &args);
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+                // J105-OC1: a value in the callback slot is the instance's as it is, the builtin's checked.
+                let mut receiver = receiver;
+                let mut own_test = None;
+                if let Some(raw) = slot_raw.filter(|_| class_method) {
+                    match self.slot_value_call(&receiver.code, method, row.helper(), &raw, &args) {
+                        SlotCall::Whole(code) => {
+                            let called = Py::atom(code);
+                            return if optimistic {
+                                called.with_fact(None)
+                            } else {
+                                called
+                            };
+                        }
+                        SlotCall::First { test, given } => {
+                            receiver.code = given;
+                            own_test = Some(test);
+                        }
+                    }
+                }
+                let own_slot = |code: String| match &own_test {
+                    Some(test) => format!("({test} else {code})"),
+                    None => code,
+                };
                 let text = self.null_proto_text_arg(method, &receiver, &c.callee);
                 // J105-LM7c: the receiver may be an object that declares the name itself.
                 let own = self.object_method_call(
@@ -2009,7 +2093,7 @@ impl<'s> Lowerer<'s> {
                     },
                 );
                 if let Some(called) = own {
-                    let called = Py::atom(called);
+                    let called = Py::atom(own_slot(called));
                     return if optimistic {
                         called.with_fact(None)
                     } else {
@@ -2033,7 +2117,7 @@ impl<'s> Lowerer<'s> {
                             format!("_js_dispatch({})", all.join(", "))
                         }
                     };
-                    let dispatched = Py::atom(code);
+                    let dispatched = Py::atom(own_slot(code));
                     // J94-7P (G6-17): under an optimistic operand the answer is optimistic too, as the
                     // builtin's below is: a round that has not proven the operand yet must not
                     // pin "nothing proven" on the binding it initialises (facts only shrink).
@@ -2052,7 +2136,7 @@ impl<'s> Lowerer<'s> {
                 all.extend(args);
                 all.extend(text);
                 let code = format!("{}({})", row.helper(), all.join(", "));
-                let result = if matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
+                let result = if by_symbol || matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
                     // An iterator that is not walked at once (`keys`, `matchAll`).
                     Py::atom(code)
                 } else {
@@ -2064,7 +2148,7 @@ impl<'s> Lowerer<'s> {
                 // J103-U6 (B3): `_js_m_matchAll` answers a lazy iterator of match arrays (each what
                 // `exec` answers: `Fact::match_`) or raises; it is iterated at once (a for-of or
                 // a spread), so the list fact stands for its elements only.
-                if method == "matchAll" && generator_ok {
+                if method == "matchAll" && generator_ok && !by_symbol {
                     let each = Fact {
                         match_: true,
                         ..Fact::default()
@@ -2209,10 +2293,10 @@ impl<'s> Lowerer<'s> {
                 all.extend(args);
                 Py::atom(format!("_js_call_value({})", all.join(", ")))
             }
-            // J105-AS2: an async arrow called where it is written (`(async () => { ... })()`), in
-            // package mode: the function value it is, called at once (its promise the answer).
+            // J105-AS2, J105-EV2: an arrow called where it is written (`(() => { ... })()`; an async one
+            // in package mode): the function value it is, called at once.
             Expression::ArrowFunctionExpression(a)
-                if a.r#async && self.ctx.promise_model && !self.in_kept() =>
+                if !a.r#async || self.ctx.promise_model && !self.in_kept() =>
             {
                 let saved = self.module_init;
                 if self.scopes.is_empty() {
@@ -2220,6 +2304,9 @@ impl<'s> Lowerer<'s> {
                 }
                 let callee = self.expr(&c.callee);
                 self.module_init = saved;
+                if callee.code == "None" {
+                    return callee;
+                }
                 self.spread_call = true;
                 let Some(args) = self.args(&c.arguments, None, true) else {
                     return Py::atom("None");
@@ -2389,10 +2476,8 @@ impl<'s> Lowerer<'s> {
             // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
             if self.ctx.promise_model {
                 self.pm_used = true;
-                self.next_pm_handler = true;
                 let callback = expr_arrow_first(&n.arguments).then_some(0);
                 let args = self.args(&n.arguments, callback, false);
-                self.next_pm_handler = false;
                 let Some(args) = args else {
                     return Py::atom("None");
                 };

@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = [typeof File, typeof File !== 'undefined'];"}
+{"id": "identity", "program": "const a = File; result = [a === File, File === File, (a as any) === Error];"}
+{"id": "face", "program": "const F: any = File; result = [F.name, F.length, File instanceof Function];"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(File) === File;"}
+{"id": "call", "program": "const F: any = File; try { F([], 'a'); result = 'no'; } catch (e: any) { result = [e.name, e.message]; }"}
+{"id": "off-shadowed-name", "program": "const File = 5; result = File;", "guard": false, "note": "a binding of the name never reaches the value row"}

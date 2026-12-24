@@ -340,9 +340,12 @@ def _js_cls_for_in(value):
     return (k for k in keys if _js_class_in(value, k))
 
 
-def _js_cls_no_new(fn, *_):
-    """J105-G1CXe: a class called without `new`: Node's TypeError for a compiled one."""
-    if fn is not _JS_ERROR_CLASS and "_js_own_methods" in fn.__dict__:
+def _js_cls_no_new(fn, *args):
+    """J105-G1CXe: a class called without `new`: Node's TypeError for a compiled one. J105-GF2: `Error` and its
+    native subclasses (the core's) make an error."""
+    if fn.__module__ == _JS_ERROR_CLASS.__module__ and issubclass(fn, _JS_ERROR_CLASS) and fn._js_name != "AggregateError":
+        return fn(*args)
+    if "_js_own_methods" in fn.__dict__:
         raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
     raise TypeError("crabpot: calling a class without new is outside the subset")
 

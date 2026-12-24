@@ -6,3 +6,5 @@
 {"id": "dollar-dollar", "receiver": "abc", "args": ["b", "$$"]}
 {"id": "function-replacer", "program": "result = 'abab'.replaceAll('b', (m: string) => m + m);"}
 {"id": "global-regex", "program": "result = 'a1b2'.replaceAll(/\\d/g, '#');"}
+{"id": "own-symbol", "program": "const o: any = { [Symbol.replace]: () => (0) }; result = 'a,b'.replaceAll(o, 'x');", "note": "J105-GF2: a pattern's own Symbol.replace answers, whatever it answers"}
+{"id": "own-symbol-used", "program": "const o: any = { [Symbol.replace]: () => (0) }; const r = 'a,b'.replaceAll(o, 'x'); result = [r + 1, r ? 1 : 2, 'a,b'.replaceAll(o, 'x') + 1];"}
