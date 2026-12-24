@@ -630,7 +630,8 @@ class _JsPxView(list):
     """J105-G1RT4: a proxied array as the list the core's array methods read and write: each step is the proxy's own
     [[Get]], [[HasProperty]], [[Set]] or [[Delete]], in the order of Array.prototype's algorithms, so the traps run as
     in Node. The length is read once (an iterator's, `None` here, at each step); a missing index is a loud stop. With
-    no `name` it is an argument `concat` spreads."""
+    name "" it is an argument `concat` spreads; with `None` an element `flat` spreads, a missing index skipped
+    (J105-GF8)."""
 
     __slots__ = ("_px", "_px_name", "_px_n")
 
@@ -662,7 +663,8 @@ class _JsPxView(list):
 
     def __iter__(self):
         for index in range(self._px_n):
-            yield self[index]
+            if self._px_name is not None or self._px._px_has(str(index)):
+                yield self[index]
 
     def __getitem__(self, key):
         if type(key) is slice:
@@ -670,7 +672,7 @@ class _JsPxView(list):
         proxy = self._px
         if (
             self._px_n is not None
-            and self._px_name not in ("find", "findIndex", "includes", "join", "at")
+            and self._px_name not in (None, "find", "findIndex", "includes", "join", "at")
             and not proxy._px_has(str(key))
         ):
             raise _js_holes_outside(f".{self._px_name}()")
@@ -723,7 +725,9 @@ class _JsPxView(list):
 
 def _js_px_view(proxy, name):
     """The receiver of the core's array method `name` called on `proxy`: the method is read first; one that a trap
-    replaced stops loudly."""
+    replaced stops loudly. `None`: an element `flat` meets, itself when it is no array."""
+    if name is None:
+        return _JsPxView(proxy, name) if proxy._px_is_array() else proxy
     if proxy._px_get(name, proxy) is not _js_ob_array_method(name):
         raise _js_outside(name, proxy)
     return _JsPxView(proxy, name)
