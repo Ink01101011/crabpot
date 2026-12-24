@@ -67,7 +67,16 @@ const RUNTIME_BUILTINS: &[&str] = &[
 /// method's local or parameter `self` (or `ｓｅｌｆ`, which Python reads as `self`) replaced the
 /// instance, and a module-level `self` was hidden inside every method. No emitted code binds `cls`
 /// (a static method is a `@staticmethod`), so `cls` stays free.
-const RESERVED: &[&str] = &["self"];
+///
+/// J105-LMF7: and the runtime's four public names. In a one-file output a source `function runLoop` or
+/// `class JsRejected` replaced the runtime's, which its event loop calls and catches.
+const RESERVED: &[&str] = &[
+    "self",
+    "JsNeverSettles",
+    "JsRejected",
+    "JsUnhandledRejection",
+    "run_loop",
+];
 
 /// `camelCase` / `PascalCase` to `snake_case`. An all-caps name (`MAX_WIDTH`) is kept as written;
 /// an acronym run stays one word (`parseJSONValue` -> `parse_json_value`).
@@ -366,6 +375,10 @@ fn idchars() -> &'static IdChars {
     })
 }
 
+/// The runtime's names that do not start `_js` (in any case). `reserve` reads them here, so that a program with no
+/// `_js` name does not pay for the scan of the runtime's text (`runtime_names`).
+const RUNTIME_PLAIN: &[&str] = &["_ClassVar", "_Final", "_mypyc_attr"];
+
 /// J105-LMF7: moves the Python name `out` into the reserved `_jsv` space when, as written, it is not the
 /// source name's own to every reader:
 /// - a name of the runtime (`const js_get` is `_js_get`, `class ClassVar` is `_ClassVar`), which the
@@ -374,7 +387,13 @@ fn idchars() -> &'static IdChars {
 ///   (`class _Node` was `__Node`), and `__name__`, `__all__`, `__class__`, `__debug__` are Python's.
 fn reserve(out: &mut String) {
     let key = py_key(out);
-    if key.starts_with("__") || (key.starts_with('_') && crate::is_runtime_name(&key)) {
+    if key.starts_with("__")
+        || RUNTIME_PLAIN.contains(&key.as_str())
+        || (key.len() > 3
+            && key.is_char_boundary(3)
+            && key[..3].eq_ignore_ascii_case("_js")
+            && crate::is_runtime_name(&key))
+    {
         out.insert_str(0, "_jsv");
     }
 }
@@ -560,6 +579,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn runtime_plain_lists_every_runtime_name_without_the_prefix() {
+        let plain: Vec<&str> = crate::runtime_names()
+            .into_iter()
+            .filter(|n| !n.to_ascii_lowercase().starts_with("_js"))
+            .collect();
+        assert_eq!(plain, [RUNTIME_PLAIN, &RESERVED[1..]].concat());
+    }
+
+    #[test]
     fn class_names() {
         for (name, exported, private) in [
             ("Store", "Store", "_Store"),
@@ -576,6 +604,7 @@ mod tests {
             ("_JsObject", "_jsv_JsObject", "_jsv__JsObject"),
             ("ClassVar", "ClassVar", "_jsv_ClassVar"),
             ("JsonStore", "JsonStore", "_JsonStore"),
+            ("JsRejected", "JsRejected_", "_JsRejected"),
         ] {
             assert_eq!(class_py_name(name, true), exported);
             assert_eq!(class_py_name(name, false), private);

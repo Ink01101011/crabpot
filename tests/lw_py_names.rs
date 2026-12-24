@@ -147,10 +147,11 @@ fn classes_of_an_import_cycle() {
     answers_as_node("cycle");
 }
 
-/// In a one-file output the runtime is in the same module: a source name that spelled one of its names replaced it.
+/// In a one-file output the runtime is in the same module: a source name that spelled one of its names replaced it
+/// (`loop`: `run_loop` and `JsRejected`, which the event loop of a program calls and catches).
 #[test]
 fn a_one_file_output_keeps_the_runtimes_names() {
-    for case in ["private", "values"] {
+    for case in ["private", "values", "loop"] {
         let from = fixtures().join("lw_py_names").join(case);
         let src = std::fs::read_to_string(from.join("main.ts")).unwrap();
         let modules =
@@ -163,7 +164,11 @@ fn a_one_file_output_keeps_the_runtimes_names() {
         let node = std::fs::read_to_string(from.join("node.txt")).unwrap();
         for python in pythons() {
             assert_eq!(
-                run(&python, &dir, "import main"),
+                run(
+                    &python,
+                    &dir,
+                    "import runpy; runpy.run_path('main.py', run_name='__main__')"
+                ),
                 node,
                 "{case} on {python}"
             );

@@ -1228,7 +1228,8 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `self`), the name every emitted method binds its instance to: a method's local or parameter
   `self` replaced the instance, silently, and a module-level `self` was hidden inside every method
   (fixtures `nkx/r25`-`r47`, `x01`, `x02`, `x11`, `x14`). An attribute or object key `self` keeps
-  its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
+  its spelling (`nkx/x04`). J105-LMF7: so do the runtime's public names (`run_loop`, `JsRejected`,
+  `JsNeverSettles`, `JsUnhandledRejection`), which a one-file output holds beside the source's (`lw_py_names/loop`). No emitted code binds `cls` (a static method is a `@staticmethod`).
   J105-FX1 row 6: `format` (a body spells `n.toString(16)` as `format(n, "x")`), `AttributeError`
   (the module `__getattr__`) and `ImportError` (package mode's import check) join that list
   (fixtures `fx1/r6_*`). J105-FX2: `format` leaves it again, and no name is added for a builtin
