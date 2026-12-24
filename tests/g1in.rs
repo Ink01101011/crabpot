@@ -93,3 +93,10 @@ fn a_function_that_may_run_before_the_parameter_is_bound_is_refused() {
         );
     }
 }
+
+/// `Reflect.apply` of a builtin error class makes the error, as a call without `new` does; of a compiled class it
+/// throws.
+#[test]
+fn reflect_apply_of_an_error_class_makes_the_error() {
+    agree(&[fixture!("r01_reflect_apply_error")]);
+}
