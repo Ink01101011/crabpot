@@ -1306,6 +1306,9 @@ impl<'s> Lowerer<'s> {
                 });
             }
         }
+        if object == "JSON" && method == "parse" && self.is_host_global(object) {
+            self.note_parsed_text(c);
+        }
         // J105-RF2 (object model 7.1): the target of `Proxy.revocable(target, handler)`, noted for rule P; the call
         // is the row `proxy.revocable` (J105-LM2c).
         if object == "Proxy"

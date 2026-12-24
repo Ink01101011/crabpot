@@ -10,7 +10,8 @@
 //! object without the name where the name is `Object.prototype`'s: its keys are asked, which costs no read. A receiver that is a name is tested where it
 //! stands; any other is bound by the question's first read (`receiver.rs`), which comes before every argument.
 //!
-//! A class's accessor of the name (`get m()`, `static get m()`) is asked for the same way: no helper runs it.
+//! A class's accessor or field of the name (`get m()`, `static m = f`) is asked for the same way: no helper calls it
+//! as JS does.
 //!
 //! The question is written only where a module of the compile declares the name on an object
 //! (`ModuleCtx::object_methods`), as a method a class declares is dispatched only then
@@ -52,8 +53,8 @@ fn in_parens(first: &str) -> String {
 
 /// The test that `object` is of the kind `owner` and may declare `method` itself (`first`: `object` where the test
 /// reads it first). A plain object without the name has the builtin of `Object.prototype`, so for one of those names
-/// its own keys are asked (one with a prototype of its own reads the property); any other name it has or calls in vain. An accessor is asked for by name: any other member of a class is the builtin helper's or
-/// `_js_dispatch`'s, and so is an accessor over a method of the name (`dispatched`: some class declares one).
+/// its own keys are asked (one with a prototype of its own reads the property); any other name it has or calls in
+/// vain. An accessor or a field is asked for by name: a method is the builtin helper's or `_js_dispatch`'s, and so is a field over a method of the name (`dispatched`: some class declares one).
 fn declares(owner: Owner, first: &str, object: &str, method: &str, dispatched: bool) -> String {
     let name = py_str(method);
     match owner {
@@ -62,13 +63,11 @@ fn declares(owner: Owner, first: &str, object: &str, method: &str, dispatched: b
         }
         Owner::Object => format!("isinstance({first}, dict)"),
         Owner::Instance if dispatched => format!(
-            "isinstance(getattr(type({first}), {name}, None), _js_b_property) and {name} not in _js_class_names(type({object}), \"_js_own_methods\")"
+            "{name} in _js_class_names(type({first}), \"_js_own\") and {name} not in _js_class_names(type({object}), \"_js_own_methods\")"
         ),
-        Owner::Instance => {
-            format!("isinstance(getattr(type({first}), {name}, None), _js_b_property)")
-        }
+        Owner::Instance => format!("{name} in _js_class_names(type({first}), \"_js_own\")"),
         Owner::Class => format!(
-            "isinstance({first}, type) and type(getattr({object}, {}, None)) is _js_static_accessor",
+            "isinstance({first}, type) and hasattr({object}, {})",
             py_str(&format!("_js_s_{method}"))
         ),
     }

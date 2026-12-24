@@ -611,12 +611,22 @@ impl<'s> Lowerer<'s> {
             .filter(|m| m.kind != MethodDefinitionKind::Method)
             .filter_map(|m| property_key_name(&m.key))
             .collect();
+        // J105-SYX (B4): only a static METHOD lives under its own name on the class.
+        let static_names: BTreeSet<String> = statics
+            .iter()
+            .filter(|m| m.kind == MethodDefinitionKind::Method)
+            .filter_map(|m| property_key_name(&m.key))
+            .collect();
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
         // J105-LMF6 (M2): a call of a builtin's name an accessor declares reads it first.
-        self.note_accessors(Owner::Instance, &own_getters);
-        self.note_accessors(Owner::Class, &static_accessors);
+        // J105-LMF6b: a field may hold a function too, unless its declaration says it is data.
+        let may_hold = self.fields_of_functions(id.name.as_str(), false, &own, &own_methods);
+        self.note_own_names(Owner::Instance, own_getters.iter().chain(&may_hold));
+        let may_hold =
+            self.fields_of_functions(id.name.as_str(), true, &static_fields, &static_names);
+        self.note_own_names(Owner::Class, static_accessors.iter().chain(&may_hold));
         ctx.getters.extend(own_getters.iter().cloned());
         if is_error {
             for member in ["message", "name", "toString"] {
@@ -643,12 +653,6 @@ impl<'s> Lowerer<'s> {
             ctx.methods.insert(name.clone());
             ctx.members.insert(name.clone());
         }
-        // J105-SYX (B4): only a static METHOD lives under its own name on the class.
-        let static_names: BTreeSet<String> = statics
-            .iter()
-            .filter(|m| m.kind == MethodDefinitionKind::Method)
-            .filter_map(|m| property_key_name(&m.key))
-            .collect();
         // J105-AS1 (FM3 leftover s10/s11): in package mode every adoption (an `await`, an async
         // function's `return`, `Promise.resolve`, a handler's return) reads a thenable's own
         // `then` (`_js_then_of`), so an assigned `then` is a member like any other there.
@@ -690,6 +694,7 @@ impl<'s> Lowerer<'s> {
             own_bag.insert(name.clone());
         }
         let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
+        self.note_own_names(Owner::Instance, &own_bag);
         self.strict_spans.push((c.span.start, c.span.end));
         let saved = self.class_ctx.replace(ctx);
         // J105-FM3: no `this` of an enclosing function reaches the class body.
@@ -1682,9 +1687,30 @@ impl<'s> Lowerer<'s> {
         })
     }
 
+    /// J105-LMF6b: the names of `members` (of the class itself: `of_class`) of the class `class` of this module that
+    /// may hold a function: neither `methods` nor a field declared as data. Data of an `Object.prototype` name counts:
+    /// a helper would answer for the inherited method, where any other name raises.
+    fn fields_of_functions(
+        &self,
+        class: &str,
+        of_class: bool,
+        members: &BTreeSet<String>,
+        methods: &BTreeSet<String>,
+    ) -> BTreeSet<String> {
+        let key = format!("{}#{class}", self.ctx.path);
+        let info = self.ctx.class_infos.get(&key);
+        let data =
+            |name: &String| info.is_some_and(|i| i.uncalled.contains(&(of_class, name.clone())));
+        members
+            .iter()
+            .filter(|name| !methods.contains(*name) && (is_object_proto_name(name) || !data(name)))
+            .cloned()
+            .collect()
+    }
+
     /// J105-LMF6 (M2): the static member `name` that `class`, a compiled class named here, has or
-    /// inherits is an accessor.
-    pub(super) fn static_accessor(&self, class: &str, name: &str) -> bool {
+    /// inherits is no method: an accessor, or a field.
+    pub(super) fn static_value(&self, class: &str, name: &str) -> bool {
         self.ctx
             .modules
             .get(&self.ctx.path)
@@ -1694,7 +1720,7 @@ impl<'s> Lowerer<'s> {
                     .iter()
                     .find_map(|k| self.ctx.class_infos.get(k)?.statics.get(name).copied())
             })
-            .unwrap_or(false)
+            .is_some_and(|method| !method)
     }
 
     /// J105-SYX (B3): the classes on the prototype chain of `key`, itself first.
@@ -2425,20 +2451,11 @@ pub fn class_keys(
             let target = adapters
                 .facade(&target)
                 .map_or(target.clone(), str::to_string);
-            for specifier in specifiers {
-                // ADLC B3 (#27): a default import is the class the module declares under its name.
-                let (imported, local) = match specifier {
-                    ImportDeclarationSpecifier::ImportSpecifier(s) => {
-                        (s.imported.name().to_string(), s.local.name.as_str())
-                    }
-                    ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
-                        ("default".to_string(), d.local.name.as_str())
-                    }
-                    ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => continue,
-                };
+            // A class's key is of the module that declares it, through any chain of re-exports (ADLC B3, #27).
+            let mut note = |imported: &str, local: String| {
                 let is_class = match modules.get(&target) {
-                    Some(m) => m.names.get(&imported).is_some_and(|(_, c)| *c),
-                    None => adapters.import(&target, &imported).is_some_and(|a| {
+                    Some(m) => m.names.get(imported).is_some_and(|(_, c)| *c),
+                    None => adapters.import(&target, imported).is_some_and(|a| {
                         matches!(
                             a.kind,
                             AdapterKind::Class(_) | AdapterKind::ImportedClass(_)
@@ -2446,14 +2463,33 @@ pub fn class_keys(
                     }),
                 };
                 if is_class {
-                    // ADLC B3 (#27): a class is keyed by the module that declares it, through
-                    // any chain of re-exports.
-                    let (at, name) = origin_of(modules, &target, &imported);
+                    let (at, name) = origin_of(modules, &target, imported);
                     let declared = modules
                         .get(&at)
                         .map_or(name.as_str(), |m| m.declared(&name))
                         .to_string();
-                    out.insert(local.to_string(), format!("{at}#{declared}"));
+                    out.insert(local, format!("{at}#{declared}"));
+                }
+            };
+            for specifier in specifiers {
+                match specifier {
+                    ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                        note(&s.imported.name(), s.local.name.to_string());
+                    }
+                    // ADLC B3 (#27): a default import is the class the module declares under its name.
+                    ImportDeclarationSpecifier::ImportDefaultSpecifier(d) => {
+                        note("default", d.local.name.to_string());
+                    }
+                    // J105-LMF6b: `ns.C`, by the name its import is lowered under (`import_compiled`).
+                    ImportDeclarationSpecifier::ImportNamespaceSpecifier(ns) => {
+                        for name in modules
+                            .get(&target)
+                            .into_iter()
+                            .flat_map(|m| m.names.keys())
+                        {
+                            note(name, format!("{}${name}", ns.local.name));
+                        }
+                    }
                 }
             }
             continue;

@@ -1494,7 +1494,7 @@ fn m_load_rules() {
 #[test]
 fn m_a_host_row_says_it_of_its_own_helper() {
     let verified = "returns = \"any\"\nnode = \"26.13.0\"\nstatus = \"verified\"\narity = [0, 3]\n";
-    let asks = "if isinstance(x, dict) else";
+    let asks = "_js_call_member(x, ";
     let one = OWN_TO_STRING;
     let none = &one.replace("x.toString(k)", "x.toString()");
     for (py, key, source, asked) in [
@@ -1519,4 +1519,41 @@ fn m_a_host_row_says_it_of_its_own_helper() {
         err.join("\n").contains("unsupported w of the host"),
         "{err:?}"
     );
+}
+
+/// `dict verify` calls a host row's helper on an object with its own method: a claim it breaks fails the row.
+#[test]
+fn m_dict_verify_checks_what_the_helper_hands_on() {
+    let core = Path::new(env!("CARGO_MANIFEST_DIR")).join("dictionary/proofs");
+    let dir = std::env::temp_dir().join(format!("crabpot-lw-own-args-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for end in ["jsonl", "node.jsonl"] {
+        std::fs::copy(
+            core.join(format!("method.toString.{end}")),
+            dir.join(format!("p.{end}")),
+        )
+        .unwrap();
+    }
+    for (key, ok) in [
+        ("", true),
+        ("own_args = []\n", true),
+        ("own_args = [0, 0]\n", true),
+        ("own_args = [0, 1]\n", false),
+    ] {
+        let row = format!(
+            "[[meaning]]\nid = \"method.toString\"\noverride = true\njs = \".toString\"\npy = \"_js_m_toString\"\nproof = \"p.jsonl\"\nwhy = \"w\"\nreturns = \"any\"\nnode = \"26.13.0\"\nstatus = \"verified\"\narity = [0, 3]\n{key}"
+        );
+        std::fs::write(dir.join("crabpot.toml"), row).unwrap();
+        let outcome = verify_all(&dir).remove(0).1;
+        let said = outcome.failures.iter().any(|f| {
+            f.reason.starts_with("own_args: _js_m_toString does not hand a plain object's own .toString its arguments")
+        });
+        assert_eq!(
+            (outcome.ok(), said),
+            (ok, !ok),
+            "{key}: {:?}",
+            outcome.failures
+        );
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }

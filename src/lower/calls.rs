@@ -1280,8 +1280,8 @@ impl<'s> Lowerer<'s> {
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
-                    // J105-LMF6 (M2): an accessor's value is read, then called with `C` its `this`.
-                    if self.static_accessor(object.name.as_str(), method) {
+                    // J105-LMF6 (M2): an accessor's or a field's value is read, then called with `C` its `this`.
+                    if self.static_value(object.name.as_str(), method) {
                         return Py::atom(format!(
                             "_js_call_member({py}, {}, {}, {})({})",
                             py_str(method),

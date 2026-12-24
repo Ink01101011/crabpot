@@ -628,7 +628,8 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   A host row without it is taken to do as the core's row of the same `js` says (the one that calls the same `py`, else
   the one it replaces, else the first), or, for a method the core has no row of, to hand on every call of its `arity`.
   A host whose helper differs there says so.
-  `dict verify` does not check a host row's claim. The key is allowed only on a `status = "verified"`, `emit = "call"` row whose
+  `dict verify` calls a host row's helper so too, and a claim it breaks fails the row (J105-LMF6b), one the row took from
+  the core's as well. The key is allowed only on a `status = "verified"`, `emit = "call"` row whose
   `js` is a method (`.name`), not at `position = "value"`, whose `when.receiver` (if any) admits a plain object,
   and the range lies within `arity`; anything else is a load error.
 

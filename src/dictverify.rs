@@ -24,6 +24,7 @@ use crate::dictionary::{
 
 mod facts;
 pub mod mutate;
+pub mod own_args;
 mod sites;
 mod streams;
 
@@ -1997,6 +1998,18 @@ pub fn verify_row_with(
             };
             take_zone(&cases, tz, p0, &mut py[0]);
             take_zone(&cases, tz, p1, &mut py[1]);
+        }
+        // J105-LMF6b: a host row's `own_args`; a test holds the core's (`tests/lm_object_methods.rs`).
+        if layer.is_some() {
+            let (_, wrong) = own_args::check([row], &tools.python, &work, "pk._crabpot_runtime")?;
+            if let Some((_, did)) = wrong.into_iter().next() {
+                let reason = format!(
+                    "own_args: {} does not hand a plain object's own {} its arguments as the row says (the core's row, where it says nothing): with {did}",
+                    row.helper(),
+                    row.js_text
+                );
+                fail(&mut outcome, "-", reason);
+            }
         }
         let wall = now_ms();
         let mut kinds_checked = 0usize;

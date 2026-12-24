@@ -3,7 +3,7 @@
 //!
 //! A name is written by a literal's key, `o.m = f`, a computed key, a destructuring target
 //! (`[o.m] = [f]`), `Object.defineProperty`, `Reflect.defineProperty`, `Reflect.set` and
-//! `Object.fromEntries`. (`Object.defineProperties` and `Object.create` take an object whose own
+//! `Object.fromEntries`, and by a key of a text given to `JSON.parse`. (`Object.defineProperties` and `Object.create` take an object whose own
 //! keys are noted where it is made.) A computed key spells a name when it is a string literal, a
 //! template without expressions, or a `const` bound to one: the binding is looked up when the
 //! module is lowered, as a function may write through a `const` declared below it.
@@ -16,6 +16,7 @@ use oxc_ast::ast::{
 };
 
 use super::{Lowerer, ModuleCtx, is_method_row, strip};
+use crate::dictverify::Json;
 use crate::types::Key;
 
 /// What declares a method's name itself, so that a receiver of that kind is asked for its property.
@@ -23,9 +24,9 @@ use crate::types::Key;
 pub enum Owner {
     /// A plain object: its own property, a function or an accessor.
     Object,
-    /// A class's instances: a `get` / `set` member (`Lowerer::note_accessors`).
+    /// A class's instances: a `get` / `set` member or a field (`Lowerer::note_own_names`).
     Instance,
-    /// A class itself: a `static get` / `static set` member.
+    /// A class itself: a `static get` / `static set` member or a static field.
     Class,
 }
 
@@ -77,8 +78,8 @@ impl Lowerer<'_> {
         }
     }
 
-    /// A class's accessors of a builtin's name: a call of one reads it, then calls what it answers.
-    pub(super) fn note_accessors<'n>(
+    /// A class's accessors and fields of a builtin's name: a call of one reads it, then calls what it holds.
+    pub(super) fn note_own_names<'n>(
         &mut self,
         owner: Owner,
         names: impl IntoIterator<Item = &'n String>,
@@ -97,6 +98,30 @@ impl Lowerer<'_> {
             }
             Some(KeyText::Never) => {}
             None => self.any_object_name = true,
+        }
+    }
+
+    /// J105-LMF6b: `JSON.parse` of a text written here makes objects with its keys.
+    pub(super) fn note_parsed_text(&mut self, c: &CallExpression<'_>) {
+        let Some(text) = c.arguments.first().and_then(Argument::as_expression) else {
+            return;
+        };
+        if let Some(KeyText::Text(text)) = self.key_text(text)
+            && let Ok(value) = Json::parse(&text)
+        {
+            let mut left = vec![value];
+            while let Some(value) = left.pop() {
+                match value {
+                    Json::Arr(items) => left.extend(items),
+                    Json::Obj(members) => {
+                        for (name, held) in members {
+                            self.note_object_name(&name);
+                            left.push(held);
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 

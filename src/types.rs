@@ -1434,8 +1434,10 @@ pub struct ClassInfo {
     pub accessor_names: BTreeSet<String>,
     /// J105-SY2: its public getter names (`super.x` of one is Python's `super(C, self).x`).
     pub getter_names: BTreeSet<String>,
-    /// J105-LMF6: its public static members, and whether each is an accessor.
+    /// J105-LMF6: its public static members, and whether each is a method.
     pub statics: BTreeMap<String, bool>,
+    /// J105-LMF6b: the fields (`true`: a static one) whose declaration says they hold no function.
+    pub uncalled: BTreeSet<(bool, String)>,
 }
 
 /// J105-FM3: whether `text` holds `word` as a whole identifier (in a string or comment too).
@@ -1624,8 +1626,8 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     }
                     if m.r#static {
                         if let Some(name) = signature_key(&m.key) {
-                            let method = m.kind == MethodDefinitionKind::Method;
-                            info.statics.insert(name, !method);
+                            info.statics
+                                .insert(name, m.kind == MethodDefinitionKind::Method);
                         }
                         continue;
                     }
@@ -1683,6 +1685,27 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     {
                         info.nominal = true;
                     }
+                    let data = match (&p.type_annotation, &p.value) {
+                        (Some(a), _) => decls.shallow_data(&a.type_annotation),
+                        (None, Some(v)) => matches!(
+                            v,
+                            Expression::StringLiteral(_)
+                                | Expression::NumericLiteral(_)
+                                | Expression::BooleanLiteral(_)
+                                | Expression::NullLiteral(_)
+                                | Expression::TemplateLiteral(_)
+                                | Expression::ArrayExpression(_)
+                                | Expression::ObjectExpression(_)
+                        ),
+                        (None, None) => false,
+                    };
+                    let made = p.type_annotation.is_none()
+                        && matches!(p.value, Some(Expression::NewExpression(_)));
+                    if (data || made)
+                        && let Some(name) = signature_key(&p.key)
+                    {
+                        info.uncalled.insert((p.r#static, name));
+                    }
                     if p.r#static {
                         if let Some(name) = signature_key(&p.key) {
                             info.statics.insert(name, false);
@@ -1705,20 +1728,6 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     {
                         info.ref_fields.insert(name.clone(), t.name.to_string());
                     }
-                    let data = match (&p.type_annotation, &p.value) {
-                        (Some(a), _) => decls.shallow_data(&a.type_annotation),
-                        (None, Some(v)) => matches!(
-                            v,
-                            Expression::StringLiteral(_)
-                                | Expression::NumericLiteral(_)
-                                | Expression::BooleanLiteral(_)
-                                | Expression::NullLiteral(_)
-                                | Expression::TemplateLiteral(_)
-                                | Expression::ArrayExpression(_)
-                                | Expression::ObjectExpression(_)
-                        ),
-                        (None, None) => false,
-                    };
                     if data {
                         candidates.insert(name);
                     } else if !info.ref_fields.contains_key(&name) {
