@@ -19,10 +19,6 @@ function p2(o = { [b]: () => 1 }, b = 2) {
   return o;
 }
 show('p2', p2);
-function p3(o = { f: (() => b)() }, b = 2) {
-  return o;
-}
-show('p3', p3);
 function p4(o = [1].map(() => b), b = 2) {
   return o;
 }
@@ -47,10 +43,6 @@ function p9(o = { f: () => b }, b = o.f()) {
   return o;
 }
 show('p9', p9);
-function p10(o = { get v() { return b; } }, { v } = o, b = 2) {
-  return o;
-}
-show('p10', p10);
 export function probe() {
   return lines.join('\n');
 }

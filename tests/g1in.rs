@@ -76,6 +76,21 @@ fn a_function_that_runs_before_the_parameter_is_bound_throws() {
     agree(&[fixture!("d05_early_functions")]);
 }
 
+/// Two forms stay refused: a function called where it is written, and a default beside a name a pattern binds (no mark).
+#[test]
+fn an_early_function_without_a_mark_is_refused() {
+    for (params, words) in [
+        ("o = { f: (() => b)() }, b = 2", "call of a computed callee"),
+        (
+            "o = { get v() { return b; } }, { v } = o, b = 2",
+            "parameter default that reads a later binding",
+        ),
+    ] {
+        let source = format!("export function probe({params}) {{ return o; }}");
+        b3_support::refused(&[("src/main.mjs", &source)], words);
+    }
+}
+
 /// `Reflect.apply` of a builtin error class makes the error, as a call without `new` does; of a compiled class it
 /// throws.
 #[test]
