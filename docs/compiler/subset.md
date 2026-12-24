@@ -17,16 +17,17 @@ one line per offence on stderr, exit status 1, no output written.
 1-based (the column counts characters), and `<snippet>` is the first line of the offending
 source, cut at 80 characters. A syntax error is reported the same way as `syntax error: <message>`.
 
-## 0.1.0 support summary and limitations
+## 1.0.0 support summary and limitations
 
 | Area | Status |
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
 | Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, a construct only sloppy mode allows; J105-MS2, J105-MOX) | By design: refused; no claim of full TypeScript compatibility |
-| Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
+| Async | Promises, `async` / `await` and top-level `await` in Node's order (`docs/compiler/async-model.md`, `tests/as1_promises.rs`, `tests/as2_async_values.rs`); the package-mode forms under *Async functions* are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
-| Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
+| Separate Python runtime package (`crabpot-runtime`) | Built offline (`tests/runtime_package.rs`); not published |
+| Cross-platform native binary distribution | Planned, not a published or certified 1.0.0 capability |
 
 ## Values
 
@@ -2710,25 +2711,56 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 - **Integer literal keys.** `{ 0: v, 1: w }`: the key is its decimal digits, as ToPropertyKey
   makes it (an index key: reflective reads answer it first, J105-MA3).
 
+## Refusal classes left (for 1.0.0)
+
+The classes are the ones `scripts/corpus/classify.py` gives each refusal line. The examples are what the frozen corpus
+packages still hit, and what a one-line probe is refused for. No line may be in class "other" (C14); the gate's G3 row
+counts them: `<GATE:g3>`.
+
+| Class | Still refused (examples) | Reason |
+|---|---|---|
+| C00 syntax error | a source that does not parse | not JavaScript or TypeScript |
+| C01 CommonJS | `require(expr)` in a CommonJS module, a `require` inside a function, `with` and other sloppy-only syntax | the module set must be known at compile time; `with` makes names unknown until run time |
+| C02 ESM forms | `import(expr)`; an import with no compiled module and no adapter; an `export * as` of a module not in the call | the module or name cannot be resolved at compile time |
+| C03 module state | a module-level read before its declaration whose Python name is a builtin (`map`) | Python would find its builtin where Node throws a `ReferenceError` |
+| C04 other class syntax | a `namespace` that holds code | a TypeScript-only construct that emits code is not lowered |
+| C06 / C06b function objects and prototypes | `extends` of a built-in other than `Error` (`extends Array`); a few function expression and `instanceof` forms the compiler cannot place | a built-in's exotic instances are not modelled |
+| C07 operators | a hole in an array literal beside a spread element (`[...xs, , 2]`) | that literal is not built as a holey array |
+| C08 functions as values | a call of a computed callee (`(a || b)[k]()`) | the callee and its `this` are not known at the site |
+| C09 block scoping | the name collisions and redeclarations listed under *C14 lines given a class* | Python has one local per name per function |
+| C11 async | the package-mode forms listed under *Async functions* | Node's order cannot be kept there |
+| C12a binary data | typed arrays the dictionary does not model, read as values (`Float32Array`, `Int8Array`, ...) | no row yet |
+| C12b reflection | `Object`, `Function`, `Proxy`, `WeakMap`, `WeakRef`, `WeakSet` read as values in some positions | the built-in has no value form in that position |
+| C12c other built-ins | `Math.log`, `Intl`, `BigInt64Array`, `SharedArrayBuffer`; `Array`, `String`, `Math`, `JSON` and others read as values in some positions | no row yet; V8's `Math.log` last bit is not the same function on every platform |
+| C13 cascade | `Atomics`, `FinalizationRegistry`, `Float16Array`, `HTMLElement`, `File`, `window` | a name no row or import binds |
+
+Also refused, without a corpus line and without a class in `classify.py`: `enum`, a `namespace` that holds code, tagged
+templates, and a `yield` used as a value.
+
+Rows that the last compiler units still change: `<GATE:ev2_sz2_entries>`.
+
+Some cases are accepted at compile time and stop loudly at run time (`TypeError: crabpot: ... is outside the subset`):
+see *Refusals, as emitted*, *The prototype model* and *J105-SY2: class heritage* below. The *Refused* list after this
+section does not repeat this table.
+
 ## Refused (not exhaustive: anything unlisted above is refused)
 
 Generator methods and arrows, `yield*`, a `yield` used as a value or inside a `try`, a generator
 call anywhere but a for-of's iterable or an array spread (J89-4a lowers the rest), the async
-forms *Async functions* refuses (J103-C1 lowers the rest), `this` outside a class body,
+forms *Async functions* refuses (J103-C1 lowers the rest),
 a jump to a label no enclosing statement carries (J105-CF1 lowers labelled statements, `break label` and `continue label`), any builtin or method not in the tables
 above (`Object.create`, `Math.log`,
 `Uint16Array.from`, `s.shift()`, ...; J89-2: `Math.log` and `Math.log1p` stay refused because
 V8's last bit is not a function of the input across platforms, so a port of CPython's arithmetic
-calls `pysem`'s adapters instead; J105-VR1 lowers `Math.pow` (see below) and `s.trimEnd()`), `var` other than as *Statements* lists it (J105-MS1), nested `function` declarations, function expressions, an arrow inside a loop that assigns a loop-scoped binding or reads one R2.9 refuses, an
-arrow inside a callback lambda (J88-2 accepts one anywhere else), a callback that is neither an
-inline arrow nor a module function or adapter named directly,
+calls `pysem`'s adapters instead; J105-VR1 lowers `Math.pow` (see below) and `s.trimEnd()`), `var` other than as *Statements* lists it (J105-MS1), an arrow inside a loop that assigns a loop-scoped binding or reads one R2.9 refuses, an
+arrow inside a callback lambda (J88-2 accepts one anywhere else),
 destructuring forms other than J105-SC1's in a declaration, a parameter or a for-of head, and J105-EX1's / J105-EXX's in an assignment pattern (the *Expressions* table's destructuring row; J105-SC1: array rest `[a, ...r]` in a declaration or parameter, a new array of what the iteration has left; defaults and nested patterns in array and object patterns, an array pattern with one stepped element by element as V8 does, `_JsPatternIter`, with IteratorClose on a throw; a string key no identifier spells, `{ "~standard": _, ...r }`; J105-SCX (SCR m1, m6): an array rest that is a pattern (`[a, ...[b, c]]`, the rest array destructured), a pattern that binds nothing (`[]`, `[, ,]`: the value is opened and stepped as V8 does), a computed key (`{ [k]: v, ...r }`: the key evaluated once, in order, `_js_property_key`; the rest leaves it out), a digit-led string key (`{ '10': a }`), a for-of declaration head with a default, a nested pattern or a rest (each item stepped; V8's `.for is not iterable`), an array pattern's literal or object-literal initializer named as V8 names it, and a hole beside a source binding spelled `_` (it is `_js_hole`, a callback's extras `*_js_extra`); still refused: a nested object pattern with no property under a kind-only or unknown source, a computed key in a module with async members, a default naming a binding its declaration binds at or after it, a run-time refusal for a non-iterable given to an array pattern nested in an object pattern, which V8 words with the enclosing pattern's source; ADLC B3, #27: *ADLC B3* section above accepts object rest in a declaration, destructuring and rest parameters, computed keys of a primitive value and the optional call), `delete`, `++`/`--` of anything but
 a local name, a property or an element, or used as a value other than as the Expressions table allows (ADLC B3, #27; J105-OP2), typed arrays other than `Uint8Array` / `Uint32Array` (`Float64Array`; J105-VR3 adds those two, `ArrayBuffer` and an integer `DataView`), (J105-OP2 accepts every compound operator on every member target; J105-EX1 adds `this[k]`, `_js_update_at(self, k, ..)` / `_js_put(self, k, ..)`, fixture `ex1/m07`, and a `Float64Array` element: `_js_ta_update`, `_js_ta_get` / `_js_ta_put`, `_js_ta_set` as a value, fixtures `ex1/t01`, `t02`), assignment inside an expression other than
 the Expressions table's (J105-OP2), a name under TS's `!` as an assignment target (`x! = v`), assignment to a `const` binding by any form, a closure's included (ADLC B3, #27: JS throws a `TypeError`; the refusal names the binding; J105-CP1: a `let` of the same name in another block is not that binding and is assigned), a closure over a block-scoped binding whose name is declared again in the function other than the block `const`s J105-CP1 binds as defaults, assignment to a module-level name other than a module `let` or `var` from a module
 function or a closure (J89-2, J105-MS1), the comma operator outside the forms the *ADLC B3* section lists, a C-style
 `for` whose init is not a `let` or `var` declaration or an expression (J105-MS1) or whose update is not an assignment (J87-3; J89-4a
 lowers a `continue`), a `for-in` whose head is a member or a pattern (J105-CF1 lowers the rest), `for await`, a write of a non-number to a regex's `lastIndex` (ADLC DR, #48: a number is stored, as Node does),
-computed or integer-like object keys, getters/setters and object-literal methods that name `this`, `super` or `arguments` (ADLC B3, #27, accepts the others), tagged
+computed or integer-like object keys, tagged
 templates, non-finite number literals, a regex literal with the flag `v`, with `\p{...}` / `\P{...}` under `u`, or nested deeper than 256 groups, a regex literal Node rejects (a compile-time syntax error), `new RegExp` with a spread or more than two arguments, `RegExp(...)` called without `new`, and the run-time refusals listed under *Refusals, as emitted* in *Dynamic RegExp* below (J103-U6's `i`-only-on-ASCII, B3's `\B`, named groups, backreferences, lookbehind, empty-repeat and repeated-capture refusals for literals, and the `new RegExp`-template-only rule are lifted: those regexes run on the engine). The J86 `{n}` template keeps the whitelist grammar's compile-time refusals (`translate_regex`: its reason is in the line), and a repeat count above 65535 or a nesting deeper than 64 groups there,
 the class members listed
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
@@ -2873,7 +2905,7 @@ Neither item below is a limit; they are recorded here because earlier versions o
 
 ## Known limits (documented, not refused)
 
-The following differences are accepted limitations for 0.1.0, not completed parity claims. They remain limitations by design until a separately specified change is validated; no delivery date is promised.
+The following differences are accepted limitations for 1.0.0, not completed parity claims. They remain limitations by design until a separately specified change is validated; no delivery date is promised.
 
 - J89-3: the general `.sort(compare)` (`_js_m_sort`) is CPython's `list.sort`, which orders an
   INCONSISTENT comparator (one a NaN makes so) differently from V8 (561 of 30,000 seeded sorts); the
