@@ -1394,6 +1394,10 @@ pub struct Lowerer<'s> {
     stmt_spans: Vec<(Span, bool)>,
     /// ADLC B3 (#27): lowering a module-level initializer (`module_init_expr`).
     module_init: bool,
+    /// J105-OC1: the callback slot of the call being lowered belongs to a name some class declares too, whose own
+    /// method takes any value there (`args_py`), and the code of the value it was given (`calls.rs`).
+    slot_class: bool,
+    slot_raw: Option<String>,
     /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).
     wants_def: bool,
     /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and

@@ -91,3 +91,27 @@ fn a_write_to_the_global_object_stops() {
         "{err}"
     );
 }
+
+/// A method of the program's own named like an array's callback method takes any value, as it is.
+#[test]
+fn an_own_method_named_like_a_callback_method_takes_any_value() {
+    answers_as_node("own_callback_names");
+    answers_as_node("own_callback_names_axes");
+    answers_as_node("own_callback_names_receivers");
+}
+
+/// The builtin of the name given a value that is no function throws in Node: here it stops, and calls nothing.
+#[test]
+fn an_array_given_no_function_stops() {
+    for receiver in ["[1, 2]", "[]", "'abc'", "new Map()", "5", "() => 1"] {
+        let source = format!(
+            "class R {{ find(id: any) {{ return id; }} }}\nexport function g(r: any, id: any) {{ return r.find(id); }}\nexport function probe(): string {{ try {{ return JSON.stringify(g({receiver}, 'a')); }} catch {{ return 'caught'; }} }}\n"
+        );
+        let err = b3_support::try_run("oc1_no_function", &[("src/main.ts", &source)], "main")
+            .unwrap_err();
+        assert!(
+            err.contains("crabpot: a callback that is not a function"),
+            "{err}"
+        );
+    }
+}
