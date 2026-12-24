@@ -218,7 +218,7 @@ why     = "argument count for structuredClone()"
 id         = "global.Function.new"
 js         = "Function"
 when       = { position = "new", spread = false }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -226,13 +226,13 @@ node_flags = ["--disallow-code-generation-from-strings"]
 proof      = "proofs/global.Function.new.jsonl"
 status     = "verified"
 warn       = "uses new Function: behaves as Node with code generation from strings disallowed"
-why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable) after ToString of the arguments, as Node with the flag"
 
 [[meaning]]
 id         = "global.Function.call"
 js         = "Function"
 when       = { position = "call", spread = false }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -240,7 +240,7 @@ node_flags = ["--disallow-code-generation-from-strings"]
 proof      = "proofs/global.Function.call.jsonl"
 status     = "verified"
 warn       = "uses Function(...): behaves as Node with code generation from strings disallowed"
-why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable) after ToString of the arguments, as Node with the flag"
 
 [[meaning]]
 id         = "global.eval.call"

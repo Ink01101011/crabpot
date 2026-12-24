@@ -125,9 +125,9 @@ fn each_site_takes_the_row_whose_guard_holds() {
             // position = "value" of Ns.name, emit = "value".
             "    return _JS_MATH_ABS",
             // position = "new".
-            "    return _js_code_generation_disallowed(\"return 1\")",
+            "    return _js_code_fn(\"return 1\")",
             // A literal guard beats the position guard (a fresh function on every evaluation); other calls take it.
-            "    return [_js_function_return_this(\"return this\"), _js_code_generation_disallowed(\"x\", \"return x\")]",
+            "    return [_js_function_return_this(\"return this\"), _js_code_fn(\"x\", \"return x\")]",
             // returns = "function": held in a binding, a later call is that binding's call.
             "    t = _js_function_return_this(\"return this\")",
             "    return t()",

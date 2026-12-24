@@ -241,7 +241,7 @@ Eval-class rows (owner ruling 2026-12-20 ~21:35). MEASURED with
 id         = "global.Function.new"
 js         = "Function"
 when       = { position = "new" }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -255,7 +255,7 @@ why        = "throws EvalError 'Code generation from strings disallowed for this
 id         = "global.Function.call"
 js         = "Function"
 when       = { position = "call" }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -1078,7 +1078,7 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
 
 22 verified core rows and one refuse row (`global.toml` holds them all, 31 rows in the file now):
 
-- **Eval class.** `global.Function.new`, `global.Function.call`, `global.eval.call` (helper `_js_code_generation_disallowed`) are proven with `node_flags = ["--disallow-code-generation-from-strings"]`;
+- **Eval class.** `global.Function.new`, `global.Function.call` (helper `_js_code_fn`), `global.eval.call` (helper `_js_code_generation_disallowed`) are proven with `node_flags = ["--disallow-code-generation-from-strings"]`;
   J105-EV: `global.eval.value` and `global.Function.value` are the two as values (`_JS_CODE_*`, not `_JS_V_*`, so a call through a `const` alias runs at run time and
   converts `Function`'s arguments first), `globalthis.eval` and `globalthis.Function` the calls through the global object. `EvalError` is a runtime class now (`_JsEvalError`).
 - **The fixed phrase and the global object.** `global.Function.return-this` (proven WITHOUT the flag) and `global.globalThis.value`. Side by side, as the note after 2.5 asks: the phrase's recording

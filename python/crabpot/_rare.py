@@ -1093,6 +1093,8 @@ def _js_xp_own_names(obj):
 # J105-EV: `Function` and `eval` as values.
 def _js_code_fn(*args):
     for arg in args:
+        if type(arg) is _JsSymbol:
+            raise _JsTypeError("Cannot convert a Symbol value to a string")
         _js_str(arg)
     _js_code_generation_disallowed()
 
