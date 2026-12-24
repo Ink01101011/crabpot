@@ -9,16 +9,26 @@ fn text(name: &str) -> String {
     std::fs::read_to_string(dir.join(name)).unwrap()
 }
 
+/// In every layout: the runtime a module in one file, the shipped split one, and inside the program's own file.
 fn agrees(name: &str) {
     let source = text(&format!("{name}.ts"));
     let path = format!("src/{name}.ts");
-    let got = b3_support::try_run(&format!("ev3-{name}"), &[(&path, &source)], name)
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
-    assert_eq!(
-        got.trim_end(),
-        text(&format!("{name}.node.txt")).trim_end(),
-        "{name}"
-    );
+    for (layout, run) in [
+        (
+            "single",
+            b3_support::try_run_single as fn(&str, &[(&str, &str)], &str) -> Result<String, String>,
+        ),
+        ("split", b3_support::try_run_split),
+        ("inlined", b3_support::try_run_inlined),
+    ] {
+        let got = run(&format!("ev3-{name}"), &[(&path, &source)], name)
+            .unwrap_or_else(|e| panic!("{name} ({layout}): {e}"));
+        assert_eq!(
+            got.trim_end(),
+            text(&format!("{name}.node.txt")).trim_end(),
+            "{name} ({layout})"
+        );
+    }
 }
 
 #[test]

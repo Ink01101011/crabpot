@@ -258,7 +258,7 @@ def _js_cls_proto_accessor(proto, key, desc):
     side = proto._js_side
     if (
         not _js_b_issubclass(klass, _JS_OBJECT_CLASS)
-        or core.get(klass.__name__) is klass
+        or core["_js_ob_of_runtime"](klass)
         or klass.__subclasses__()
         or not (side.extensible and desc.is_accessor())
         or type(key) is not str
