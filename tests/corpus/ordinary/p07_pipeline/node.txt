@@ -1,0 +1,1 @@
+[[1,4],[9,16],[25],[50,10,"task 2",20,40],[1,2,0,3,4],2,0,["a","TypeError:b",3],"fast","AggregateError",[1,2],{"value":1,"done":false},{"value":"taken","done":true},{"done":true},{"value":"none","done":true},["src 1","src 2","src 3","src 4","src 5","src closed 20","src 1","src closed 3"]]

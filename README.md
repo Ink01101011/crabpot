@@ -6,7 +6,7 @@
 
 ## Status
 
-CrabPot 1.0.0 is a release candidate. It is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and refuses at compile time, or stops loudly at run time on, what it cannot do (`tests/refusals.rs`). See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md). No package or binary has been published.
+CrabPot 1.0.0 is a release candidate. It is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md). No package or binary has been published.
 
 ## Build and try
 
@@ -19,7 +19,7 @@ cargo run --locked -- examples/add.ts -o /tmp/add.py
 python3 -c 'import sys; sys.path.insert(0, "/tmp"); from add import add; print(add(20, 22))'
 ```
 
-The generated module contains the runtime by default. See the [CLI contract](docs/compiler/cli.md), [supported subset and limitations](docs/compiler/subset.md), [generic adapters](docs/compiler/adapters.md), and [lowering rules](docs/compiler/rules.md).
+The generated module contains the runtime by default; modules of one `--out-dir` run that import each other share one, written beside them. See the [CLI contract](docs/compiler/cli.md), [supported subset and limitations](docs/compiler/subset.md), [generic adapters](docs/compiler/adapters.md), and [lowering rules](docs/compiler/rules.md).
 
 ## Development
 
