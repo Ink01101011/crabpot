@@ -506,3 +506,476 @@ node    = "26.13.0"
 proof   = "proofs/math.imul.jsonl"
 status  = "verified"
 why     = "Math.imul: both through ToInt32, the low 32 bits of the product as a signed number."
+
+# J105-OC4.
+[[meaning]]
+id      = "math.asin"
+js      = "Math.asin"
+when    = { spread = false }
+py      = "_js_mt_asin"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.asin.jsonl"
+status  = "verified"
+why     = "Math.asin as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.acos"
+js      = "Math.acos"
+when    = { spread = false }
+py      = "_js_mt_acos"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.acos.jsonl"
+status  = "verified"
+why     = "Math.acos as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.expm1"
+js      = "Math.expm1"
+when    = { spread = false }
+py      = "_js_mt_expm1"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.expm1.jsonl"
+status  = "verified"
+why     = "Math.expm1 as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.log1p"
+js      = "Math.log1p"
+when    = { spread = false }
+py      = "_js_mt_log1p"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.log1p.jsonl"
+status  = "verified"
+why     = "Math.log1p as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.sinh"
+js      = "Math.sinh"
+when    = { spread = false }
+py      = "_js_mt_sinh"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.sinh.jsonl"
+status  = "verified"
+why     = "Math.sinh as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.cosh"
+js      = "Math.cosh"
+when    = { spread = false }
+py      = "_js_mt_cosh"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.cosh.jsonl"
+status  = "verified"
+why     = "Math.cosh as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.tanh"
+js      = "Math.tanh"
+when    = { spread = false }
+py      = "_js_mt_tanh"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.tanh.jsonl"
+status  = "verified"
+why     = "Math.tanh as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.asinh"
+js      = "Math.asinh"
+when    = { spread = false }
+py      = "_js_mt_asinh"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.asinh.jsonl"
+status  = "verified"
+why     = "Math.asinh as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.acosh"
+js      = "Math.acosh"
+when    = { spread = false }
+py      = "_js_mt_acosh"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.acosh.jsonl"
+status  = "verified"
+why     = "Math.acosh as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.atanh"
+js      = "Math.atanh"
+when    = { spread = false }
+py      = "_js_mt_atanh"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.atanh.jsonl"
+status  = "verified"
+why     = "Math.atanh as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+# J105-OC4: each function as a value, one object per function.
+[[meaning]]
+id      = "math.sqrt.value"
+js      = "Math.sqrt"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"sqrt"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.sqrt.value.jsonl"
+status  = "verified"
+why     = "the Math.sqrt row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.cbrt.value"
+js      = "Math.cbrt"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"cbrt"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.cbrt.value.jsonl"
+status  = "verified"
+why     = "the Math.cbrt row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.exp.value"
+js      = "Math.exp"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"exp"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.exp.value.jsonl"
+status  = "verified"
+why     = "the Math.exp row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.log.value"
+js      = "Math.log"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"log"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.log.value.jsonl"
+status  = "verified"
+why     = "the Math.log row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.log2.value"
+js      = "Math.log2"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"log2"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.log2.value.jsonl"
+status  = "verified"
+why     = "the Math.log2 row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.log10.value"
+js      = "Math.log10"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"log10"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.log10.value.jsonl"
+status  = "verified"
+why     = "the Math.log10 row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.sin.value"
+js      = "Math.sin"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"sin"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.sin.value.jsonl"
+status  = "verified"
+why     = "the Math.sin row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.cos.value"
+js      = "Math.cos"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"cos"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.cos.value.jsonl"
+status  = "verified"
+why     = "the Math.cos row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.tan.value"
+js      = "Math.tan"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"tan"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.tan.value.jsonl"
+status  = "verified"
+why     = "the Math.tan row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.atan.value"
+js      = "Math.atan"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"atan"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.atan.value.jsonl"
+status  = "verified"
+why     = "the Math.atan row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.atan2.value"
+js      = "Math.atan2"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"atan2"', '2']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.atan2.value.jsonl"
+status  = "verified"
+why     = "the Math.atan2 row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.hypot.value"
+js      = "Math.hypot"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"hypot"', '2', '""', '1073741824']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.hypot.value.jsonl"
+status  = "verified"
+why     = "the Math.hypot row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.imul.value"
+js      = "Math.imul"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"imul"', '2']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.imul.value.jsonl"
+status  = "verified"
+why     = "the Math.imul row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.asin.value"
+js      = "Math.asin"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"asin"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.asin.value.jsonl"
+status  = "verified"
+why     = "the Math.asin row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.acos.value"
+js      = "Math.acos"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"acos"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.acos.value.jsonl"
+status  = "verified"
+why     = "the Math.acos row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.expm1.value"
+js      = "Math.expm1"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"expm1"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.expm1.value.jsonl"
+status  = "verified"
+why     = "the Math.expm1 row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.log1p.value"
+js      = "Math.log1p"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"log1p"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.log1p.value.jsonl"
+status  = "verified"
+why     = "the Math.log1p row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.sinh.value"
+js      = "Math.sinh"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"sinh"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.sinh.value.jsonl"
+status  = "verified"
+why     = "the Math.sinh row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.cosh.value"
+js      = "Math.cosh"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"cosh"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.cosh.value.jsonl"
+status  = "verified"
+why     = "the Math.cosh row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.tanh.value"
+js      = "Math.tanh"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"tanh"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.tanh.value.jsonl"
+status  = "verified"
+why     = "the Math.tanh row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.asinh.value"
+js      = "Math.asinh"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"asinh"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.asinh.value.jsonl"
+status  = "verified"
+why     = "the Math.asinh row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.acosh.value"
+js      = "Math.acosh"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"acosh"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.acosh.value.jsonl"
+status  = "verified"
+why     = "the Math.acosh row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.atanh.value"
+js      = "Math.atanh"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"atanh"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.atanh.value.jsonl"
+status  = "verified"
+why     = "the Math.atanh row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.abs.value"
+js      = "Math.abs"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"abs"', '1', '"_js_abs"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.abs.value.jsonl"
+status  = "verified"
+why     = "the Math.abs row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.fround.value"
+js      = "Math.fround"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"fround"', '1', '"_js_fround"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.fround.value.jsonl"
+status  = "verified"
+why     = "the Math.fround row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.clz32.value"
+js      = "Math.clz32"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"clz32"', '1', '"_js_clz32"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.clz32.value.jsonl"
+status  = "verified"
+why     = "the Math.clz32 row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+[[meaning]]
+id      = "math.random.value"
+js      = "Math.random"
+when    = { position = "value" }
+py      = "_js_mt_value"
+bind    = ['"random"', '0', '"_js_random"']
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/math.random.value.jsonl"
+status  = "verified"
+why     = "the Math.random row's function as a value: one object (===), called with JS's arguments, Node's name and length"

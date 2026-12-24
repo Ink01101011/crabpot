@@ -42,7 +42,25 @@ fn a_shadowed_math_or_number_is_the_programs_own() {
 /// alike on Node's arm64 and x64 builds, whose last bits differ elsewhere.
 #[test]
 fn math_functions_answer_as_node_to_the_last_bit() {
-    agree(&[fixture!("math_functions")]);
+    agree(&[fixture!("math_functions"), fixture!("math_more")]);
+}
+
+/// J105-OC4: `Math.sqrt` as a value and `const { sqrt } = Math`, each one object per function; a `Math` the program binds
+/// is its own there too.
+#[test]
+fn math_functions_as_values_answer_as_node() {
+    agree(&[
+        fixture!("math_values"),
+        fixture!("shadow_math_pattern"),
+        fixture!("shadow_math_import"),
+    ]);
+}
+
+/// J105-OC4: a replacer's `this` is the object the value stands in (it was `undefined`: a wrong answer without a word),
+/// and a class instance is written with a replacer or an indent too.
+#[test]
+fn a_json_replacer_reads_its_holder_and_class_instances_are_written() {
+    agree(&[fixture!("json_this")]);
 }
 
 #[test]

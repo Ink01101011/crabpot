@@ -104,6 +104,18 @@ pub fn runtime_submodule_body(text: &str) -> &str {
     text[end + 3..].trim_start_matches('\n')
 }
 
+/// J105-OC4: the licence notice at the head of a submodule's source (its leading comment, when that names a copyright
+/// holder), which every form that holds the submodule's code keeps; else empty.
+fn runtime_submodule_notice(text: &str) -> &str {
+    let end = text
+        .split_inclusive('\n')
+        .take_while(|line| line.starts_with('#'))
+        .map(str::len)
+        .sum();
+    let head = &text[..end];
+    if head.contains("Copyright") { head } else { "" }
+}
+
 /// J105-HP3: the whole runtime as one module (what an inlined module holds, and what a test that
 /// writes one runtime file writes): the core, then each submodule's body, then the line that marks
 /// it loaded, so the core never imports it.
@@ -118,6 +130,7 @@ pub fn runtime_single_of(core: &str, submodules: &[(&str, &str)]) -> String {
     let mut out = core.to_string();
     for (name, text) in submodules {
         out.push_str("\n\n");
+        out.push_str(runtime_submodule_notice(text));
         out.push_str(runtime_submodule_body(text));
         out.push_str(&format!(
             "\n\n_JS_LOADED[\"{name}\"] = None  # J105-HP3: inlined above\n"

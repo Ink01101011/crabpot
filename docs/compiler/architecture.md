@@ -31,7 +31,7 @@ the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unico
 run-time heritage of a class that extends a compiled class; `_object` (J105-RF1: descriptors, symbol keys, Reflect) and
 `_proxy` (J105-RF2: Proxy, docs/compiler/object-model.md 7.1); `_node` comes with the job that adds its code; and the
 six of J105-RTS below: `_hostloop`, `_console`, `_scope`, `_pattern`, `_rare`, `_numeric`); and the two of J105-OC2: `_math` (`Math.sqrt`, `cbrt`, `hypot`, `imul`, `exp`, the
-logarithms and trigonometry, as V8 computes them; its arm64 and x64 builds differ in some last bits, and `_math` answers as
+logarithms, trigonometry and hyperbolic functions, as V8 computes them, and each as a value (`_js_mt_value`); its arm64 and x64 builds differ in some last bits, and `_math` answers as
 the Node of the machine it runs on) and `_modern` (`toSorted`, `toReversed`, `toSpliced`, `with`, `findLast`, `findLastIndex`,
 `reduceRight`, `groupBy`, the Set operations, `toPrecision`, the reviver of `JSON.parse`). A program that never needs a
 submodule never loads it. Limits (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`,

@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Math.acos;"}
+{"id": "identity", "program": "const a = Math.acos; result = [a === Math.acos, Math.acos === Math.acos];"}
+{"id": "name", "program": "result = Math.acos.name;"}
+{"id": "length", "program": "result = Math.acos.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.acos) === Math.acos;"}
+{"id": "call", "program": "const f = Math.acos; result = [f(0.5), f(2, 7), f('0.25' as any), (f as any)()];"}
+{"id": "member", "program": "const o = { f: Math.acos }; result = o.f(1, 2);"}
+{"id": "off-shadowed-name", "program": "const Math = { acos: 1 }; result = Math.acos;", "guard": false, "note": "a binding of the name never reaches the value row"}
