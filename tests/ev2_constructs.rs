@@ -69,3 +69,8 @@ fn export_star_as_of_a_module_not_compiled() {
         assert!(error.contains(text), "{used}: {error}");
     }
 }
+
+#[test]
+fn a_programs_own_global() {
+    agrees("global_own");
+}

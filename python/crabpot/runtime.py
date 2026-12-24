@@ -978,13 +978,13 @@ def _js_get(obj, key):
     if isinstance(obj, _JsViewBase):
         # J105-VR3: an ArrayBuffer, a typed array, a DataView or `crypto` (`_binary`) answers itself.
         return obj._js_read(key)
-    if obj is _JS_GLOBAL_THIS and key in _JS_GLOBAL_THIS_KEYS:
-        # J105-VR3: `globalThis.crypto`, `_binary`'s Crypto object (the submodule loads here). J105-NGX (NGR m4):
-        # `global.process`, `.console`, `.navigator` are the very objects the globals name (`_node` loads here);
-        # `global` and `globalThis` are the global object; `self` is not a property in Node (`undefined`).
-        name = _JS_GLOBAL_THIS_KEYS[key]
+    if obj is _JS_GLOBAL_THIS and (key in _JS_GLOBAL_THIS_KEYS or _js_global_own(obj, key)):
+        # J105-VR3, J105-NGX (NGR m4): the very objects the globals name (a submodule loads here).
+        name = _JS_GLOBAL_THIS_KEYS.get(key)
         if name is None:
             return _JS_UNDEFINED
+        if type(name) is tuple:
+            return name[0]
         return _JS_GLOBAL_THIS if name == "_JS_GLOBAL_THIS" else _js_helper(name)
     if isinstance(obj, BaseException) and not isinstance(obj, _JS_OBJECT_CLASS):
         # J88-2: a Python exception a `catch` holds (an adapter's OSError, the runtime's JS-worded
@@ -1233,6 +1233,9 @@ def _js_put(obj, key, value):
                 _js_class_put(obj, key, value)
             else:
                 setattr(obj, slot, value)
+            return
+        if _js_global_own(obj, key):
+            _JS_GLOBAL_THIS_KEYS[key] = (value,)
             return
         error = _js_put_error(obj, key)
         if error is not None:
@@ -6025,18 +6028,16 @@ def _js_code_generation_disallowed(*_args):
 
 @_mypyc_attr(native_class=False)
 class _JsGlobalThis:
-    """J105-VR2: `globalThis` (and what `Function('return this')()` answers) in the subset: one
-    opaque object. It can be passed around, compared by identity and asked its `typeof`
-    (`"object"`); a property read, `String()` of it and any other use is a loud refusal (the
-    Python-object refusal of `_js_get`, `_js_str`): the real global object's attributes are what the
-    host defines, which the subset does not model."""
+    """J105-VR2: `globalThis` (and what `Function('return this')()` answers): one object, compared by
+    identity; it answers `_JS_GLOBAL_THIS_KEYS` and a program's own `__name`s. Any other use is a loud
+    refusal (`_js_get`, `_js_str`): the subset does not model what the host defines."""
 
     __slots__ = ()
 
 
 _JS_GLOBAL_THIS: _Final = _JsGlobalThis()
 # The properties of the global object the subset answers (`_js_get`): the runtime name of each value, None for
-# `undefined`.
+# `undefined` (Node has no `self`), a tuple of the value of one the program wrote.
 _JS_GLOBAL_THIS_KEYS: _Final = {
     "crypto": "_JS_BIN_CRYPTO",
     "process": "_JS_NODE_PROCESS",
@@ -6059,9 +6060,12 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
     "DataView": "_JS_V_DATAVIEW",
     "Uint8Array": "_JS_BIN_UINT8ARRAY",
     "Buffer": "_JS_BIN_BUFFER",
-    # core-js's shared store: not a property of Node's global object.
-    "__core-js_shared__": None,
 }
+
+
+def _js_global_own(obj, key):
+    """J105-EV2: no `__name` is a property of Node's global object: a program's own."""
+    return obj is _JS_GLOBAL_THIS and str(key)[:2] == "__" and key not in _JS_OBJECT_PROTO_NAMES
 
 
 def _js_make_reference_error(message=_JS_UNDEFINED):
