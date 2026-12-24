@@ -233,6 +233,6 @@ fn only_an_object_with_its_own_method_is_made_a_callback() {
     answers_as_node("own_or_builtin_callback");
     let source = fixture("own_or_builtin_callback.ts");
     let code = crabpot::compile(&source, "src/m.ts", &b3_support::options()).unwrap();
-    let text = "if isinstance(v, dict) else any(_js_strict_eq(x, k) for x in _js_bounded(_js_array(\"some\", v))))";
+    let text = "if type(v) is not list and isinstance(v, dict) else any(_js_strict_eq(x, k) for x in _js_bounded(_js_array(\"some\", v))))";
     assert!(code.contains(text), "{code}");
 }

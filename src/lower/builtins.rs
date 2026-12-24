@@ -251,7 +251,7 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-PF1: `v.some((x) => e)` (`every`, `map`, `filter`) where an object of the program holds a function of the
-    /// name: `<v's own, called> if isinstance(v, dict) else <the fused form>`, so only an object is made a function.
+    /// name: `<v's own, called> if type(v) is not list and isinstance(v, dict) else <the fused form>`, so only an object is made a function.
     /// `None`: the call is written the general way.
     pub(super) fn own_or_fused(
         &mut self,
@@ -295,7 +295,7 @@ impl<'s> Lowerer<'s> {
             && let Some((receiver, own, fused)) = both
         {
             let answer = Py::atom(format!(
-                "(_js_call_member({0}, {1}, {2}, 1)({own}) if isinstance({0}, dict) else {3})",
+                "(_js_call_member({0}, {1}, {2}, 1)({own}) if type({0}) is not list and isinstance({0}, dict) else {3})",
                 receiver.code,
                 py_str(method),
                 py_str(&text),
