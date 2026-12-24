@@ -17,7 +17,7 @@ fn read(name: &str) -> String {
 fn python(name: &str, files: &[(&str, &str)], args: &[&str]) -> Output {
     let dir = std::env::temp_dir().join(format!("crabpot-gf3-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("pkg")).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
     for (path, text) in files {
         std::fs::write(dir.join(path), text).unwrap();
     }

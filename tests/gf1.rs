@@ -424,3 +424,46 @@ fn a_taken_name_is_an_error_and_nothing_is_written() {
         "_date.ts compiles to _date.py",
     );
 }
+
+/// J105-GF3: the first run of a project has no output folder yet.
+#[test]
+fn the_output_folder_is_made_when_it_is_missing() {
+    let n = user("./m.js");
+    let run = |name: &str, out: &str, files: &[(&str, &str)]| {
+        let mut all = vec![("m.ts", LIB), ("n.ts", n.as_str())];
+        all.extend(files);
+        let dir = folder(name, &all);
+        std::fs::remove_dir(dir.join("pkg")).unwrap();
+        let inputs = all.iter().map(|(p, _)| *p).filter(|p| p.ends_with(".ts"));
+        let done = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+            .args(inputs)
+            .args(["--out-dir", out])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&done.stderr).to_string();
+        (dir, done.status.code(), err)
+    };
+    let (dir, code, err) = run("missing", "pkg", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(probe(&dir, "n"), NODE);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let (dir, code, err) = run("missing_deep", "out/deep/pkg", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(probe(&dir.join("out/deep"), "n"), NODE);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let taken = [("_date.ts", "export const d = 1;\n")];
+    let (dir, code, err) = run("missing_taken", "out/pkg", &taken);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("_date.ts compiles to _date.py"), "{err}");
+    assert!(!dir.join("out").exists());
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let (dir, code, err) = run("a_file", "taken", &[("taken", "mine")]);
+    assert_eq!(code, Some(2), "{err}");
+    assert_eq!(err, "crabpot: --out-dir taken is not a folder\n");
+    assert_eq!(std::fs::read_to_string(dir.join("taken")).unwrap(), "mine");
+    std::fs::remove_dir_all(dir).unwrap();
+}
