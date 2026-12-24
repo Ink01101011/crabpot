@@ -185,3 +185,29 @@ fn a_builtin_function_read_off_the_global_object_is_the_builtin() {
 fn an_arrow_a_method_of_the_program_keeps_may_be_called_with_none() {
     answers_as_node("own_kept_arrow");
 }
+
+/// J105-OC8: a static method hands on its `this` by `super.m()` beside any other use of `super`, or in a default.
+#[test]
+fn a_static_method_that_reads_super_hands_on_its_this() {
+    answers_as_node("static_super_read");
+}
+
+/// J105-OC8: a static accessor is given no `this` to hand on, and a member of `super` is not called by a computed key.
+#[test]
+fn super_calls_a_static_member_cannot_hand_this_to_are_refused() {
+    for (member, text) in [
+        (
+            "static get f(): any { return super.who(); }",
+            "static getter or setter",
+        ),
+        (
+            "static f(k: any): any { return (super[k] as any)(1); }",
+            "call of a computed callee",
+        ),
+    ] {
+        let source = format!(
+            "class Base {{ static who(): any {{ return this; }} }}\nclass A extends Base {{ {member} }}\nexport const r = A;\n"
+        );
+        b3_support::refused(&[("src/main.ts", source.as_str())], text);
+    }
+}

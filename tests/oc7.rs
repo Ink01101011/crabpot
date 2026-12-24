@@ -48,6 +48,18 @@ fn a_fake_object_goes_where_a_real_one_goes() {
     as_node("duck");
 }
 
+/// J105-OC8.
+#[test]
+fn a_member_an_argument_writes_is_read_before_the_arguments() {
+    as_node("read_first");
+}
+
+/// J105-OC8: an async static method hands on its `this` by `super.m()`, whatever subclass it is called on.
+#[test]
+fn an_async_static_method_hands_on_its_this() {
+    as_node("static_super_async");
+}
+
 /// What stays loud: no function there, a member JS reads before the arguments run, a method that reads a foreign `this`.
 #[test]
 fn a_call_that_would_answer_wrongly_stops() {

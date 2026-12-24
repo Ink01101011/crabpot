@@ -49,6 +49,7 @@ mod imports;
 mod inline;
 mod literals;
 mod loops;
+mod member_writes;
 mod members;
 mod module;
 mod object_methods;
@@ -1116,6 +1117,10 @@ pub struct Lowerer<'s> {
     /// J105-SY2: lowering a static method of a derived class: its Python name and its base's
     /// (`super.m(...)` there is `super(C, C).m(...)`, the class as `this`).
     static_method_super: Option<(String, bool)>,
+    /// J105-OC8: that static method is a getter or a setter.
+    static_accessor: bool,
+    /// J105-OC8: the call `read_before` lowers as if no argument wrote the member.
+    read_after: Option<Span>,
     /// J105-SY1 (row 2): the lines of the class just lowered that run once it exists.
     static_lines: Vec<String>,
     /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
