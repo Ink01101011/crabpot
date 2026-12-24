@@ -100,7 +100,7 @@ def _js_m_with(items, index, value):
     if not -size <= at < size:
         raise _JsRangeError(f"Invalid index : {_js_str(at)}")
     if type(items) is list:
-        items = items[:]
+        items = items.copy()
         items[at] = value
         return items
     at %= size
