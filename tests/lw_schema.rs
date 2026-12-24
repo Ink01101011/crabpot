@@ -599,7 +599,7 @@ fn v_the_read_is_the_call() {
 }
 
 /// A getter row takes no argument: `arity` other than `[0, 0]` is a load error (spec 2.7 V); a
-/// `refuse` row at a value read keeps its own arity (`global.eval.value`).
+/// `refuse` row at a value read keeps its own arity.
 #[test]
 fn v_load_rules() {
     let row = |arity: &str, status: &str| {

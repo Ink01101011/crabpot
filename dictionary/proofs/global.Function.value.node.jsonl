@@ -1,0 +1,14 @@
+{"node": "26.13.0", "flags": ["--disallow-code-generation-from-strings"]}
+{"id": "typeof", "canon": "[\"function\",\"function\"]"}
+{"id": "identity", "canon": "[true,true,true]"}
+{"id": "name-length", "canon": "[\"Function\",1]"}
+{"id": "text", "canon": "\"function Function() { [native code] }\""}
+{"id": "new", "canon": "[true,\"EvalError\",\"Code generation from strings disallowed for this context\"]"}
+{"id": "call", "canon": "[true,\"EvalError\",\"Code generation from strings disallowed for this context\"]"}
+{"id": "to-string", "canon": "[\"a\",\"b\",\"EvalError\",\"c\",\"EvalError\"]"}
+{"id": "to-string-throws", "canon": "[\"RangeError\",\"boom\"]"}
+{"id": "passed", "canon": "[\"EvalError\",\"EvalError\"]"}
+{"id": "of-a-function", "canon": "[\"EvalError\",\"Code generation from strings disallowed for this context\"]"}
+{"id": "instanceof", "canon": "[true,false,true]"}
+{"id": "off-shadowed-name", "canon": "5"}
+{"id": "gen.min-arity", "canon": "<function>"}

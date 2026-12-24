@@ -256,16 +256,65 @@ status     = "verified"
 warn       = "uses eval: behaves as Node with code generation from strings disallowed"
 why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
 
-# The `why` starts with "global Function" on purpose: the refusal prints as `unsupported <why>` and the corpus table
-# classes it by that text (C12b, reflection / meta-object); the spec's own example text lands in C14, which the gate
-# does not allow (tests/corpus_classify.rs, dictionary_refusals_classify_by_their_text).
+# J105-EV: the same two read as values, in every position. `_JS_CODE_*`, not `_JS_V_*`: a call of the value is a call at
+# run time, so `Function`'s converts its arguments (ToString) before it throws, as Node's does.
 [[meaning]]
-id     = "global.eval.value"
-js     = "eval"
-when   = { position = "value" }
-arity  = [0, "inf"]
-status = "refuse"
-why    = "global Function and eval read as a value (a code-generation function: only a call is translated)"
+id         = "global.eval.value"
+js         = "eval"
+when       = { position = "value" }
+emit       = "value"
+py         = "_JS_CODE_EVAL"
+arity      = [0, 0]
+returns    = "function"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.eval.value.jsonl"
+status     = "verified"
+warn       = "uses eval: behaves as Node with code generation from strings disallowed"
+why        = "eval read as a value: one function object (===); a call of it throws the EvalError of the direct call"
+
+[[meaning]]
+id         = "global.Function.value"
+js         = "Function"
+when       = { position = "value" }
+emit       = "value"
+py         = "_JS_CODE_FUNCTION"
+arity      = [0, 0]
+returns    = "function"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.value.jsonl"
+status     = "verified"
+warn       = "uses Function: behaves as Node with code generation from strings disallowed"
+why        = "Function read as a value: what every function's constructor is (===); a call and `new` of it throw the EvalError of the direct call, after ToString"
+
+[[meaning]]
+id         = "globalthis.eval"
+js         = "globalThis.eval"
+when       = { spread = false }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/globalthis.eval.jsonl"
+status     = "verified"
+warn       = "uses eval: behaves as Node with code generation from strings disallowed"
+why        = "globalThis.eval(...) is an indirect eval: the EvalError of the direct call"
+
+[[meaning]]
+id         = "globalthis.Function"
+js         = "globalThis.Function"
+when       = { spread = false }
+py         = "_js_code_fn"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/globalthis.Function.jsonl"
+status     = "verified"
+warn       = "uses Function(...): behaves as Node with code generation from strings disallowed"
+why        = "globalThis.Function(...) is a call of the Function value: ToString of the arguments, then the EvalError"
 
 # J105-VR2: `Function('return this')`, the fixed phrase (lodash's idiom for the global object), is more specific than the
 # eval-class `Function` row above and wins where both apply (spec 4.3); its proof runs Node WITHOUT the flag, because

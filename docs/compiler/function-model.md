@@ -72,7 +72,7 @@ values, builtin functions and constructors read as values, `x.constructor`,
 | `new (x.constructor)(...)` where `x`'s constructor is not proven | today's `new (x.constructor)` | C06b | — |
 | an expando: `f.x = v` on a function (p65) | `property assignment on a function (expando)` (new, compile time where `f` is proven a function; the run-time stop `property assignment on a non-object` stays for the rest) | C06b | 0 refused today; 34 source lines in the corpus (`expandos-dd41886.txt`: picomatch 11, yaml 11, lodash 5, uuid 4, events 3), none in a G1 candidate |
 | a sloppy-mode CommonJS module | MS's `global module (a CommonJS module without a 'use strict' directive runs in sloppy mode, which the subset does not compile)` | C01 | 0 (every CommonJS file of the corpus has the directive, MEASURED) |
-| `Function`, `globalThis`, `Reflect`, `Proxy` read as values; a well-known symbol (`Symbol.toStringTag`) | today's `global <name>` / `new Proxy` | VR2 eval-class / C12b | 7 + 6 |
+| `Function` (a value since J105-EV), `globalThis`, `Reflect`, `Proxy` read as values; a well-known symbol (`Symbol.toStringTag`) | today's `global <name>` / `new Proxy` | VR2 eval-class / C12b | 7 + 6 |
 | an object-literal getter or setter | today's `object method or accessor` | C04 | (C04's) |
 | a getter's or setter's own function (`Object.getOwnPropertyDescriptor(o, 'x').get`, p06) | today's builtin-call refusal | C12b | — |
 | `arguments` read as anything but `arguments.length`, `arguments[i]`, `...arguments`, `Array.from(arguments)` or `Array.prototype.slice.call(arguments, ...)` | `arguments read as a value` (new) | C06 | 0 (`arguments-newtarget-dd41886.txt`: 5 source lines, all in events) |

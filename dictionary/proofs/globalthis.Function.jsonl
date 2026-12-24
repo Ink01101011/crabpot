@@ -1,0 +1,7 @@
+{"id": "one-body", "args": ["return 1"]}
+{"id": "no-argument", "args": []}
+{"id": "two", "args": ["a", "return a"]}
+{"id": "null-arg", "args": [null]}
+{"id": "caught", "program": "try { (globalThis as any).Function(null); result = 'no error'; } catch (e) { result = [e instanceof EvalError, (e as Error).name, (e as Error).message]; }"}
+{"id": "to-string", "program": "const log: string[] = []; const G: any = globalThis; try { (globalThis as any).Function({ toString() { log.push('a'); return 'a'; } }, (log.push('b'), 'c')); } catch (e) { log.push((e as Error).name); } result = log;"}
+{"id": "same-value", "program": "result = [(globalThis as any).Function === Function, typeof (globalThis as any).Function];", "guard": false, "note": "read as a value: the value row's object"}

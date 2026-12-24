@@ -158,13 +158,10 @@ fn a_warn_row_warns_once_per_site() {
 /// Row 4: a `status = "refuse"` row prints `unsupported <why>` at the site.
 #[test]
 fn a_refuse_row_refuses_the_site() {
-    let src = "export function l(x: { frob(): number }): unknown {\n  return x.frob();\n}\nexport function m(): unknown {\n  const v = eval;\n  return v;\n}\n";
+    let src = "export function l(x: { frob(): number }): unknown {\n  return x.frob();\n}\n";
     assert_eq!(
         refused(src),
-        [
-            "app.ts:2:10: unsupported builtin method .frob (a test row refuses it): x.frob()",
-            "app.ts:5:13: unsupported global Function and eval read as a value (a code-generation function: only a call is translated): eval",
-        ]
+        ["app.ts:2:10: unsupported builtin method .frob (a test row refuses it): x.frob()"]
     );
 }
 
@@ -172,14 +169,13 @@ fn a_refuse_row_refuses_the_site() {
 #[test]
 fn no_row_keeps_todays_refusal() {
     // J105-FM4: `Math.floor` has a value row now (`math.floor.value`); `Math.hypot` has none.
-    let src = "export function a(): unknown {\n  return Math.hypot;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\nexport function c(): unknown {\n  return Function;\n}\n";
+    let src = "export function a(): unknown {\n  return Math.hypot;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\n";
     assert_eq!(
         refused(src),
         [
             "app.ts:2:10: unsupported global Math: Math",
             // J105-VR3: `new Uint8Array` has a row; `Int8Array` has none.
             "app.ts:5:10: unsupported new Int8Array: new Int8Array(2)",
-            "app.ts:8:10: unsupported global Function: Function",
         ]
     );
 }

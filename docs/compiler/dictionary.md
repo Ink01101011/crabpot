@@ -286,15 +286,16 @@ WITH the flag throws there as well (MEASURED). The two rulings are compatible on
 fixed phrase is a separate, more specific row proven against plain Node, and gate row G5 compares every
 other eval-class probe with the flag. VR records both Node runs side by side.
 
-A refusal row (`eval` read as a value, e.g. `const e = eval`: a function value, job FM's ground):
+A refusal row (`eval` read as a value stood here until J105-EV gave it a meaning):
 
 ```toml
 [[meaning]]
-id     = "global.eval.value"
-js     = "eval"
-when   = { position = "value" }
+id     = "atomics.wait"
+js     = "Atomics.wait"
+when   = { position = "call" }
+arity  = [0, "inf"]
 status = "refuse"
-why    = "eval read as a value (only a direct call is translated)"
+why    = "Atomics.wait other than a sleep on a fresh buffer"
 ```
 
 An arity-guarded second meaning (today `JSON.stringify` with 2 or 3 arguments is code at `lower.rs`
@@ -408,7 +409,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   where the JS reads a value (`process.pid` is `_js_node_pid()`, `navigator.languages` is
   `_js_node_languages()`), for a global (`name`) or a namespace member (`Ns.name`) read and not
   called. The read passes no argument, so a verified row of this form has `arity = [0, 0]` (any other
-  arity is a load error; a `refuse` row at a value read keeps its own, as `global.eval.value` does).
+  arity is a load error; a `refuse` row at a value read keeps its own).
   Its answer carries what `returns` says and is not pure (a getter may answer differently each
   time), as the lowering's own `process.pid` read is. GE1 already wrote such a row
   (`global.self.value`); LM0a adds the arity rule and the proof rows.
@@ -1078,8 +1079,8 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
 22 verified core rows and one refuse row (`global.toml` holds them all, 31 rows in the file now):
 
 - **Eval class.** `global.Function.new`, `global.Function.call`, `global.eval.call` (helper `_js_code_generation_disallowed`) are proven with `node_flags = ["--disallow-code-generation-from-strings"]`;
-  `global.eval.value` is the refuse row. Its `why` starts `global Function and eval read as a value ...` on purpose: the corpus table classes a refusal by its text, and the spec's own sentence
-  (`eval read as a value ...`) lands in C14, which the gate does not allow (`tests/corpus_classify.rs`). `EvalError` is a runtime class now (`_JsEvalError`).
+  J105-EV: `global.eval.value` and `global.Function.value` are the two as values (`_JS_CODE_*`, not `_JS_V_*`, so a call through a `const` alias runs at run time and
+  converts `Function`'s arguments first), `globalthis.eval` and `globalthis.Function` the calls through the global object. `EvalError` is a runtime class now (`_JsEvalError`).
 - **The fixed phrase and the global object.** `global.Function.return-this` (proven WITHOUT the flag) and `global.globalThis.value`. Side by side, as the note after 2.5 asks: the phrase's recording
   (`proofs/global.Function.return-this.node.jsonl`, header `flags: []`) is plain Node's answer; every other eval-class recording has the flag in its header. The subset's global object is
   one opaque value (`_JS_GLOBAL_THIS`); the harness canonicalisers (`scripts/corpus/node_driver.mjs` and `py_driver.py`) both print it `<globalThis>`. A call of the phrase in one expression
@@ -1329,8 +1330,8 @@ the base `_js_in` and `_js_delete` test for:
   `arity` (the class's own method may take others), as the lowering's own dispatch does.
 - **`status = "refuse"`** prints `unsupported <why>` at the site through `Lowerer::refuse`. Its
   class in the corpus table is its text's (`tests/corpus_classify.rs`,
-  `dictionary_refusals_classify_by_their_text`): the 2.5 example text of `global.eval.value`
-  ("eval read as a value ...") classifies C14, which the gate does not allow, so a core refuse row
+  `dictionary_refusals_classify_by_their_text`): a text such as "eval read as a value ..."
+  classifies C14, which the gate does not allow, so a core refuse row
   needs a `why` a named class matches.
 - **`returns = "function"`**: the answer is a defined value (never `null` or `undefined`) and
   nothing more. A later call of a binding holding it is that binding's call (`g(...)`, JS's

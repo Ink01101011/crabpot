@@ -6,6 +6,7 @@
 # these helpers runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _JS_ABSENT,
+    _JS_BUILTIN_VALUES,
     _JsBuiltin,
     _Final,
     _JS_ARRAY_METHODS,
@@ -58,6 +59,7 @@ from .runtime import (  # noqa: F401
     _js_call_this,
     _js_chain_method,
     _js_class_names,
+    _js_code_generation_disallowed,
     _js_code_units,
     _js_dispatch,
     _js_div,
@@ -90,6 +92,7 @@ from .runtime import (  # noqa: F401
     _js_shadowing,
     _js_slice_bound,
     _js_index_key,
+    _js_is_async_fn,
     _js_own_property_names,
     _js_str,
     _js_string_receiver,
@@ -168,6 +171,10 @@ __all__ = [
     "_js_xp_put",
     "_js_xp_own",
     "_js_xp_own_names",
+    "_js_code_fn",
+    "_js_code_ctor",
+    "_JS_CODE_FUNCTION",
+    "_JS_CODE_EVAL",
 ]
 
 
@@ -662,6 +669,8 @@ def _js_member_stand_in(proto, key):
         return _js_helper("_js_ob_array_method")(key)
     if key == "length" and proto.name in ("Array.prototype", "String.prototype"):
         return 0
+    if key == "constructor" and proto.name[:-10] in _JS_BUILTIN_VALUES:
+        return _JS_BUILTIN_VALUES[proto.name[:-10]]
     if methods is None or not isinstance(key, str) or key in methods or key in ("constructor", "length"):
         raise TypeError(f"crabpot: reading {_js_str(key)!r} of {proto.name} is outside the subset")
     return _JS_UNDEFINED
@@ -1034,3 +1043,21 @@ def _js_xp_own_names(obj):
     names = _js_own_property_names(obj)
     at = len(names) - len(_js_xp_props(obj))
     return [*names[:at], "length", *names[at:]]
+
+
+# J105-EV: `Function` and `eval` as values.
+def _js_code_fn(*args):
+    for arg in args:
+        _js_str(arg)
+    _js_code_generation_disallowed()
+
+
+def _js_code_ctor(fn):
+    kind = _js_is_async_fn(fn) or ("GeneratorFunction" if getattr(getattr(fn, "__code__", None), "co_flags", 0) & 32 else "Function")
+    if kind not in _JS_BUILTIN_VALUES:
+        _JS_BUILTIN_VALUES[kind] = _JsBuiltin(kind, 1, "_js_code_fn", 0, 1 << 30, "_js_code_fn")
+    return _JS_BUILTIN_VALUES[kind]
+
+
+_JS_CODE_FUNCTION: _Final = _JS_BUILTIN_VALUES["Function"]
+_JS_CODE_EVAL: _Final = _JsBuiltin("eval", 1, "_js_code_generation_disallowed", 0, 1)

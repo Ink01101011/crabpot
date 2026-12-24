@@ -1250,6 +1250,31 @@ impl<'s> Lowerer<'s> {
                         format!("hash_hex({}, {})", py_str(alg), value.code),
                     );
                 }
+                // J105-EV: `f.constructor(...)`: what the receiver's `constructor` is (`Function` of a
+                // function), called when the program runs. No builtin row has the name.
+                if method == "constructor"
+                    && !self.class_this(&m.object)
+                    && !matches!(strip(&m.object), Expression::Super(_))
+                    && !matches!(strip(&m.object), Expression::Identifier(ns)
+                        if self.is_namespace(ns.name.as_str()))
+                    && !self.class_method(method)
+                    && let Some(text) =
+                        callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee))
+                {
+                    let receiver = self.expr(&m.object);
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    return Py::atom(format!(
+                        "_js_call_member({}, {}, {}, {})({})",
+                        receiver.code,
+                        py_str(method),
+                        py_str(&text),
+                        arg_count(&c.arguments),
+                        args.join(", ")
+                    ));
+                }
                 // J94-4 (#316 G6): `o.f(...)` for `o` a module `const` bound to an object literal
                 // of module functions (`fn_objects`, a seam table) and `f` one of its keys that
                 // names a function declaration: `o["f"](...)`, the function the key holds when
@@ -2654,6 +2679,17 @@ pub(super) fn callee_text(e: &Expression<'_>) -> Option<String> {
     match strip(e) {
         Expression::Identifier(id) => Some(id.name.to_string()),
         Expression::ThisExpression(_) => Some("this".to_string()),
+        // J105-EV: `(function () {}).constructor`.
+        Expression::StaticMemberExpression(m)
+            if !m.optional
+                && m.property.name == "constructor"
+                && matches!(
+                    strip(&m.object),
+                    Expression::FunctionExpression(_) | Expression::ArrowFunctionExpression(_)
+                ) =>
+        {
+            Some("(intermediate value).constructor".to_string())
+        }
         // V8 words the `?.` of a chain differently (`o?.a.z()` ...), so a chain is refused.
         Expression::StaticMemberExpression(m) if !m.optional => {
             Some(format!("{}.{}", callee_text(&m.object)?, m.property.name))

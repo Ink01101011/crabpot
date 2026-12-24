@@ -326,7 +326,7 @@ fn dictionary_refusals_classify_by_their_text() {
         "builtin call Math.max (no dictionary row's guard holds here): Math.max(1)",
         "global Function (no dictionary row's guard holds here): Function(1)",
         "new Function (no dictionary row's guard holds here): new Function()",
-        // J105-VR2: the text of the core row `global.eval.value`.
+        // The text of the row `global.eval.value` until J105-EV gave it a meaning.
         "global Function and eval read as a value (a code-generation function: only a call is translated): eval",
     ];
     let mut args: Vec<&str> = vec![&s];
