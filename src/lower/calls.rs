@@ -262,7 +262,6 @@ impl<'s> Lowerer<'s> {
                     // default order in a `sort` slot; anything else not a function is a loud stop.
                     Expression::StaticMemberExpression(m)
                         if !m.optional
-                            && !self.class_this(&m.object)
                             && !matches!(strip(&m.object), Expression::Super(_))
                             && !matches!(strip(&m.object), Expression::Identifier(o)
                                 if !self.is_scoped(o.name.as_str())
@@ -2823,6 +2822,10 @@ pub(super) fn callee_text_opt(e: &Expression<'_>) -> Option<String> {
     match e {
         Expression::Identifier(id) => Some(id.name.to_string()),
         Expression::ThisExpression(_) => Some("this".to_string()),
+        // J105-OC6: `new C().m()`; an iterable's text names the class instead, so not in `callee_text`.
+        e if matches!(strip(e), Expression::NewExpression(_)) => {
+            Some("(intermediate value)".to_string())
+        }
         Expression::StaticMemberExpression(m) => Some(format!(
             "{}{}{}",
             callee_text_opt(&m.object)?,

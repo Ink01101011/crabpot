@@ -5174,10 +5174,8 @@ class _JsMethodValue:
 
     def _js_apply(self, this, args):
         if self._js_static:
-            if self._js_fn.__code__ in _JS_THIS_FNS:
-                # J105-PM2: a static method that reads `this` is handed the receiver.
-                return self._js_fn(*args, _js_this=this)
-            return _js_call_loose(self._js_fn, list(args))
+            # J105-PM2: a static method that reads `this` is handed the receiver.
+            return _js_call_this(self._js_fn, this, args)
         if isinstance(this, self._js_owner) or self._js_first == "":
             return _js_call_loose(self._js_fn, [this, *args])
         if (this is None or this is _JS_UNDEFINED) and self._js_first is not None:
