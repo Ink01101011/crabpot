@@ -129,6 +129,7 @@ impl Lowerer<'_> {
             .chain(args.iter().skip(1).map(String::as_str))
             .collect();
         let passed = passed.join(", ");
+        // An array, the common receiver of these names, is told first.
         let own = "(_JsObject, dict)";
         if passed.len() <= WRITTEN_TWICE
             && let Some(Reread {
@@ -138,8 +139,7 @@ impl Lowerer<'_> {
             }) = self.reread(receiver, &name)
         {
             let test = format!(
-                "_js_dispatch({object}, {name}, {helper}, {passed}) if isinstance({}, {own})",
-                in_parens(&first)
+                "_js_dispatch({object}, {name}, {helper}, {passed}) if type({first}) is not list and isinstance({object}, {own})"
             );
             return SlotCall::First { test, given };
         }
