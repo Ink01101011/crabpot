@@ -1446,8 +1446,7 @@ impl<'s> Lowerer<'s> {
                         args.join(", ")
                     ));
                 }
-                let class_method =
-                    self.class_method(method) || is_method_row(method) && self.local_method(method);
+                let class_method = self.class_method(method) || self.local_method(method);
                 // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Method(method, class_method),

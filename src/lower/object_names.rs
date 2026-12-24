@@ -16,6 +16,7 @@ use oxc_ast::ast::{
 };
 
 use super::{Lowerer, ModuleCtx, is_method_row, strip};
+use crate::dictionary;
 use crate::dictverify::Json;
 use crate::types::Key;
 
@@ -103,7 +104,13 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn note_own_name(&mut self, owner: Owner, name: &str) {
-        if is_method_row(name) || matches!(name, "call" | "apply" | "bind") {
+        // A method whose every row is guarded (`charAt`, `fill`) counts for the two J105-OC3 asks about.
+        let guarded = matches!(owner, Owner::Held | Owner::Local)
+            && dictionary::active()
+                .rows_of(&format!(".{name}"))
+                .next()
+                .is_some();
+        if guarded || is_method_row(name) || matches!(name, "call" | "apply" | "bind") {
             self.object_names.insert((owner, name.to_string()));
         }
     }
