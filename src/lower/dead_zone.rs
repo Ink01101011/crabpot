@@ -300,11 +300,26 @@ impl Lowerer<'_> {
             && self.made_since(at).next().is_none()
     }
 
+    /// `name` is a parameter of `params` whose early reads are watched while their defaults are lowered.
+    pub(super) fn early_param(&self, name: &str, params: &FormalParameters<'_>) -> bool {
+        self.early_params
+            .last()
+            .is_some_and(|p| p.at == params.span && p.named.iter().any(|n| n == name))
+    }
+
     pub(super) fn enter_early_params(&mut self, params: &FormalParameters<'_>) -> bool {
         let early = EarlyParams::of(params, self.scopes.len() - 1, self.src);
         let entered = early.is_some();
         self.early_params.extend(early);
         entered
+    }
+
+    /// The local that holds the argument of the parameter `name`, which holds the mark.
+    pub(super) fn held_param(&self, name: &str) -> Option<String> {
+        let held = &self.early_params.last()?.held;
+        held.iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, temp)| temp.clone())
     }
 
     /// The parameter `name` is bound next: its argument back in its local, where the mark was.
