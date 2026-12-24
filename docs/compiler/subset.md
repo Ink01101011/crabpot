@@ -1116,7 +1116,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   every read (`_jsm_<leaf>.<name>`, every fact kept); one its module has not initialized yet is
   missing there, and the module's `__getattr__` raises Node's `ReferenceError: Cannot access '<name>'
   before initialization`, naming the importer's own binding (a renamed import or a namespace member
-  reads through `_js_cycle_get`, which names it). A re-export of a module of the cycle is an
+  reads through `_js_cycle_get`, which names it). J105-LMF7: the object of an `index.ts` that is this
+  module's own package or one above it is `_jsm_ = __import__("", globals(), None, ["__name__"], n)`,
+  `n` its dots (`from . import  as _jsm_` did not parse). A re-export of a module of the cycle is an
   indirect binding served by `__getattr__` from the module it names, looked up among the loaded
   modules. So whichever module Python imports first, the cycle evaluates as Node's does with that
   module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry;

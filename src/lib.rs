@@ -1050,8 +1050,10 @@ pub fn compile_modules(
                         } else {
                             (&layout, *other)
                         };
-                        long.dotted.starts_with(&short.dotted)
-                            && (short.dotted.len() == long.dotted.len() || !short.init)
+                        // J105-LMF7: `__init__.ts` beside `index.ts`: one file, the later one's.
+                        long.file() == short.file()
+                            || long.dotted.starts_with(&short.dotted)
+                                && (short.dotted.len() == long.dotted.len() || !short.init)
                     });
                     if let Some((other, _)) = clash {
                         errors.push(format!(
@@ -2078,7 +2080,10 @@ fn emit(
                 }
             })
             .collect();
-        imp.push_str(&format!("from {module} import {}\n", names.join(", ")));
+        for line in lower::import_lines(module, &names) {
+            imp.push_str(&line);
+            imp.push('\n');
+        }
         for line in after {
             imp.push_str(line);
             imp.push('\n');
@@ -2129,10 +2134,10 @@ fn emit(
         for (module, names) in &lowerer.late_imports {
             let mut names: Vec<&str> = names.iter().map(String::as_str).collect();
             names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
-            out.push_str(&format!(
-                "from {module} import {}  # noqa: E402\n",
-                names.join(", ")
-            ));
+            for line in lower::import_lines(module, &names) {
+                out.push_str(&line);
+                out.push_str("  # noqa: E402\n");
+            }
         }
     }
     if esm_scope {

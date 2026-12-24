@@ -136,6 +136,12 @@ fn values_parameters_and_labels() {
     answers_as_node("values");
 }
 
+/// An `index.ts` read as a module object: of the own package, the parent and the grandparent (`from . import  as _jsm_`).
+#[test]
+fn index_modules_are_module_objects() {
+    answers_as_node("packages");
+}
+
 #[test]
 fn classes_of_an_import_cycle() {
     answers_as_node("cycle");
@@ -166,7 +172,7 @@ fn a_one_file_output_keeps_the_runtimes_names() {
     }
 }
 
-/// Two source names that would be one Python name are refused.
+/// Two source names that would be one Python name are refused, and so are two files that would be one module.
 #[test]
 fn names_that_meet_are_refused() {
     for (files, expected) in [
@@ -180,6 +186,13 @@ fn names_that_meet_are_refused() {
                 "export class len_ { v = 1; }\nexport class len { v = 2; }\n",
             )],
             "name collision (len_ and len both lower to len_)",
+        ),
+        (
+            vec![
+                ("__init__.ts", "export const k = 1;\n"),
+                ("index.ts", "export const k = 2;\n"),
+            ],
+            "is not a distinct Python module (it collides with",
         ),
     ] {
         match package(&files) {
