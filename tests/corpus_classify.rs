@@ -293,6 +293,9 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
             "return with a value in a generator function: return 2;",
             "C10",
         ),
+        // J105-GTP: TypeScript's own CommonJS spellings.
+        ("statement: export = a;", "C01"),
+        ("declaration: import x = require('y');", "C02"),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -316,7 +319,7 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     // research rules.
     assert_eq!(research[23..40], ["C14"; 17]);
     assert_eq!(research[40], "C01");
-    assert_eq!(research[41..], ["C14"; 5]);
+    assert_eq!(research[41..], ["C14"; 7]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its
