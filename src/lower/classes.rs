@@ -1515,10 +1515,15 @@ impl<'s> Lowerer<'s> {
                 StaticInit::Field(p, key) => {
                     let saved_pre = std::mem::take(&mut self.pre);
                     let saved_indent = std::mem::replace(&mut self.cur_indent, 0);
+                    // J105-OC1: a module's class runs it as the module runs an initializer, so a function
+                    // value in it is a module-level `def` written before the field's line.
+                    let at_module = self.module_init || self.scopes.is_empty();
+                    let saved_init = std::mem::replace(&mut self.module_init, at_module);
                     let value = match &p.value {
                         Some(init) => self.expr(init).code,
                         None => "_JS_UNDEFINED".to_string(),
                     };
+                    self.module_init = saved_init;
                     self.cur_indent = saved_indent;
                     let pre = std::mem::replace(&mut self.pre, saved_pre);
                     lines.extend(pre);
