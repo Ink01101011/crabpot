@@ -1401,6 +1401,12 @@ pub struct Lowerer<'s> {
     slot_raw: Option<String>,
     /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).
     wants_def: bool,
+    /// J105-GF4: the concise arrow about to be lowered is an argument a method of the program's own may keep; and,
+    /// while such a one is lowered as a lambda, how many scopes stood around it and whether it reads a binding
+    /// of a loop, which only a `def` can bind (`kept_read`).
+    kept_slot: bool,
+    kept_open: Option<usize>,
+    kept_loop: bool,
     /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and
     /// whether a function of the initializer binds it there (`field_names.rs`).
     field_tokens: Vec<field_names::Token>,
@@ -1625,7 +1631,7 @@ impl LoopDecl {
 struct LoopFrame {
     decls: HashMap<String, Vec<LoopDecl>>,
     assigned: HashSet<(String, u32)>,
-    captures: Vec<(String, u32, Span)>,
+    captures: Vec<HeadCapture>,
     /// J105-SC1: the loop statement's source range, and a C-style `for`'s body's.
     span: (u32, u32),
     body: Option<(u32, u32)>,
@@ -1633,6 +1639,8 @@ struct LoopFrame {
     /// position), and per capture of a `for (let ...;;)` head binding (name, declaration end, the
     /// function's span) the ranges of the loops between the head's loop and the function.
     assigned_at: Vec<(String, u32, u32)>,
+    /// J105-GF4: the same for a write a callback called at once makes (`callback_writes`): the callback's start.
+    callback_at: Vec<(String, u32, u32)>,
     head_captures: Vec<HeadCapture>,
 }
 
@@ -1688,6 +1696,10 @@ struct DefFrame {
     catch_read: bool,
     start: u32,
     binds: BTreeSet<String>,
+    /// J105-GF4: which of them (and whether the catch binding) a function made in it that may outlive
+    /// it reads or assigns (`note_kept`).
+    kept: BTreeSet<String>,
+    kept_catch: bool,
 }
 
 /// J105-LM7b: one binding, not every binding of its name: the key its facts are met under and where
@@ -1817,6 +1829,7 @@ impl<'s> Lowerer<'s> {
                 span: (s.span().start, s.span().end),
                 body,
                 assigned_at: Vec::new(),
+                callback_at: Vec::new(),
                 head_captures: Vec::new(),
             });
         }
@@ -1872,12 +1885,17 @@ impl<'s> Lowerer<'s> {
                     self.refuse_loop_def(*span, &why);
                 }
             }
-            for (name, end, span) in &frame.captures {
+            for (name, end, span, inner) in &frame.captures {
                 let konst = frame.decls[name]
                     .iter()
                     .find(|d| d.end == *end)
                     .is_some_and(|d| d.is_const);
-                if konst || !frame.assigned.contains(&(name.clone(), *end)) {
+                let late = frame.callback_at.iter().any(|(n, e, at)| {
+                    n == name
+                        && e == end
+                        && (*at > span.start || inner.iter().any(|(s, e)| s <= at && at < e))
+                });
+                if konst || !late && !frame.assigned.contains(&(name.clone(), *end)) {
                     continue;
                 }
                 self.ask_cell(name, *end);
