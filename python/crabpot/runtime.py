@@ -952,7 +952,7 @@ def _js_get(obj, key):
         # J105-RF2 (7.1): a proxy's [[Get]], its receiver the proxy.
         return obj._px_get(key, obj)
     if obj is None or obj is _JS_UNDEFINED:
-        raise _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{_js_str(key)}')")
+        raise _js_helper("_js_member_null")(obj, key)
     if isinstance(obj, _JsRegExp):
         return _js_regexp_get(obj, key)
     if isinstance(obj, _JsLiveIter):
@@ -1299,9 +1299,10 @@ def _js_delete(obj, key):
         # J105-RF2 (7.1): a proxy's [[Delete]]; a falsish answer throws in strict code.
         return obj._px_delete_strict(key)
     if isinstance(obj, dict):
+        if not isinstance(key, str):
+            key = _js_str(key) if type(key) is int else _js_helper("_js_ob_key")(key)
         if type(key) is _JsSymbol:
             return True
-        key = key if isinstance(key, str) else _js_str(key)
         if _JS_FROZEN and id(obj) in _JS_FROZEN and key in obj:
             raise _JsTypeError(f"Cannot delete property '{key}' of #<Object>")
         obj.pop(key, None)
@@ -4823,7 +4824,7 @@ def _js_call_member(receiver, key, text, count=-1, read=_js_get):
     declaring another number gets `undefined` padding and extras dropped, as in JS; `read` is
     `getattr` for `this.f` of a bag or shadowing member (its attribute: the method until shadowed)."""
     if receiver is None or receiver is _JS_UNDEFINED:
-        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
+        raise _js_helper("_js_member_null")(receiver, key)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
@@ -7136,6 +7137,10 @@ def _js_in(key, obj):
     if type(key) is _JsSymbol:
         return _js_in_symbol(key, obj)
     if not isinstance(key, str):
+        if type(key) is not int and not _js_is_primitive(key):
+            if _js_is_primitive(obj):
+                raise TypeError("crabpot: an object as a key in a primitive is outside the subset")
+            return _js_in(_js_helper("_js_ob_key")(key), obj)
         key = _js_str(key)
     if type(obj) is dict:
         return key in obj or key in _JS_OBJECT_PROTO_NAMES

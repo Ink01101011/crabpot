@@ -145,6 +145,7 @@ __all__ = [
     "_js_member_object_tag",
     "_js_member_stand_in",
     "_js_member_extra",
+    "_js_member_null",
     "_js_member_by",
     "_js_member_arity",
     "_js_member_missing",
@@ -679,6 +680,25 @@ def _js_member_extra(receiver, key, text, count, most):
         method = _js_helper("_js_m_" + key)
         return lambda *args: method(receiver, *args[:most])
     return _js_call_member(receiver, key, text, count)
+
+
+def _js_member_null(obj, key):
+    """J105-G1RT4: V8's TypeError for `null[key]` or `undefined[key]`. An object `key` is named with none of its code run:
+    `#<Ctor>` where its `toString` is `Object.prototype`'s, else not at all."""
+    text = f"Cannot read properties of {_js_str(obj)}"
+    if _js_is_primitive(key):
+        key = _js_str(key)
+    elif isinstance(key, _JS_OBJECT_CLASS) and "toString" in _js_class_names(type(key), "_js_own"):
+        return _JsTypeError(text)
+    elif isinstance(key, list) or _js_member_user(key, "toString") is not None:
+        return _JsTypeError(text)
+    elif (
+        type(key) is dict or type(key) is _JsObj and key._js_proto is not None or isinstance(key, _JS_OBJECT_CLASS)
+    ) and not isinstance(key, _JsError) and _js_get(key, _JS_SYM_TO_STRING_TAG) is _JS_UNDEFINED:
+        key = _js_helper("_js_ob_ctor_text")(key)
+    else:
+        raise TypeError(f"crabpot: the text of a {type(key).__name__} as a key is outside the subset")
+    return _JsTypeError(f"{text} (reading '{key}')")
 
 
 def _js_member_by(name, text, pattern, *more):

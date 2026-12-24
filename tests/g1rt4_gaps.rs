@@ -47,3 +47,9 @@ fn a_symbol_method_of_the_pattern_answers() {
 fn the_statics_of_a_class_are_listed_alike() {
     agree(&[fixture!("class_statics")]);
 }
+
+/// `o in a`, `delete a[o]` and `null[o]` with an object `o` whose property key is a symbol, or that has none.
+#[test]
+fn an_object_key_may_be_a_symbol() {
+    agree(&[fixture!("symbol_keys")]);
+}
