@@ -1,0 +1,11 @@
+param=!TypeError: Class constructor C cannot be invoked without 'new'
+direct=!TypeError: Class constructor C cannot be invoked without 'new'
+err=!TypeError: Class constructor E cannot be invoked without 'new'
+fn=f1
+made=3
+loop=f2,Class constructor C cannot be invoked without 'new'
+write=!TypeError: Class constructor C cannot be invoked without 'new'
+args=TypeError1,2
+back=g4
+el=!TypeError: Class constructor C cannot be invoked without 'new'
+map=!TypeError: Class constructor C cannot be invoked without 'new'
