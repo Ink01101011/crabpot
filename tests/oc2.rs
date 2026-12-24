@@ -45,6 +45,13 @@ fn math_functions_answer_as_node_to_the_last_bit() {
     agree(&[fixture!("math_functions")]);
 }
 
+/// J105-OC4: a replacer's `this` is the object the value stands in (it was `undefined`: a wrong answer without a word),
+/// and a class instance is written with a replacer or an indent too.
+#[test]
+fn a_json_replacer_reads_its_holder_and_class_instances_are_written() {
+    agree(&[fixture!("json_this")]);
+}
+
 #[test]
 fn the_newer_array_set_and_grouping_methods_answer_as_node() {
     agree(&[

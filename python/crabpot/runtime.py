@@ -8567,8 +8567,6 @@ def _js_json_full(value, replacer, gap):
     ECMA-262 25.5.2.2 orders them (the replacer sees the root under the key `""`). A cycle is the
     TypeError JS throws; nesting past Python's recursion limit is outside the subset."""
     stack = []
-    if replacer is not None:
-        replacer = _js_loosen(replacer, 2)
 
     def prop(holder_value, key, indent):
         value = holder_value
@@ -8580,7 +8578,8 @@ def _js_json_full(value, replacer, gap):
             # J105-FMX (M1): an object's own or class `toJSON`, the object its `this`.
             value = _js_call_this(method, value, (key,))
         if replacer is not None:
-            value = replacer(key, value)
+            # J105-OC4: the replacer's `this` is the object or array the value stands in.
+            value = _js_call_this(replacer, stack[-1] if stack else {"": holder_value}, (key, value))
         if value is None:
             return "null"
         if value is _JS_UNDEFINED or (callable(value) and not isinstance(value, _JS_OBJECT_CLASS)):
@@ -8598,7 +8597,7 @@ def _js_json_full(value, replacer, gap):
             raise _JsTypeError("Do not know how to serialize a BigInt")
         if isinstance(value, (_JsMap, _JsSet, _JsWeakMap, _JsWeakSet, _JsWeakRef, _JsRegExp)):
             items = []
-        elif isinstance(value, (list, dict)):
+        elif isinstance(value, (list, dict, _JS_OBJECT_CLASS)):
             items = None
         else:
             raise TypeError(
@@ -8616,8 +8615,8 @@ def _js_json_full(value, replacer, gap):
             open_, close = "[", "]"
         else:
             parts = []
-            if items is None and type(value) is _JsObj and value._js_side is not None:
-                # J105-RF1: the enumerable own string keys, each read with [[Get]].
+            if items is None and (not isinstance(value, dict) or type(value) is _JsObj and value._js_side is not None):
+                # J105-RF1 (J105-OC4: a class instance's too): the enumerable own string keys, each read with [[Get]].
                 for k in _js_own_property_names(value):
                     part = prop(_js_get(value, k), k, inner)
                     if part is not None:
