@@ -155,6 +155,7 @@ impl<'s> Lowerer<'s> {
             scope_twins: Vec::new(),
             twin_candidates: Vec::new(),
             renames: Vec::new(),
+            rename_depths: Vec::new(),
             self_names: Vec::new(),
             hoisted_fns: HashSet::new(),
             local_classes: HashSet::new(),

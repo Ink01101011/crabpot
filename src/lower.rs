@@ -813,6 +813,8 @@ pub struct Lowerer<'s> {
     /// Per scope in `scopes`, as `scope_twins`.
     twin_candidates: Vec<HashMap<String, Vec<u32>>>,
     renames: Vec<(String, String)>,
+    /// J105-GF7: the length of `renames` where each scope was entered (`mask_renames`).
+    rename_depths: Vec<usize>,
     /// J105-FM2 (FM1 spec 8.3): the name of each named function expression being lowered, the
     /// Python name of its `def`, and the index its own scope has in `scopes`: inside it (and not
     /// shadowed there), the name is the function itself.
