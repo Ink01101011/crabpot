@@ -379,6 +379,7 @@ impl<'s> Lowerer<'s> {
             item_first: None,
             for_of_raw: HashMap::new(),
             stmt_spans: Vec::new(),
+            pre_from: 0,
             module_init: false,
             slot_class: false,
             slot_raw: None,
