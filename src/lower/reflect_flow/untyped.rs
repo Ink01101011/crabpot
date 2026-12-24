@@ -17,6 +17,12 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// The same of the type arguments of a `new`.
+    pub(super) fn untyped_args(&self, t: Option<&TSTypeParameterInstantiation<'_>>) -> u16 {
+        let loose = t.is_some_and(|t| t.params.iter().any(|t| self.loose_type(t)));
+        if loose { UNTYPED } else { 0 }
+    }
+
     fn loose_type(&self, t: &TSType<'_>) -> bool {
         let text = t.span().source_text(self.text);
         ["any", "unknown"]
@@ -31,6 +37,34 @@ impl<'a> Walk<'a> {
             ..to
         };
         self.expr(e, to);
+    }
+
+    /// J105-G1K: a node for the whole a value that goes to `to` is read out of. JavaScript needs none: there every
+    /// value the walk does not know may be a class of another unit.
+    pub(super) fn whole(&mut self, to: Use) -> Option<usize> {
+        (self.typed && to.node.is_some()).then(|| self.make(None, Use::SAFE))
+    }
+
+    /// Something unknown, read out of `whole`, goes to `to`.
+    pub(super) fn part(&mut self, whole: Option<usize>, to: Use) {
+        if to.node.is_some() {
+            let part = self.make(Some(Made::Other), to);
+            self.parts.extend(whole.map(|w| (w, part)));
+        }
+    }
+
+    /// Where a value put into the literal `site` goes: `to`, and into it.
+    pub(super) fn put(&mut self, site: usize, to: Use) -> Use {
+        if !self.typed || to.node.is_some() {
+            return to;
+        }
+        let n = self.make(None, to);
+        self.parts.push((n, site));
+        // The flags stay on the use: what a class or a site is told of it is read there.
+        Use {
+            node: Some(n),
+            ..to
+        }
     }
 
     /// The function parameters declared by the binding `name` of the module's scope: whether each

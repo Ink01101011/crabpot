@@ -44,6 +44,8 @@ impl<'a> Walk<'a> {
             self.value(Made::Other, to);
             return;
         }
+        // What an untyped value answers is one too (J105-G1K).
+        let node = self.whole(to);
         match callee {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
@@ -74,8 +76,8 @@ impl<'a> Walk<'a> {
                 if name == "eval" {
                     self.opaque = true;
                 }
-                self.reads
-                    .push((name, self.scope, Use::flag(cast), id.span.start));
+                let callee = Use { flags: cast, node };
+                self.reads.push((name, self.scope, callee, id.span.start));
                 if c.arguments.iter().any(|a| a.is_spread()) {
                     self.args(&c.arguments, Use::flag(ESC));
                 } else {
@@ -89,6 +91,7 @@ impl<'a> Walk<'a> {
                     }
                     if nodes.len() == 1 {
                         let answer = self.make(Some(Made::Other), to);
+                        self.parts.extend(node.map(|callee| (callee, answer)));
                         let made = (answer, nodes[0], c.span.start);
                         self.single.push((name, self.scope, made));
                         self.calls.push((name, self.scope, nodes));
@@ -98,9 +101,10 @@ impl<'a> Walk<'a> {
                 }
             }
             callee => {
+                let read = Use { flags: 0, node };
                 match callee.as_member_expression() {
-                    Some(m) => self.member(m, Use::SAFE, THIS | self.array_method(c, to)),
-                    None => self.expr(callee, Use::SAFE),
+                    Some(m) => self.member(m, read, THIS | self.array_method(c, to)),
+                    None => self.expr(callee, read),
                 }
                 let list = apply_list(callee);
                 for (i, a) in c.arguments.iter().enumerate() {
@@ -110,7 +114,7 @@ impl<'a> Walk<'a> {
                 }
             }
         }
-        self.value(Made::Other, to);
+        self.part(node, to);
     }
 
     /// A static of a host global that only reads its arguments (D1-D4), or hands one back; `false`

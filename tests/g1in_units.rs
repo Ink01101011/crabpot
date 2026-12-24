@@ -42,7 +42,7 @@ fn a_class_of_another_unit_is_not_called_without_new() {
     );
 }
 
-/// In TypeScript where the written type is lost (`any`). `const K = l.C; K(1)` with `l: any` still constructs.
+/// In TypeScript where the written type is lost (`any`).
 #[test]
 fn a_class_of_another_unit_reaches_typescript_through_any() {
     agree(
@@ -51,4 +51,30 @@ fn a_class_of_another_unit_reaches_typescript_through_any() {
         include_str!("fixtures/g1in_units/typed.ts"),
         include_str!("fixtures/g1in_units/typed.node.txt"),
     );
+}
+
+/// J105-G1K: what is read out of an untyped value, or answered by one, is untyped too.
+#[test]
+fn a_class_read_out_of_any_is_not_called_without_new() {
+    agree(
+        "out_of_any",
+        "out_of_any.ts",
+        include_str!("fixtures/g1in_units/out_of_any.ts"),
+        include_str!("fixtures/g1in_units/out_of_any.node.txt"),
+    );
+}
+
+/// The check stays off a call of a value whose written type is a function's, however it was read.
+#[test]
+fn a_typed_local_is_called_unchecked() {
+    let checks = |source: &str| {
+        let unit = crabpot::compile_modules(&[("m.ts", source)], &b3_support::options()).unwrap();
+        unit[0].code.matches("isinstance(").count()
+    };
+    let typed = "type L = { f: (x: number) => number; all: ((x: number) => number)[] };\n\
+        export function one(l: L) { const f = l.f; return f(1); }\n\
+        export function each(l: L) { let s = 0; for (const f of l.all) s += f(s); return s; }\n\
+        export function apart({ f }: L) { return f(1); }\n";
+    assert_eq!(checks(typed), 0);
+    assert_eq!(checks(&typed.replace("(l: L)", "(l: any)")), 2);
 }
