@@ -356,132 +356,132 @@ id      = "global.Error.call"
 js      = "Error"
 when    = { position = "call", spread = false }
 py      = "_js_make_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.Error.call.jsonl"
 status  = "verified"
-why     = "Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.TypeError.call"
 js      = "TypeError"
 when    = { position = "call", spread = false }
 py      = "_js_make_type_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.TypeError.call.jsonl"
 status  = "verified"
-why     = "TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.RangeError.call"
 js      = "RangeError"
 when    = { position = "call", spread = false }
 py      = "_js_make_range_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.RangeError.call.jsonl"
 status  = "verified"
-why     = "RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.SyntaxError.call"
 js      = "SyntaxError"
 when    = { position = "call", spread = false }
 py      = "_js_make_syntax_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.SyntaxError.call.jsonl"
 status  = "verified"
-why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.SyntaxError.new"
 js      = "SyntaxError"
 when    = { position = "new", spread = false }
 py      = "_js_make_syntax_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.SyntaxError.new.jsonl"
 status  = "verified"
-why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.EvalError.call"
 js      = "EvalError"
 when    = { position = "call", spread = false }
 py      = "_js_make_eval_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.EvalError.call.jsonl"
 status  = "verified"
-why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.EvalError.new"
 js      = "EvalError"
 when    = { position = "new", spread = false }
 py      = "_js_make_eval_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.EvalError.new.jsonl"
 status  = "verified"
-why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.ReferenceError.call"
 js      = "ReferenceError"
 when    = { position = "call", spread = false }
 py      = "_js_make_reference_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.ReferenceError.call.jsonl"
 status  = "verified"
-why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.ReferenceError.new"
 js      = "ReferenceError"
 when    = { position = "new", spread = false }
 py      = "_js_make_reference_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.ReferenceError.new.jsonl"
 status  = "verified"
-why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.URIError.call"
 js      = "URIError"
 when    = { position = "call", spread = false }
 py      = "_js_make_uri_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.URIError.call.jsonl"
 status  = "verified"
-why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.URIError.new"
 js      = "URIError"
 when    = { position = "new", spread = false }
 py      = "_js_make_uri_error"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.URIError.new.jsonl"
 status  = "verified"
-why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 
 # J105-VR2: console.log / info (stdout) and error / warn (stderr) of primitive arguments. What is printed is not an answer the
@@ -1181,24 +1181,24 @@ id      = "global.AggregateError.call"
 js      = "AggregateError"
 when    = { position = "call", spread = false }
 py      = "_js_make_aggregate_error"
-arity   = [0, 2]
+arity   = [0, 3]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.AggregateError.call.jsonl"
 status  = "verified"
-why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options object's cause is an own, non-enumerable property"
 
 [[meaning]]
 id      = "global.AggregateError.new"
 js      = "AggregateError"
 when    = { position = "new", spread = false }
 py      = "_js_make_aggregate_error"
-arity   = [0, 2]
+arity   = [0, 3]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.AggregateError.new.jsonl"
 status  = "verified"
-why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options object's cause is an own, non-enumerable property"
 
 [[meaning]]
 id      = "global.AggregateError.value"
@@ -1248,36 +1248,36 @@ id      = "global.Error.new"
 js      = "Error"
 when    = { position = "new" }
 py      = "_JsError"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.Error.new.jsonl"
 status  = "verified"
-why     = "new Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "new Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.TypeError.new"
 js      = "TypeError"
 when    = { position = "new" }
 py      = "_JsTypeError"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.TypeError.new.jsonl"
 status  = "verified"
-why     = "new TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "new TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.RangeError.new"
 js      = "RangeError"
 when    = { position = "new" }
 py      = "_JsRangeError"
-arity   = [0, 1]
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.RangeError.new.jsonl"
 status  = "verified"
-why     = "new RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "new RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 # J89-3: `const t = new Float64Array(n)`. J105-LM2c: a guard cannot say "a const's initializer", so `assign.rs` tests
 # where the phrase stands and takes this row by id; anywhere else the phrase is refused in `global.Float64Array.new`'s words.
