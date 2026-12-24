@@ -956,6 +956,8 @@ def _js_get(obj, key):
         # J105-RF2 (7.1): a proxy's [[Get]], its receiver the proxy.
         return obj._px_get(key, obj)
     if obj is None or obj is _JS_UNDEFINED:
+        if type(key) is not str and not _js_is_primitive(key):
+            raise _js_helper("_js_member_null")(obj, key)
         raise _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{_js_str(key)}')")
     if isinstance(obj, _JsRegExp):
         return _js_regexp_get(obj, key)
@@ -1303,9 +1305,10 @@ def _js_delete(obj, key):
         # J105-RF2 (7.1): a proxy's [[Delete]]; a falsish answer throws in strict code.
         return obj._px_delete_strict(key)
     if isinstance(obj, dict):
+        if not isinstance(key, str):
+            key = _js_str(key) if type(key) is int else _js_helper("_js_ob_key")(key)
         if type(key) is _JsSymbol:
             return True
-        key = key if isinstance(key, str) else _js_str(key)
         if _JS_FROZEN and id(obj) in _JS_FROZEN and key in obj:
             raise _JsTypeError(f"Cannot delete property '{key}' of #<Object>")
         obj.pop(key, None)
@@ -1964,11 +1967,10 @@ def _js_m_search(receiver, pattern):
     text = _js_string_receiver("search", receiver)
     if isinstance(pattern, _JsRegExp):
         r = pattern
-    elif pattern is None or pattern is _JS_UNDEFINED or isinstance(pattern, (str, bool, int, float)):
-        _js_submodule("_regex")
-        r = _js_regexp_new(pattern)
+    elif isinstance(pattern, str) or pattern is _JS_UNDEFINED:
+        r = _js_helper("_js_regexp_new")(pattern)
     else:
-        raise TypeError("crabpot: .search() of anything but a regex or a primitive is outside the subset")
+        return _js_helper("_js_member_by")("search", text, pattern)
     previous = r.last_index
     r.last_index = 0
     try:
@@ -2020,7 +2022,9 @@ def _js_m_split(receiver, separator):
     if isinstance(receiver, str):
         # J105-TF1: any other separator (null, a boolean, a number, a BigInt, an object) is its
         # ToString (an object's through ToPrimitive with the string hint; a Symbol throws).
-        return _js_m_split(receiver, _js_to_string(separator))
+        if type(separator) is int or _js_is_primitive(separator):
+            return _js_m_split(receiver, _js_to_string(separator))
+        return _js_helper("_js_member_by")("split", receiver, separator, _JS_UNDEFINED)
     return _js_other_receiver(receiver, "split", (separator,))
 
 
@@ -2043,6 +2047,9 @@ def _js_split_limit(receiver, separator, limit):
     regex, counts as one), which is where the spec's loop stops."""
     if not isinstance(receiver, str):
         return _js_other_receiver(receiver, "split", (separator, limit))
+    kind = type(separator)
+    if kind is not str and kind is not int and kind is not _JsRegExp and not _js_is_primitive(separator):
+        return _js_helper("_js_member_by")("split", receiver, separator, limit)
     lim = 4294967295 if limit is _JS_UNDEFINED else _js_to_uint32(limit)
     if isinstance(separator, _JsRegExp):
         return [] if lim == 0 else _js_regexp_split(receiver, separator)[:lim]
@@ -3028,6 +3035,8 @@ def _js_m_replace(receiver, pattern, replacement):
     text = _js_string_receiver("replace", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_replace(pattern, text, replacement)
+    if type(pattern) is not str and type(pattern) is not int and not _js_is_primitive(pattern):
+        return _js_helper("_js_member_by")("replace", text, pattern, replacement)
     needle = _js_code_units(_js_str(pattern))
     plan = _js_replacement_plan(replacement, 0, False)
     units = _js_code_units(text)
@@ -4817,7 +4826,7 @@ def _js_call_member(receiver, key, text, count=-1, read=_js_get):
     declaring another number gets `undefined` padding and extras dropped, as in JS; `read` is
     `getattr` for `this.f` of a bag or shadowing member (its attribute: the method until shadowed)."""
     if receiver is None or receiver is _JS_UNDEFINED:
-        raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{key}')")
+        return _js_get(receiver, key)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
@@ -7133,6 +7142,10 @@ def _js_in(key, obj):
     if type(key) is _JsSymbol:
         return _js_in_symbol(key, obj)
     if not isinstance(key, str):
+        if type(key) is not int and not _js_is_primitive(key):
+            if _js_is_primitive(obj):
+                raise TypeError("crabpot: an object as a key in a primitive is outside the subset")
+            return _js_in(_js_helper("_js_ob_key")(key), obj)
         key = _js_str(key)
     if type(obj) is dict:
         return key in obj or key in _JS_OBJECT_PROTO_NAMES
@@ -8261,11 +8274,10 @@ def _js_m_matchAll(receiver, pattern):
     text = _js_string_receiver("matchAll", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_each(pattern, text)
-    if pattern is None or _js_is_primitive(pattern):
+    if isinstance(pattern, str) or pattern is _JS_UNDEFINED:
         # DR-TX1F1: a string (or any primitive) is made a `g` RegExp, `new RegExp(x, "g")`.
-        _js_submodule("_regex")
-        return _js_regexp_each(_js_regexp_new(pattern, "g"), text)
-    raise TypeError("crabpot: .matchAll() of this kind of argument is outside the subset")
+        return _js_helper("_js_regexp_each")(_js_regexp_new(pattern, "g"), text)
+    return _js_helper("_js_member_by")("matchAll", text, pattern)
 
 
 def _js_m_replaceAll(receiver, pattern, replacement):
@@ -8278,6 +8290,8 @@ def _js_m_replaceAll(receiver, pattern, replacement):
         raise _JsTypeError("String.prototype.replaceAll called with a non-global RegExp argument")
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_replace(pattern, text, replacement)
+    if type(pattern) is not str and type(pattern) is not int and not _js_is_primitive(pattern):
+        return _js_helper("_js_member_by")("replaceAll", text, pattern, replacement)
     needle = _js_code_units(_js_str(pattern))
     plan = _js_replacement_plan(replacement, 0, False)
     units = _js_code_units(text)
@@ -8428,6 +8442,9 @@ def _js_object_assign(target, *sources):
             if source in _JS_FN_PROPS:
                 _js_ob_assign_from(target, _JS_FN_PROPS[source], source)
             continue
+        if isinstance(source, type):
+            # J105-G1RT4: a compiled class: its static fields
+            source = _js_spread(source)
         if not isinstance(source, dict):
             raise TypeError(
                 "crabpot: Object.assign from anything but a plain object is outside the subset"
@@ -9041,7 +9058,9 @@ def _js_m_match(receiver, pattern):
     text = _js_string_receiver("match", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_matches(pattern, text)
-    raise TypeError("crabpot: .match() of anything but a regex is outside the subset")
+    if isinstance(pattern, str) or pattern is _JS_UNDEFINED:
+        raise TypeError("crabpot: .match() of anything but a regex is outside the subset")
+    return _js_helper("_js_member_by")("match", text, pattern)
 
 
 # Wide enough for every double times 10**100 exactly (a double's decimal expansion has at most 767

@@ -24,6 +24,7 @@ from .runtime import (  # noqa: F401
     _JS_SET_METHODS,
     _JS_STRING_METHODS,
     _JS_SYM_ITERATOR,
+    _JS_SYM_MATCH,
     _JS_SYM_TO_STRING_TAG,
     _JS_UNDEFINED,
     _JS_PROXY_KINDS,
@@ -147,6 +148,8 @@ __all__ = [
     "_js_member_object_tag",
     "_js_member_stand_in",
     "_js_member_extra",
+    "_js_member_null",
+    "_js_member_by",
     "_js_member_arity",
     "_js_member_missing",
     "_js_member_user",
@@ -682,6 +685,40 @@ def _js_member_extra(receiver, key, text, count, most):
         method = _js_helper("_js_m_" + key)
         return lambda *args: method(receiver, *args[:most])
     return _js_call_member(receiver, key, text, count)
+
+
+def _js_member_null(obj, key):
+    """J105-G1RT4: V8's TypeError for `null[key]` or `undefined[key]`, `key` an object: named with none of its code run:
+    `#<Ctor>` where its `toString` is `Object.prototype`'s, else not at all."""
+    text = f"Cannot read properties of {_js_str(obj)}"
+    if isinstance(key, _JS_OBJECT_CLASS) and "toString" in _js_class_names(type(key), "_js_own"):
+        return _JsTypeError(text)
+    if isinstance(key, list) or _js_member_user(key, "toString") is not None:
+        return _JsTypeError(text)
+    if (
+        type(key) is dict or type(key) is _JsObj and key._js_proto is not None or isinstance(key, _JS_OBJECT_CLASS)
+    ) and not isinstance(key, _JsError) and _js_get(key, _JS_SYM_TO_STRING_TAG) is _JS_UNDEFINED:
+        key = _js_helper("_js_ob_ctor_text")(key)
+    else:
+        raise TypeError(f"crabpot: the text of a {type(key).__name__} as a key is outside the subset")
+    return _JsTypeError(f"{text} (reading '{key}')")
+
+
+def _js_member_by(name, text, pattern, *more):
+    """J105-G1RT4: `text.<name>(pattern, ...)` (`split`, `match`, `matchAll`, `replace`, `replaceAll`, `search`) for a
+    `pattern` that is no string, RegExp or `undefined`: an object's own or inherited symbol method (`Symbol.split`, ...)
+    called with `this` = `pattern` and the string, else the method with ToString(pattern). `matchAll` and `replaceAll`
+    read IsRegExp first."""
+    if not _js_is_primitive(pattern) and type(pattern) is not _JsSymbol:
+        if name[-3:] == "All" and _js_truthy(_js_get(pattern, _JS_SYM_MATCH)):
+            raise TypeError("crabpot: an object with Symbol.match as a pattern is outside the subset")
+        symbol = "replace" if name == "replaceAll" else name
+        fn = _js_get(pattern, _js_helper("_JS_OB_WELL_KNOWN")[symbol])
+        if fn is not None and fn is not _JS_UNDEFINED:
+            if not callable(fn) or isinstance(fn, type):
+                raise TypeError(f"crabpot: a Symbol.{symbol} that is no function is outside the subset")
+            return _js_call_this(fn, pattern, (text, *more))
+    return _js_helper("_js_split_limit" if name == "split" else "_js_m_" + name)(text, _js_to_string(pattern), *more)
 
 
 def _js_member_arity(builtin):

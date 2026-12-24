@@ -1,0 +1,24 @@
+k_in_obj [true,true,true]
+k_in_miss [false,false]
+k_in_cls true
+k_in_side true
+k_in_dict true
+k_del_obj [true,false,["b"]]
+k_del_o [true,false]
+k_del_miss true
+k_del_plain {"c":2}
+k_in_plain true
+k_in_order ["k","k"]
+k_in_map false
+k_null_o ["TypeError: Cannot read properties of null (reading '#<Object>')","TypeError: Cannot read properties of undefined (reading '#<Object>')","TypeError: Cannot read properties of null","TypeError: Cannot read properties of null (reading 'Symbol(s)')"]
+k_null_k ["TypeError: Cannot read properties of null","TypeError: Cannot read properties of undefined","TypeError: Cannot read properties of null (reading '1')","TypeError: Cannot read properties of null (reading 'a')","TypeError: Cannot read properties of null (reading '#<Object>')","TypeError: Cannot read properties of null"]
+k_null_order ["Cannot read properties of null"]
+k_null_throw ["TypeError: Cannot read properties of null"]
+k_null_del ["TypeError: Cannot convert undefined or null to object","TypeError: Cannot convert undefined or null to object"]
+k_null_call ["TypeError: Cannot read properties of null (reading '#<Object>')","TypeError: Cannot read properties of undefined (reading 'foo')"]
+k_null_opt [null,null]
+k_in_frozen [["TypeError: Cannot delete property 'Symbol(s)' of #<Object>"],true]
+k_in_ns true
+k_null_kinds ["TypeError: Cannot read properties of null (reading '#<K>')","TypeError: Cannot read properties of null","TypeError: Cannot read properties of null","TypeError: Cannot read properties of null (reading 'true')","TypeError: Cannot read properties of null (reading 'null')","TypeError: Cannot read properties of null (reading '')","TypeError: Cannot read properties of null (reading '1.5')"]
+k_in_kinds [true,false,false,true,true,true]
+k_del_int {}
