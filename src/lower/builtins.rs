@@ -197,11 +197,8 @@ impl<'s> Lowerer<'s> {
         // J105-OC1: a concise body may hold what only a `def` can (`(x) => (t += x)`: Python's `:=` binds a
         // lambda's own scope). The lambda is tried first, so an arrow it can hold is written as before; the arrow
         // is lowered again as a `def` where the lambda stopped at one of those (`wants_def`).
-        let may_hoist = self.in_callback == 0
-            && !a.r#async
-            && matches!(&a.body, body if body.as_expression().is_some())
-            && (!self.scopes.is_empty() || self.module_init);
-        if !may_hoist {
+        // So is one that holds a function only a `def` can be, which would stand outside the lambda.
+        if a.r#async || a.body.as_expression().is_none() || !self.def_may_stand() {
             return self.callback_lambda(a);
         }
         let marks = (
@@ -214,7 +211,8 @@ impl<'s> Lowerer<'s> {
         let (sync, reduce) = (self.sync_slot, self.reduce_cb);
         let outer = std::mem::replace(&mut self.wants_def, false);
         let value = self.callback_lambda(a);
-        if !std::mem::replace(&mut self.wants_def, outer) {
+        let wants_def = std::mem::replace(&mut self.wants_def, outer);
+        if !wants_def || self.refusals.len() == marks.0 {
             return value;
         }
         self.refusals.truncate(marks.0);
@@ -224,6 +222,19 @@ impl<'s> Lowerer<'s> {
         self.rows.warnings.truncate(marks.4);
         (self.sync_slot, self.reduce_cb) = (sync, reduce);
         self.hoisted_arrow(a)
+    }
+
+    /// J105-OC1: a `def` may stand before the statement for a function value written here: not in a lambda (an
+    /// optional chain's own, which binds no name of the program, is none), nor in a class body's Python.
+    fn def_may_stand(&self) -> bool {
+        self.in_callback <= self.chain_lambdas && (!self.scopes.is_empty() || self.module_init)
+    }
+
+    /// `def_may_stand` for a value only a `def` can be: `false` in a callback's lambda has the callback itself made
+    /// a `def` (`wants_def`).
+    pub(super) fn def_stands(&mut self) -> bool {
+        self.wants_def |= self.in_callback > self.chain_lambdas;
+        self.def_may_stand()
     }
 
     fn callback_lambda(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
@@ -251,7 +262,7 @@ impl<'s> Lowerer<'s> {
         let body = match &a.body {
             // J88-2: a block body is a loose nested `def` before the statement (`hoisted_arrow`).
             ArrowFunctionBody::FunctionBody(b) => {
-                if self.in_callback > 0 || self.scopes.is_empty() {
+                if !self.def_stands() {
                     return self.refuse(b.span, "block-bodied arrow function in a callback");
                 }
                 return self.hoisted_arrow(a);

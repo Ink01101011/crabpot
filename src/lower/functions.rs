@@ -1431,7 +1431,7 @@ impl<'s> Lowerer<'s> {
         }
         // ADLC B3 (#27): a module-level initializer's arrow is a module-level `def` emitted before
         // the binding (`module_init`).
-        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
+        if !self.def_stands() {
             return self.refuse(a.span, "arrow function outside a callback argument");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -1520,7 +1520,7 @@ impl<'s> Lowerer<'s> {
         {
             return self.refuse(f.span, "function expression");
         }
-        if self.in_callback > self.chain_lambdas || (self.scopes.is_empty() && !self.module_init) {
+        if !self.def_stands() {
             return self.refuse(f.span, "function expression");
         }
         let name = format!("_js_fn{}", self.tmp);
@@ -1587,7 +1587,7 @@ impl<'s> Lowerer<'s> {
     /// ADLC B3 (#27), R2.7: an object-literal method shorthand (checked by `object`) as the nested
     /// `def` an arrow used as a value is.
     pub(super) fn hoisted_method(&mut self, f: &Function<'_>) -> Py {
-        if self.in_callback > 0 || (self.scopes.is_empty() && !self.module_init) {
+        if !self.def_stands() {
             return self.refuse(
                 f.span,
                 "object method inside a callback or outside a function",
@@ -1770,6 +1770,11 @@ impl<'s> Lowerer<'s> {
         };
         self.note_field_binds(a.params, a.span, body);
         let saved_this = this_fn.then(|| self.enter_this_fn());
+        // J105-OC1: the lambdas around the `def` are not around its body.
+        let saved_lambdas = (
+            std::mem::take(&mut self.in_callback),
+            std::mem::take(&mut self.chain_lambdas),
+        );
         self.def_frames.push(DefFrame {
             scope: self.scopes.len() - 1,
             catches: self.catch_params.len(),
@@ -1860,6 +1865,7 @@ impl<'s> Lowerer<'s> {
         let (_, nonlocals) = self.defs.pop().expect("pushed above");
         let globals = self.def_globals.pop().expect("pushed with defs");
         self.new_target_read = false;
+        (self.in_callback, self.chain_lambdas) = saved_lambdas;
         let reads_this = saved_this.is_some_and(|saved| self.leave_this_fn(saved));
         let reads_nt = std::mem::take(&mut self.new_target_read);
         self.rets.pop();

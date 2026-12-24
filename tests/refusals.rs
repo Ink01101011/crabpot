@@ -143,12 +143,8 @@ fn other_refusals() {
         "export function f(xs: number[]): unknown {\n  return xs.map(Math.max);\n}\n",
         "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.max",
     );
-    // J88-2: an arrow used as a value is a nested `def`, but not inside a callback lambda (the
-    // `def` would be hoisted out of reach of the lambda's parameters).
-    assert_refused(
-        "export function f(xs: number[]): unknown {\n  return xs.map((x) => () => x);\n}\n",
-        "t.ts:2:24: unsupported arrow function outside a callback argument: () => x",
-    );
+    // J88-2: an arrow used as a value is a nested `def`; J105-OC1: inside a callback lambda too, the callback
+    // then one itself (`tests/oc1.rs`).
     // J105-SC1: a block binding that shadows an enclosing one compiles now (its own Python
     // local, `tests/sc1_scoping.rs`); J105-SCX: one directly in a `switch` body too (another
     // clause reads it through the TDZ mark), but a write there from another clause is refused.

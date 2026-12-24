@@ -65,3 +65,11 @@ fn a_concise_callback_assigns_a_name() {
     // The forms earlier units pinned as refused.
     answers_as_node("callback_assigns_pins");
 }
+
+/// A callback with a block body in a module's initializer, inside another callback, or in an optional chain; and any
+/// function value a concise callback holds.
+#[test]
+fn a_block_bodied_callback_stands_where_a_concise_one_does() {
+    answers_as_node("block_callbacks");
+    answers_as_node("block_callbacks_axes");
+}
