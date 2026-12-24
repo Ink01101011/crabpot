@@ -6973,7 +6973,7 @@ def _js_object_rest(value, taken):
     order."""
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, _JsProxyBase)
+        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
     ):
         return _js_ob_spread(value, taken)
     return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
@@ -7128,7 +7128,7 @@ def _js_spread(value):
         return {}
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, _JsProxyBase)
+        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
     ):
         # J105-RF1 / RF2 (3.3, 7.1): a side record's or a proxy's copy (`_object.py`).
         return _js_ob_spread(value)

@@ -304,6 +304,7 @@ __all__ = [
     "_js_ob_fn_get",
     "_js_ob_fn_put",
     "_js_ob_fn_delete",
+    "_JS_OB_FN_SYMBOLS",
     "_JS_OB_FN_PROTO_NAMES",
     "_js_ob_fn_in",
     "_js_ob_construct",
@@ -653,7 +654,8 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
     if not strings:
         return [] if isinstance(obj, _JsRegExp) else _js_helper("_js_member_symbol_own")(obj, enumerable_only)
     if enumerable_only:
-        return _js_own_property_names(obj)
+        own = symbols and kind in (_js_types.FunctionType, _JsBound)
+        return _js_own_property_names(obj) + (_js_ob_own_keys(obj, False, True, True) if own else [])
     if isinstance(obj, _JS_OBJECT_CLASS):
         if isinstance(obj, _JS_ERROR_CLASS):
             raise TypeError("crabpot: the own property names of an Error are outside the subset")
@@ -794,7 +796,7 @@ def _js_ob_pairs(source):
         isinstance(source, _JS_OBJECT_CLASS) and source._js_side is not None
     ):
         return _js_ob_enumerable_entries(source)
-    return [(key, _js_get(source, key)) for key in _js_own_property_names(source)]
+    return [(key, _js_get(source, key)) for key in _js_ob_own_keys(source, True, True, True)]
 
 
 def _js_ob_in(key, obj):
@@ -1270,7 +1272,7 @@ def _js_ob_define(obj, key, desc, throw):
                 if not _js_ob_is_ctor(obj):
                     raise TypeError("crabpot: defining 'prototype' of a function not known as a constructor is outside the subset")
                 _js_ob_fn_prototype(obj)
-            return _js_ob_define(_js_ob_fn_holder(obj, True), key, desc, throw)
+            return _js_ob_define(_js_ob_fn_holder(obj, True, key), key, desc, throw)
         if isinstance(obj, _JS_OBJECT_CLASS):
             return _js_ob_define_instance(obj, key, desc)
         if isinstance(obj, list):
@@ -2482,17 +2484,23 @@ def _js_ob_json_own(value):
     return "{" + ",".join(parts) + "}"
 
 
-def _js_ob_spread(value, taken=()):
+def _js_ob_spread(value, rest=None):
     """J105-RF1 (object model 3.3, o24, o68) / RF2 (7.1): `{...value}` of an object with a side
-    record (getters run, values copied) or a proxy (CopyDataProperties, each enumerable own key
-    read in turn); an enumerable symbol key would be copied too, which a plain `dict` cannot hold
-    (rule R)."""
+    record (getters run, values copied), a proxy (CopyDataProperties, each enumerable own key
+    read in turn) or a function (J105-EV3); an enumerable symbol key would be copied too, which a
+    plain `dict` cannot hold (rule R). `rest`: a pattern's `...rest`, the keys it named; a new object,
+    promoted for a symbol key."""
+    taken = rest or ()
     if isinstance(value, _JsProxyBase):
         pairs = value._px_enumerable_entries(taken)
+    elif callable(value):
+        pairs = [pair for pair in _js_ob_pairs(value) if pair[0] not in taken]
     else:
         pairs = _js_ob_enumerable_entries(value, taken)
     if any(type(key) is _JsSymbol for key, _ in pairs):
-        raise _js_ob_rule_r()
+        if rest is None:
+            raise _js_ob_rule_r()
+        return _js_ob_build(*pairs)
     return dict(pairs)
 
 
@@ -2814,8 +2822,11 @@ def _js_ob_method_value(klass, name, fn):
 # ---------------------------------------------------------------- function properties (6.2, 6.7)
 
 
-def _js_ob_fn_holder(fn, create):
-    """The `_JsObj` holding `fn`'s own properties (made at the first one when `create`)."""
+def _js_ob_fn_holder(fn, create, key=None):
+    """The `_JsObj` holding `fn`'s own properties (made at the first one when `create`). J105-EV3: `key`, a symbol
+    about to be stored, is no well-known one but the two whose reader looks at a function's own."""
+    if type(key) is _JsSymbol and key not in _JS_OB_FN_SYMBOLS and str(key.description)[:7] == "Symbol.":
+        raise TypeError(f"crabpot: {key} as a property of a function is outside the subset")
     plain = type(fn) is _js_types.FunctionType or type(fn) is _JsBound  # J105-G1C row 4
     holder = _JS_FN_PROPS.get(fn) if plain else None
     if holder is None and create:
@@ -2881,7 +2892,7 @@ def _js_ob_fn_put(fn, key, value):
         _js_ob_fn_prototype(fn)
     if key in _JS_OB_FN_PROTO_NAMES and _js_ob_fn_get(fn, key) is _JS_OB_MISSING:
         raise TypeError(f"crabpot: assigning {key!r} on a function (shadowing Function.prototype) is outside the subset")
-    holder = _js_ob_fn_holder(fn, True)
+    holder = _js_ob_fn_holder(fn, True, key)
     _js_ob_put(holder, key, value, fn)
 
 
@@ -2892,9 +2903,10 @@ def _js_ob_fn_delete(fn, key):
     return _js_ob_delete(holder, key)
 
 
+_JS_OB_FN_SYMBOLS: _Final = (_JS_SYM_TO_STRING_TAG, _JS_SYM_HAS_INSTANCE)
 # `Function.prototype`'s own names (and `Object.prototype`'s), which `in` finds on every function.
 _JS_OB_FN_PROTO_NAMES: _Final = frozenset(
-    {"apply", "bind", "call", "toString", "constructor", "caller", "arguments", "length", "name"}
+    {"apply", "bind", "call", "toString", "constructor", "caller", "arguments", "length", "name", _JS_SYM_HAS_INSTANCE}
 )
 
 
@@ -3042,6 +3054,8 @@ def _js_ob_instance_of(value, ctor):
         return _js_ob_on_chain(value, _js_get(ctor, "prototype"))
     if not (_js_ob_is_ctor(ctor) or (type(ctor) is _js_types.FunctionType and ctor in _JS_FN_PROPS)):
         if _js_ob_ctor_state(ctor) is False:
+            if "*" in _js_function_entry(ctor)[1].split("(")[0]:
+                return _js_helper("_js_gen_instance")(value, ctor)
             # J105-PM2: no `prototype` (an arrow, a method): OrdinaryHasInstance's TypeError.
             raise _JsTypeError("Function has non-object prototype 'undefined' in instanceof check")
         raise TypeError("crabpot: instanceof a function not known as a constructor is outside the subset")

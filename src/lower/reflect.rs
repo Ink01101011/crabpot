@@ -172,6 +172,22 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-EV3: `{...f}` in a module that names `Symbol`, `f` a function or a `new` result: what it holds under a
+    /// symbol key puts the unit on no fallback (J105-TF2X row 4), and the copy takes it.
+    pub(super) fn spreads_symbols(&self, o: &ObjectExpression<'_>) -> bool {
+        self.reflect_binds.makes_symbols
+            && o.properties.iter().any(|p| {
+                let ObjectPropertyKind::SpreadProperty(s) = p else {
+                    return false;
+                };
+                match self.reflect_recv(&s.argument) {
+                    crate::reflect::Recv::Instance => true,
+                    crate::reflect::Recv::Name(name) => self.reflect_binds.fresh.contains(&name),
+                    _ => false,
+                }
+            })
+    }
+
     /// J105-RF1 (`reflect.rs`): what a reflective write's receiver is.
     pub(super) fn reflect_recv(&self, e: &Expression<'_>) -> crate::reflect::Recv {
         use crate::reflect::Recv;

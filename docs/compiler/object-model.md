@@ -536,7 +536,7 @@ the symbol, and `Object(symbol)`.
 
 ### 4.2 Symbols as keys
 
-A symbol-keyed property lives in `_js_side.props`, never in the dict storage. A function's (J105-EV3) lives in its property table (6.7), so `f[sym]`, `in`, `Object.hasOwn`, `Object.getOwnPropertySymbols` and `delete` see it; a class's stays a loud stop. A symbol-keyed write
+A symbol-keyed property lives in `_js_side.props`, never in the dict storage. A function's (J105-EV3) lives in its property table (6.7), so `f[sym]`, `in`, `Object.hasOwn`, `Object.getOwnPropertySymbols`, `Object.assign`, a spread, a rest pattern and `delete` see it (a literal that stays a `dict` stops on it, rule R). A well-known symbol other than `toStringTag` and a defined `hasInstance` stops loudly when stored on a function: its reader (ToPrimitive, iteration, `concat`, `match`) does not look there. A class's stays a loud stop. A symbol-keyed write
 promotes its receiver's allocation site (rule P.2).
 
 J105-G1C row 5: in a compile unit one of whose modules names `Symbol` (an identifier read, not a word in a

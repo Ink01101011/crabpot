@@ -183,7 +183,8 @@ impl<'s> Lowerer<'s> {
                 matches!(p, ObjectPropertyKind::ObjectProperty(p)
                     if p.computed
                         && p.key.as_expression().is_some_and(|k| self.is_symbol_expr(k)))
-            });
+            })
+            || self.spreads_symbols(o);
         let mut pairs: Vec<String> = Vec::new();
         let mut built = false;
         // J87: what every property value is (kept only by a frozen module object).

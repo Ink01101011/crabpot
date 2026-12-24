@@ -141,3 +141,52 @@ fn a_generator_declaration_of_another_module() {
 fn no_symbols_is_an_array() {
     agrees("no_symbols");
 }
+
+/// Every reader of a function's own properties sees a symbol key: spread, a rest pattern, `Object.assign`, a bound and
+/// an async function's.
+#[test]
+fn the_readers_of_a_symbol_property_of_a_function() {
+    agrees("function_symbol_readers");
+}
+
+/// The premise of `_js_ob_fn_holder`: no reader but two looks for its well-known symbol on a function, so storing any
+/// other stops loudly, by `=` and by a definition; `Symbol.hasInstance` by `=` too (read-only in JS).
+#[test]
+fn a_well_known_symbol_of_a_function_is_loud() {
+    let mut loud = Vec::new();
+    for name in [
+        "asyncIterator",
+        "hasInstance",
+        "isConcatSpreadable",
+        "iterator",
+        "match",
+        "matchAll",
+        "replace",
+        "search",
+        "species",
+        "split",
+        "toPrimitive",
+        "unscopables",
+    ] {
+        loud.push(format!("f[Symbol.{name}] = 1;"));
+        if name != "hasInstance" {
+            loud.push(format!(
+                "Object.defineProperty(f, Symbol.{name}, {{ value: 1 }});"
+            ));
+        }
+    }
+    for write in loud {
+        let main = format!(
+            "export function probe(): string {{\n  const f: any = () => 1;\n  {write}\n  return 'stored';\n}}\n"
+        );
+        let error = b3_support::try_run_split("ev3-well-known", &[("src/main.ts", &main)], "main")
+            .expect_err(&write);
+        assert!(error.contains("crabpot: "), "{write} {error}");
+    }
+}
+
+/// The object of a call of a module's generator is an instance of it; what cannot be told is loud.
+#[test]
+fn an_instance_of_a_generator_function() {
+    agrees("generator_instanceof");
+}

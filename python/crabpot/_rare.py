@@ -198,6 +198,7 @@ __all__ = [
     "_js_error_capture",
     "_js_error_side",
     "_js_gen_obj",
+    "_js_gen_instance",
     "_js_gen_loop",
     "_js_ns_absent",
 ]
@@ -1277,6 +1278,14 @@ class _js_gen_obj(_JsLiveIter):
         if self._walk.gi_running:
             raise _JsTypeError("Generator is already running")
         return _JsLiveIter._js_next(self)
+
+
+def _js_gen_instance(value, gen):
+    """J105-EV3: `value instanceof gen`, a generator function: the object of a call of one that exists once (a module's
+    declaration) runs the code written inside it. Anything else is loud."""
+    if type(value) is not _js_gen_obj or "<" in gen.__qualname__:
+        raise TypeError("crabpot: instanceof this generator function is outside the subset")
+    return value._walk.gi_code in gen.__code__.co_consts
 
 
 def _js_gen_loop(walk):
