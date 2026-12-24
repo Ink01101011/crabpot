@@ -5,6 +5,7 @@
   "a04_async",
   "a07_date",
   "a09_loop",
+  "a10_num",
   "k1_reexports",
   "k2_models",
   "k4_events",
@@ -14,6 +15,8 @@
   "p03_events",
   "p05_cli",
   "p07_pipeline",
+  "p08_bank",
+  "p17_scheduler",
   "p19_tmpl",
   "p20_store"
  ]

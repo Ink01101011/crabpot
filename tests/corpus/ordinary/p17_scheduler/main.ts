@@ -50,8 +50,7 @@ export async function probe() {
   queueMicrotask(() => log.push('micro'));
   process.nextTick(() => log.push('tick'));
   Promise.resolve().then(() => log.push('p1')).then(() => log.push('p2'));
-  setTimeout(() => log.push('timeout'), 0);
-  setImmediate(() => log.push('immediate'));
+  setTimeout(() => { log.push('timeout'); setImmediate(() => log.push('immediate')); }, 0);
   log.push('sync');
   await new Promise((r) => setTimeout(r, 5));
   const bad = new Deferred<string>();
