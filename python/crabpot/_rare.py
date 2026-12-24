@@ -767,6 +767,8 @@ def _js_member_null(obj, key, verb="read", doing="reading"):
         type(key) is dict or type(key) is _JsObj and key._js_proto is not None or isinstance(key, _JS_OBJECT_CLASS)
     ) and _js_get(key, _JS_SYM_TO_STRING_TAG) is _JS_UNDEFINED:
         key = _js_helper("_js_ob_ctor_text")(key)
+    elif not isinstance(key, _JsProxyBase) and (callable(key) or isinstance(key, _JsError)):
+        key = _js_str(key)
     else:
         raise TypeError(f"crabpot: the text of a {type(key).__name__} as a key is outside the subset")
     return _JsTypeError(f"{text} ({doing} '{key}')")
