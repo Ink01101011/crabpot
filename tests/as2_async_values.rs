@@ -15,8 +15,6 @@ mod b3_support;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-static RUN: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 fn python() -> String {
     std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
 }
@@ -66,10 +64,11 @@ fn node_answer(text: &str) -> (&str, &str, i32) {
     (stdout, stderr, code)
 }
 
-/// A clock of its own for a timer program (J105-LM7c), read by Python before the program starts: every
-/// read of the time takes 20 microseconds and a sleep takes exactly what it asks for. The
-/// programs compare the order of their callbacks; on the machine's clock a loaded machine makes a
-/// 1 ms timer and a 10 ms one due in one phase, and the order changes, as Node's would.
+/// A clock of its own for every program (J105-LM7c, J105-TST), read by Python before the program starts:
+/// every read of the time takes 20 microseconds and a sleep takes exactly what it asks for, and no real
+/// time. The programs compare the order of their callbacks; on the machine's clock a loaded machine makes
+/// a 1 ms timer and a 10 ms one due in one phase, and the order changes, as Node's would. The machine's
+/// own clock is `a_python_caller_drives_the_timers`'s and `awaiting_a_js_promise_lets_asyncio_tasks_run`'s.
 const CLOCK: &str = r#"import time
 
 
@@ -96,32 +95,21 @@ time.sleep = _sleep
 /// Runs the fixture `name` as a program entry and compares it with Node: the same stdout, the
 /// same exit status, and on a failing exit a last stderr line that is one of Node's lines.
 fn agree(name: &str) {
-    agree_on(name, false);
-}
-
-/// `agree`, on the machine's clock or on `CLOCK`.
-fn agree_on(name: &str, clock: bool) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/as2");
     let src = std::fs::read_to_string(root.join(format!("{name}.mjs"))).unwrap();
     let node = std::fs::read_to_string(root.join(format!("{name}.node.txt"))).unwrap();
     let (stdout, stderr, code) = node_answer(&node);
     let path = format!("src/{name}.mjs");
     let (dir, modules) = package(name, &[(&path, &src)]);
-    // One fixture runs at a time: the timer programs compare order, and their margins (a few
-    // milliseconds against tens) assume a machine that is not running nine of them at once.
-    let guard = RUN.lock().unwrap_or_else(|e| e.into_inner());
-    let mut command = Command::new(python());
-    command
+    let site = dir.join("clock");
+    std::fs::create_dir_all(&site).unwrap();
+    std::fs::write(site.join("sitecustomize.py"), CLOCK).unwrap();
+    let out = Command::new(python())
         .current_dir(&dir)
-        .args(["-m", &format!("pkg.{}", modules[0])]);
-    if clock {
-        let site = dir.join("clock");
-        std::fs::create_dir_all(&site).unwrap();
-        std::fs::write(site.join("sitecustomize.py"), CLOCK).unwrap();
-        command.env("PYTHONPATH", &site);
-    }
-    let out = command.output().unwrap();
-    drop(guard);
+        .args(["-m", &format!("pkg.{}", modules[0])])
+        .env("PYTHONPATH", &site)
+        .output()
+        .unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     let got = String::from_utf8_lossy(&out.stdout);
     let err = String::from_utf8_lossy(&out.stderr);
@@ -144,13 +132,6 @@ fn agree_on(name: &str, clock: bool) {
 fn agree_all(names: &[&str]) {
     for name in names {
         agree(name);
-    }
-}
-
-/// `agree_all` on `CLOCK`: the order of the callbacks, whatever the machine's load.
-fn agree_in_order(names: &[&str]) {
-    for name in names {
-        agree_on(name, true);
     }
 }
 
@@ -181,7 +162,7 @@ fn async_members_are_function_values() {
 
 #[test]
 fn timers_run_in_node_phase_order() {
-    agree_in_order(&[
+    agree_all(&[
         "t01_timeout0_vs_immediate_main",
         "t02_timeout0_vs_immediate_in_timer",
         "t03_nested_timers",
@@ -196,7 +177,7 @@ fn timers_run_in_node_phase_order() {
 
 #[test]
 fn timer_objects_clear_refresh_and_unref_as_node() {
-    agree_in_order(&[
+    agree_all(&[
         "t04_clear_in_callback",
         "t05_timer_arguments",
         "t06_interval_cancel",
