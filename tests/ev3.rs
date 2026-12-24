@@ -44,6 +44,12 @@ fn a_stack_captured_on_an_error_with_a_descriptor() {
     agrees("capture_side_record");
 }
 
+/// `p.value = []` filled out of order by a function that is given the index.
+#[test]
+fn a_list_in_a_property_written_past_its_end() {
+    agrees("list_index_given");
+}
+
 /// The premise of `_js_ob_hidden`: the runtime's own attributes of an instance are named `_js_...` or like Python's
 /// own (`__x__`), so any other `_` key is the program's.
 #[test]

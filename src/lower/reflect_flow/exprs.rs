@@ -31,6 +31,7 @@ impl<'a> Walk<'a> {
                         self.nodes[site].flags |= HOOK;
                     }
                     let values = self.put(site, values);
+                    self.put_in(key_name(&p.key), &p.value);
                     self.expr(&p.value, values);
                 }
             }
@@ -289,6 +290,9 @@ impl<'a> Walk<'a> {
             AssignmentOperator::Assign => {
                 let target = self.target(&a.left, hook, span);
                 let value = self.both(target, to);
+                if let AssignmentTarget::StaticMemberExpression(m) = &a.left {
+                    self.put_in(m.property.name.as_str(), &a.right);
+                }
                 self.expr(&a.right, value);
             }
             AssignmentOperator::LogicalAnd
