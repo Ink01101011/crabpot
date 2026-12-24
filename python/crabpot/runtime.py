@@ -10240,6 +10240,7 @@ _JS_SUBMODULES: _Final = {
         "_js_update_with",
         "_js_weak_set_",
         "_JS_XP_",
+        "_JsXp",
         "_js_xp_",
     ),
     "_numeric": (
