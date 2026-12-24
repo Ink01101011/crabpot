@@ -1207,7 +1207,7 @@ def _js_put(obj, key, value):
         key = _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
         if key in _JS_OBJECT_PROTO_NAMES or key[:1] == "_" and key not in _js_class_names(type(obj), "_js_own"):
-            raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+            return _js_helper("_js_member_put")(obj, key, value)
         # J105-CMX (B3): found in the class dicts without running a descriptor: `getattr` ran a
         # static getter of the same name, which JS never calls here.
         # `next` through its alias: an inlined runtime shares a module's globals (J105-FX2).
@@ -4736,7 +4736,7 @@ def _js_object_get(obj, key):
         if key in type(obj)._js_held:
             raise _js_held_read(obj, key)
         return own[key]
-    if key in _js_class_names(type(obj), "_js_own_methods"):
+    if key in _js_class_names(type(obj), "_js_own_methods") and not isinstance(getattr(type(obj), key), _js_b_property):
         return _js_helper("_js_cls_method")(obj, key)
     if key in _js_class_names(type(obj), "_js_own"):
         return getattr(obj, key)
@@ -5030,6 +5030,9 @@ def _js_object_tag(value):
         # J105-AS2: an async function of package mode is `[object AsyncFunction]`.
         # J105-ASX: an async generator function `[object AsyncGeneratorFunction]`.
         tag = _js_is_async_fn(value) or "Function"
+        if value in _JS_FN_PROPS:
+            own = _js_get(value, _JS_SYM_TO_STRING_TAG)
+            tag = own if type(own) is str else tag
     elif type(value).__name__ == "_JsPromise":
         # J105-AS1: a promise of package mode (`_async`), `[object Promise]`.
         tag = "Promise"
@@ -6952,7 +6955,7 @@ def _js_object_rest(value, taken):
     order."""
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, _JsProxyBase)
+        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
     ):
         return _js_ob_spread(value, taken)
     return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
@@ -7005,8 +7008,8 @@ def _js_object_has_own(obj, key):
         # J105-RF2 (7.1): HasOwnProperty is the proxy's [[GetOwnProperty]].
         return obj._px_own(key) is not None
     if type(key) is _JsSymbol:
-        # J105-RF1: no other value of the subset has an own symbol-keyed property.
-        return False
+        # J105-RF1: no other value but a function (J105-EV3) has an own symbol-keyed property.
+        return callable(obj) and key in _js_helper("_js_member_symbol_own")(obj)
     if not isinstance(key, str):
         if not _js_is_primitive_key(key):
             raise TypeError("crabpot: Object.hasOwn of a non-primitive key is outside the subset")
@@ -7058,25 +7061,12 @@ def _js_has_own(obj, key):
     """J105-TF1: `Object.prototype.hasOwnProperty.call(obj, key)` for a key not proven a string or
     a number. The key is converted first (ToPropertyKey: an object through ToPrimitive with the
     string hint, so its `toString` runs before a nullish receiver throws), then the receiver
-    (ToObject: `null` / `undefined` is Node's TypeError), then the own-property test. No value of
-    the subset holds a symbol key, so a symbol is never an own key of an object (a nullish
-    receiver still throws)."""
+    (ToObject: `null` / `undefined` is Node's TypeError), then the own-property test."""
     if type(key) is not str:
         if type(key) is not _JsSymbol and not _js_is_primitive(key):
             key = _js_to_primitive(key, "string")
-        if type(key) is _JsSymbol:
-            if obj is None or obj is _JS_UNDEFINED:
-                raise _JsTypeError("Cannot convert undefined or null to object")
-            if isinstance(obj, _JsProxyBase) or (
-                (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None
-            ):
-                # J105-RFX (merge of FM #91): J105-RF1's symbol-keyed own properties.
-                return _js_object_has_own(obj, key)
-            if isinstance(obj, (dict, list)):
-                return False
-            # J105-G1CXc: `_rare`'s
-            return _js_helper("_js_member_symbol_own")(obj)
-        key = _js_str(key)
+        if type(key) is not _JsSymbol:
+            key = _js_str(key)
     return _js_object_has_own(obj, key)
 
 
@@ -7118,7 +7108,7 @@ def _js_spread(value):
         return {}
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, _JsProxyBase)
+        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
     ):
         # J105-RF1 / RF2 (3.3, 7.1): a side record's or a proxy's copy (`_object.py`).
         return _js_ob_spread(value)

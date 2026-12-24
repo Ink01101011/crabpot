@@ -1,0 +1,3 @@
+fg-arrow ["Function has non-object prototype 'undefined' in instanceof check"]
+fg-prim [false]
+fg-used [true,true]

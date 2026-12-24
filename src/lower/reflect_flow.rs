@@ -349,6 +349,11 @@ struct Walk<'a> {
     keyed: Vec<KeyedWrite>,
     /// J105-G1CXe: the module is TypeScript; the nodes of its names declared `any`.
     anys: HashSet<usize>,
+    /// J105-EV3 (`arrays.rs`): the parameters of `function`s; the `[]` put in a property, by its name and span
+    /// start; the properties whose array is written at such a parameter.
+    given: HashSet<usize>,
+    put: Vec<(&'a str, u32)>,
+    indexed: HashSet<&'a str>,
     /// J105-G1K: a value and what was read out of it or, of a literal, what was put in and it (`untyped.rs`).
     parts: Vec<(usize, usize)>,
     /// The `Object.create(null)` sites, by span start.
@@ -777,6 +782,7 @@ impl<'a> Walk<'a> {
             class_calls,
             made_any: self.made_any,
             index_writes,
+            lists: self.lists_indexed(),
             ..Flow::default()
         };
         self.out_of_sight(passed, &mut flow);
@@ -826,6 +832,7 @@ impl<'a> Walk<'a> {
                 })
                 .collect(),
             index_writes: self.keyed.iter().any(|w| w.untyped),
+            lists: self.lists_indexed(),
             members: self
                 .nodes
                 .iter()

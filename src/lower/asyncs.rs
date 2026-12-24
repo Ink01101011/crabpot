@@ -1848,12 +1848,11 @@ pub(super) fn gen_wrap(
         .filter(|p| p != "_js_extra")
         .collect();
     let scope = out[def_at + 1..body_at].to_vec();
-    let body = out.split_off(body_at + prologue);
     let word = |w: &str| {
         w.starts_with(|c: char| c.is_alphabetic() || c == '_')
             && w.chars().all(|c| c.is_alphanumeric() || c == '_')
     };
-    for line in &out[body_at..] {
+    for line in &out[body_at..body_at + prologue] {
         if line.contains("lambda") || line.trim_start().starts_with("def ") {
             return false;
         }
@@ -1871,6 +1870,7 @@ pub(super) fn gen_wrap(
         }
     }
     let names = names.join(", ");
+    let body = out.split_off(body_at + prologue);
     let deeper = |l: &String| {
         if l.is_empty() {
             l.clone()

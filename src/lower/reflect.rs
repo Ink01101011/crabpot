@@ -73,7 +73,7 @@ impl<'s> Lowerer<'s> {
 
     /// An expression that makes a plain object rule P may promote (an allocation site), by span
     /// start: a literal, `Object.create(null)` (J105-RF2), and J105-G1CXa (M3) `new Object()` and
-    /// `Object.fromEntries(...)`.
+    /// `Object.fromEntries(...)`; J105-EV3: and `JSON.parse(...)`.
     fn allocation(&self, e: &Expression<'_>) -> Option<u32> {
         match strip(e) {
             Expression::ObjectExpression(o) => Some(o.span.start),
@@ -82,7 +82,11 @@ impl<'s> Lowerer<'s> {
                     if m.property.name == "fromEntries"
                         && matches!(strip(&m.object), Expression::Identifier(o)
                             if o.name == "Object" && self.is_host_global("Object")));
-                (entries || self.is_object_create_null(c)).then_some(c.span.start)
+                let parsed = matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
+                    if m.property.name == "parse"
+                        && matches!(strip(&m.object), Expression::Identifier(o)
+                            if o.name == "JSON" && self.is_host_global("JSON")));
+                (entries || parsed || self.is_object_create_null(c)).then_some(c.span.start)
             }
             Expression::NewExpression(n) => {
                 let object = matches!(strip(&n.callee), Expression::Identifier(o)
@@ -102,6 +106,22 @@ impl<'s> Lowerer<'s> {
             && self.ctx.reflect.promotes(&self.ctx.path, at)
         {
             Py::atom(format!("_JsObj({})", py.code))
+        } else {
+            py
+        }
+    }
+
+    /// J105-EV3: the answer of the `JSON.parse(...)` at `at`; a plain object is a `_JsObj` where rule P.2 follows it
+    /// to a reflective write (`Plan::parsed`).
+    pub(super) fn parsed(&mut self, at: u32, py: Py) -> Py {
+        self.reflect_binds.parsed.insert(at);
+        if self
+            .ctx
+            .reflect
+            .parsed
+            .contains(&(self.ctx.path.clone(), at))
+        {
+            Py::atom(format!("_js_xp_parsed({})", py.code))
         } else {
             py
         }
@@ -150,6 +170,22 @@ impl<'s> Lowerer<'s> {
             Expression::Identifier(id) => self.reflect_binds.symbols.contains(id.name.as_str()),
             _ => false,
         }
+    }
+
+    /// J105-EV3: `{...f}` in a module that names `Symbol`, `f` a function or a `new` result: what it holds under a
+    /// symbol key puts the unit on no fallback (J105-TF2X row 4), and the copy takes it.
+    pub(super) fn spreads_symbols(&self, o: &ObjectExpression<'_>) -> bool {
+        self.reflect_binds.makes_symbols
+            && o.properties.iter().any(|p| {
+                let ObjectPropertyKind::SpreadProperty(s) = p else {
+                    return false;
+                };
+                match self.reflect_recv(&s.argument) {
+                    crate::reflect::Recv::Instance => true,
+                    crate::reflect::Recv::Name(name) => self.reflect_binds.fresh.contains(&name),
+                    _ => false,
+                }
+            })
     }
 
     /// J105-RF1 (`reflect.rs`): what a reflective write's receiver is.
