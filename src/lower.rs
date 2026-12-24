@@ -2132,10 +2132,13 @@ impl<'s> Lowerer<'s> {
             Statement::ForStatement(f) => self.c_for(f, indent, out),
             Statement::TryStatement(t) => self.try_stmt(t, indent, out),
             Statement::SwitchStatement(sw) => self.switch(sw, indent, out),
-            // J87-3: `throw e` inside `catch (e)` rethrows what was caught, as it is.
+            // J87-3: `throw e` inside `catch (e)` rethrows what was caught, as it is (J105-GF1: unless `e` is
+            // assigned: any value).
             Statement::ThrowStatement(t)
                 if matches!(strip(&t.argument), Expression::Identifier(id)
-                    if self.catch_param(id.name.as_str()).is_some()) =>
+                if self.catch_param(id.name.as_str()).is_some_and(|at| {
+                    !self.assume.catch_writes.contains(&self.catch_params[at].1)
+                })) =>
             {
                 let Expression::Identifier(id) = strip(&t.argument) else {
                     unreachable!("matched above")
