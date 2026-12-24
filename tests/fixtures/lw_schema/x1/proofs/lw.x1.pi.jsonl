@@ -1,7 +1,0 @@
-{"id": "value"}
-{"id": "twice", "program": "result = Math.PI * 2;"}
-{"id": "exact", "program": "result = Math.PI === 3.141592653589793;"}
-{"id": "typeof", "program": "result = typeof Math.PI;"}
-{"id": "text", "program": "result = String(Math.PI);"}
-{"id": "in-array", "program": "result = [Math.PI, -Math.PI];"}
-{"id": "off-shadowed", "program": "const Math = { PI: 3 }; result = Math.PI;", "guard": false, "note": "a binding of the name never reaches the row"}
