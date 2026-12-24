@@ -1264,7 +1264,9 @@ def _js_set_length(obj, value):
     if not (value is None or value is _JS_UNDEFINED or isinstance(value, (bool, int, float, str, _JsBigInt))):
         raise TypeError("crabpot: assigning an object to an array's length is outside the subset")
     number = _js_to_number(value)
-    n = _js_array_length(number)
+    if not (number == number and float(number).is_integer() and 0 <= number <= 4294967295):
+        raise _JsRangeError("Invalid array length")
+    n = int(number)
     size = len(obj)
     if n == size:
         return
@@ -5604,7 +5606,6 @@ def _js_frozen_array(method, receiver, args):
     n = len(receiver)
     read_only = lambda index: _js_frozen_error(receiver, index, True)  # noqa: E731
     length_error = lambda: read_only("length")  # noqa: E731
-    delete_error = lambda index: _JsTypeError(f"Cannot delete property '{index}' of [object Array]")  # noqa: E731
     if method == "push":
         if not args:
             raise length_error()
@@ -5617,7 +5618,7 @@ def _js_frozen_array(method, receiver, args):
     if method == "pop":
         if n == 0:
             raise length_error()
-        raise delete_error(n - 1)
+        raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
     if method == "shift":
         # J105-TF1X (B2): ECMA-262 Array.prototype.shift step by step, the first failing step
         # deciding the error: each index k from 1 moves to k - 1 (a present k sets k - 1, read
@@ -5632,9 +5633,9 @@ def _js_frozen_array(method, receiver, args):
                     raise _js_frozen_error(receiver, k - 1, False)
                 raise read_only(k - 1)
             if not _js_is_hole(receiver, k - 1):
-                raise delete_error(k - 1)
+                raise _JsTypeError(f"Cannot delete property '{k - 1}' of [object Array]")
         if not _js_is_hole(receiver, n - 1):
-            raise delete_error(n - 1)
+            raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
         raise length_error()
     if method == "reverse":
         if n < 2:
@@ -5671,7 +5672,7 @@ def _js_frozen_array(method, receiver, args):
         if added < count:
             if begin < n - count:
                 raise read_only(begin + added)
-            raise delete_error(n - 1)
+            raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
         if added > count:
             if n - count > begin:
                 raise _js_frozen_error(receiver, n - count + added - 1, False)
@@ -8062,7 +8063,10 @@ def _js_m_copyWithin(receiver, target, start, end=_JS_UNDEFINED):
 
 
 def _js_to_int32(value):
-    n = _js_to_uint32(value)
+    number = _js_to_number(_js_to_primitive(value))
+    if number != number or number in (_js_math.inf, -_js_math.inf):
+        return 0
+    n = int(number) & 0xFFFFFFFF
     return n - 0x100000000 if n >= 0x80000000 else n
 
 
@@ -8778,13 +8782,6 @@ def _js_prop_update(obj, key, delta, prefix):
     return new if prefix else old
 
 
-def _js_array_length(number):
-    """An array length: a whole number in [0, 2**32 - 1], else Node's RangeError."""
-    if not (number == number and float(number).is_integer() and 0 <= number <= 4294967295):
-        raise _JsRangeError("Invalid array length")
-    return int(number)
-
-
 def _js_array_filled(length, value):
     """ADLC B3 (#27): `new Array(n).fill(v)`: a number `n` is an array length (a whole number in
     [0, 2**32 - 1], else Node's RangeError) and gives `n` copies of `v`; any other `n` is the
@@ -8822,7 +8819,9 @@ def _js_array_holey(length):
     in [0, 2**32 - 1], else Node's RangeError) and gives `n` holes; any other `n` is the
     one-element array `[n]`."""
     if _js_is_number(length):
-        n = _js_array_length(length)
+        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
+            raise _JsRangeError("Invalid array length")
+        n = int(length)
         if n > _JS_HOLE_GROWTH_MAX:
             raise TypeError(
                 "crabpot: growing an array through its length past 2**24 elements is outside the subset"

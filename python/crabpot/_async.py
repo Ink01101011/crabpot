@@ -1904,7 +1904,8 @@ class _JsAsyncSyncProtocol:
 
     def __next__(self):
         result = _js_with_this(self.next, self.it)()
-        _js_p_fa_closed(result)
+        if not _js_p_is_object(result):
+            raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
         if _js_truthy(_js_get(result, "done")):
             raise _js_b_StopIteration
         return _js_get(result, "value")
@@ -2002,7 +2003,8 @@ def _js_p_fa_step(rec, result):
             return True
         rec.value = result.value
         return False
-    _js_p_fa_closed(result)
+    if not _js_p_is_object(result):
+        raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
     if _js_truthy(_js_get(result, "done")):
         return True
     rec.value = _js_get(result, "value")
@@ -2039,7 +2041,7 @@ def _js_p_fa_close(rec):
 
 
 def _js_p_fa_closed(result):
-    """An iterator's answer (of `next()`, a step's awaited one, `return()`'s on a normal exit) must be an object."""
+    """The awaited answer of `return()` on a normal exit must be an object."""
     if not _js_p_is_object(result):
         raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
 

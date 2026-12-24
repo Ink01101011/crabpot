@@ -161,7 +161,7 @@ __all__ = [
     "_js_ob_ctor_text",
     "_js_ob_key",
     "_js_ob_key_text",
-    "_js_ob_check_proto",
+    "_js_ob_proto_error",
     "_js_ob_is_object",
     "_js_ob_own",
     "_js_ob_kind",
@@ -535,10 +535,9 @@ def _js_ob_key_text(key):
     return _js_symbol_text(key) if type(key) is _JsSymbol else key
 
 
-def _js_ob_check_proto(proto):
-    """A prototype is an object or null, else V8's TypeError."""
-    if not (proto is None or _js_ob_is_object(proto)):
-        raise _JsTypeError(f"Object prototype may only be an Object or null: {_js_ob_text(proto)}")
+def _js_ob_proto_error(proto):
+    """V8's TypeError for a prototype that is neither an object nor null."""
+    return _JsTypeError(f"Object prototype may only be an Object or null: {_js_ob_text(proto)}")
 
 
 def _js_ob_is_object(value):
@@ -2153,7 +2152,8 @@ def _js_ob_reflect_set_prototype_of(obj=_JS_UNDEFINED, proto=_JS_UNDEFINED):
     """`Reflect.setPrototypeOf`: the same prototype is `true`; a non-extensible object `false`;
     any other change is J105-PM1's."""
     _js_ob_needs_object("setPrototypeOf", obj)
-    _js_ob_check_proto(proto)
+    if not (proto is None or _js_ob_is_object(proto)):
+        raise _js_ob_proto_error(proto)
     if proto is _js_get_prototype_of(obj):
         return True
     if not _js_ob_is_extensible(obj):
@@ -2660,7 +2660,8 @@ def _js_ob_set_proto(obj, proto):
             if walk is obj:
                 raise _JsTypeError("Cyclic __proto__ value")
             walk = _js_ob_proto_of(walk)
-        _js_ob_check_proto(proto)
+        if not (proto is None or proto is _JS_OBJECT_PROTOTYPE or _js_ob_is_object(proto)):
+            raise _js_ob_proto_error(proto)
         obj._js_proto = proto
         return True
     if proto is _js_get_prototype_of(obj):
@@ -2675,7 +2676,8 @@ def _js_ob_set_prototype_of(obj=_JS_UNDEFINED, proto=_JS_UNDEFINED):
     `obj` is answered as it is; a cycle is V8's TypeError."""
     if obj is None or obj is _JS_UNDEFINED:
         raise _JsTypeError("Object.setPrototypeOf called on null or undefined")
-    _js_ob_check_proto(proto)
+    if not (proto is None or _js_ob_is_object(proto)):
+        raise _js_ob_proto_error(proto)
     if not _js_ob_is_object(obj):
         return obj
     if obj is _JS_OBJECT_PROTOTYPE:
@@ -2711,7 +2713,7 @@ def _js_ob_create(proto=_JS_UNDEFINED, props=_JS_UNDEFINED):
     elif _js_ob_is_object(proto):
         raise TypeError(f"crabpot: an object whose prototype is {_js_ob_kind(proto)} is outside the subset")
     else:
-        raise _JsTypeError(f"Object prototype may only be an Object or null: {_js_ob_text(proto)}")
+        raise _js_ob_proto_error(proto)
     if props is not _JS_UNDEFINED and (props or type(props) is not dict):
         if props is None:
             raise _JsTypeError("Cannot convert undefined or null to object")
