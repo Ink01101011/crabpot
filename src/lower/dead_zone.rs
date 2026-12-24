@@ -507,6 +507,11 @@ fn names_early(stmts: &[Statement<'_>], src: &str) -> bool {
 /// The words of `text`, each with whether it is a member name (`.w`), as JS reads them: an identifier may be spelled
 /// with escapes (`\u0066()` calls `f`).
 fn words(text: &str) -> impl Iterator<Item = (Cow<'_, str>, bool)> {
+    words_at(text).map(|(_, _, word, member)| (word, member))
+}
+
+/// `words`, each with where it starts and ends.
+pub(super) fn words_at(text: &str) -> impl Iterator<Item = (usize, usize, Cow<'_, str>, bool)> {
     let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$' || !c.is_ascii();
     let mut at = 0;
     std::iter::from_fn(move || {
@@ -537,7 +542,7 @@ fn words(text: &str) -> impl Iterator<Item = (Cow<'_, str>, bool)> {
             let before = &text[..start];
             let member = before.ends_with('.') && !before.ends_with("...");
             let word = spelled.map_or(Cow::Borrowed(&text[start..at]), Cow::Owned);
-            return Some((word, member));
+            return Some((start, at, word, member));
         }
     })
 }

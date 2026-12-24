@@ -232,10 +232,11 @@ fn a_sleep_reads_the_length_of_its_buffer() {
     }
 }
 
-/// J105-LMX2: a store in a counted loop's copy evaluates a name in its dead zone, which throws, before the frozen array
-/// does; any other value keeps its words.
+/// J105-LMX2: a store in a counted loop's copy evaluates its value before the frozen array throws: a name in its dead
+/// zone throws first, and a function of the host has run. J105-LMX3: that one keeps its words where nobody can have
+/// frozen the array.
 #[test]
-fn a_store_reads_a_name_in_its_dead_zone_before_a_frozen_array_throws() {
+fn a_store_evaluates_its_value_before_a_frozen_array_throws() {
     let source = "function f(n: number, frozen: boolean): any {\n  const xs: any[] = [0, 0, 0];\n  if (frozen) Object.freeze(xs);\n  const early = (): any => { try { for (let i = 0; i < n; i++) { xs[i] = [q]; } } catch (e: any) { return e.name; } return xs.length; };\n  const a = early();\n  const q = 5;\n  return [a, early(), xs];\n}\nexport function probe(): string { return JSON.stringify([f(3, true), f(3, false)]); }\n";
     // Node 26.13.0's answer.
     let out = b3_support::try_run("lm_order_store", &[("src/t.ts", source)], "t").unwrap();
@@ -243,14 +244,46 @@ fn a_store_reads_a_name_in_its_dead_zone_before_a_frozen_array_throws() {
         out.trim_end(),
         "[[\"ReferenceError\",\"TypeError\",[0,0,0]],[\"ReferenceError\",3,[[5],[5],[5]]]]"
     );
-    let store = |value: &str| {
+    let host = "generator = \"g\"\nshipped_note = \"# s\"\nadapter_source = \"adapters.py\"\n\n[[adapter]]\nmodule = \"src/helpers.ts\"\nname = \"next\"\npy_name = \"next_one\"\nkind = \"function\"\nwhy = \"the test's\"\n";
+    let base = std::env::temp_dir().join(format!("crabpot-lm-order-{}", std::process::id()));
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("adapters.py"), "def next_one(n):\n    return n\n").unwrap();
+    let host = crabpot::Host::parse_named(host, &base, "crabpot.toml", false).unwrap();
+    let store_in = |before: &str, value: &str, end: &str| {
         let src = format!(
-            "export function f(n: number): any {{\n  const xs: any[] = [0, 0, 0];\n  for (let i = 0; i < n; i++) {{ xs[i] = {value}; }}\n  return xs;\n}}\n"
+            "import {{ next }} from './helpers.js';\nexport function f(n: number): any {{\n  const xs: any[] = [0, 0, 0];\n  {before}\n  for (let i = 0; i < n; i++) {{ xs[i] = {value}; }}\n  {end}\n}}\n"
         );
-        let options = lm_support::options(crabpot::Host::default(), &[]);
+        let options = lm_support::options(host.clone(), &[]);
         crabpot::compile(&src, "src/a.ts", &options).unwrap_or_else(|e| panic!("{e:?}"))
     };
+    let store = |value: &str| store_in("", value, "return xs;");
     let test = "_JS_FROZEN and _js_frozen_write(xs, i)\n";
+    for (before, end) in [
+        ("if (n > 2) Object.freeze(xs);", "return xs;"),
+        ("const g = () => xs; g();", "return xs;"),
+        ("const o = { xs };", "return o;"),
+        ("(xs[0] as any)();", "return xs;"),
+        (
+            "for (const y of [1]) { if (n > 9) return xs; }",
+            "return xs[0];",
+        ),
+    ] {
+        let code = store_in(before, "next(i)", end);
+        let (before, after) = code.split_once(test).expect("the loop's copy");
+        assert!(before.trim_end().ends_with(" = next_one(i)"), "{code}");
+        assert!(after.trim_start().starts_with("xs[i] = _js_t"), "{code}");
+    }
+    for (before, end) in [
+        ("", "return xs;"),
+        ("xs[1] = xs.length + xs[0];", "return [xs[0], xs[1]];"),
+    ] {
+        let code = store_in(before, "next(i)", end);
+        let (_, after) = code.split_once(test).expect("the loop's copy");
+        assert!(
+            after.trim_start().starts_with("xs[i] = next_one(i)\n"),
+            "{code}"
+        );
+    }
     for (value, words) in [
         ("i", "i"),
         ("'a'", "\"a\""),
