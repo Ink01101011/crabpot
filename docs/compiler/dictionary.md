@@ -916,7 +916,8 @@ neither whose elements an array holds nor whether it is new, so a row that says 
 answer was one of the receiver's before the call; with `fresh`, the answer is not the receiver, nor a part of it,
 nor what the same call answers again). Node must answer `true` or throw (a throw claims nothing), Python the same
 or refuse, and at least one must be `true` on both sides. A callback gets answers that are no element of a receiver, so
-`.map` is told from `.sort`. A row with `narrows` gets `gen.narrow.<k>`: the predicate of every hard value of every
+`.map` is told from `.sort`. J105-LMX2: `returns = "match"` is asked for the `index` a match has and the list of a `/g`
+regex has not; an operator's row without a guard that says a number is asked of two BigInts nothing proves. A row with `narrows` gets `gen.narrow.<k>`: the predicate of every hard value of every
 type, a function, a Uint8Array, a Set. Where Node answers `true` (of `op:typeof`, a word), the value's own class must be the
 declared one; hand cases with `args` are held to it too, and some case must show it. A mismatch fails the row:
 `returns = "same-as-receiver", fresh = true, but Node answers false where the claim holds with true`,

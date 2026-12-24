@@ -48,6 +48,8 @@ pub(super) fn is_claim(case: &Case) -> bool {
 /// The generated cases of what `row` claims; none of a row that claims none of it.
 pub(super) fn cases(row: &Meaning) -> Vec<Case> {
     let mut out = claims(row);
+    out.extend(matches(row));
+    out.extend(unproven(row));
     out.extend(narrowed(row));
     out
 }
@@ -90,15 +92,66 @@ fn claims(row: &Meaning) -> Vec<Case> {
             let program = format!(
                 "const r = {receiver}; const held: any[] = {held}; const a: any = {call}; result = {made}{fresh};"
             );
-            out.push(case(
-                format!("{CLAIM}{}", out.len()),
-                Body::Program(program),
-                About::Every,
-                Vec::new(),
-            ));
+            out.push(claim(&out, program));
         }
     }
     out
+}
+
+/// J105-LMX2: a match has an `index`; the list a `/g` regex gives `.match` has none, and prints the same.
+/// Both ways round: a string's method takes the regex, a regex's the string (the other way throws).
+fn matches(row: &Meaning) -> Vec<Case> {
+    let (Js::Method(name), Some(Returns::Match)) = (&row.js, row.returns) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Case> = Vec::new();
+    for text in ["\"abcabc\"", "\"\""] {
+        for regex in ["/b(c)?/", "/[a-c]/g", "/x*/"] {
+            for (receiver, arg) in [(text, regex), (regex, text)] {
+                let program = format!(
+                    "const r: any = {receiver}; const a: any = r.{name}({arg}); result = a === null || typeof a.index === \"number\";"
+                );
+                out.push(claim(&out, program));
+            }
+        }
+    }
+    out
+}
+
+/// J105-LMX2: an operator's row that asks nothing of its operands is the row of two BigInts too, where
+/// nothing proves them: a number is not its answer unless Node throws there.
+fn unproven(row: &Meaning) -> Vec<Case> {
+    let Js::Op(op) = &row.js else {
+        return Vec::new();
+    };
+    if row.guarded || !(row.index || row.returns == Some(Returns::Number)) {
+        return Vec::new();
+    }
+    let operands: &[&str] = match row.min_max() {
+        (1, 1) => &["x"],
+        (2, 2) => &["x", "y"],
+        _ => return Vec::new(),
+    };
+    let names: Vec<String> = operands.iter().map(|o| o.to_string()).collect();
+    let Ok(phrase) = super::op_expr(op, &names) else {
+        return Vec::new();
+    };
+    let given = &["7n", "2n"][..operands.len()];
+    let program = format!(
+        "const f = ({}: any): any => {phrase}; result = typeof f({}) === \"number\";",
+        operands.join(": any, "),
+        given.join(", ")
+    );
+    vec![claim(&[], program)]
+}
+
+fn claim(before: &[Case], program: String) -> Case {
+    case(
+        format!("{CLAIM}{}", before.len()),
+        Body::Program(program),
+        About::Every,
+        Vec::new(),
+    )
 }
 
 /// The argument lists a claim is asked with: the fewest, one, and two, as the row takes them.
