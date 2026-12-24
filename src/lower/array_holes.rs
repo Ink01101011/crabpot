@@ -48,4 +48,16 @@ impl Lowerer<'_> {
             ..Py::atom(format!("_js_ob_array_holes({})", args.join(", ")))
         }
     }
+
+    /// J105-G1CXe: a `[]` a write past the end may reach (`reflect::Plan::lists`): an array that can hold
+    /// holes, without one yet. It has the list fact only: a hole answers `undefined`, whatever the
+    /// elements written are.
+    pub(super) fn growable_array(&mut self) -> Py {
+        self.str_spread = None;
+        Py {
+            pure: false,
+            is_list: true,
+            ..Py::atom("_js_array_holey(0)")
+        }
+    }
 }

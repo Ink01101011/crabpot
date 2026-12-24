@@ -1,0 +1,3 @@
+const show = a => a.length + ":" + Array.from({ length: a.length }, (_, i) => (i in a ? JSON.stringify(a[i]) : "_")).join(",");
+const put = (o, k, v) => { o[k] = v; };
+export function probe() { const all = [], refs = []; for (let i = 0; i < 3; i++) { const a = [], b = a; put(a, i, i); refs.push(b); all.push(show(a)); } { const a = []; put(a, 1, "s"); all.push(show(a)); } { const a = []; all.push(show(a)); } const rec = n => { const a = []; if (n) all.push(rec(n - 1)); put(a, n, n); return show(a); }; all.push(rec(2)); refs[2].push("z"); all.push(show(refs[2]), refs[2].length); return all.join("|"); }

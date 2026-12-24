@@ -2375,7 +2375,7 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
 def _js_m_push(receiver, *items):
     if _JS_FROZEN and id(receiver) in _JS_FROZEN and isinstance(receiver, list):
         _js_frozen_array("push", receiver, items)
-    if type(receiver) is list:
+    if type(receiver) in (list, _JS_HOLEY_CLASS):
         # J86-5: `_js_array` passes a list unchanged.
         receiver.extend(items)
         return len(receiver)
@@ -4855,7 +4855,8 @@ def _js_call_member(receiver, key, text, count=-1, read=_js_get):
         bound = getattr(fn, "_js_static_bound", None)
         if bound is not None and getattr(fn, "_js_static_owner", None) is receiver:
             return bound
-        raise TypeError(f"crabpot: calling the class {key!r} without new is outside the subset")
+        _js_submodule("_class")
+        return _js_functools.partial(_js_cls_no_new, fn)
     if _js_typeof(fn) != "function":
 
         def not_callable(*_args):
@@ -4893,7 +4894,8 @@ def _js_call_value(fn, text, *args):
     if isinstance(fn, type):
         if getattr(fn, "_js_static_bound", None) is not None:
             return fn(*args)
-        raise TypeError("crabpot: calling a class without new is outside the subset")
+        _js_submodule("_class")
+        return _js_cls_no_new(fn)
     if _js_typeof(fn) != "function":
         raise _JsTypeError(f"{text} is not a function")
     return fn(*args)
@@ -4945,7 +4947,8 @@ def _js_call_this(fn, this, args):
     if type(fn) is _JsMethodValue or type(fn) is _JsProtoMethod:
         return fn._js_apply(this, args)
     if isinstance(fn, type):
-        raise TypeError("crabpot: calling a class without new is outside the subset")
+        _js_submodule("_class")
+        return _js_cls_no_new(fn)
     # J105-FM4: any other callable (a bound method, a builtin value) as JS calls it too.
     return _js_call_loose(fn, args)
 
@@ -8818,6 +8821,11 @@ def _js_array_holey(length):
     """ADLC B3 (#27): `new Array(n)` / `Array(n)`: a number `n` is an array length (a whole number
     in [0, 2**32 - 1], else Node's RangeError) and gives `n` holes; any other `n` is the
     one-element array `[n]`."""
+    if type(length) is int and not length:
+        out = _JsHoleyArray()
+        out._js_holes = 0
+        out._js_hole_at = _js_b_bytearray()
+        return out
     if _js_is_number(length):
         if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
             raise _JsRangeError("Invalid array length")

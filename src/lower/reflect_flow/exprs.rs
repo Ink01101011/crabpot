@@ -21,6 +21,7 @@ impl<'a> Walk<'a> {
                         self.expr(e, Use::node(key));
                         self.keyed.push(KeyedWrite {
                             key,
+                            untyped: false,
                             object: site,
                             hook,
                             span: None,
@@ -84,7 +85,7 @@ impl<'a> Walk<'a> {
                 for element in &a.elements {
                     match element {
                         ArrayExpressionElement::SpreadElement(s) => {
-                            self.expr(&s.argument, Use::flag(ESC));
+                            self.expr(&s.argument, Use::flag(ITER));
                         }
                         ArrayExpressionElement::Elision(_) => {}
                         element => match element.as_expression() {
@@ -93,7 +94,11 @@ impl<'a> Walk<'a> {
                         },
                     }
                 }
-                self.value(Made::Array, to);
+                if a.elements.is_empty() {
+                    self.make(Some(Made::List(a.span.start)), to);
+                } else {
+                    self.value(Made::Array, to);
+                }
             }
             Expression::ArrowFunctionExpression(f) => self.arrow(f, to),
             Expression::FunctionExpression(f) => self.function(f, to),
@@ -369,6 +374,8 @@ impl<'a> Walk<'a> {
             None if host && name == "create" && global(object) == Some("Object") => {
                 self.value(Made::Create, to);
             }
+            None if name == "apply" => self.value(Made::Apply, to),
+            None if name == "length" => self.value(Made::Length, to),
             None => self.value(Made::Other, to),
         }
     }

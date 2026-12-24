@@ -24,6 +24,7 @@ impl<'a> Walk<'a> {
         let var = v.kind == VariableDeclarationKind::Var;
         for d in &v.declarations {
             let to = self.bind(&d.id, var, None);
+            self.note_any(d.type_annotation.as_deref(), to);
             if let Some(init) = &d.init {
                 let untyped = self.untyped(d.type_annotation.as_deref());
                 let to = Use {
@@ -120,7 +121,7 @@ impl<'a> Walk<'a> {
             Statement::ForOfStatement(f) => {
                 let before = self.open(false);
                 self.head(&f.left, Made::Other);
-                self.expr(&f.right, Use::flag(ESC));
+                self.expr(&f.right, Use::flag(ITER));
                 self.block(std::slice::from_ref(&f.body));
                 self.scope = before;
             }

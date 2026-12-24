@@ -50,7 +50,7 @@ impl<'a> Walk<'a> {
                     let other = self.make(Some(Made::Other), Use::SAFE);
                     self.bind(&rest.argument, var, Some(other));
                 }
-                self.taken(ESC, source)
+                self.taken(ITER, source)
             }
         }
     }
@@ -89,6 +89,7 @@ impl<'a> Walk<'a> {
             let n = self.make(Some(Made::Other), Use::flag(untyped));
             nodes.push(n);
             let to = self.bind(&p.pattern, true, Some(n));
+            self.note_any(p.type_annotation.as_deref(), to);
             if let Some(init) = &p.initializer {
                 self.expr(init, to);
             }
@@ -283,7 +284,7 @@ impl<'a> Walk<'a> {
                     let to = self.target(&rest.target, true, None);
                     self.value(Made::Other, to);
                 }
-                Use::flag(ESC)
+                Use::flag(ITER)
             }
             _ => {
                 self.opaque = true;
@@ -350,8 +351,10 @@ impl<'a> Walk<'a> {
                 self.expr(&c.object, Use::node(object));
                 let key = self.make(None, Use::flag(COERCE));
                 self.expr(&c.expression, Use::node(key));
+                let untyped = !self.typed || self.any_key(&c.expression);
                 self.keyed.push(KeyedWrite {
                     key,
+                    untyped,
                     object,
                     hook,
                     span,

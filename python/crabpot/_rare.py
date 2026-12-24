@@ -102,6 +102,8 @@ from .runtime import (  # noqa: F401
     _js_to_string,
     _js_truthy,
     _js_typeof,
+    _js_functools,
+    _js_module_getattr,
 )
 
 __all__ = [
@@ -260,7 +262,9 @@ def _js_m_substr(receiver, start=_JS_UNDEFINED, length=_JS_UNDEFINED):
 def _js_callback(function):
     """J105-FM2 row 3: a function value handed to a builtin that calls back (`xs.map(f)`): cut
     to the arguments it declares (`_js_loosen`). A non-function (or a class) is a loud stop."""
-    if not callable(function) or isinstance(function, type):
+    if isinstance(function, type):
+        return _js_functools.partial(_js_module_getattr("_js_cls_no_new"), function)
+    if not callable(function):
         raise TypeError("crabpot: a callback that is not a function is outside the subset")
     return _js_loosen(function, 3)
 
