@@ -9,6 +9,9 @@ The root Cargo.lock pins direct and transitive Rust dependencies. A complete dep
 `python/crabpot/_math.py` (written by `--emit-runtime`, and part of a module compiled with the runtime inlined) is adapted
 from V8's `src/base/ieee754.cc`, itself adapted from fdlibm. The file carries both notices, in every form it is shipped in.
 
+`Array.prototype.sort` in `python/crabpot/runtime.py` (`_JS_V8_MIN_GALLOP` and what follows) is adapted from V8's
+`third_party/v8/builtins/array-sort.tq`, under the same V8 licence; `_math.py` always ships with it.
+
 fdlibm:
 
 > Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunSoft, a Sun Microsystems, Inc.

@@ -8567,6 +8567,8 @@ def _js_json_full(value, replacer, gap):
     ECMA-262 25.5.2.2 orders them (the replacer sees the root under the key `""`). A cycle is the
     TypeError JS throws; nesting past Python's recursion limit is outside the subset."""
     stack = []
+    # J105-OC4: a function that never reads `this` is called straight; any other gets its holder.
+    raw = getattr(replacer, "__code__", 0) and not _js_takes_this(replacer) and _js_loosen(replacer, 2)
 
     def prop(holder_value, key, indent):
         value = holder_value
@@ -8577,8 +8579,9 @@ def _js_json_full(value, replacer, gap):
         elif (method := _js_to_json_of(value)) is not None:
             # J105-FMX (M1): an object's own or class `toJSON`, the object its `this`.
             value = _js_call_this(method, value, (key,))
-        if replacer is not None:
-            # J105-OC4: the replacer's `this` is the object or array the value stands in.
+        if raw:
+            value = raw(key, value)
+        elif replacer is not None:
             value = _js_call_this(replacer, stack[-1] if stack else {"": holder_value}, (key, value))
         if value is None:
             return "null"

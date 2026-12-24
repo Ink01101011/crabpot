@@ -1,5 +1,5 @@
-# crabpot runtime submodule `_math` (J105-OC2). Adapted from src/base/ieee754.cc of
-# Node v26.13.0's V8, itself adapted from fdlibm; both notices follow.
+# crabpot runtime submodule `_math`: ieee754.cc of Node v26.13.0's V8, itself from fdlibm. Both notices (V8's also
+# for the core's sort, array-sort.tq):
 # Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunSoft, a Sun Microsystems, Inc. business.
 # Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is preserved.
 # Copyright 2016 the V8 project authors. All rights reserved. Redistribution and use in source and binary forms, with or
@@ -408,7 +408,6 @@ def _js_mt_log1p(x):
     if not x or x == _js_math.inf or not x > -1:
         return _js_mt_log_edge(x + 1) if x <= -1 else x
     f = _js_mt_fuse()
-    a = abs(x)
     k, c, d, word = 0, 0.0, x, 1
     if not -0.292893648147583 < x < 0.4142136573791504:
         u = 1.0 + x if x < 2**53 else x
@@ -421,7 +420,7 @@ def _js_mt_log1p(x):
             k += 1
             word = (0x100000 - word) >> 2
         d = m - 1.0
-    elif a < 2**-29:
+    elif abs(x) < 2**-29:
         return f(-(x * x), 0.5, x)
     hi, lo = 0.6931471803691238, 1.9082149292705877e-10
     q = 0.5 * d * d
@@ -469,7 +468,7 @@ def _js_mt_expm1(x):
 def _js_mt_grow(a, h):
     if a < 709.7822265625:
         return h * _js_mt_exp(a)
-    w = _js_mt_exp(0.5 * a) if a <= 710.4758600739439 else a * 1e307
+    w = _js_mt_exp(0.5 * a)
     return h * w * w
 
 
@@ -490,8 +489,7 @@ def _js_mt_cosh(x):
     a = abs(x)
     if a < 0.3465735912322998:
         t = _js_mt_expm1(a)
-        w = 1.0 + t
-        return 1.0 + t * t / (w + w)
+        return 1.0 + t * t / (2.0 * (1.0 + t))
     if a < 22:
         t = _js_mt_exp(a)
         return _js_mt_fuse()(0.5, t, 0.5 / t)
@@ -595,7 +593,4 @@ def _js_mt_imul(left, right):
 def _js_mt_value(name, size=1, call="", most=0):
     """J105-OC4: the function `Math.<name>` read as a value: one object per function, as `_JS_V_MATH_MAX` is. Its
     row binds the `length`, the call row's helper and the most arguments it takes, where they are not the usual."""
-    key = "Math." + name
-    if key not in _JS_BUILTIN_VALUES:
-        _JS_BUILTIN_VALUES[key] = _JsBuiltin(name, size, call or "_js_mt_" + name, 0 if most else size, most or size)
-    return _JS_BUILTIN_VALUES[key]
+    return _JS_BUILTIN_VALUES.setdefault("Math." + name, _JsBuiltin(name, size, call or "_js_mt_" + name, 0 if most else size, most or size))
