@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Math.random;"}
+{"id": "identity", "program": "const a = Math.random; result = [a === Math.random, Math.random === Math.random];"}
+{"id": "name", "program": "result = Math.random.name;"}
+{"id": "length", "program": "result = Math.random.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.random) === Math.random;"}
+{"id": "call", "program": "const f = Math.random; const r = f(); result = [typeof r, r >= 0 && r < 1];"}
+{"id": "off-shadowed-name", "program": "const Math = { random: 1 }; result = Math.random;", "guard": false, "note": "a binding of the name never reaches the value row"}

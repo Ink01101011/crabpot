@@ -1,0 +1,11 @@
+{"id": "v0", "args": [1e-10]}
+{"id": "v1", "args": [1]}
+{"id": "v2", "args": [-40]}
+{"id": "v3", "args": [60]}
+{"id": "v4", "args": [{"$": "-Infinity"}]}
+{"id": "negative-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "text", "args": ["0.5"], "note": "ToNumber"}
+{"id": "use", "program": "const f = (v: number) => Math.expm1(v) + 1; result = [f(1), Math.expm1(1) > 0.5, [0, 1].map((v) => Math.expm1(v))];"}
+{"id": "bigint", "program": "const v: any = 1n; try { Math.expm1(v); } catch (e) { result = String(e); }"}
+{"id": "off-shadowed", "program": "const Math: any = { expm1: (v: number) => 'mine' + v }; result = Math.expm1(4);", "guard": false}

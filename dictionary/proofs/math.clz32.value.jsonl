@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Math.clz32;"}
+{"id": "identity", "program": "const a = Math.clz32; result = [a === Math.clz32, Math.clz32 === Math.clz32];"}
+{"id": "name", "program": "result = Math.clz32.name;"}
+{"id": "length", "program": "result = Math.clz32.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.clz32) === Math.clz32;"}
+{"id": "call", "program": "const f = Math.clz32; result = [f(0.5), f(2, 7), f('0.25' as any), (f as any)()];"}
+{"id": "member", "program": "const o = { f: Math.clz32 }; result = o.f(1, 2);"}
+{"id": "off-shadowed-name", "program": "const Math = { clz32: 1 }; result = Math.clz32;", "guard": false, "note": "a binding of the name never reaches the value row"}
