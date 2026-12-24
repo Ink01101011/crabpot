@@ -35,3 +35,13 @@ fn the_claims_stand_where_no_pattern_can_answer() {
     assert_eq!(lines(&plain, "b"), lines(&made, "b"));
     assert_eq!(lines(&plain, "c"), lines(&made, "c"));
 }
+
+/// Item 3: a conversion calls the class it finds as its method: V8's text; a native error constructor makes an error.
+#[test]
+fn a_conversion_calls_the_class_it_finds() {
+    let main = include_str!("fixtures/gf2/class_methods.mjs");
+    let node = include_str!("fixtures/gf2/class_methods.node.txt");
+    let sources = [("src/class_methods.mjs", main)];
+    let got = b3_support::try_run_entry("gf2-class", &sources, "class_methods", "probe");
+    assert_eq!(got.as_deref(), Ok(node));
+}
