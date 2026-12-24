@@ -1784,6 +1784,8 @@ impl<'s> Lowerer<'s> {
             catch_read: false,
             start: a.span.start,
             binds: BTreeSet::new(),
+            kept: BTreeSet::new(),
+            kept_catch: false,
         });
         // ADLC B3 (#27), R2.9: its own loops are its own.
         let saved_loops = std::mem::take(&mut self.loops);
@@ -1879,14 +1881,30 @@ impl<'s> Lowerer<'s> {
         self.pop_scope();
         self.loops = saved_loops;
         let frame = self.def_frames.pop().expect("pushed above");
+        self.note_kept(&frame, sync);
         // J105-FM2 (FM1 spec 8.2): a callback a builtin method runs before it returns and does
         // not keep (`sync_slot`) runs inside the iteration that made it, where the iteration's
         // binding and the function's one Python local hold the same value: one that reads or
         // assigns what a kept closure could not (`loop_def_hazard`) closes over the local itself.
-        let mut binds = if in_loop && !(sync && self.loop_def_hazard(a.span, &frame)) {
-            self.loop_binds(a.span, &frame)
-        } else {
+        // J105-GF4: but a function it makes may outlive the iteration, so what that one reads or assigns
+        // is bound here as if the callback were kept: the inner function closes over the callback's parameter.
+        let mut binds = if !in_loop {
             Vec::new()
+        } else if sync && self.loop_def_hazard(a.span, &frame) {
+            let both =
+                |names: &BTreeSet<String>| names.intersection(&frame.kept).cloned().collect();
+            let kept = DefFrame {
+                reads: both(&frame.reads),
+                assigns: both(&frame.assigns),
+                catch_read: frame.kept_catch,
+                kept: BTreeSet::new(),
+                binds: BTreeSet::new(),
+                ..frame
+            };
+            self.callback_writes(a.span.start, &frame.assigns);
+            self.loop_binds(a.span, &kept)
+        } else {
+            self.loop_binds(a.span, &frame)
         };
         // J105-CP1: the block `const`s it binds (`check_block_capture`), once each.
         for py in &frame.binds {
@@ -2030,6 +2048,8 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+        // J105-GF4: the loops around the function, for a write a callback makes (`callback_writes`).
+        let around: Vec<(u32, u32)> = self.loops.iter().map(|l| l.span).collect();
         // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
         for name in frame.reads.union(&frame.assigns) {
             // J105-MA2 (CPR F1): the declaration the function's reads reach (they all reach the
@@ -2050,7 +2070,18 @@ impl<'s> Lowerer<'s> {
             // Only made after the declaration is complete (a function in a `for` head, or made
             // before the declaration, keeps its refusal below).
             let py = self.local_base(name);
-            if self.cell_py.contains(&py) && decl.end <= span.start {
+            // J105-GF4: nor is a cell there for a function in the loop's test, written before the loop.
+            let in_head = decl.head
+                && self.loops.iter().any(|l| {
+                    let holds = |(s, e): (u32, u32)| s <= span.start && span.start < e;
+                    l.span.0 < decl.end
+                        && decl.end <= l.span.1
+                        && !l.body.is_some_and(holds)
+                        && l.decls
+                            .get(name.as_str())
+                            .is_some_and(|d| d.iter().any(|d| d.end == decl.end && d.depth == 1))
+                });
+            if self.cell_py.contains(&py) && decl.end <= span.start && !in_head {
                 binds.push(format!("{py}={py}"));
                 continue;
             }
@@ -2098,13 +2129,47 @@ impl<'s> Lowerer<'s> {
                     .get(name.as_str())
                     .is_some_and(|d| d.iter().any(|d| d.end == decl.end))
                 {
-                    l.captures.push((name.clone(), decl.end, span));
+                    let inner = around.iter().filter(|(s, _)| decl.end <= *s).copied();
+                    l.captures
+                        .push((name.clone(), decl.end, span, inner.collect()));
                 }
             }
             let py = self.local_py(name);
             binds.push(format!("{py}={py}"));
         }
         binds
+    }
+
+    /// J105-GF4: `frame`'s function was made in the function being lowered: what it reads and assigns may be read
+    /// after that one returns, or, where a builtin calls it at once (`sync`), only what its own kept functions do.
+    pub(super) fn note_kept(&mut self, frame: &DefFrame, sync: bool) {
+        if let Some(outer) = self.def_frames.last_mut() {
+            outer.kept.extend(frame.kept.iter().cloned());
+            outer.kept_catch |= frame.kept_catch;
+            if !sync {
+                outer
+                    .kept
+                    .extend(frame.reads.union(&frame.assigns).cloned());
+                outer.kept_catch |= frame.catch_read;
+            }
+        }
+    }
+
+    /// J105-GF4: a callback a builtin calls at once, made at `at`, assigns `names`: a function of the iteration
+    /// that has bound a copy of one of them before would not see it (checked when the loop is done).
+    fn callback_writes(&mut self, at: u32, names: &BTreeSet<String>) {
+        for l in &mut self.loops {
+            for name in names {
+                if let Some(decl) = l.decls.get(name).and_then(|d| LoopDecl::resolve(d, at)) {
+                    let write = (name.clone(), decl.end, at);
+                    if decl.head {
+                        l.assigned_at.push(write);
+                    } else {
+                        l.callback_at.push(write);
+                    }
+                }
+            }
+        }
     }
 
     /// J105-FM2: whether `loop_binds` would refuse the function made at `span` (read without

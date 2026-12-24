@@ -2555,7 +2555,8 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   (`nested function declaration`). A callback a builtin method runs before it returns and does not
   keep (`xs.forEach((v) => { low = v })` in a loop; no compiled class declares a method of that
   name) may read and assign the iteration's own bindings and a `for (;;)` head's: it runs inside
-  the iteration, where the binding and the function's Python local hold the same value. A function
+  the iteration, where the binding and the function's Python local hold the same value. What a
+  function made in it reads or assigns is bound as R2.9 says, by the callback (`gf4`). A function
   made in a loop that outlives its iteration keeps R2.9's refusals.
 - **Callbacks that are not inline arrows** (FM1 spec 3.4). In a builtin's callback slot (`map`,
   `filter`, `forEach`, `reduce`, `sort`, `Array.from`'s mapFn, ...): a function expression (as

@@ -55,17 +55,17 @@ why     = "test row: parseInt whose answer is discarded"
 
 # Ns.name read as a value.
 [[meaning]]
-id      = "t.math.abs.value"
-js      = "Math.abs"
+id      = "t.math.f16round.value"
+js      = "Math.f16round"
 when    = { position = "value" }
 emit    = "value"
-py      = "_JS_MATH_ABS"
+py      = "_JS_MATH_F16ROUND"
 arity   = [0, 0]
 returns = "function"
 node    = "26.13.0"
-proof   = "proofs/t.math.abs.value.jsonl"
+proof   = "proofs/t.math.f16round.value.jsonl"
 status  = "verified"
-why     = "test row: Math.abs as a function value"
+why     = "test row: Math.f16round as a function value"
 
 # A refuse row of a method no core row means.
 [[meaning]]

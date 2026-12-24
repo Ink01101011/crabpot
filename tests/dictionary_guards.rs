@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crabpot::dictionary::{self, HostLayer};
 
-const STUB: &str = "\ndef _js_str_trim(s):\n    pass\n\ndef _js_number_of_number(x):\n    pass\n\ndef _js_number_of_neg_zero(x):\n    pass\n\ndef _js_parse_int_discarded(*args):\n    pass\n\n_JS_MATH_ABS = 1\n";
+const STUB: &str = "\ndef _js_str_trim(s):\n    pass\n\ndef _js_number_of_number(x):\n    pass\n\ndef _js_number_of_neg_zero(x):\n    pass\n\ndef _js_parse_int_discarded(*args):\n    pass\n\n_JS_MATH_F16ROUND = 1\n";
 
 fn fixture() -> &'static dictionary::Dictionary {
     let runtime: &'static str =
@@ -87,7 +87,7 @@ export function d(): unknown {
   return parseInt("7");
 }
 export function e(): unknown {
-  return Math.abs;
+  return Math.f16round;
 }
 export function f(): unknown {
   return new Function("return 1");
@@ -123,7 +123,7 @@ fn each_site_takes_the_row_whose_guard_holds() {
             "    _js_parse_int_discarded(\"7\")",
             "    return _js_parse_int(\"7\")",
             // position = "value" of Ns.name, emit = "value".
-            "    return _JS_MATH_ABS",
+            "    return _JS_MATH_F16ROUND",
             // position = "new".
             "    return _js_code_fn(\"return 1\")",
             // A literal guard beats the position guard (a fresh function on every evaluation); other calls take it.
@@ -168,8 +168,8 @@ fn a_refuse_row_refuses_the_site() {
 /// Where no row applies, today's refusal text stays exactly (spec 4.3, last sentence).
 #[test]
 fn no_row_keeps_todays_refusal() {
-    // J105-FM4: `Math.floor` has a value row now (`math.floor.value`); `Math.hypot` has none.
-    let src = "export function a(): unknown {\n  return Math.hypot;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\n";
+    // J105-FM4: `Math.floor` has a value row now (`math.floor.value`), J105-OC4: `Math.hypot` too; `Math.sumPrecise` has none.
+    let src = "export function a(): unknown {\n  return Math.sumPrecise;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\n";
     assert_eq!(
         refused(src),
         [

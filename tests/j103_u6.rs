@@ -350,6 +350,7 @@ fn j103_u6_b2_builtin_functions_answer_as_node() {
 fn j103_u6_b2_twins_stay_refused() {
     // J103-UX2 (e4): `Array.from(xs)` was the last twin here and now compiles
     // (`tests/j103_ux2.rs` e4); the twin moved to the typed-array `.from`, which stays refused.
+    // J105-OC2 lowered `Number.parseFloat` and `Math.log`.
     refused(&[
         (
             &[(
@@ -361,16 +362,9 @@ fn j103_u6_b2_twins_stay_refused() {
         (
             &[(
                 "t",
-                "export function f(s: string): number {\n  return Number.parseFloat(s);\n}\n",
+                "export function f(x: number): number {\n  return Math.f16round(x);\n}\n",
             )],
-            "src/t.ts:2:10: unsupported builtin call Number.parseFloat: Number.parseFloat(s)",
-        ),
-        (
-            &[(
-                "t",
-                "export function f(x: number): number {\n  return Math.log(x);\n}\n",
-            )],
-            "src/t.ts:2:10: unsupported builtin call Math.log: Math.log(x)",
+            "src/t.ts:2:10: unsupported builtin call Math.f16round: Math.f16round(x)",
         ),
         (
             &[(

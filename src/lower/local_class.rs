@@ -81,6 +81,8 @@ impl Lowerer<'_> {
             catch_read: false,
             start: c.span.start,
             binds: BTreeSet::new(),
+            kept: BTreeSet::new(),
+            kept_catch: false,
         });
         // Its methods' loops, jumps, `try`s and generator or kept-async state are their own (as
         // a nested `def`'s are; a module class is lowered with none).
@@ -106,6 +108,7 @@ impl Lowerer<'_> {
         self.breaks = saved_breaks;
         self.loops = saved_loops;
         let mut frame = self.def_frames.pop().expect("pushed above");
+        self.note_kept(&frame, false);
         // J105-G1X (G1R B1): the class's own name, read in its body, is its inner binding (the
         // class the maker below returns), not the loop's per-iteration one it is declaring.
         let reads_itself = frame.reads.remove(&name);

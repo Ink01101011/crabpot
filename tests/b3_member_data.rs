@@ -11,14 +11,13 @@ fn answers_as_node() {
 }
 
 #[test]
-fn array_method_read_as_value_fails_at_run_time() {
-    let source = "export function f(xs: number[]): unknown { return xs.at; }\n\
-export function probe(): string { return JSON.stringify(f([1]) === undefined); }\n";
-    let err = b3_support::try_run("t04b", &[("src/t04b.ts", source)], "t04b").unwrap_err();
-    assert!(
-        err.contains("reading the method 'at' as a value is outside the subset"),
-        "{err}"
-    );
+fn array_methods_read_as_values_are_functions() {
+    // J105-SZ2: an array's method is a value, one function for every array (Node 26.13.0's answers).
+    let source = "export function f(xs: any): unknown { return xs.at; }\n\
+export function g(xs: number[]): unknown { return xs.push; }\n\
+export function probe(): string { return JSON.stringify([f([1]) === undefined, g([1]) === undefined, typeof g([2]), g([1]) === g([3])]); }\n";
+    let got = b3_support::run("t04b", &[("src/t04b.ts", source)], "t04b");
+    assert_eq!(got, "[false,false,\"function\",true]\n");
 }
 
 fn read_as_value_fails(name: &str, param: &str, arg: &str, method: &str) {
@@ -48,11 +47,6 @@ fn map_get_read_as_value_fails_at_run_time() {
 #[test]
 fn string_slice_read_as_value_fails_at_run_time() {
     read_as_value_fails("t04d", "string", "\"abc\"", "slice");
-}
-
-#[test]
-fn list_push_read_as_value_fails_at_run_time() {
-    read_as_value_fails("t04e", "number[]", "[1]", "push");
 }
 
 #[test]

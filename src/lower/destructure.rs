@@ -518,6 +518,12 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
+        if let Some(init) = init
+            && rest.is_none()
+            && self.math_pattern(o, init, indent, out)
+        {
+            return;
+        }
         let source = match (init, source) {
             (Some(init), _) => {
                 let value = self.expr(init);
@@ -757,6 +763,42 @@ impl<'s> Lowerer<'s> {
             ));
             self.bind(id.name.as_str(), Fact::default());
         }
+    }
+
+    /// J105-OC4: `const { sqrt, PI: pi } = Math`: `Math` is no value of the subset, but each member the pattern
+    /// names has a value row; `false` (nothing written) when one has none or the pattern is any other.
+    fn math_pattern(
+        &mut self,
+        o: &ObjectPattern<'_>,
+        init: &Expression<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> bool {
+        if !matches!(strip(init), Expression::Identifier(id) if id.name == "Math")
+            || !self.names_global("Math")
+        {
+            return false;
+        }
+        let mut reads = Vec::new();
+        for property in &o.properties {
+            let (BindingPattern::BindingIdentifier(id), Some(key), false) = (
+                &property.value,
+                pattern_key(&property.key),
+                property.computed,
+            ) else {
+                return false;
+            };
+            let Some(py) = self.member_row("Math", &key, property.span) else {
+                return false;
+            };
+            reads.push((id.name.as_str(), py.code));
+        }
+        for (name, code) in reads {
+            let target = self.local_py(name);
+            out.push(format!("{}{target} = {code}", pad(indent)));
+            self.bind(name, Fact::default());
+        }
+        true
     }
 
     /// `[a, b] = e` (an expression statement): as the declaration, into existing locals.

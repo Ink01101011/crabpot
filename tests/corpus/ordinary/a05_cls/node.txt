@@ -1,0 +1,1 @@
+[["Car:1:0:vroom","Truck:2:0.5:HONK vroom","Car:3:5:vroom","Truck:4:10.5:HONK vroom"],[["init car wheels=undefined"],["init car wheels=undefined"],["init car wheels=undefined"],["init car wheels=undefined"]],4,["base","car"],4,true,100.5,"Truck:2:100.5:HONK vroom","rollback",8,["km","log","id","wheels"],false,true,[true,true],true,false,true,true,"Car0"]

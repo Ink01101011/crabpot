@@ -213,6 +213,12 @@ NAMED = [
      r"^(yield: |return with a value in a generator function)",
      "a `yield` read as a value (`next(v)`), or a `return v` in a generator: the generator is a Python iterator, which "
      "hands neither value over"),
+    # J105-GTP: the two CommonJS spellings of TypeScript, refused since before and read as C14.
+    ("C01 CommonJS (require / module.exports)", r"^statement: export = ",
+     "`export = a` in a .ts file: TypeScript's spelling of `module.exports = a`, not an ES module form"),
+    ("C02 ESM forms (export default expr, import * as, export * as, renamed export, default-import mismatch, import cycles)",
+     r"^declaration: import [\w$]+ = require\(",
+     "`import x = require('y')` in a .ts file: TypeScript's import of a CommonJS export, not an ES module import"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Math.tanh;"}
+{"id": "identity", "program": "const a = Math.tanh; result = [a === Math.tanh, Math.tanh === Math.tanh];"}
+{"id": "name", "program": "result = Math.tanh.name;"}
+{"id": "length", "program": "result = Math.tanh.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.tanh) === Math.tanh;"}
+{"id": "call", "program": "const f = Math.tanh; result = [f(0.5), f(2, 7), f('0.25' as any), (f as any)()];"}
+{"id": "member", "program": "const o = { f: Math.tanh }; result = o.f(1, 2);"}
+{"id": "off-shadowed-name", "program": "const Math = { tanh: 1 }; result = Math.tanh;", "guard": false, "note": "a binding of the name never reaches the value row"}
