@@ -115,7 +115,12 @@ impl<'s> Lowerer<'s> {
     /// to a reflective write (`Plan::parsed`).
     pub(super) fn parsed(&mut self, at: u32, py: Py) -> Py {
         self.reflect_binds.parsed.insert(at);
-        if self.ctx.reflect.parsed.contains(&(self.ctx.path.clone(), at)) {
+        if self
+            .ctx
+            .reflect
+            .parsed
+            .contains(&(self.ctx.path.clone(), at))
+        {
             Py::atom(format!("_js_xp_parsed({})", py.code))
         } else {
             py

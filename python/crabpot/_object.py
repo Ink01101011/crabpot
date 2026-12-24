@@ -667,8 +667,7 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
             keys = [k for k in keys if (prop := obj._px_own(k)) is not None and prop.enumerable]
         return keys
     if not strings:
-        if isinstance(obj, _JsRegExp) or not _js_helper("_js_member_symbol_own")(obj):
-            return []
+        return [] if isinstance(obj, _JsRegExp) else _js_helper("_js_member_symbol_own")(obj, enumerable_only)
     if enumerable_only:
         return _js_own_property_names(obj)
     if isinstance(obj, _JS_OBJECT_CLASS):
@@ -985,7 +984,7 @@ def _js_ob_put(obj, key, value, receiver=None):
             if _JS_FROZEN and id(obj) in _JS_FROZEN:
                 raise _JsTypeError(f"Cannot add property {_js_symbol_text(key)}, object is not extensible")
             raise _js_ob_rule_r()
-        raise _js_helper("_js_member_symbol_put")(obj, key)
+        return _js_helper("_js_member_symbol_put")(obj, key, value)
     _js_put(obj, key, value)
 
 
@@ -2334,6 +2333,8 @@ def _js_ob_in_symbol(key, obj):
         if isinstance(obj, _JS_OBJECT_CLASS) and key is _JS_SYM_ITERATOR:
             return any("__iter__" in k.__dict__ for k in type(obj).__mro__)
         return False
+    if callable(obj) and obj in _JS_FN_PROPS and _js_ob_own(_JS_FN_PROPS[obj], key) is not None:
+        return True
     found = _js_ob_builtin_symbol(obj._js_value if type(obj) is _JsObWrapper else obj, key)
     if found is not None:
         return found is not False
@@ -2391,6 +2392,8 @@ def _js_ob_get_symbol(obj, key):
         )
     if isinstance(obj, _JsProxyBase):
         return obj._px_get(key, obj)
+    if callable(obj) and obj in _JS_FN_PROPS and (own := _js_ob_fn_get(obj, key)) is not _JS_OB_MISSING:
+        return own
     if isinstance(obj, _JS_OBJECT_CLASS):
         if obj._js_side is not None:
             return _js_ob_get(obj, key, obj)

@@ -110,6 +110,7 @@ from .runtime import (  # noqa: F401
     _js_to_string,
     _js_truthy,
     _js_typeof,
+    _js_types,
     _js_functools,
     _js_module_getattr,
 )
@@ -150,6 +151,7 @@ __all__ = [
     "_js_member_tags",
     "_js_member_symbol",
     "_js_member_symbol_own",
+    "_js_member_put",
     "_js_member_symbol_put",
     "_js_member_object_tag",
     "_js_member_array_method",
@@ -650,26 +652,39 @@ def _js_member_symbol(obj, key):
     return False if tag is not None or isinstance(obj, _JsViewBase) else None
 
 
-def _js_member_symbol_own(obj):
-    """J105-G1CXc: whether `obj`, with no side record, owns a given symbol key: never, for the values the subset
-    writes no symbol on; any other value stops loudly."""
+def _js_member_symbol_own(obj, enumerable_only=False):
+    """J105-G1CXc: the own symbol keys of `obj`, which has no side record: none, for the values the subset
+    writes no symbol on; J105-EV3: a function's; any other value stops loudly."""
+    if type(obj) is _js_types.FunctionType or type(obj) is _JsBound:
+        return _js_helper("_js_ob_own_keys")(_JS_FN_PROPS.get(obj, {}), False, True, enumerable_only)
     if (
         isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol, _JS_OBJECT_CLASS, _JsTimeBase))
         or type(obj).__name__ in _js_member_tags
     ):
-        return False
+        return ()
     raise TypeError(f"crabpot: the own symbols of a {type(obj).__name__} are outside the subset")
 
 
-def _js_member_symbol_put(obj, key):
-    """J105-G1CXc: the error of a strict `obj[key] = value`, `key` a symbol: V8's for an inherited `@@toStringTag`
-    (a getter of `%TypedArray%.prototype`, else a read-only property); any other write is outside the subset."""
+def _js_member_put(obj, key, value):
+    """J105-EV3: `obj[key] = value` on a class instance, `key` a name its class does not list that `Object.prototype`
+    holds (loud) or that starts with `_`: a property its side record names (`_js_ob_hidden`)."""
+    if key in _JS_OBJECT_PROTO_NAMES or _js_helper("_js_ob_hidden")(obj, key) is None:
+        raise TypeError(f"crabpot: assigning {key!r} on an instance is outside the subset")
+    _js_helper("_js_ob_side")(obj)
+    _js_helper("_js_ob_put")(obj, key, value)
+
+
+def _js_member_symbol_put(obj, key, value):
+    """J105-G1CXc: a strict `obj[key] = value`, `key` a symbol: V8's error for an inherited `@@toStringTag` (a getter of
+    `%TypedArray%.prototype`, else a read-only property); J105-EV3: a function's own; any other is outside the subset."""
+    if type(obj) is _js_types.FunctionType or type(obj) is _JsBound:
+        return _js_helper("_js_ob_fn_put")(obj, key, value)
     tag = _js_member_tags.get(type(obj).__name__)
     if tag is None or key is not _JS_SYM_TO_STRING_TAG:
-        return TypeError("crabpot: a symbol-keyed write on this value is outside the subset")
+        raise TypeError("crabpot: a symbol-keyed write on this value is outside the subset")
     if tag.endswith("Array"):
-        return _JsTypeError("Cannot set property Symbol(Symbol.toStringTag) of [object Object] which has only a getter")
-    return _JsTypeError(f"Cannot assign to read only property 'Symbol(Symbol.toStringTag)' of object '#<{tag}>'")
+        raise _JsTypeError("Cannot set property Symbol(Symbol.toStringTag) of [object Object] which has only a getter")
+    raise _JsTypeError(f"Cannot assign to read only property 'Symbol(Symbol.toStringTag)' of object '#<{tag}>'")
 
 
 def _js_member_object_tag(value):

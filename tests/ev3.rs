@@ -32,6 +32,12 @@ fn a_parsed_object_given_a_descriptor() {
     agrees("json_parse_reflective");
 }
 
+/// A symbol property of a function, defined or written: read, `in`, `hasOwn`, listed, deleted.
+#[test]
+fn a_symbol_property_of_a_function() {
+    agrees("function_symbol");
+}
+
 /// The premise of `_js_ob_hidden`: the runtime's own attributes of an instance are named `_js_...` or like Python's
 /// own (`__x__`), so any other `_` key is the program's.
 #[test]
