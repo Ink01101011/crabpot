@@ -36,8 +36,8 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the ru
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-0.1.0-py3-none-any.whl` | 147459 | `4e41e8ffd3fc77aa1a950f7d1ee4608e8223256189e6fa32c089ebabb161d9d2` |
-| `crabpot_runtime-0.1.0.tar.gz` | 148216 | `6dcf743c52ec1879118185eedff83ae623d8a3437c818d7c1fd79cd9e611a2bf` |
+| `crabpot_runtime-1.0.0-py3-none-any.whl` | `<GATE:wheel_bytes>` | `<GATE:wheel_sha256>` |
+| `crabpot_runtime-1.0.0.tar.gz` | `<GATE:sdist_bytes>` | `<GATE:sdist_sha256>` |
 
 ## Package mode
 
@@ -73,7 +73,7 @@ hashes (the artifact table above uses epoch 1700000000; a build at the commit ti
 should). The generated modules check `crabpot_runtime.__version__` and `RUNTIME_SHA256` at import, so a wheel of
 another runtime fails loudly even if the hash check is bypassed.
 
-Checked in a scratch directory on 2026-12-21 (CPython 3.12.13, pip from its `venv`, `PIP_CONFIG_FILE=/dev/null`, the
+Checked in a scratch directory on 2026-12-21, at version 0.1.0 (CPython 3.12.13, pip from its `venv`, `PIP_CONFIG_FILE=/dev/null`, the
 proxy variables pointing at a closed port, nothing under `~/.cache` touched). Script and output:
 `J105-HP2-scripts/offline-recipe-demo.sh` and `recipe-demo.txt` in the bantamkit checkout's `.shiftwork/briefs-job105/`.
 

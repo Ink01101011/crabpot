@@ -19,7 +19,7 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 
 The parser is OXC. Only the documented subset is lowered; unsupported syntax is a diagnostic, never a speculative translation. Node is the semantic oracle for the fixtures. No consuming application is needed to build the compiler or run its tests.
 
-The source tree is the development package for 0.1.0. Cargo publication is intentionally disabled; npm/native artifact distribution remains gated.
+The source tree is the development package for 1.0.0. Cargo publication is intentionally disabled; npm/native artifact distribution remains gated.
 
 ## The runtime's submodules (J105-HP3, owner ruling Q1)
 

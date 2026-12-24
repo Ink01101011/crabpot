@@ -17,16 +17,17 @@ one line per offence on stderr, exit status 1, no output written.
 1-based (the column counts characters), and `<snippet>` is the first line of the offending
 source, cut at 80 characters. A syntax error is reported the same way as `syntax error: <message>`.
 
-## 0.1.0 support summary and limitations
+## 1.0.0 support summary and limitations
 
 | Area | Status |
 |---|---|
 | Explicitly listed values, variables, expressions, control flow, functions, collections and classes | Supported within the detailed rules below |
 | Noncompiled imports and Node globals | By design: require explicit generic adapters |
 | Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, a construct only sloppy mode allows; J105-MS2, J105-MOX) | By design: refused; no claim of full TypeScript compatibility |
-| Async | By design: only documented erasure and configured mixed-mode forms; arbitrary Promise values are refused |
+| Async | Promises, `async` / `await` and top-level `await` in Node's order (`docs/compiler/async-model.md`, `tests/as1_promises.rs`, `tests/as2_async_values.rs`); the package-mode forms under *Async functions* are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
-| Cross-platform native binary distribution and separate Python runtime package | Planned, not a published or certified 0.1.0 capability |
+| Separate Python runtime package (`crabpot-runtime`) | Built offline (`tests/runtime_package.rs`); not published |
+| Cross-platform native binary distribution | Planned, not a published or certified 1.0.0 capability |
 
 ## Values
 
@@ -2902,7 +2903,7 @@ Neither item below is a limit; they are recorded here because earlier versions o
 
 ## Known limits (documented, not refused)
 
-The following differences are accepted limitations for 0.1.0, not completed parity claims. They remain limitations by design until a separately specified change is validated; no delivery date is promised.
+The following differences are accepted limitations for 1.0.0, not completed parity claims. They remain limitations by design until a separately specified change is validated; no delivery date is promised.
 
 - J89-3: the general `.sort(compare)` (`_js_m_sort`) is CPython's `list.sort`, which orders an
   INCONSISTENT comparator (one a NaN makes so) differently from V8 (561 of 30,000 seeded sorts); the
