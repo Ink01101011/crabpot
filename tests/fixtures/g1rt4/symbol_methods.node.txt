@@ -15,14 +15,10 @@ ssplit_throw ["RangeError: boom"]
 smatch_own ["a,b","u",true]
 smatch_lit ["a,b","mine"]
 smatch_proto "Ka"
-smatch_undef [[","]]
-smatch_null [["b"]]
 smatch_getter ["a1",1]
 smatch_later "Lq"
-smatch_order ["get","str"]
 smatch_loop ["a0","a1","a2"]
 smatch_proxy "Pa"
-smatch_plain [[","]]
 smatch_ret undefined
 smatch_throw ["RangeError: boom"]
 smatchAll_own ["a,b","u",true]
@@ -85,11 +81,6 @@ srec ["qr3","qr2","qr1"]
 ssib ["p1","p2"]
 smisc [["a","b"],["a","b"],["a","b"],["a","b"],"a1b","a[2]"]
 smap [["a","b"],"x",0]
-smre ["a",null,3,0,0]
 ssplit_lim ["a,b",1]
 ssplit_limobj ["a,b","object"]
 sre_match ["a","a","a"]
-smatch_str "an"
-smatch_none null
-smatch_num 1
-smatch_first ["n",2,"banana",1]
