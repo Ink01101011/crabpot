@@ -103,28 +103,3 @@ fn operands_run_in_order_and_the_last_is_the_value() {
     let got = b3_support::run("t16b", &[("src/t16b.ts", VALUES)], "t16b");
     assert_eq!(got.trim_end(), VALUES_NODE);
 }
-
-/// What cannot be exact stays refused: `(0, o.m)()` calls `m` with `this` undefined (a TypeError
-/// where `m` reads `this.x`), and an assignment operand binds the wrong scope in a lambda.
-#[test]
-fn refused_where_exactness_is_out_of_reach() {
-    let cases = [
-        // J105-FM2 (FM1 spec 9.3): `(0, o.m)()` is a call of the value (`_js_call_value`), so it compiles
-        // (already at 4a5da73; re-pinned by J105-FM4).
-        (
-            "let a = 0; const r = [1, 2].map((v) => (a = v, v)); return JSON.stringify([r, a]);",
-            "unsupported assignment inside an expression",
-        ),
-        (
-            "let a = 0; const r = [1, 2, 3].filter((v) => (a++, v > 1)); return JSON.stringify(r);",
-            "unsupported update expression",
-        ),
-        // J105-OP2: an update read again in its statement (`a + (a++, 1)`) is a value now
-        // (`tests/fixtures/op2/t06_lifted.ts`).
-    ];
-    for (i, (body, expected)) in cases.iter().enumerate() {
-        let source = format!("export function probe(): string {{\n  {body}\n}}\n");
-        let path = format!("src/r{i}.ts");
-        b3_support::refused(&[(path.as_str(), source.as_str())], expected);
-    }
-}

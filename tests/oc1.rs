@@ -56,3 +56,12 @@ fn a_field_that_reads_a_name_of_the_constructor_is_refused() {
         );
     }
 }
+
+/// A concise arrow that assigns a name is the `def` a block body is: `(x) => (t += x)`, `() => n++`.
+#[test]
+fn a_concise_callback_assigns_a_name() {
+    answers_as_node("callback_assigns");
+    answers_as_node("callback_assigns_axes");
+    // The forms earlier units pinned as refused.
+    answers_as_node("callback_assigns_pins");
+}

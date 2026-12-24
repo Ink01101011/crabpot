@@ -381,6 +381,7 @@ impl<'s> Lowerer<'s> {
             for_of_raw: HashMap::new(),
             stmt_spans: Vec::new(),
             module_init: false,
+            wants_def: false,
             field_tokens: Vec::new(),
             name_facts: HashMap::new(),
             fact_seq: 0,

@@ -336,12 +336,6 @@ fn g2_refusals() {
         "export function f(a: Int32Array): void {\n  Atomics.wait(a, 0, 0, 5);\n}\n",
         "t.ts:2:3: unsupported Atomics.wait other than a sleep on a fresh buffer: Atomics.wait(a, 0, 0, 5)",
     );
-    // J105-EX1: `(this as any)[k] += 1` is lowered now (`_js_put(self, k, ..)`, fixture
-    // `ex1/m07`); a name written as a value inside a callback still is not.
-    assert_refused(
-        "export function f(xs: number[]): number[] {\n  let n = 0;\n  return xs.map((x) => (n += x));\n}\n",
-        "t.ts:3:25: unsupported assignment inside an expression: n += x",
-    );
 }
 
 #[test]

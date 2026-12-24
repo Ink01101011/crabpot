@@ -71,27 +71,6 @@ fn edges_answer_as_node() {
     );
 }
 
-#[test]
-fn callback_name_writes_stay_refused() {
-    // J105-OP2: a call or computed receiver (`f().n++`, `a[i].n++`, `f().n += 1`) and `a.n ??= 1`
-    // are accepted (`tests/fixtures/op2/t06_lifted.ts`). J105-EX1: so are an element of `this`
-    // (`this[k]++`, `this[k] += 1`, fixture `ex1/m07`) and a member's compound value inside a
-    // callback (`_js_update_with`, fixture `ex1/m06`). Still refused: a NAME written as a value
-    // inside a callback, where its walrus would bind the lambda.
-    for (body, needle) in [
-        (
-            "export function probe(): number {\n  let n = 0;\n  return [1].map((k) => (n += k))[0];\n}\n",
-            "assignment inside an expression",
-        ),
-        (
-            "export function probe(): number {\n  let n = 0;\n  return [1].map((k) => n++ + k)[0];\n}\n",
-            "update expression (++/--) used as a value",
-        ),
-    ] {
-        b3_support::refused(&[("src/t10r.ts", body)], needle);
-    }
-}
-
 /// Node 26.13.0's answer for `GETTERS`: a getter in the chain runs once per statement, and a write
 /// to a getter-only property is Node's TypeError, for `=`, `+=` and `++`.
 const GETTERS: &str = r####"class Inner { n: number = 1; }

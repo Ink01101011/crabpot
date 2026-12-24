@@ -93,6 +93,7 @@ impl Lowerer<'_> {
     /// side's value (the object itself). Refused where a walrus cannot stand.
     pub(super) fn destructure_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         if !self.walrus_ok() {
+            self.wants_def |= self.in_callback > 0;
             return self.refuse(a.span, VALUE_REFUSAL);
         }
         let mut pat = Pat {
