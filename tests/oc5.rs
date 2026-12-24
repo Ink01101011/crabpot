@@ -113,3 +113,9 @@ fn a_bare_call_that_would_answer_wrongly_stops() {
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
+
+/// Item 3: the program's own `constructor` key is data (a guard: right at 75be9e5f too).
+#[test]
+fn a_constructor_key_is_the_programs_own() {
+    as_node("constructor_key");
+}
