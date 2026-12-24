@@ -2562,7 +2562,8 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   (`['1', '2', '3'].map(parseInt)` is `1,NaN,NaN`); J105-FM4: any other builtin with a value row
   by name (`xs.map(encodeURIComponent)`, `xs.filter(Boolean)`) is its value object. `Boolean` (no row yet) and a member read
   (`options.sort`) stay refused (`callback that is not an inline arrow function`).
-- **IIFEs and `(0, f)(...)`** (FM1 spec 3.5, 9.3). `(function () { ... })(args)` is the
+- **IIFEs and `(0, f)(...)`** (FM1 spec 3.5, 9.3). An arrow called where it is written, `(() => { ... })(args)`, is the `def` an arrow value is, called at once
+  (J105-EV2; inside an expression-bodied callback it stays refused, as every arrow value is). `(function () { ... })(args)` is the
   function expression's loose `def` called at once (inside a function or a module initialiser).
   `(0, f)(args)` (literal leading operands, a name last) is `f(args)` through `_js_call_value`,
   so a value that is not a function throws V8's `TypeError: (0 , f) is not a function`. J105-FM3:
