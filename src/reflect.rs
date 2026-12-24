@@ -146,6 +146,9 @@ pub struct Plan {
     /// J105-G1CXd: the promoted `Object.create(p)` calls (`Flow::creates`), as (module path, span
     /// start).
     pub creates: BTreeSet<(String, u32)>,
+    /// J105-G1CXe: the `[]` literals a computed-key write whose key is not proven can reach, as (module
+    /// path, span start): each starts as an array that can hold holes.
+    pub lists: BTreeSet<(String, u32)>,
     /// The sites that set `promote_all`, as `path:line:col: text`.
     pub causes: Vec<String>,
 }
@@ -161,6 +164,11 @@ impl Plan {
         }
     }
 
+    /// Whether the `[]` at `at` of module `path` may be written past its end.
+    pub fn holey(&self, path: &str, at: u32) -> bool {
+        !self.lists.is_empty() && self.lists.contains(&(path.to_string(), at))
+    }
+
     /// Whether the two plans lower the unit alike (J105-RF2: under `promote_all`, whatever else
     /// they list).
     pub fn lowers_as(&self, other: &Plan) -> bool {
@@ -168,6 +176,7 @@ impl Plan {
             && self.literals == other.literals
             && self.dicts == other.dicts
             && self.creates == other.creates
+            && self.lists == other.lists
     }
 }
 
@@ -282,7 +291,12 @@ pub fn plan<'a>(
             out.dicts.extend(dicts.map(|at| (path.to_string(), at)));
         }
     }
+    // J105-G1CXe: the syntax alone decides, so every pass has the same ones.
+    let index_writes = flows.values().any(|f| f.index_writes);
     for (path, flow) in flows {
+        let leaving = flow.leaving_lists.iter().filter(|_| index_writes);
+        let lists = flow.lists.iter().chain(leaving);
+        out.lists.extend(lists.map(|at| (path.to_string(), *at)));
         for &at in &flow.creates {
             if out.promotes(path, at) {
                 out.creates.insert((path.to_string(), at));

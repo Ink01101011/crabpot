@@ -78,3 +78,9 @@ fn reflect_of_a_typed_array_and_a_builtin() {
 fn a_method_of_null_is_nodes_type_error() {
     agree(&[fixture!("null_receiver")]);
 }
+
+/// `JSON.parse` of a surrogate pair with one half a character and the other an escape is one character.
+#[test]
+fn json_parse_joins_a_half_written_as_an_escape() {
+    agree(&[fixture!("r6_json")]);
+}

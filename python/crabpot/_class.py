@@ -56,6 +56,7 @@ __all__ = [
     "_js_cls_error_accessor",
     "_js_cls_keys",
     "_js_cls_for_in",
+    "_js_cls_no_new",
     "_js_cls_invoke",
     "_JS_CLS_PROTOCOL",
     "_JS_CLS_FN_BASES",
@@ -337,6 +338,13 @@ def _js_cls_for_in(value):
         seen.update(k for k, v in own.items() if type(v) is _js_b_staticmethod)
         seen.update(("length", "name", "prototype"))
     return (k for k in keys if _js_class_in(value, k))
+
+
+def _js_cls_no_new(fn, *_):
+    """J105-G1CXe: a class called without `new`: Node's TypeError for a compiled one."""
+    if fn is not _JS_ERROR_CLASS and "_js_own_methods" in fn.__dict__:
+        raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
+    raise TypeError("crabpot: calling a class without new is outside the subset")
 
 
 def _js_cls_invoke(receiver, name, args):

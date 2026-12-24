@@ -971,8 +971,10 @@ impl<'s> Lowerer<'s> {
         let after: Vec<&String> = bound[at + 1..].iter().flatten().collect();
         if let Some(init) = &p.initializer {
             let own: Vec<&String> = bound[at].iter().chain(after.iter().copied()).collect();
-            if let Some(span) = check(init, own) {
-                return Some(span);
+            if own.iter().any(|n| self.reads_early(params, at, init, n))
+                || check(init, Vec::new()).is_some()
+            {
+                return Some(init.span());
             }
         }
         if let BindingPattern::ObjectPattern(o) = &p.pattern {

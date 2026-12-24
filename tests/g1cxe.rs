@@ -131,3 +131,47 @@ fn a_checked_function_keeps_its_parameters() {
         "{code}"
     );
 }
+
+/// Row 1: a write past the end of a `[]`, its key not proven, leaves holes as in JS, wherever the array came from.
+#[test]
+fn an_empty_array_grows_past_its_end() {
+    agree(vec![
+        fixture!("h01_past_end", "mjs"),
+        fixture!("h02_two_modules", "mjs", ["lib.mjs"]),
+        fixture!("h03_instances", "mjs"),
+        fixture!("h04_path_set", "mjs"),
+        fixture!("h06_stays_plain", "mjs"),
+        fixture!("h08_ts", "ts"),
+        fixture!("h09_methods", "mjs"),
+    ]);
+}
+
+/// Row 1: per site: only a `[]` such a write can reach is an array that can hold holes.
+#[test]
+fn only_a_reached_empty_array_is_holey() {
+    let holey = |source: &str, path: &str| {
+        let code = emitted(&[(path, source)]).remove(0);
+        code.matches("_js_array_holey(0)").count()
+    };
+    let put = "function put(o, k, v) { o[k] = v; return o; }\n";
+    // Two sites of one function: the one handed to `put`, and one only filled, read and iterated.
+    let two = "export function f(k) { const a = [], b = []; b.push(1); for (const x of b) k += x; put(a, k, b.length); return k; }\n";
+    assert_eq!(holey(&format!("{put}{two}"), "src/m.mjs"), 1);
+    // The arguments of an `apply` are only read.
+    let apply =
+        "export function g(f, x) { const args = []; args.push(x); return f.apply(null, args); }\n";
+    assert_eq!(holey(&format!("{put}{apply}"), "src/m.mjs"), 0);
+    // No write whose key may be anything: none, a counted index, a string.
+    for body in [
+        "export function f() { return []; }",
+        "export function f(o) { for (let i = 0; i < o.length; i++) o[i] = i; return []; }",
+        "export function f(o, k) { o[`k${k}`] = 1; return []; }",
+    ] {
+        assert_eq!(holey(body, "src/m.mjs"), 0, "{body}");
+    }
+    // In TypeScript a key's written type counts, unless it is `any`.
+    let typed = "export function f(o: Record<string, number>, k: string): number[] { o[k] = 1; return []; }";
+    assert_eq!(holey(typed, "src/m.ts"), 0);
+    let any = "export function f(o: any, k: any): number[] { o[k] = 1; return []; }";
+    assert_eq!(holey(any, "src/m.ts"), 1);
+}

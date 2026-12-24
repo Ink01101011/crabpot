@@ -80,6 +80,9 @@ impl<'s> Lowerer<'s> {
     }
 
     pub(super) fn array(&mut self, a: &ArrayExpression<'_>) -> Py {
+        if a.elements.is_empty() && self.ctx.reflect.holey(&self.ctx.path, a.span.start) {
+            return self.growable_array();
+        }
         let mut items = Vec::new();
         let mut facts = Vec::new();
         let mut spread = false;

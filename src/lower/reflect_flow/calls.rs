@@ -3,13 +3,14 @@
 
 use oxc_ast::ast::*;
 
+use super::arrays::apply_list;
 use super::*;
 
 impl<'a> Walk<'a> {
     pub(super) fn args(&mut self, args: &'a [Argument<'a>], to: Use) {
         for a in args {
             match a {
-                Argument::SpreadElement(s) => self.expr(&s.argument, Use::flag(ESC)),
+                Argument::SpreadElement(s) => self.expr(&s.argument, Use::flag(ITER)),
                 a => match a.as_expression() {
                     Some(e) => self.expr(e, to),
                     None => self.opaque = true,
@@ -98,10 +99,15 @@ impl<'a> Walk<'a> {
             }
             callee => {
                 match callee.as_member_expression() {
-                    Some(m) => self.member(m, Use::SAFE, THIS),
+                    Some(m) => self.member(m, Use::SAFE, THIS | self.array_method(c, to)),
                     None => self.expr(callee, Use::SAFE),
                 }
-                self.args(&c.arguments, Use::flag(ESC));
+                let list = apply_list(callee);
+                for (i, a) in c.arguments.iter().enumerate() {
+                    let read = Some(i) == list;
+                    let to = Use::flag(if read { ITER } else { ESC });
+                    self.args(std::slice::from_ref(a), to);
+                }
             }
         }
         self.value(Made::Other, to);

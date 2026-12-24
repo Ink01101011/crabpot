@@ -64,6 +64,7 @@ from .runtime import (  # noqa: F401
     _js_double_out,
     _js_cat,
     _js_from_units,
+    _js_lacks_surrogate,
     _js_functools,
     _js_frozen_array,
     _js_get,
@@ -102,6 +103,8 @@ from .runtime import (  # noqa: F401
     _js_to_string,
     _js_truthy,
     _js_typeof,
+    _js_functools,
+    _js_module_getattr,
 )
 
 __all__ = [
@@ -260,7 +263,9 @@ def _js_m_substr(receiver, start=_JS_UNDEFINED, length=_JS_UNDEFINED):
 def _js_callback(function):
     """J105-FM2 row 3: a function value handed to a builtin that calls back (`xs.map(f)`): cut
     to the arguments it declares (`_js_loosen`). A non-function (or a class) is a loud stop."""
-    if not callable(function) or isinstance(function, type):
+    if isinstance(function, type):
+        return _js_functools.partial(_js_module_getattr("_js_cls_no_new"), function)
+    if not callable(function):
         raise TypeError("crabpot: a callback that is not a function is outside the subset")
     return _js_loosen(function, 3)
 
@@ -807,14 +812,17 @@ def _js_m_concat(receiver, *items):
         if len(items) == 1 and type(items[0]) is list:
             return receiver + items[0]
         out = receiver[:]
+    elif isinstance(receiver, str):
+        if len(items) > 9:
+            text = "".join([item if type(item) is str else _js_to_string(item) for item in items])
+            items = (text if _js_lacks_surrogate(text) else _js_from_units(text),)
+        for item in items:
+            receiver = _js_cat(receiver, item if type(item) is str else _js_to_string(item))
+        return receiver
     elif isinstance(receiver, list):
         if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes:
             return _js_concat_holey(receiver, items)
         out = list(receiver)
-    elif isinstance(receiver, str):
-        for item in items:
-            receiver = _js_cat(receiver, item if type(item) is str else _js_to_string(item))
-        return receiver
     elif receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading 'concat')")
     else:

@@ -38,6 +38,7 @@ use oxc_span::Span;
 use super::{ident_refs, is_cast, strip};
 use crate::reflect::{Recv, Site};
 
+mod arrays;
 mod bindings;
 mod calls;
 mod exprs;
@@ -68,6 +69,13 @@ const HANDED: u16 = 256;
 
 /// (an import) It goes where no written type says what it is (`untyped.rs`).
 const UNTYPED: u16 = 512;
+
+/// J105-G1CXe: (an array) a computed-key write whose key is not proven may land on it.
+const INDEX: u16 = 1024;
+/// (an array) A method hands it on.
+const LEAK: u16 = 2048;
+/// It is iterated: `ESC` to an object, whose own iterator sees it as `this`, harmless to an array.
+const ITER: u16 = 4096;
 
 /// The members of `Object` and `Reflect` through which no property, prototype or integrity level of
 /// an existing object is written (`freeze` is a `dict`'s too).
@@ -136,6 +144,12 @@ pub struct Flow {
     /// J105-G1CXd: the calls `Object.create(p)`, also of a name only ever bound to `Object.create`
     /// (lodash-es `_baseCreate`), by span start, unless `p` is only ever a literal of the module.
     pub creates: Vec<u32>,
+    /// J105-G1CXe: the `[]` sites a write whose key is not proven reaches, by span start, ...
+    pub lists: Vec<u32>,
+    /// ... those one reaches only from outside what the walk follows, and whether the module makes
+    /// such a write on a receiver the walk does not know.
+    pub leaving_lists: Vec<u32>,
+    pub index_writes: bool,
     /// The module may read a prototype back (`Object.getPrototypeOf`, `__proto__`).
     pub reads_prototypes: bool,
     /// The module names `Symbol`: it may make a symbol.
@@ -240,6 +254,10 @@ enum Made {
     Function(usize),
     /// An array or a typed array.
     Array,
+    /// J105-G1CXe: a `[]`, by span start.
+    List(u32),
+    /// `x.length`: a number as an array's index, though an object's own may be anything.
+    Length,
     /// A primitive that is no symbol.
     Primitive,
     /// The host `Object` / `Reflect`: its span start, and its name when read off another object.
@@ -248,6 +266,9 @@ enum Made {
     Create,
     /// J105-G1CXe: a class.
     Class,
+    /// J105-G1CXe: `x.apply` read as a value: `Reflect.apply` (or a function's own `apply`), which
+    /// only reads the list of arguments.
+    Apply,
     Other,
 }
 
@@ -278,6 +299,8 @@ struct Called {
 /// `this`, and its span when it is an assignment.
 struct KeyedWrite {
     key: usize,
+    /// J105-G1CXe: nothing but the walk says what the key is (`Walk::any_key`).
+    untyped: bool,
     object: usize,
     hook: bool,
     span: Option<(u32, u32)>,
@@ -324,6 +347,8 @@ struct Walk<'a> {
     static_next: bool,
     static_this: bool,
     keyed: Vec<KeyedWrite>,
+    /// J105-G1CXe: the module is TypeScript; the nodes of its names declared `any`.
+    anys: HashSet<usize>,
     /// The `Object.create(null)` sites, by span start.
     tables: HashSet<u32>,
     /// The host globals whose meaning the walk used: none may be declared in the module.
@@ -611,15 +636,26 @@ impl<'a> Walk<'a> {
             {
                 passed.extend(args.iter().enumerate().map(|(i, arg)| (name, i, *arg)));
             }
-            let callee = match self.resolve(name, scope).map(|n| self.holds(n)).as_deref() {
-                Some([Made::Function(f)]) if !self.functions[*f].arguments => Some(*f),
-                _ => None,
+            let held = self.resolve(name, scope).map(|n| self.holds(n));
+            let known = |m: &Made| match m {
+                Made::Function(f) => !self.functions[*f].arguments,
+                m => *m == Made::Apply,
             };
-            for (i, arg) in args.into_iter().enumerate() {
-                match callee.map(|f| (self.functions[f].params.get(i), self.functions[f].rest)) {
-                    Some((Some(&param), _)) => self.edge(arg, param),
-                    Some((None, false)) => {}
-                    _ => self.nodes[arg].flags |= ESC | HANDED,
+            let callees = match held {
+                Some(held) if !held.is_empty() && held.iter().all(known) => held,
+                _ => vec![Made::Other],
+            };
+            for callee in callees {
+                for (i, &arg) in args.iter().enumerate() {
+                    match callee {
+                        Made::Function(f) => match self.functions[f].params.get(i) {
+                            Some(&param) => self.edge(arg, param),
+                            None if !self.functions[f].rest => {}
+                            None => self.nodes[arg].flags |= ESC | HANDED,
+                        },
+                        Made::Apply if i == 2 => self.nodes[arg].flags |= ITER,
+                        _ => self.nodes[arg].flags |= ESC | HANDED,
+                    }
                 }
             }
         }
@@ -637,10 +673,17 @@ impl<'a> Walk<'a> {
             .collect();
         let mut writes = HashMap::new();
         let mut open_writes = false;
+        let mut index_writes = false;
         for w in std::mem::take(&mut self.keyed) {
-            let string = self.holds(w.key).iter().all(|m| *m == Made::Primitive);
+            let key = self.holds(w.key);
+            let string = key.iter().all(|m| *m == Made::Primitive);
             if !string {
                 self.nodes[w.object].flags |= SYM;
+                let index = |m: &Made| matches!(m, Made::Primitive | Made::Length);
+                if w.untyped && !key.iter().all(index) {
+                    self.nodes[w.object].flags |= INDEX;
+                    index_writes |= self.holds(w.object).contains(&Made::Other);
+                }
             }
             if w.hook {
                 self.nodes[w.object].flags |= HOOK;
@@ -653,10 +696,12 @@ impl<'a> Walk<'a> {
                     matches!(
                         m,
                         Made::Other
+                            | Made::Length
                             | Made::Builtin(..)
                             | Made::Function(_)
                             | Made::Create
                             | Made::Class
+                            | Made::Apply
                     )
                 }) {
                     open_writes |= w.assigned;
@@ -703,6 +748,7 @@ impl<'a> Walk<'a> {
             hands_class,
             class_calls,
             made_any: self.made_any,
+            index_writes,
             ..Flow::default()
         };
         self.out_of_sight(passed, &mut flow);
@@ -710,17 +756,20 @@ impl<'a> Walk<'a> {
             let flags = node.flags;
             match node.made {
                 Some(Made::Object(at))
-                    if self.tables.contains(&at) && flags & (ESC | THIS | SYM) != 0 =>
+                    if self.tables.contains(&at) && flags & (ESC | ITER | THIS | SYM) != 0 =>
                 {
                     flow.tables.push(at);
                 }
                 Some(Made::Object(at))
-                    if flags & (ESC | THIS) == 0 && flags & (COERCE | HOOK) != COERCE | HOOK =>
+                    if flags & (ESC | ITER | THIS) == 0
+                        && flags & (COERCE | HOOK) != COERCE | HOOK =>
                 {
                     flow.dicts.push((at, flags & (SYM | PROTO)));
                 }
+                Some(Made::List(at)) if flags & INDEX != 0 => flow.lists.push(at),
+                Some(Made::List(at)) if flags & (ESC | LEAK) != 0 => flow.leaving_lists.push(at),
                 Some(Made::Builtin(at, name)) => {
-                    let idle = flags & (ESC | SYM | PROTO | READ) == 0;
+                    let idle = flags & (ESC | ITER | SYM | PROTO | READ) == 0;
                     match name {
                         None if idle => {
                             flow.idle.insert(at);
@@ -740,6 +789,15 @@ impl<'a> Walk<'a> {
         Flow {
             creates: self.creates.iter().map(|(_, _, at)| *at).collect(),
             tables: self.tables.iter().copied().collect(),
+            leaving_lists: self
+                .nodes
+                .iter()
+                .filter_map(|n| match n.made {
+                    Some(Made::List(at)) => Some(at),
+                    _ => None,
+                })
+                .collect(),
+            index_writes: self.keyed.iter().any(|w| w.untyped),
             members: self
                 .nodes
                 .iter()
