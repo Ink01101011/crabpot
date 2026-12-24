@@ -2,6 +2,7 @@
 from .runtime import (  # noqa: F401
     _JS_EXACT,
     _JS_UNDEFINED,
+    _JsBound,
     _JsMap,
     _JsNullProto,
     _JsRangeError,
@@ -51,6 +52,7 @@ __all__ = [
     "_js_m_isSupersetOf",
     "_js_m_isDisjointFrom",
     "_js_m_toPrecision",
+    "_js_md_sees",
     "_js_md_json_revive",
 ]
 
@@ -253,16 +255,29 @@ def _js_m_toPrecision(receiver, *args):
     return sign + digits[: e + 1] + "." * (p > e + 1) + digits[e + 1 :]
 
 
+def _js_md_sees(fn, count):
+    """J105-GF6: whether `fn` can tell that it is handed more than `count` arguments: by a parameter, a rest parameter or
+    `arguments` (`*_js_extra` is what a lowered function never reads), a builtin by the most it takes, a bound function by
+    its target. A callable of any other kind is taken to."""
+    if type(fn) is _JsBound:
+        return _js_md_sees(fn._js_target, count + len(fn._js_partials))
+    own = hasattr(fn, "__func__")
+    code = getattr(fn.__func__ if own else fn, "__code__", None)
+    if code is None:
+        return getattr(fn, "_js_hi", count + 1) > count
+    size = code.co_argcount
+    return size - own > count or code.co_flags & 4 and code.co_varnames[size + code.co_kwonlyargcount] != "_js_extra"
+
+
 def _js_md_json_revive(text, reviver):
     """`JSON.parse(text, reviver)`: each value after its members, in Node's key order; an `undefined` answer
-    removes an object's member. A reviver that reads its third argument (the source text) or `this`, or removes an array's element
-    is refused."""
+    removes an object's member. A reviver that can see its third argument (the context: a primitive's source text) or
+    reads `this`, or removes an array's element is refused."""
     value = _js_json_parse(text)
     if _js_typeof(reviver) != "function":
         return value
-    code = getattr(getattr(reviver, "__func__", reviver), "__code__", None)
-    if code is not None and code.co_argcount - hasattr(reviver, "__func__") > 2 or _js_takes_this(reviver):
-        raise TypeError("crabpot: a JSON.parse reviver with a third parameter or its own `this` is outside the subset")
+    if _js_md_sees(reviver, 2) or _js_takes_this(reviver):
+        raise TypeError("crabpot: a JSON.parse reviver that can see its third argument (the context) or its own `this` is outside the subset")
     call = _js_loosen(reviver, 2)
 
     def walk(key, held):

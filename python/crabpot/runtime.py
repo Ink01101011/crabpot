@@ -2706,7 +2706,11 @@ def _js_json_stringify(value):
             pass
         else:
             return text
-    text = _js_json(value)
+    try:
+        text = _js_json(value)
+    except _js_b_RecursionError:
+        # J105-GF6: a cycle is the TypeError JS throws; a value that is only too deep, a loud stop.
+        text = _js_json_full(value, None, "")
     return _JS_UNDEFINED if text is None else text
 
 
@@ -8590,23 +8594,17 @@ def _js_json_full(value, replacer, gap):
             open_, close = "[", "]"
         else:
             parts = []
-            if items is None and (not isinstance(value, dict) or type(value) is _JsObj and value._js_side is not None):
+            if items is None:
                 # J105-RF1 (J105-OC4: a class instance's too): the enumerable own string keys, each read with [[Get]].
-                for k in _js_own_property_names(value):
-                    part = prop(_js_get(value, k), k, inner)
-                    if part is not None:
-                        parts.append(_js_json_quote(k) + (": " if gap else ":") + part)
-            elif items is None:
-                lookup = {k if isinstance(k, str) else _js_str(k): k for k in value}
-                for k in _js_own_keys(value):
-                    part = prop(value[lookup[k]], k, inner)
+                live = not isinstance(value, dict) or type(value) is _JsObj and value._js_side is not None
+                lookup = {} if live else {k if isinstance(k, str) else _js_str(k): k for k in value}
+                for k in _js_own_property_names(value) if live else _js_own_keys(value):
+                    part = prop(_js_get(value, k) if live else value[lookup[k]], k, inner)
                     if part is not None:
                         parts.append(_js_json_quote(k) + (": " if gap else ":") + part)
             open_, close = "{", "}"
         stack.pop()
-        if not parts:
-            return open_ + close
-        if not gap:
+        if not gap or not parts:
             return open_ + ",".join(parts) + close
         return open_ + "\n" + inner + (",\n" + inner).join(parts) + "\n" + indent + close
 
