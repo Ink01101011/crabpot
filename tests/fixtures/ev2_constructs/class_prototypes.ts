@@ -40,5 +40,8 @@ export function probe(): string {
   const r: any[] = [A, E, F, N, D, Error, TypeError, RangeError].map(names);
   r.push(Object.getPrototypeOf(F.prototype) === E.prototype, Object.getPrototypeOf(E.prototype) === Error.prototype);
   r.push(Object.getPrototypeOf(D.prototype) === Error.prototype, String(d), d.name, d instanceof D);
+  const m: any = new Proxy(new Map(), {});
+  const e: any = new Proxy(new E('p'), {});
+  r.push(m instanceof Map, m instanceof A, m instanceof Error, e instanceof E, e instanceof Error, e instanceof Map);
   return JSON.stringify(r);
 }

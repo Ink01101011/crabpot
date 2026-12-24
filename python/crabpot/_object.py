@@ -2762,7 +2762,7 @@ def _js_ob_class_of(proto):
 
 
 def _js_ob_of_runtime(klass):
-    """J105-EV3: whether the Error class or subclass `klass` is one of the runtime's own: every class of a program
+    """J105-EV3: whether `klass` (an Error, a Map) is one of the runtime's own: every class of a program
     declares `_js_own_methods` itself. Its module does not tell: an inlined file holds both."""
     return klass is _JsError or "_js_own_methods" not in klass.__dict__
 
@@ -2779,7 +2779,7 @@ def _js_ob_class_proto(klass):
     side = proto._js_side = _JsObClassSide([])
     side.order.append("constructor")
     side.props["constructor"] = _JsObProp(False, klass, None, None, True, False, True)
-    if _js_ob_of_runtime(klass):
+    if _js_b_issubclass(klass, _JsError) and _js_ob_of_runtime(klass):
         for name in ("name", "message"):
             side.order.append(name)
             side.props[name] = _JsObProp(False, getattr(klass, name), None, None, True, False, True)
