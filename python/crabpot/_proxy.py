@@ -666,13 +666,18 @@ class _JsPxView(list):
             if self._px_name is not None or self._px._px_has(str(index)):
                 yield self[index]
 
+    def __reversed__(self):
+        return map(self.__getitem__, range(self._px_n - 1, -1, -1))
+
     def __getitem__(self, key):
         if type(key) is slice:
             return [self[index] for index in range(key.start, key.stop)]
         proxy = self._px
         if (
             self._px_n is not None
-            and self._px_name not in (None, "find", "findIndex", "includes", "join", "at")
+            # These read an index without asking for it first; `None` asks in `__iter__`.
+            and self._px_name
+            not in (None, "find", "findIndex", "includes", "join", "at", "toSorted", "toReversed", "toSpliced", "with")
             and not proxy._px_has(str(key))
         ):
             raise _js_holes_outside(f".{self._px_name}()")

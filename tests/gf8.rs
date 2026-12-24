@@ -1,4 +1,5 @@
-//! J105-GF8: a proxied array inside a plain one is an array to `flat` and `flatMap`. Each `.node.txt` under
+//! J105-GF8: a proxied array inside a plain one is an array to `flat` and `flatMap`, and
+//! `toSorted`, `toReversed`, `toSpliced` and `with` read a proxied array as Node does. Each `.node.txt` under
 //! `tests/fixtures/gf8/` was recorded once by running Node v26.13.0 on the fixture as written.
 mod b3_support;
 
@@ -41,4 +42,27 @@ fn flat_and_flat_map_spread_a_proxied_array() {
 #[test]
 fn what_is_no_proxied_array_stays_as_it_was() {
     agree(&[fixture!("flat_notarray"), fixture!("flat_plain")]);
+}
+
+#[test]
+fn a_copy_method_asks_for_no_index_and_reads_only_what_it_keeps() {
+    agree(&[
+        fixture!("copy_traps"),
+        fixture!("copy_traps_nested"),
+        fixture!("copy_proxy_holes"),
+        fixture!("copy_order"),
+        fixture!("copy_throws"),
+    ]);
+}
+
+#[test]
+fn a_copy_of_a_plain_array_is_what_it_was() {
+    agree(&[
+        fixture!("copy_with_idx"),
+        fixture!("copy_spliced_idx"),
+        fixture!("copy_spliced_one"),
+        fixture!("copy_spliced_none"),
+        fixture!("copy_many"),
+        fixture!("copy_own"),
+    ]);
 }
