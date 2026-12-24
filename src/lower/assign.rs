@@ -1014,8 +1014,9 @@ impl<'s> Lowerer<'s> {
                     let var = self.local_py(&self.fast.as_ref().unwrap().var);
                     // J105-FX4: an element a Python caller reads as it stands.
                     let mut value = self.store_expr(&a.right);
-                    // J105-LMX2: after the value is evaluated, which may throw or do something (a host's function).
-                    if self.store_acts(&a.right) {
+                    // J105-LMX2: after a value that reads a name in its dead zone, which throws first. (A function of the
+                    // host runs after the test still.)
+                    if !self.settled(&a.right) {
                         self.tmp += 1;
                         let temp = format!("_js_t{}", self.tmp);
                         out.push(format!("{p}{temp} = {}", value.code));
