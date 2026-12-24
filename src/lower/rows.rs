@@ -20,7 +20,7 @@ use std::collections::HashSet;
 use oxc_ast::ast::*;
 use oxc_span::Span;
 
-use super::object_methods::dispatch_with_text;
+use super::object_methods::{SlotCall, dispatch_with_text};
 use super::{
     ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, js_num, len_idx, py_str, ret_of,
     returned, row_ret, strip,
@@ -446,6 +446,8 @@ impl Lowerer<'_> {
         let receiver = call.receiver.map(|r| self.expr(r));
         // A spread argument is refused (`spread argument`), as the lowering's own code for a
         // global's or a builtin's call refuses it: a helper takes a fixed list of arguments.
+        // J105-OC3: a class's own method of the name takes any value there, as in the lowering's own code.
+        self.slot_class = callback.is_some() && matches!(call.phrase, Phrase::Method(_, true));
         let args = self.args_py(call.args, callback, false)?;
         Some((receiver, args))
     }
@@ -638,6 +640,7 @@ impl Lowerer<'_> {
         receiver: Option<Py>,
         mut args: Vec<Py>,
     ) -> Py {
+        let slot_raw = self.slot_raw.take();
         let (min, max) = row.min_max();
         let spread = has_spread(call.args);
         // J105-GEX (GER m1): a dispatched site's arity is the receiver's to check at run time (a
@@ -721,8 +724,35 @@ impl Lowerer<'_> {
                     }
                     _ => None,
                 };
-                // J105-LM7c: the receiver may be an object that declares the name itself.
                 let codes: Vec<String> = args.iter().map(|a| a.code.clone()).collect();
+                // J105-OC3: a value in the callback slot is the instance's as it is, the builtin's checked.
+                let mut receiver = receiver;
+                let mut own_test = None;
+                if let (Phrase::Method(m, _), Some(r), Some(raw)) =
+                    (call.phrase, &mut receiver, slot_raw)
+                    && dispatch
+                    && row.bind.is_empty()
+                {
+                    match self.slot_value_call(&r.code, m, py, &raw, &codes) {
+                        SlotCall::Whole(code) => {
+                            let called = Py::atom(code);
+                            return if optimistic {
+                                called.with_fact(None)
+                            } else {
+                                called
+                            };
+                        }
+                        SlotCall::First { test, given } => {
+                            r.code = given;
+                            own_test = Some(test);
+                        }
+                    }
+                }
+                let own_slot = |code: String| match &own_test {
+                    Some(test) => format!("({test} else {code})"),
+                    None => code,
+                };
+                // J105-LM7c: the receiver may be an object that declares the name itself.
                 if let (Phrase::Method(m, _), Some(r), Some(callee)) =
                     (call.phrase, &receiver, call.callee)
                     && let Some(own) = self.object_method_call(
@@ -747,7 +777,7 @@ impl Lowerer<'_> {
                     )
                 {
                     let top = r.top || args.iter().any(|a| a.top);
-                    let called = Py::atom(own);
+                    let called = Py::atom(own_slot(own));
                     return if top { called.with_fact(None) } else { called };
                 }
                 if let Some(r) = receiver {
@@ -779,13 +809,13 @@ impl Lowerer<'_> {
                 if !dispatch {
                     all.extend(text);
                 }
-                if let Some(worded) = worded {
+                own_slot(if let Some(worded) = worded {
                     worded
                 } else if dispatch {
                     format!("_js_dispatch({})", all.join(", "))
                 } else {
                     format!("{py}({})", all.join(", "))
-                }
+                })
             }
         };
         let result = match row.returns {
