@@ -10232,6 +10232,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_set1",
         "_js_m_shift",
         "_js_m_substr",
+        "_js_ns_absent",
         "_js_m_toExponential",
         "_js_m_trimEnd",
         "_js_m_trimStart",

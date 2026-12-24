@@ -184,6 +184,13 @@ pub fn desugar(
                     namespaces.insert(name.to_string(), exported.span().start);
                     out.ns_exported.insert(name.to_string());
                     out.ns_values.insert(name.to_string());
+                } else if !compiled
+                    && !spelled_elsewhere
+                    && e.with_clause.is_none()
+                    && is_plain_name(name.as_str())
+                {
+                    // J105-EV2: a stand-in is exported (`lower::export_star`).
+                    out.ns_exported.insert(name.to_string());
                 }
             }
             Statement::ImportDeclaration(i) if !i.import_kind.is_type() => {

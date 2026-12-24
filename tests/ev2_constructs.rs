@@ -40,3 +40,32 @@ fn members_of_the_error_constructors() {
 fn generator_function_expressions() {
     agrees("generator_expression");
 }
+
+/// `export * as ns` of a module the call does not compile: a stand-in that is exported and passed on; the
+/// compiler warns, and a use of it stops loudly.
+#[test]
+fn export_star_as_of_a_module_not_compiled() {
+    let barrel = "export const a = 1;\nexport * as ns from './outside.js';\n";
+    let run = |body: &str| {
+        let main = format!(
+            "import * as m from './m.js';\nimport {{ ns }} from './m.js';\nexport function probe(): string {{ return {body}; }}\n"
+        );
+        b3_support::try_run(
+            "ev2-ns",
+            &[("src/m.ts", barrel), ("src/main.ts", &main)],
+            "main",
+        )
+    };
+    let keys = run("JSON.stringify([m.a, typeof ns, Object.keys(m)])").unwrap();
+    assert_eq!(keys.trim_end(), r#"[1,"object",["a","ns"]]"#);
+    for used in [
+        "(ns as any).x",
+        "String(ns)",
+        "Object.keys(ns).join()",
+        "JSON.stringify(ns)",
+    ] {
+        let error = run(used).unwrap_err();
+        let text = "the namespace of ./outside.js (not compiled in the same call)";
+        assert!(error.contains(text), "{used}: {error}");
+    }
+}

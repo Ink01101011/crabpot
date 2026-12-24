@@ -165,6 +165,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `export default <expression>` (J105-MA1, C02; also `export default x` of a `let`, `var` or import) | `_jsd_<module> = <expression>`, evaluated once where the statement stands, exported as `default` | Node answer: the value the expression had then (fixture `modules_esm/default_forms`) |
 | `import * as ns from './m.js'` (J105-MA1, C02), `m` compiled in the same call | `ns.x` is `m`'s `x`, imported as `from .m import x as _jsn_ns__x` (every fact of `x` kept: a call, `new`, a constant); `ns` read as a value is `_JsModuleNs({...})`, every value name `m` exports in code-unit order, built where the import stands | Node answer: the member's value; for the object, its keys in code-unit order, `JSON.stringify`, `in`, `typeof`, and Node's TypeError for a write or `delete` (fixture `modules_esm/namespace`). A member `m` does not export (Node: `undefined`) and a namespace of a module in an import cycle read as a value are refused |
 | `export * as ns from './m.js'` (J105-MA1, C02) | `import * as ns` of `m` and `ns` exported | Node answer: the namespace object (fixture `modules_esm/export_star_as`) |
+| `export * as ns from './m.js'`, `m` not compiled in the same call (J105-EV2) | `ns = _js_ns_absent("./m.js")`, a compile warning | `m` does not run; `ns` is exported and may be passed on, `typeof ns` is `object`; every read, call, write, `in`, `Object.keys`, `JSON.stringify` or `String` of it stops loudly at run time, naming `m`. A program that needs `m`'s side effects must compile it |
 | `import { a } from './m.js'` (J86) | `from .m import a` when `m.ts` is compiled in the same run; `from ._crabpot_adapters import a` when `adapters.rs` declares it; else refused, naming the import | Modules below |
 | `class C { ... }` / `class E extends Error {}` (J86) | `class C(_JsObject)` / `class E(_JsError)` | Classes below |
 | `const f = (...) => ...` (module level) | `def _f(...):` (`return <expr>` for an expression body) | same as a function |
@@ -1091,9 +1092,8 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   (`_js_module_ns`, made on first use), so `a === b` of two importers' namespaces is `true`.
   `export * as ns` binds no local name: a module that also spells `ns` as a name is refused
   (`export * as a namespace, ns, which the module also spells as a name (export * as binds no local
-  name)`), and one of a module not compiled in the call is `export * as a namespace of a module not
-  compiled in the same call` (zod's `export * as locales from "../locales/index.js"`: the corpus
-  vendors zod's `v4/core` only). `ns[Symbol.toStringTag]` (`"Module"`) is not modelled: refused.
+  name)`), and one of a module not compiled in the call exports a stand-in (J105-EV2, the row above; zod's
+  `export * as locales from "../locales/index.js"`: the corpus vendors zod's `v4/core` only). `ns[Symbol.toStringTag]` (`"Module"`) is not modelled: refused.
 - J105-MA1 (C02): `export default <expression>`, `export default function f` / `class C`,
   `export * as ns` and `ns.x` of a namespace import are compiled as the forms above by a rewrite of
   the module's text that keeps every byte offset (`src/esm.rs`), so diagnostics and function source

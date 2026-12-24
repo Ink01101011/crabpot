@@ -189,6 +189,7 @@ __all__ = [
     "_js_error_capture",
     "_js_gen_obj",
     "_js_gen_loop",
+    "_js_ns_absent",
 ]
 
 
@@ -1180,3 +1181,17 @@ def _js_gen_loop(walk):
         yield from walk
     finally:
         walk.close()
+
+
+class _js_ns_absent(_JsViewBase):
+    """J105-EV2: `export * as ns` of a module the call does not compile: every use is loud."""
+
+    __slots__ = ("_js_kind",)
+
+    def __init__(self, spec):
+        self._js_kind = f"namespace of {spec} (not compiled in the same call)"
+
+    def _js_read(self, *_args):
+        raise TypeError(f"crabpot: a use of the {self._js_kind} is outside the subset")
+
+    _js_write = _js_method = _js_keys = _js_text = _js_json_text = _js_read
