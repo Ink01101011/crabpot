@@ -2800,6 +2800,8 @@ compiled program is known to reach; a block twin with its own Python local is lo
 
 **Arrays behind a `Proxy`** (J105-SZ2, J105-GF8). Array methods work on a `Proxy` over an array; `flat`, `flatMap`, `toSorted`, `toReversed`, `toSpliced` and `with` read it through its traps. `indexOf` and `slice` read as values work. Still loud: `const m = p.map; m.call(p, f)`, `copyWithin`, `lastIndexOf`, `toString`, a hole, `unshift` of 2 or more items, a `deleteProperty` trap that forwards the delete, `Object.assign([], p)`, `fn.apply(null, p)`, `toSorted(compare)` on the proxy.
 
+**Loop and nested-function names** (J105-GF5, J105-GF7). A closure sees its own iteration's binding also where an earlier part of the same statement writes it, and a nested function's parameters and locals do not take an enclosing binding's Python name. Refused: a `do ... while` test that holds a block-bodied callback; a `switch` whose clause declares such a name. Loud: `.then` read as a value.
+
 **Functions and generators as values** (J105-EV3). A generator declaration read as a value is a function (`const h = g; h(1) instanceof h` is `true` for a module's generator; other generator functions stop loudly). Spread and rest see a function's symbol keys. Loud: a well-known symbol stored on a function, `Reflect.ownKeys` and `Object.getOwnPropertyDescriptors` of a function, symbols of a class.
 
 **A method read as a value (J86-R finding 3).** A member whose target is callable may only be
