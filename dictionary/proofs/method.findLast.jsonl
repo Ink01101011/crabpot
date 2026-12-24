@@ -1,0 +1,6 @@
+{"id": "last", "program": "result = [1, 2, 3, 4].findLast((x) => x % 2 === 1);"}
+{"id": "none", "program": "result = [1].findLast((x) => x > 5);"}
+{"id": "order", "program": "const seen: any[] = []; [5, 6, 7].findLast((x, i, a) => { seen.push([x, i, a.length]); return false; }); result = seen;"}
+{"id": "falsy", "program": "result = [0, 1].findLast((x) => x < 1);"}
+{"id": "shrinks", "program": "const a = [1, 2, 3]; const seen: any[] = []; a.findLast((x) => { seen.push(x); a.length = 1; return false; }); result = seen;"}
+{"id": "own", "program": "const o: any = { findLast: (f: any) => f(7) }; result = o.findLast((x: number) => x + 1);"}

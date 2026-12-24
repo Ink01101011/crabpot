@@ -1,0 +1,9 @@
+{"id": "join", "program": "result = ['a', 'b', 'c'].reduceRight((s, x) => s + x);"}
+{"id": "initial", "program": "result = ['a', 'b'].reduceRight((s, x) => s + x, '>');"}
+{"id": "undefined-initial", "program": "const u: any = undefined; result = [1, 2].reduceRight((s: any, x) => String(s) + x, u);"}
+{"id": "empty", "program": "const e: number[] = []; result = e.reduceRight((s, x) => s + x);"}
+{"id": "one", "program": "let n = 0; const v = [7].reduceRight((s, x) => { n++; return s + x; }); result = [v, n];"}
+{"id": "bigint", "program": "result = [1, 2].reduceRight((acc, b) => (acc << 7n) | BigInt(b), 0n);"}
+{"id": "arguments", "program": "const seen: any[] = []; [5, 6].reduceRight((s, x, i, a) => { seen.push([s, x, i, a.length]); return s; }, 0); result = seen;"}
+{"id": "shrinks", "program": "const a = [1, 2, 3, 4]; result = a.reduceRight((s, x) => { a.length = 1; return s + x; }, 0);"}
+{"id": "own", "program": "const o: any = { reduceRight: (f: any) => f(1, 2) }; result = o.reduceRight((x: number, y: number) => x + y);"}

@@ -36,3 +36,16 @@ node    = "26.13.0"
 proof   = "proofs/json.parse.jsonl"
 status  = "verified"
 why     = "JSON.parse: numbers (-0, exponents, 1e400 is Infinity, big integers round), duplicate keys keep the last value, __proto__ is an ordinary key, escapes and surrogate escapes; a SyntaxError is thrown for bad text (its name is proven, V8's message is refused loudly)."
+
+# J105-OC2.
+[[meaning]]
+id      = "json.parse.reviver"
+js      = "JSON.parse"
+when    = { arity = [2, 2] }
+py      = "_js_md_json_revive"
+arity   = [2, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/json.parse.reviver.jsonl"
+status  = "verified"
+why     = "JSON.parse with a reviver: each value after its members, in Node's key order; an undefined answer removes a member. A reviver that takes a third argument or reads `this`, or removes an array's element is refused."

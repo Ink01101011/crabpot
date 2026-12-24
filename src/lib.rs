@@ -61,6 +61,8 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_pattern", include_str!("../python/crabpot/_pattern.py")),
     ("_rare", include_str!("../python/crabpot/_rare.py")),
     ("_numeric", include_str!("../python/crabpot/_numeric.py")),
+    ("_math", include_str!("../python/crabpot/_math.py")),
+    ("_modern", include_str!("../python/crabpot/_modern.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
@@ -1860,7 +1862,18 @@ pub fn compile_modules(
         let depth = layout.map_or(0, |l| l.package().len());
         let wrap = esm_scope.contains(*display_path);
         let at = profile.now();
-        let code = emit(source, display_path, options, depth, &lowerer, body, wrap);
+        let mut code = emit(source, display_path, options, depth, &lowerer, body, wrap);
+        // J105-OC2: the ticks of a CommonJS entry run before its promise jobs, those of an ES module after them.
+        if uses(&code, "_js_node_defer")
+            && display_path.ends_with(".ts")
+            && cjs::typescript_runs_as_script(
+                display_path,
+                program,
+                scope_of(display_path).as_ref(),
+            )
+        {
+            code = code.replace("\n    _js_p_main()\n", "\n    _js_p_main(script=True)\n");
+        }
         if let Some(at) = at {
             profile.emit += at.elapsed();
         }
@@ -1985,9 +1998,11 @@ fn emit(
     };
     let mut bound_imports: Vec<&str> = Vec::new();
     // J105-ASX (merge of NG, NGR L5): a package-mode module that calls `process.emitWarning`
-    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop.
-    let pm_used =
-        lowerer.pm_used || (!options.host.host_file && uses(body, "_js_node_emit_warning"));
+    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop. J105-OC2: so does one
+    // that calls `process.nextTick`.
+    let pm_used = lowerer.pm_used
+        || (!options.host.host_file
+            && (uses(body, "_js_node_emit_warning") || uses(body, "_js_node_defer")));
     // J103-UX3 (B1): a module that defines an `async def` (a kept function, method or arrow)
     // names itself to the runtime, which then tells a kept coroutine from a host's on a host's
     // event loop (`_js_is_kept`).

@@ -37,3 +37,106 @@ fn a_shadowed_math_or_number_is_the_programs_own() {
         fixture!("shadow_class"),
     ]);
 }
+
+/// Compared with V8's own answers bit by bit on 240,001 values when the file was written (J105-OC2); these cases answer
+/// alike on Node's arm64 and x64 builds, whose last bits differ elsewhere.
+#[test]
+fn math_functions_answer_as_node_to_the_last_bit() {
+    agree(&[fixture!("math_functions")]);
+}
+
+#[test]
+fn the_newer_array_set_and_grouping_methods_answer_as_node() {
+    agree(&[
+        fixture!("arrays"),
+        fixture!("collections"),
+        fixture!("shadow_more"),
+    ]);
+}
+
+/// `source` as `src/<file>` in package mode, run as a program: its Python, its stdout, its stderr, whether it succeeded.
+fn program(name: &str, file: &str, source: &str) -> (String, String, String, bool) {
+    let dir = std::env::temp_dir().join(format!("crabpot-oc2-{name}-{}", std::process::id()));
+    let package = dir.join("pkg");
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::write(package.join("__init__.py"), "").unwrap();
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        package_root: Some("src".to_string()),
+        ..b3_support::options()
+    };
+    let modules = crabpot::compile_modules(&[(&format!("src/{file}"), source)], &options).unwrap();
+    for module in &modules {
+        std::fs::write(package.join(&module.file), &module.code).unwrap();
+    }
+    let host = crabpot::Host::default();
+    for (file, text) in crabpot::runtime_files("_crabpot_runtime", None, &host) {
+        std::fs::write(package.join(file), text).unwrap();
+    }
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let out = std::process::Command::new(python)
+        .current_dir(&dir)
+        .args(["-B", "-m", "pkg.main"])
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    (
+        modules[0].code.clone(),
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+        out.status.success(),
+    )
+}
+
+macro_rules! tick {
+    ($name:literal, $ext:literal) => {
+        (
+            $name,
+            concat!("main.", $ext),
+            include_str!(concat!("fixtures/oc2/", $name, ".", $ext)),
+            include_str!(concat!("fixtures/oc2/", $name, ".node.txt")),
+        )
+    };
+}
+
+/// `process.nextTick` in a program (`python -m pkg.main`): alone, two in order, beside a promise (a tick first in a
+/// CommonJS module, the job first in an ES module), beside timers.
+#[test]
+fn next_tick_runs_where_node_runs_it() {
+    for (name, file, source, node) in [
+        tick!("tick_alone", "ts"),
+        tick!("tick_order", "ts"),
+        tick!("tick_promise", "ts"),
+        tick!("tick_module", "mjs"),
+        tick!("tick_export", "ts"),
+        tick!("tick_script", "cjs"),
+        tick!("ticks", "ts"),
+    ] {
+        let (_, out, err, ok) = program(name, file, source);
+        assert_eq!(out, node, "{name}: crabpot is not Node\n{err}");
+        assert!(ok && err.is_empty(), "{name}: {err}");
+    }
+}
+
+/// A tick that throws ends the program: the next tick never runs and the exit is a failure, as Node's.
+#[test]
+fn a_next_tick_that_throws_ends_the_program() {
+    let (name, file, source, node) = tick!("tick_throws", "ts");
+    let (_, out, err, ok) = program(name, file, source);
+    assert_eq!(out, node, "{err}");
+    assert!(!ok && err.contains("RangeError: from a tick"), "{err}");
+}
+
+/// Only a program that calls `process.nextTick` ends by running the loop for it.
+#[test]
+fn a_program_without_next_tick_runs_no_loop() {
+    let (code, out, _, _) = program("no-tick", "main.ts", "console.log('main');\n");
+    assert_eq!(out, "main\n");
+    assert!(!code.contains("_js_p_main") && !code.contains("_js_program_loop"));
+    let (_, file, source, _) = tick!("tick_alone", "ts");
+    assert!(
+        program("tick", file, source)
+            .0
+            .contains("_js_p_main(script=True)")
+    );
+}

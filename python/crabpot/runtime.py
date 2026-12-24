@@ -10267,6 +10267,8 @@ _JS_SUBMODULES: _Final = {
         "_js_shl",
         "_js_ushr",
     ),
+    "_math": ("_js_mt_", "_JS_MT_"),
+    "_modern": ("_js_md_", "_js_m_toSo", "_js_m_toSp", "_js_m_toR", "_js_m_toP", "_js_m_with", "_js_m_findL", "_js_m_reduceR", "_js_m_union", "_js_m_inters", "_js_m_diff", "_js_m_symm", "_js_m_isS", "_js_m_isD"),
 }
 _JS_LOADED: dict = {}
 
@@ -10332,3 +10334,5 @@ if _JS_TYPE_CHECKING:
     from ._pattern import *  # noqa: F403
     from ._rare import *  # noqa: F403
     from ._numeric import *  # noqa: F403
+    from ._math import *  # noqa: F403
+    from ._modern import *  # noqa: F403

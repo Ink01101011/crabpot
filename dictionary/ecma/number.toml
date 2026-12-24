@@ -292,3 +292,16 @@ node    = "26.13.0"
 proof   = "proofs/number.MIN_VALUE.value.jsonl"
 status  = "verified"
 why     = "the smallest positive double (a subnormal), its shortest text the same in both languages"
+
+# J105-OC2.
+[[meaning]]
+id      = "method.toPrecision"
+js      = ".toPrecision"
+py      = "_js_m_toPrecision"
+arity   = [0, 1]
+returns = "string"
+own_method = true
+node    = "26.13.0"
+proof   = "proofs/method.toPrecision.jsonl"
+status  = "verified"
+why     = "Number.prototype.toPrecision: the digits nearest to the exact binary value, the larger on a tie; an exponent below -6 or from the digits on prints as d.de+N; digits outside 1..100 are a RangeError."

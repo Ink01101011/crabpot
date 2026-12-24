@@ -1,0 +1,6 @@
+{"id": "last", "program": "result = [1, 2, 3, 4].findLastIndex((x) => x % 2 === 1);"}
+{"id": "none", "program": "result = [1].findLastIndex((x) => x > 5);"}
+{"id": "empty", "program": "result = [].findLastIndex(() => true);"}
+{"id": "index", "program": "result = ['a', 'b'].findLastIndex((x, i) => i === 0) + 1;"}
+{"id": "text", "program": "result = ['a', 'b', 'a'].findLastIndex((x) => x === 'a');"}
+{"id": "own", "program": "const o: any = { findLastIndex: (f: any) => f(7) }; result = o.findLastIndex((x: number) => 'own' + x);"}

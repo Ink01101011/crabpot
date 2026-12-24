@@ -349,3 +349,160 @@ node    = "26.13.0"
 proof   = "proofs/math.SQRT2.value.jsonl"
 status  = "verified"
 why     = "the square root of 2, the shortest text of the double in both languages"
+
+# J105-OC2.
+[[meaning]]
+id      = "math.sqrt"
+js      = "Math.sqrt"
+when    = { spread = false }
+py      = "_js_mt_sqrt"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.sqrt.jsonl"
+status  = "verified"
+why     = "Math.sqrt as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.cbrt"
+js      = "Math.cbrt"
+when    = { spread = false }
+py      = "_js_mt_cbrt"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.cbrt.jsonl"
+status  = "verified"
+why     = "Math.cbrt as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.exp"
+js      = "Math.exp"
+when    = { spread = false }
+py      = "_js_mt_exp"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.exp.jsonl"
+status  = "verified"
+why     = "Math.exp as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.log"
+js      = "Math.log"
+when    = { spread = false }
+py      = "_js_mt_log"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.log.jsonl"
+status  = "verified"
+why     = "Math.log as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.log2"
+js      = "Math.log2"
+when    = { spread = false }
+py      = "_js_mt_log2"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.log2.jsonl"
+status  = "verified"
+why     = "Math.log2 as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.log10"
+js      = "Math.log10"
+when    = { spread = false }
+py      = "_js_mt_log10"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.log10.jsonl"
+status  = "verified"
+why     = "Math.log10 as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.sin"
+js      = "Math.sin"
+when    = { spread = false }
+py      = "_js_mt_sin"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.sin.jsonl"
+status  = "verified"
+why     = "Math.sin as V8's own code answers it, to the last bit; the argument goes through ToNumber. An argument of 823550 or more is refused at run time."
+
+[[meaning]]
+id      = "math.cos"
+js      = "Math.cos"
+when    = { spread = false }
+py      = "_js_mt_cos"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.cos.jsonl"
+status  = "verified"
+why     = "Math.cos as V8's own code answers it, to the last bit; the argument goes through ToNumber. An argument of 823550 or more is refused at run time."
+
+[[meaning]]
+id      = "math.tan"
+js      = "Math.tan"
+when    = { spread = false }
+py      = "_js_mt_tan"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.tan.jsonl"
+status  = "verified"
+why     = "Math.tan as V8's own code answers it, to the last bit; the argument goes through ToNumber. An argument of 823550 or more is refused at run time."
+
+[[meaning]]
+id      = "math.atan"
+js      = "Math.atan"
+when    = { spread = false }
+py      = "_js_mt_atan"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.atan.jsonl"
+status  = "verified"
+why     = "Math.atan as V8's own code answers it, to the last bit; the argument goes through ToNumber."
+
+[[meaning]]
+id      = "math.atan2"
+js      = "Math.atan2"
+when    = { spread = false }
+py      = "_js_mt_atan2"
+arity   = [2, 2]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.atan2.jsonl"
+status  = "verified"
+why     = "Math.atan2 as V8's own code answers it, to the last bit: the signs of zeros and the infinities pick the quadrant."
+
+[[meaning]]
+id      = "math.hypot"
+js      = "Math.hypot"
+when    = { spread = false }
+py      = "_js_mt_hypot"
+arity   = [0, "inf"]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.hypot.jsonl"
+status  = "verified"
+why     = "Math.hypot: scaled by the largest and summed as V8 sums (two, three or more arguments); an infinity wins over NaN; none is 0."
+
+[[meaning]]
+id      = "math.imul"
+js      = "Math.imul"
+when    = { spread = false }
+py      = "_js_mt_imul"
+arity   = [2, 2]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.imul.jsonl"
+status  = "verified"
+why     = "Math.imul: both through ToInt32, the low 32 bits of the product as a signed number."

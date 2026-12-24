@@ -1,0 +1,11 @@
+{"id": "v0", "args": [2]}
+{"id": "v1", "args": [9]}
+{"id": "v2", "args": [-4]}
+{"id": "v3", "args": [0.0001]}
+{"id": "v4", "args": [{"$": "Infinity"}]}
+{"id": "negative-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "text", "args": ["0.5"], "note": "ToNumber"}
+{"id": "use", "program": "const f = (v: number) => Math.sqrt(v) + 1; result = [f(1), Math.sqrt(1) > 0.5, [0, 1].map((v) => Math.sqrt(v))];"}
+{"id": "bigint", "program": "const v: any = 1n; try { Math.sqrt(v); } catch (e) { result = String(e); }"}
+{"id": "off-shadowed", "program": "const Math: any = { sqrt: (v: number) => 'mine' + v }; result = Math.sqrt(4);", "guard": false}

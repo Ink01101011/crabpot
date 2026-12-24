@@ -4,6 +4,17 @@ The standalone compiler was extracted from the MIT-licensed source recorded in [
 
 The root Cargo.lock pins direct and transitive Rust dependencies. A complete dependency license inventory, generated-runtime notice audit and distribution artifact verification are still required before publication. This is not a completed compliance inventory.
 
+## Adapted code in the generated runtime
+
+`python/crabpot/_math.py` (written by `--emit-runtime`, and part of a module compiled with the runtime inlined) is adapted
+from V8's `src/base/ieee754.cc`, itself from fdlibm. The file's header keeps the notice:
+
+> Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved. Developed at SunSoft, a Sun Microsystems, Inc.
+> business. Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice is
+> preserved.
+
+V8's changes are Copyright 2016 the V8 project authors, under the BSD 3-Clause licence.
+
 ## Test corpus (not distributed)
 
 `tests/corpus/vendor/` holds unmodified sources of third-party npm packages, used only to measure the compiler

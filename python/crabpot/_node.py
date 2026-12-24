@@ -26,6 +26,7 @@ from .runtime import (  # noqa: F401
     _js_inherited,
     _JS_HEX_DIGITS,
     _js_json,
+    _js_loosen,
     _js_math,
     _js_module_getattr,
     _js_num_str,
@@ -68,6 +69,7 @@ __all__ = [
     "_js_node_warning_text",
     "_js_node_warning_write",
     "_js_node_next_tick",
+    "_js_node_defer",
     "_js_node_force_color_warning",
     "_js_node_emit_warning",
     "_JS_NODE_PROCESS_REFUSED",
@@ -103,7 +105,6 @@ __all__ = [
     "_js_node_random_uuid",
     "_js_node_random_uuid_detached",
     "_js_node_crypto_member",
-    # J105-G1B (row 4): `AbortSignal.abort(reason)` and its DOMException.
     "_JsNodeDOMException",
     "_JsNodeAbortError",
     "_JsNodeAbortSignal",
@@ -318,6 +319,16 @@ def _js_node_next_tick():
     except AttributeError:
         return None
     return queue()
+
+
+def _js_node_defer(callback, *args):
+    """`process.nextTick(callback, ...args)`: on the tick queue, where a later tick will run."""
+    tick = _js_node_next_tick()
+    if tick is None or _js_typeof(callback) != "function":
+        raise TypeError("crabpot: process.nextTick outside an event loop, or of no function, is outside the subset")
+    callback = _js_loosen(callback, len(args))
+    tick(lambda *_: callback(*args), None, None)
+    return _JS_UNDEFINED
 
 
 def _js_node_force_color_warning(env):

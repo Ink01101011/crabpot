@@ -1,0 +1,11 @@
+sync undefined
+mine 1
+tick [ 1, 2 ]
+nested 1
+promise
+promise from tick
+promise 2
+tick from promise
+timer
+tick from timer
+immediate

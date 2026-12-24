@@ -1415,3 +1415,16 @@ node    = "26.13.0"
 proof   = "proofs/proxy.revocable.jsonl"
 status  = "verified"
 why     = "Proxy.revocable(target, handler): { proxy, revoke }; revoke() makes every later operation on the proxy V8's TypeError, typeof excepted, and does nothing the second time; a target or a handler that is no object is V8's TypeError"
+
+# J105-OC2.
+[[meaning]]
+id      = "process.nextTick"
+js      = "process.nextTick"
+when    = { spread = false }
+py      = "_js_node_defer"
+arity   = [1, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.nextTick.jsonl"
+status  = "verified"
+why     = "process.nextTick(callback, ...args): the callback runs on the tick queue, before the promise jobs of the same checkpoint. Refused at run time where no event loop will run, and for a callback that is not a function."

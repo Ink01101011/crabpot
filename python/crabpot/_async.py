@@ -1060,7 +1060,7 @@ def _js_p_step(r, throw, argument, resumed=False):
 
 
 # ---- the checkpoint and the drives (async-model.md 2.7, 2.8)
-def _js_p_checkpoint():
+def _js_p_checkpoint(jobs_first=False):
     """A microtask checkpoint: run every queued job, then report the first promise still rejected
     with no handler (Node ends the process there: the drive raises `JsUnhandledRejection`)."""
     agent = _JS_P_AGENT
@@ -1073,9 +1073,10 @@ def _js_p_checkpoint():
         # J105-AS2: Node's processTicksAndRejections: the nextTick queue, then the microtasks,
         # again while a microtask queued a tick.
         while True:
-            while ticks:
+            while ticks and not jobs_first:
                 fn, a, b = ticks.popleft()
                 fn(a, b)
+            jobs_first = False
             while jobs:
                 fn, a, b = jobs.popleft()
                 fn(a, b)
@@ -1599,13 +1600,14 @@ def _js_p_iteration(agent):
     return True
 
 
-def _js_p_main(tla=None, record=None):
+def _js_p_main(tla=None, record=None, script=False):
     """A compiled program's entry, after its module body ran: run the loop to its end as Node does.
     An unhandled rejection prints Node's line on stderr and exits with status 1. J105-AS2: so does
     a JS exception thrown out of a callback (a timer's, an immediate's, a microtask's): Python's
     traceback, then Node's `<name>: <message>` line. J105-ASX: `tla`, the module's own async
     evaluation (top-level `await`): its rejection ends the program as an uncaught exception, and
-    a loop that ends with it still pending prints Node's warning and exits with status 13."""
+    a loop that ends with it still pending prints Node's warning and exits with status 13. J105-OC2: an ES module's
+    body is itself a job, so the jobs it queued run before its ticks; not a CommonJS module's (`script`)."""
     agent = _JS_P_AGENT
     if tla is not None:
         _js_p_perform_then(tla, None, _js_p_tla_failed, None)
@@ -1615,6 +1617,8 @@ def _js_p_main(tla=None, record=None):
         # first immediates (async-model.md 4.1: t01 40 of 40 runs, t07).
         _js_p_time.sleep(0.001)
     try:
+        if agent.ticks and not script and "_js_module_exports" not in _js_sys.modules["__main__"].__dict__:
+            _js_p_checkpoint(True)
         run_loop()
     except (JsUnhandledRejection, _JsError, _JsThrownValue, _JsAsyncTlaFailed) as error:
         _js_p_fatal(error)

@@ -1,0 +1,13 @@
+{"id": "v0", "args": [3, 4]}
+{"id": "v1", "args": []}
+{"id": "v2", "args": [-3]}
+{"id": "v3", "args": [1, 2, 3]}
+{"id": "v4", "args": [1, 1, 1, 1]}
+{"id": "v5", "args": [{"$": "NaN"}, {"$": "Infinity"}]}
+{"id": "v6", "args": [{"$": "NaN"}, 1]}
+{"id": "v7", "args": [0, {"$": "-0"}]}
+{"id": "v8", "args": ["3", 4]}
+{"id": "v9", "args": [1e+200, 1e+200]}
+{"id": "v10", "args": [0.1, 0.2]}
+{"id": "v11", "args": [0.1, 0.2, 0.3, 0.4, 0.5]}
+{"id": "off-shadowed", "program": "const Math: any = { hypot: (a: number, b: number) => a + '|' + b }; result = Math.hypot(4, 5);", "guard": false}

@@ -606,6 +606,21 @@ pub fn module_kind(
     })
 }
 
+/// J105-OC2: whether Node 26 runs this `.ts` file as CommonJS although the compile reads it as an ES module: no
+/// `"type": "module"` above it, and no `import` or `export` left once the types are stripped (`import { type X }` leaves
+/// `import {}`). `import.meta` is refused, and a top-level `await` has its own trailer.
+pub fn typescript_runs_as_script(path: &str, program: &Program<'_>, scope: Option<&Scope>) -> bool {
+    let typed_module =
+        scope.is_some_and(|s| matches!(package_type(&s.text), Ok(Some(t)) if t == "module"));
+    !crate::esm::esm_for_certain(path, program, typed_module)
+        && !program.body.iter().any(|statement| match statement {
+            Statement::ImportDeclaration(i) => !i.import_kind.is_type(),
+            Statement::ExportNamedDeclaration(e) => !e.export_kind.is_type(),
+            Statement::ExportFromDeclaration(e) => !e.export_kind.is_type(),
+            _ => false,
+        })
+}
+
 /// The module a `require(spec)` from `importer` loads, when it is one of the call's (`known`).
 /// J105-MSX (MSR B2): a relative specifier walks Node's CommonJS order against what `exists`
 /// (a file on disk, or a module of the call): the file itself, `<spec>.js`, `<spec>.json`,
