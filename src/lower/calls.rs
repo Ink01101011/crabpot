@@ -724,7 +724,7 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    fn call_inner(&mut self, c: &CallExpression<'_>) -> Py {
+    pub(super) fn call_inner(&mut self, c: &CallExpression<'_>) -> Py {
         // J105-SY1 (rows 3-4): `o.#m(...)` / `o.#f(...)`.
         if let Expression::PrivateFieldExpression(p) = strip(&c.callee) {
             return self.private_call(c, p);
@@ -1625,15 +1625,18 @@ impl<'s> Lowerer<'s> {
                 // (`_js_bounded`, `_js_every_*`, `_js_sort_*`) stay in code: no row can name them.
                 // J105-OC3: a receiver that may be an object with its own function of the name is asked, so
                 // the call is written the general way.
-                let fused = if c.arguments.len() == 1
-                    && callback == Some(0)
-                    && row.is_cores_own()
-                    && !(self.own_may_keep(method, false) && !self.never_object(&m.object))
+                let fuses = c.arguments.len() == 1 && callback == Some(0) && row.is_cores_own();
+                let asked = fuses
+                    && self.fused_twin != Some(c.span)
+                    && self.own_may_keep(method, false)
+                    && !self.never_object(&m.object);
+                if asked
+                    && !class_method
+                    && let Some(call) = self.own_or_fused(c, &m.object, method)
                 {
-                    row.id.as_str()
-                } else {
-                    ""
-                };
+                    return call;
+                }
+                let fused = if fuses && !asked { row.id.as_str() } else { "" };
                 // A name a class shares with a builtin is dispatched at run time, so the builtin's
                 // arity is checked only when no class could be the receiver.
                 // J105-FM3 (FM1 spec 3.2): a callback method's `thisArg` (`xs.forEach(fn, t)`): the

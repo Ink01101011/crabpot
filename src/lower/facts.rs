@@ -391,6 +391,8 @@ impl<'s> Lowerer<'s> {
             wants_def: false,
             kept_open: None,
             kept_loop: false,
+            kept_names: BTreeSet::new(),
+            fused_twin: None,
             field_tokens: Vec::new(),
             name_facts: HashMap::new(),
             fact_seq: 0,

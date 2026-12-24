@@ -1625,10 +1625,14 @@ impl<'s> Lowerer<'s> {
                     frame.reads.insert(name.to_string());
                 }
             }
-            self.kept_loop |= self.kept_open.is_some_and(|open| at < open)
+            if self.kept_open.is_some_and(|open| at < open)
                 && (self.scope_all_sites.get(at))
                     .and_then(|sites| sites.get(name))
-                    .is_some_and(|sites| sites.iter().any(|site| site.in_loop));
+                    .is_some_and(|sites| sites.iter().any(|site| site.in_loop))
+            {
+                self.kept_loop = true;
+                self.kept_names.insert(name.to_string());
+            }
             // J105-SC1: a shadowing binding read in its TDZ. J105-LMX1: any other.
             if self.shadow_tdz(name, at, span)
                 || self.dead_local(name, at, span.start)
