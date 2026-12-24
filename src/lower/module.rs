@@ -444,7 +444,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         self.allocate_typed_names();
-        self.note_alias_dead_zones(program);
+        self.run_times = dead_zone::RunTimes::of(program, self.src, self.ctx.ordered_cycle);
 
         let mut items: Vec<Vec<String>> = Vec::new();
         let mut fn_items: Vec<bool> = Vec::new();
@@ -547,8 +547,8 @@ impl<'s> Lowerer<'s> {
             }
         }
         let mut tdz = self.tdz_names(&items, &fn_items);
-        // J105-LMF4: an alias of a builtin read where it may not be bound yet.
-        for src in &self.early_alias_reads {
+        // J105-LMF4, J105-LMX1: a `const` or class read where it may not be bound yet.
+        for src in &self.early_reads {
             let py = &self.globals[src];
             if !tdz.iter().any(|(p, _)| p == py) {
                 tdz.push((py.clone(), src.clone()));

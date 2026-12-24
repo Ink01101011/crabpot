@@ -2122,7 +2122,7 @@ impl<'s> Lowerer<'s> {
                 out.push(format!("{pd}{}", value.code));
                 return;
             }
-            out.push(format!("{pd}if {}:", writes_when(a.operator, &read)));
+            out.push(format!("{pd}if {}:", self.writes_when(a, &current, &read)));
             let write = self.private_write(&private, object.as_deref(), &right.code, true);
             out.push(format!("{}{write}", pad(indent + 1)));
             return;
@@ -2176,7 +2176,7 @@ impl<'s> Lowerer<'s> {
             if let Some(by) = by {
                 return self.logical_by(by, &read, &write, a);
             }
-            kept_or(a.operator, &read, &read, &write)
+            self.kept_or(a, &current, &read, &read, &write)
         } else {
             let value = match compound_op(a.operator) {
                 None => self.expr(&a.right),

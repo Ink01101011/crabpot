@@ -164,6 +164,7 @@ impl<'s> Lowerer<'s> {
             slot_sync: false,
             rename_count: 0,
             collect_decl_end: 0,
+            collect_value: (0, 0),
             scope_const: Vec::new(),
             scope_sites: Vec::new(),
             scope_all_sites: Vec::new(),
@@ -205,8 +206,8 @@ impl<'s> Lowerer<'s> {
             entries_aliases: HashSet::new(),
             builtin_aliases: HashMap::new(),
             module_builtin_inits: HashMap::new(),
-            alias_dead_zones: HashMap::new(),
-            early_alias_reads: BTreeSet::new(),
+            run_times: Default::default(),
+            early_reads: BTreeSet::new(),
             array_proto_aliases: HashSet::new(),
             array_proto_inits: HashSet::new(),
             proto_operand: false,
@@ -1161,7 +1162,13 @@ impl<'s> Lowerer<'s> {
         if !self.is_scoped(&name) || self.catch_params.iter().any(|(n, _)| *n == name) {
             return None;
         }
-        if !self.names_global("Array") || !self.names_global("undefined") {
+        // J105-LMX1: a host's row of `undefined`, or of an operator of the test, is no core's answer for a dict.
+        if !self.names_global("Array")
+            || !self.undefined_is_cores()
+            || !["===", "!==", "==", "!=", "!", "&&", "||"]
+                .into_iter()
+                .all(rows::all_core)
+        {
             return None;
         }
         // The dict's branch does not run the test, so a host's own `Array.isArray` is not skipped.

@@ -83,7 +83,7 @@ fn a_site_that_may_run_before_the_declaration_reads_the_alias() {
         "export @\nexport const q: any = [t].length;\n~",
         "export const q: any = [t].length;\n~export @",
         "export @\nconst g = (): any => t(1);\nfunction h(): any { return g(); }\nexport const q: any = [h].length;\n~",
-        "export @\nclass C { m(): any { return t(1); } }\nexport const q: any = new C();\n~",
+        "export @\nclass C { m(): any { return t(1); } }\nexport const q: any = new C().m();\n~",
         "export @\nclass C { static s: any = [t].length; }\n~export { C };",
         "export @\nexport const q: any = [\\u0074].length;\n~",
         "import * as me from './a.js';\nexport @\nexport const q: any = me.t(1);\n~",

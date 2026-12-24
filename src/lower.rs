@@ -27,6 +27,7 @@ use local_class::local_class_binding;
 mod array_holes;
 // J105-LMF4: a module-level `const` alias of a builtin, read in its dead zone.
 mod alias_tdz;
+mod dead_zone;
 // J105-G1B (row 1): `Array.prototype`'s methods read as values.
 mod builtin_values;
 // J105-G1B (row 2): whose `arguments` a read is, from a function's tokens.
@@ -101,9 +102,7 @@ pub(crate) use regex::{ascii_pattern, group_depth, has_bad_control_escape};
 use scope::*;
 use text::*;
 
-use temps::{
-    LogicalRight, Place, compound_op, is_logical, kept_or, place, simple_place, writes_when,
-};
+use temps::{LogicalRight, Place, compound_op, is_logical, place, simple_place};
 
 /// One refusal: where, and what construct.
 pub struct Refusal {
@@ -821,6 +820,8 @@ pub struct Lowerer<'s> {
     rename_count: usize,
     /// J105-CP1: the end of the declaration `declare_pattern` is collecting.
     collect_decl_end: u32,
+    /// J105-LMX1: the range of the value the declaration being read binds (`DeclSite::value`).
+    collect_value: (u32, u32),
     collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
@@ -916,10 +917,10 @@ pub struct Lowerer<'s> {
     builtin_aliases: HashMap<Binding, String>,
     /// J105-FM4: module-level `const` names bound to a bare name (`const O = Object`).
     module_builtin_inits: HashMap<String, String>,
-    /// J105-LMF4: for each of those aliases, the source ranges that may run in its dead zone (`alias_tdz.rs`).
-    alias_dead_zones: HashMap<String, Vec<Span>>,
-    /// J105-LMF4: the aliases some site reads there (for `_JS_TDZ_NAMES`).
-    early_alias_reads: BTreeSet<String>,
+    /// J105-LMF4: which code may run before each module-level name is bound (`dead_zone.rs`).
+    run_times: dead_zone::RunTimes,
+    /// J105-LMF4: the module-level `const` and class names some site reads there (for `_JS_TDZ_NAMES`).
+    early_reads: BTreeSet<String>,
     /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through
     /// (`builtin_values.rs`), and the span starts of those `Array.prototype` initializers.
     array_proto_aliases: HashSet<String>,
@@ -1619,9 +1620,16 @@ struct DeclSite {
     block: bool,
     in_loop: bool,
     at: u32,
+    /// J105-LMX1: the source range of the value it is bound to, where the name is not bound yet.
+    value: (u32, u32),
 }
 
 impl DeclSite {
+    /// `pos` stands in the declaration's own value (`const q = f(q)`).
+    fn holds(&self, pos: u32) -> bool {
+        self.value.0 <= pos && pos < self.value.1
+    }
+
     /// The declaration a reference at `at` reaches: the innermost whose block holds it. Blocks
     /// nest or are disjoint and a name is never declared again in a block nested inside one that
     /// declares it (`shadowed binding`), so at most one per depth holds `at`.

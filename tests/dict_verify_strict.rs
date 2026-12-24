@@ -104,8 +104,8 @@ fn a_wrong_helper_is_noticed() {
     ] {
         noticed(&tools, id, change, "mismatch");
     }
-    // The lowering has its own code for the operator: nothing of the row's `py` ran.
-    noticed(&tools, "op.truthy", ("_js_truthy", "_js_pos"), "own py");
+    // J105-LM5d: every truth test writes the row's helper, so a wrong one answers wrongly.
+    noticed(&tools, "op.truthy", ("_js_truthy", "_js_pos"), "mismatch");
 }
 
 /// M3: what a case writes to a stream is part of its answer.

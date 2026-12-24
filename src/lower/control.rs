@@ -225,8 +225,8 @@ impl<'s> Lowerer<'s> {
                 if let Some((name, item)) = self.item_first.take() {
                     out.push(format!("{p}{name} = {item}"));
                 }
-                let fixed = self.push_to_fixed(other);
-                match self.hot_stmt(&value.code, &p, since, fixed) {
+                let push = self.push_of(other);
+                match self.hot_stmt(&value.code, &p, since, push) {
                     Some(lines) => out.extend(lines),
                     None => {
                         let value = self.hot(value, since);

@@ -927,6 +927,7 @@ impl<'s> Lowerer<'s> {
                 if !self.is_scoped(name)
                     && let Some(sig) = self.sigs.get(name).cloned()
                 {
+                    self.note_early_read(name, id.span.start);
                     return self.module_call(name, &sig, c);
                 }
                 // J91-3 (#341): a direct call of a local function (`Seal::Call`).
@@ -1603,6 +1604,7 @@ impl<'s> Lowerer<'s> {
                 // runs the same per-element test as the general lowering otherwise.
                 if fused == "method.every"
                     && !class_method
+                    && self.other_truth(&Py::boolean("", ATOM), c.span).is_none()
                     && let Some(test) = c.arguments[0]
                         .as_expression()
                         .and_then(|e| self.every_test(e))
@@ -1713,6 +1715,10 @@ impl<'s> Lowerer<'s> {
                         }));
                     }
                     return result;
+                }
+                // J105-LMX1: from here the helper tests what the callback answers, by the core's `op:truthy` row.
+                if let Some(refused) = self.untested_callback(method, c.span) {
+                    return refused;
                 }
                 // J91-3 (#341): these read or change the receiver in place (`Seal::Use`).
                 // J103-U3: and `sort`, which reorders it in place (its comparator is handed
@@ -2349,7 +2355,9 @@ impl<'s> Lowerer<'s> {
             || self.catch_param(name).is_some()
             || self.self_name(name).is_some();
         let class: Option<String> = if let Some(py) = self.classes.get(name).filter(|_| !shadowed) {
-            Some(py.clone())
+            let py = py.clone();
+            self.note_early_read(name, id.span.start);
+            Some(py)
         } else if !self.names_global(name) {
             None
         } else {

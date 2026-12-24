@@ -158,8 +158,12 @@ impl<'s> Lowerer<'s> {
     /// J105-LMF4: `id` is `undefined`, the global, and the core's own row says what it is: a site may take it for the
     /// runtime's one value. With a host's row it is lowered as any other read, so the row answers or refuses.
     pub(super) fn is_undefined(&self, id: &IdentifierReference<'_>) -> bool {
-        id.name == "undefined"
-            && self.names_global("undefined")
+        id.name == "undefined" && self.undefined_is_cores()
+    }
+
+    /// The name `undefined` is the global, and every row of it the core's own.
+    pub(super) fn undefined_is_cores(&self) -> bool {
+        self.names_global("undefined")
             && dictionary::active()
                 .rows_of("undefined")
                 .all(dictionary::Meaning::is_cores_own)

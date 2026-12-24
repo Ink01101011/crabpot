@@ -347,3 +347,133 @@ fn an_every_test_of_typeof_asks_its_rows() {
         "op.strict-eq.same-string",
     );
 }
+
+/// J105-LMX1: a module compiled with the core's row of ToBoolean, with another helper in it, and with a `refuse`.
+fn by_truth(src: &str, edit: Option<(&str, &str)>) -> Result<String, String> {
+    let edits: Vec<(&str, &str, &str)> = edit
+        .iter()
+        .map(|(from, to)| ("op.truthy", *from, *to))
+        .collect();
+    crabpot::compile_modules(
+        &[("src/a.ts", src)],
+        &options(crabpot::Host::default(), &edits),
+    )
+    .map(|modules| modules[0].code.split_once("__all__").unwrap().1.to_string())
+    .map_err(|e| format!("{e:?}"))
+}
+
+const BOOLEAN: (&str, &str) = ("\"_js_truthy\"", "\"_js_boolean\"");
+
+/// The test of `||=` and `&&=` is the `op:truthy` row's, at every kind of target; `??=` tests no truth.
+#[test]
+fn a_logical_assignment_asks_the_truth_row() {
+    let f = |body: &str| format!("export function f(x: any, y: any): any {{\n  {body}\n}}\n");
+    let class = |body: &str| {
+        format!(
+            "export class C {{\n  k: any = 0;\n  #p: any = 0;\n  m(y: any): any {{\n    {body}\n  }}\n}}\n"
+        )
+    };
+    let typed = |body: &str| {
+        format!(
+            "export function f(y: any): any {{\n  const t = new Float64Array(2);\n  {body}\n}}\n"
+        )
+    };
+    for (src, core) in [
+        (f("x OP y; return x;"), "_js_truthy(x)"),
+        (f("return (x OP y);"), "_js_truthy(x)"),
+        (f("x.k OP y; return x;"), "_js_truthy(_js_get(x, \"k\"))"),
+        (
+            f("return (x.k OP y);"),
+            "_js_truthy(_js_u1 := _js_get(x, \"k\"))",
+        ),
+        (f("x[y] OP y; return x;"), "_js_truthy(_js_get(x, y))"),
+        (class("this.k OP y; return y;"), "_js_truthy("),
+        (class("return (this.k OP y);"), "_js_truthy("),
+        (class("this.#p OP y; return y;"), "_js_truthy("),
+        (class("return (this.#p OP y);"), "_js_truthy("),
+        (typed("t[0] OP y; return t[0];"), "_js_truthy("),
+        (typed("return (t[0] OP y);"), "_js_truthy("),
+    ] {
+        for op in ["||=", "&&="] {
+            let src = src.replace("OP", op);
+            let text = by_truth(&src, None).unwrap();
+            assert!(
+                text.contains(core) || text.contains(&core.replace("(_js_u1 := ", "((_js_u1 := ")),
+                "{src}: {text}"
+            );
+            let other = by_truth(&src, Some(BOOLEAN)).unwrap();
+            assert_eq!(
+                other
+                    .replace("_js_boolean", "_js_truthy")
+                    .replace("_js_truthy(_js_u", "_js_truthy((_js_u"),
+                text.replace("_js_truthy(_js_u", "_js_truthy((_js_u"),
+                "{src}"
+            );
+            assert!(!other.contains("_js_truthy"), "{src}: {other}");
+            let refused = by_truth(&src, Some(REFUSE)).unwrap_err();
+            assert!(
+                refused.contains("the row's own words, "),
+                "{src}: {refused}"
+            );
+        }
+        let src = src.replace("OP", "??=");
+        assert_eq!(by_truth(&src, None), by_truth(&src, Some(BOOLEAN)), "{src}");
+    }
+    // Where no walrus can hold the member, the core's helper tests it: refused by its words.
+    let src = f("return [1].map((v) => { return (x.k ||= v); });")
+        .replace("{ return (x.k ||= v); }", "(x.k ||= v)");
+    by_truth(&src, None).unwrap();
+    let other = by_truth(&src, Some(BOOLEAN));
+    assert!(
+        other
+            .as_ref()
+            .is_ok_and(|t| !t.contains("_js_truthy") && !t.contains("_js_logical_with"))
+            || other
+                .as_ref()
+                .is_err_and(|e| e.contains("cannot be written inline here")),
+        "{other:?}"
+    );
+}
+
+/// A runtime helper that tests what a callback answers tests by the core's row: under another it is refused, unless the
+/// callback is written inline.
+#[test]
+fn a_helper_that_tests_a_callback_is_refused_under_another_truth_row() {
+    for method in ["every", "some", "find", "findIndex", "filter"] {
+        for call in [
+            "x.M(y)",
+            "x?.M(y)",
+            "x.M(Boolean)",
+            "x.M((v: any) => { return v; })",
+            "x.M(y, 1)",
+        ] {
+            let src = format!(
+                "export function f(x: any, y: any): any {{\n  return {};\n}}\n",
+                call.replace('M', method)
+            );
+            let Ok(_) = by_truth(&src, None) else {
+                continue;
+            };
+            for edit in [BOOLEAN, REFUSE] {
+                let out = by_truth(&src, Some(edit));
+                assert!(out.is_err(), "{src}: {out:?}");
+            }
+        }
+    }
+    let boolean = row(
+        "h.truthy.boolean",
+        "js = \"op:truthy\"\nwhen = { operand = \"boolean\" }\npy = \"_js_boolean\"",
+    );
+    // A row for a boolean says nothing of an answer no one knows; it does of `Number.isInteger(v)`.
+    // (J105-LMF5: the receiver, first, is tested for null.)
+    let code = hosted("x.filter(y)", &boolean);
+    assert!(
+        code.contains("_js_m_filter(x") && code.contains(", _js_callback(y))"),
+        "{code}"
+    );
+    let code = hosted("x.every((v: any) => Number.isInteger(v))", &boolean);
+    assert!(
+        code.contains("_js_boolean(") && !code.contains("_js_every_"),
+        "{code}"
+    );
+}

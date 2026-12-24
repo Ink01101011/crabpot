@@ -574,12 +574,17 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   **A template keeps JS's evaluation order** (J105-LMF2, `src/lower/order.rs`): JS evaluates the receiver,
   then each argument, once, and only then does the method's work. An operand is *quiet* where evaluating it
   runs no code and cannot throw (a pure read, literals, names, arrays and plain objects written of them), and
-  *fixed* where it is a literal or a binding nothing assigns after its declaration.
+  *fixed* where it is a literal or a binding nothing assigns after its declaration. A name that may be read in its
+  dead zone is neither (J105-LMX1, `src/lower/dead_zone.rs`): one that stands before its declaration, one in a
+  function made before a local's declaration ends, and one in module code that may run before the module's (4.3).
   - `push` tests the array before the items stand in its text. Quiet items are written there. Any other
     item may freeze the array, throw, or have an effect a frozen array must not lose: where the receiver is
     fixed the items are bound first (`_js_v1 = f()`, or the tuple of them, on the line before), else the row
     does not hold and `method.push.array` writes the site. The guarded store of a loop (`hot_stmt`) does the
-    same. An item read before its `let` / `const` / class declaration is bound as the throw (`_js_tdz("z")`).
+    same. An item that holds a name in its dead zone (`z`, `[z]`, `{ z }`, `z + 1`, `z.length`) is so bound first, and
+    throws there: a name the same function reads before its declaration is written as the throw (`_js_tdz("z")`),
+    wherever it stands; a module's is its `NameError` (`_JS_TDZ_NAMES`). A closure's early read of a local is
+    Python's `NameError`, which no `catch` of the program sees: loud, not yet Node's error.
   - `{0} in {x}` is written where both operands are quiet or one of them is fixed.
 
   A new template that writes an operand twice, or in another order than JS, needs the same test, and a hand
@@ -818,9 +823,10 @@ timeout alone; `new Date().toISOString()` reads the clock of `date.now`'s helper
 **A builtin through its `const` alias** (`const M = Map`; J105-FM4, J105-LMF4). The rows of the builtin answer the
 site, and their text does not mention the alias. A site that may run before a module-level alias is bound (its
 dead zone) therefore reads the alias too, where JS reads it: `(M, <new M(x)>)[1]`, `(<x>, M)[0]` for the left side of
-`instanceof`. "May run before" is read from the module's text (`src/lower/alias_tdz.rs`): the code above the declaration,
+`instanceof`. "May run before" is read from the module's text (`src/lower/dead_zone.rs`): the code above the declaration,
 and every function or class it names; in an ordered import cycle all of them. Any other site keeps the row's text.
-The module's `_JS_TDZ_NAMES` makes the `NameError` Node's `ReferenceError`.
+The module's `_JS_TDZ_NAMES` makes the `NameError` Node's `ReferenceError`; J105-LMX1: so it does for every module-level
+`const` and class a site may read early, not an alias's only.
 
 ### 4.4 K2's facade rows (Q6 = yes)
 
@@ -975,7 +981,8 @@ A mismatch fails the row:
 values: `"property"` is one of a fixed list, each checked on Node's and on Python's answers over
 `repeat` runs (default 100): `{"type": "number"}` (the canonical type tag), `{"range": [0, 1]}`
 (`lo <= v < hi`), `{"integer": true}`, `{"length": n}`, `{"units-in": "<alphabet>"}`,
-`{"near-wall-clock-ms": 1000}` (within that many ms of the run's clock), `{"distinct": true}`. Both sides
+`{"near-wall-clock-ms": 1000}` (within that many ms of the time the run took, its
+start to its end), `{"distinct": true}`. Both sides
 must satisfy every listed property; Node's values are not recorded.
 
 ### 5.4 The command
@@ -1185,10 +1192,10 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
   writes `"undefined"`; its one-argument cases are `"guard": false`. The first method row split by its argument
   count: named `method.<name>.<count>` and guarded by `arity` and `spread = false` alone (`tests/dictionary.rs`,
   `arity_spread_guard`), so a spread argument is still a builtin call (C12).
-- **`method.sort` / `method.delete`** keep `returns = "array"` / `"boolean"`, but a site claims that type only on a
-  receiver proven a list (sort; J105-LM8: `returns = "same-as-receiver"`, 2.7 R) or a list, Map or Set (delete)
-  (J105-LM8: `own_method = true`, 2.7 R; the DTX precedent): a
-  URLSearchParams answers `undefined` to both. This replaces 5.4b7's "every boolean use the probes tried reads as Node
+- **`method.sort` / `method.delete`**: a site claims the row's answer only where the receiver is proven. `.sort` has
+  `returns = "same-as-receiver"` (J105-LM8, 2.7 R; it was `"array"`), so its answer is a list where the receiver is
+  one. `.delete` has `returns = "boolean"` and `own_method = true` (2.7 R), claimed on a Map or a Set (`src/lower/answers.rs` `receiver_ret`, the
+  DTX precedent). A URLSearchParams answers `undefined` to both. This replaces 5.4b7's "every boolean use the probes tried reads as Node
   does", which held for the boolean uses but not for `(p.sort() as string[]).length` (J105-NG2R B1).
 - **`method.sort`** ignores a comparator on a URLSearchParams (case `params-compare-ignored`); **`global.URL.new`**'s
   right-to-left host case answers (`rtl-host`), with cases for the joiners, Ada's normalization and the code points
@@ -1395,7 +1402,9 @@ the base `_js_in` and `_js_delete` test for:
   asks the row (J105-LM5d, `truth_row`): a condition, `?:`, `!`, the left operand of `&&` / `||`, the answer of an
   inlined `filter`, `some` or `every` callback. The core's `_js_and` / `_js_or` test with `_js_truthy` themselves, so with
   another row the operator is written inline (`(b if <row>(t := a) else t)`), and refused where Python allows no walrus or the host also has a row of the operator that does not hold there.
-  Out of a row's reach: a runtime helper that tests what a callback it was given answers (`xs.filter(f)`, `find`).
+  J105-LMX1: so does the target of `||=` and `&&=`. A runtime helper that tests what a callback answers (`filter`,
+  `find`, `findIndex`, `some`, `every` of a callback not inlined) tests by the core's row: where a host's row holds for a
+  value of any type, the call is refused. A Proxy trap's answer and an iterator's `done` stay the runtime's own.
 - **Core rows** (`dictionary/ecma/operator.toml`, 11): `op.loose-eq` / `op.loose-ne` (`_js_loose_eq`,
   `_js_loose_ne`) and their `same-string`, `same-number`, `same-boolean` binop rows; `op.unary-plus`
   (`_js_pos`); `op.void` (`emit = "value"`, `_JS_UNDEFINED`); `op.truthy` (`_js_truthy`).

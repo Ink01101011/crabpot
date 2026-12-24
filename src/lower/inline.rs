@@ -237,7 +237,7 @@ impl<'s> Lowerer<'s> {
     /// `xs.push(x)` and `xs[i] = v` are each written as an `if` whose first arm is the helper's
     /// own first branch under a guard at least as strict and whose `else` is the unchanged call.
     /// The receiver, key and value of `set` and of a store must each be a name or a literal (read
-    /// again in the arm with no code run in between). J105-LMF2: a push's one item is quiet, so the
+    /// again in the arm with no code run in between). J105-LMF2: a push's one item is quiet, its names bound, so the
     /// frozen test may come before it; any other item is bound first, as JS evaluates it before it
     /// tests the array, where nothing assigns the receiver's name (`fixed`). The result is discarded, as the statement discards the call's.
     pub(super) fn hot_stmt(
@@ -245,14 +245,15 @@ impl<'s> Lowerer<'s> {
         code: &str,
         p: &str,
         since: u64,
-        fixed: bool,
+        push: Push,
     ) -> Option<Vec<String>> {
         if !self.hot_here() {
             return None;
         }
+        let Push { fixed, settled } = push;
         // J105-LMF5: a tested receiver is tested in a statement before this one.
         if let Some((mut lines, bare)) = receiver::test_apart(code, p) {
-            lines.extend(self.hot_stmt(&bare, p, since, fixed)?);
+            lines.extend(self.hot_stmt(&bare, p, since, push)?);
             return Some(lines);
         }
         let (helper, args) = split_call(code)?;
@@ -292,7 +293,7 @@ impl<'s> Lowerer<'s> {
             ("_js_m_push", [xs, _]) if name(xs) => {
                 let item = &args[1];
                 let mut lines = Vec::new();
-                let item = if quiet_text(item) || name_out_of_name(item) {
+                let item = if settled && (quiet_text(item) || name_out_of_name(item)) {
                     item.clone()
                 } else if fixed {
                     let name = self.bound_item();
@@ -496,6 +497,14 @@ fn name_out_of_name(code: &str) -> bool {
     is_name(name)
         && !matches!(name, "True" | "False" | "None")
         && rest == format!("{name}) is not float else _js_double_out({name})")
+}
+
+/// What `hot_stmt` must know of the statement `xs.push(item)`: nothing assigns `xs` (`Lowerer::push_to_fixed`), and
+/// no name of `item` may be in its dead zone (`Lowerer::settled`).
+#[derive(Clone, Copy, Default)]
+pub(super) struct Push {
+    pub(super) fixed: bool,
+    pub(super) settled: bool,
 }
 
 fn simple_value(code: &str) -> bool {

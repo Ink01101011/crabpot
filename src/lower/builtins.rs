@@ -75,7 +75,7 @@ impl<'s> Lowerer<'s> {
         let value = self.expr(value);
         self.rows.chose(m.object.span(), array);
         self.rows.chose(c.span, fill);
-        let filled = if !is_length && !quiet(&value) {
+        let filled = if !is_length && !self.quiet_here(c.arguments[0].as_expression(), &value) {
             let (array, fill) = (array.helper(), fill.helper());
             format!("{fill}({array}({}), {})", length.code, value.code)
         } else {
