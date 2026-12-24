@@ -1,0 +1,2 @@
+import { two, counter } from "./lib.ts";
+export function probe(): string { const out: any[] = []; for (let i = 0; i < 2; i++) { const f: any = counter; const c = f(1 + i); c(); out.push(c()); { const f: any = two; out.push(f(i)); } } const rec = (n: number, f: any): any => (n ? rec(n - 1, f) : f("r")); out.push(rec(2, two)); const same: any = two; out.push(same === two, two(1, "b")); return out.join("|"); }

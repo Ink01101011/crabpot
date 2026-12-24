@@ -1,0 +1,4 @@
+decl=!TypeError: Class constructor L cannot be invoked without 'new'
+expr=!TypeError: Class constructor K cannot be invoked without 'new'
+alias=!TypeError: Class constructor L cannot be invoked without 'new'
+ok=3

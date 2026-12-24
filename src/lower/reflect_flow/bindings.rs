@@ -85,7 +85,8 @@ impl<'a> Walk<'a> {
         let mut nodes = Vec::new();
         for p in &params.items {
             self.opaque |= !p.decorators.is_empty();
-            let n = self.make(Some(Made::Other), Use::SAFE);
+            let untyped = self.untyped(p.type_annotation.as_deref());
+            let n = self.make(Some(Made::Other), Use::flag(untyped));
             nodes.push(n);
             let to = self.bind(&p.pattern, true, Some(n));
             if let Some(init) = &p.initializer {
@@ -99,6 +100,30 @@ impl<'a> Walk<'a> {
         (nodes, params.rest.is_some())
     }
 
+    /// A function's body. With an expression among the parameters its bindings have a scope of their own
+    /// (J105-G1F): what the parameters read is never the body's; a `var` named like a parameter starts
+    /// with its value.
+    fn body(&mut self, params: &'a FormalParameters<'a>, stmts: &'a [Statement<'a>]) {
+        let plain = |p: &FormalParameter<'_>| {
+            p.initializer.is_none() && matches!(p.pattern, BindingPattern::BindingIdentifier(_))
+        };
+        if params.items.iter().all(plain) {
+            return self.stmts(stmts);
+        }
+        let outer = self.open(true);
+        self.stmts(stmts);
+        let own = self.scopes[self.scope].names.iter();
+        let params = &self.scopes[outer].names;
+        let mut both: Vec<(usize, usize)> = own
+            .filter_map(|(name, n)| Some((*params.get(name)?, *n)))
+            .collect();
+        both.sort_unstable();
+        for (param, n) in both {
+            self.edge(param, n);
+        }
+        self.scope = outer;
+    }
+
     pub(super) fn function(&mut self, f: &'a Function<'a>, to: Use) {
         let static_this = std::mem::take(&mut self.static_next);
         let Some(body) = &f.body else { return };
@@ -106,6 +131,7 @@ impl<'a> Walk<'a> {
         let id = self.functions.len();
         self.functions.push(Called {
             params: Vec::new(),
+            loose: Vec::new(),
             rest: false,
             arguments: false,
         });
@@ -120,8 +146,9 @@ impl<'a> Walk<'a> {
         self.around.push(id);
         let (params, rest) = self.params(&f.params);
         self.functions[id].params = params;
+        self.note_params(id, &f.params);
         self.functions[id].rest = rest;
-        self.stmts(&body.statements);
+        self.body(&f.params, &body.statements);
         self.around.pop();
         self.static_this = static_this;
         self.scope = before;
@@ -131,6 +158,7 @@ impl<'a> Walk<'a> {
         let id = self.functions.len();
         self.functions.push(Called {
             params: Vec::new(),
+            loose: Vec::new(),
             rest: false,
             arguments: false,
         });
@@ -138,9 +166,10 @@ impl<'a> Walk<'a> {
         let before = self.open(true);
         let (params, rest) = self.params(&f.params);
         self.functions[id].params = params;
+        self.note_params(id, &f.params);
         self.functions[id].rest = rest;
         match &f.body {
-            ArrowFunctionBody::FunctionBody(body) => self.stmts(&body.statements),
+            ArrowFunctionBody::FunctionBody(body) => self.body(&f.params, &body.statements),
             body => match body.as_expression() {
                 Some(e) => self.expr(e, Use::flag(ESC)),
                 None => self.opaque = true,
@@ -156,7 +185,7 @@ impl<'a> Walk<'a> {
         {
             let n = self.declare(id.name.as_str(), false);
             self.classes.insert(n, id.name.as_str());
-            self.make(Some(Made::Other), Use::node(n));
+            self.make(Some(Made::Class), Use::node(n));
         }
         if let Some(heritage) = &c.heritage {
             let flags = ESC | direct(&heritage.expression);
@@ -166,7 +195,7 @@ impl<'a> Walk<'a> {
         if let Some(id) = &c.id {
             let n = self.declare(id.name.as_str(), false);
             self.classes.insert(n, id.name.as_str());
-            self.make(Some(Made::Other), Use::node(n));
+            self.make(Some(Made::Class), Use::node(n));
         }
         for element in &c.body.body {
             // A field's value and a static block run in a function of their own.
@@ -209,7 +238,10 @@ impl<'a> Walk<'a> {
         span: Option<(u32, u32)>,
     ) -> Use {
         if let Some(m) = t.as_member_expression() {
-            self.member_write(m, hook, span);
+            // A target of a pattern is filed under itself.
+            let own = m.span();
+            let filed = span.unwrap_or((own.start, own.end));
+            self.member_write(m, hook, Some(filed), span.is_some());
             return Use::flag(ESC);
         }
         match t {
@@ -265,7 +297,7 @@ impl<'a> Walk<'a> {
             Expression::Identifier(id) => self.write_name(id.name.as_str()),
             e => match e.as_member_expression() {
                 Some(m) => {
-                    self.member_write(m, hook, None);
+                    self.member_write(m, hook, None, true);
                     Use::flag(ESC)
                 }
                 None => {
@@ -301,6 +333,7 @@ impl<'a> Walk<'a> {
         m: &'a MemberExpression<'a>,
         hook: bool,
         span: Option<(u32, u32)>,
+        assigned: bool,
     ) {
         match m {
             MemberExpression::StaticMemberExpression(s) => {
@@ -322,6 +355,7 @@ impl<'a> Walk<'a> {
                     object,
                     hook,
                     span,
+                    assigned,
                 });
             }
             MemberExpression::PrivateFieldExpression(p) => self.expr(&p.object, Use::SAFE),

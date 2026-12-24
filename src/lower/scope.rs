@@ -34,6 +34,7 @@ impl<'s> Lowerer<'s> {
         self.scope_vars
             .push(std::mem::take(&mut self.collected_vars));
         self.collect_var_names.clear();
+        self.collect_defaults.clear();
         self.scope_owner.push(owner);
         let sites = std::mem::take(&mut self.decl_sites);
         self.scope_all_sites.push(sites.clone());
@@ -1162,6 +1163,23 @@ impl<'s> Lowerer<'s> {
                     {
                         return;
                     }
+                    if self.default_reads(&name) {
+                        // J105-G1F: made before the body's first statement, as a `var` is.
+                        let start = self.collect_ranges.first().map_or(0, |r| r.0);
+                        self.shadow_sites.push(ShadowSite {
+                            name: name.clone(),
+                            at: id.span.start,
+                            start,
+                            block: true,
+                            decl_end: start,
+                            module: false,
+                            cell: false,
+                            clause: None,
+                        });
+                        self.hoisted_fns.insert(f.span.start);
+                        stack.last_mut().expect("a block is open").insert(name);
+                        return;
+                    }
                     self.claim_local(&name, id.span);
                     self.hoisted_fns.insert(f.span.start);
                     stack
@@ -1211,7 +1229,9 @@ impl<'s> Lowerer<'s> {
         if is_mapped_global(&name) && self.refuse_block_shadow(&name, id.span, true) {
             return;
         }
-        if self.globals.contains_key(&name) || self.esm_namespaces.contains(&name) {
+        let module = self.globals.contains_key(&name) || self.esm_namespaces.contains(&name);
+        // J105-G1F: or of a name a parameter default reads, which is not the body's.
+        if module || self.default_reads(&name) {
             // J105-SCX (SCR m2): a function's `var` of a module-level name is its own local over
             // the whole body (hoisted: `undefined` from the body's start, no dead zone), the
             // module's entries masked meanwhile (`rename_shadows`, `enter_renames`).
@@ -1224,7 +1244,7 @@ impl<'s> Lowerer<'s> {
                         start,
                         block: true,
                         decl_end: start,
-                        module: true,
+                        module,
                         cell: false,
                         clause: None,
                     });
@@ -1394,7 +1414,9 @@ impl<'s> Lowerer<'s> {
         let own = stack.iter().any(|b| b.contains(&name)) || self.collect_catches.contains(&name);
         // J105-SCX (SCR B1): over an enclosing function's binding; like a module-level
         // name's, the local is in scope only over its block (`enter_renames`).
-        let enclosing = !own && self.enclosing_shadow(&name, id.span, start);
+        // J105-G1F: so is one a parameter default reads: it reads the enclosing binding.
+        let enclosing =
+            !own && (self.default_reads(&name) || self.enclosing_shadow(&name, id.span, start));
         let outer = own || enclosing;
         let module =
             !outer && (self.globals.contains_key(&name) || self.esm_namespaces.contains(&name));

@@ -1,0 +1,1 @@
+TypeError: Class constructor P cannot be invoked without 'new'|TypeError: Class constructor A cannot be invoked without 'new'|TypeError: Class constructor B2 cannot be invoked without 'new'|TypeError: Cannot read properties of undefined (reading 'x')|string

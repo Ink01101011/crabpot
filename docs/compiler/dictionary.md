@@ -642,7 +642,7 @@ crabpot dict verify [--row ID]... [--config FILE] [--core] [--record-node]
 ### 5.4b What J105-DX3b added and chose
 
 - **All 92 rows have a proof file.** A hand case that the compiler or the helper refuses where Node answers carries
-  `"expect": "refused"` (the row's honest boundary: a non-ASCII `toUpperCase`, a non-NFC `normalize`, an undefined `split`
+  `"expect": "refused"` (the row's honest boundary: a non-NFC `normalize`, an undefined `split`
   separator, a JSON.parse error message, ...); every row still has at least five hand cases that match.
 - **Typed values** `{"$": "map", "v": [[k, v], ...]}` and `{"$": "set", "v": [...]}` write a Map or Set receiver (a
   method row's `protos` can list them and a hand case can then name one).

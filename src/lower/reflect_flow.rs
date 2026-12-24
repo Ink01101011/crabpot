@@ -35,13 +35,14 @@ use std::collections::{HashMap, HashSet};
 use oxc_ast::ast::{Expression, Program, PropertyKey};
 use oxc_span::Span;
 
-use super::{ident_refs, strip};
+use super::{ident_refs, is_cast, strip};
 use crate::reflect::{Recv, Site};
 
 mod bindings;
 mod calls;
 mod exprs;
 mod stmts;
+mod untyped;
 
 /// The value is handed where the walk does not follow it.
 const ESC: u16 = 1;
@@ -60,6 +61,13 @@ const READ: u16 = 64;
 /// J105-G1CXd: (on a name itself, never kept on a node) a use that hands no class on: the callee of a
 /// `new`, the right side of `instanceof`, a heritage, an export, a member read.
 const DIRECT: u16 = 128;
+
+/// J105-G1CXe: (a class) it is handed where the walk does not follow it: `ESC`, but for an export and a
+/// heritage (`DIRECT`), which hand it to no call.
+const HANDED: u16 = 256;
+
+/// (an import) It goes where no written type says what it is (`untyped.rs`).
+const UNTYPED: u16 = 512;
 
 /// The members of `Object` and `Reflect` through which no property, prototype or integrity level of
 /// an existing object is written (`freeze` is a `dict`'s too).
@@ -135,6 +143,19 @@ pub struct Flow {
     /// J105-G1CXd: the fewest arguments each class, by its name in the module, is constructed with:
     /// 0 when it is read as a value (anything may construct it).
     pub made: HashMap<String, usize>,
+    /// J105-G1CXe: the imports handed on as a value, by name (one may be a class); whether a class of the
+    /// module is.
+    pub handed: HashSet<String>,
+    pub hands_class: bool,
+    /// The calls of a name, by span start, whose callee may be a class (`true`), or is one only if
+    /// some code of the unit hands one on.
+    pub class_calls: Vec<(u32, bool)>,
+    /// The imports that go where no type checker sees them called (`untyped.rs`), by name ...
+    pub untyped: HashSet<String>,
+    /// ... those passed to an import: the name, the callee's, the argument's place; and which parameters
+    /// of each function of the module's scope take a value there.
+    pub passed: Vec<(String, String, usize)>,
+    pub loose_params: HashMap<String, Vec<bool>>,
     /// ... and any class of the unit, through `new x.constructor(...)`, `new this(...)` or a
     /// `.constructor` read as a value.
     pub made_any: Option<usize>,
@@ -144,7 +165,11 @@ impl Flow {
     /// The graph of `program`; `exported` are the module-level names exported by no statement (the
     /// names `esm.rs` and `cjs.rs` made for `export default` and `module.exports`).
     pub fn of<'a>(program: &'a Program<'a>, exported: &[&'a str]) -> Flow {
-        let mut w = Walk::default();
+        let mut w = Walk {
+            typed: program.source_type.is_typescript(),
+            text: program.source_text,
+            ..Walk::default()
+        };
         w.scopes.push(Scope {
             parent: None,
             function: true,
@@ -221,6 +246,8 @@ enum Made {
     Builtin(u32, Option<&'static str>),
     /// J105-G1CXd: `Object.create` read as a value.
     Create,
+    /// J105-G1CXe: a class.
+    Class,
     Other,
 }
 
@@ -241,6 +268,8 @@ struct Scope<'a> {
 /// What a call of a function of the module does with its arguments.
 struct Called {
     params: Vec<usize>,
+    /// J105-G1CXe: `Walk::note_params`.
+    loose: Vec<bool>,
     rest: bool,
     arguments: bool,
 }
@@ -252,6 +281,8 @@ struct KeyedWrite {
     object: usize,
     hook: bool,
     span: Option<(u32, u32)>,
+    /// J105-G1F: `o[k] = v`, not an update or a pattern's target (`Binds::updates`).
+    assigned: bool,
 }
 
 #[derive(Default)]
@@ -268,6 +299,16 @@ struct Walk<'a> {
     writes: Vec<(&'a str, usize, usize)>,
     /// Calls of a name: the name, its scope, and each argument's node.
     calls: Vec<(&'a str, usize, Vec<usize>)>,
+    /// J105-G1CXe: every call of a name: the name, its scope, the call's span start.
+    called: Vec<(&'a str, usize, u32)>,
+    /// The nodes of the imported names; the module is TypeScript; its text.
+    imports: HashSet<usize>,
+    /// Those of a namespace (`import * as ns`), and the members read off one: its name, the member's
+    /// and its node.
+    namespaces: HashSet<usize>,
+    members: Vec<(String, String, usize)>,
+    typed: bool,
+    text: &'a str,
     /// J105-G1CXd: the calls `Object.create(p)`: the answer's node, `p`'s and the call's span start.
     creates: Vec<(usize, usize, u32)>,
     /// The calls of a name with one argument, which may be such: the name, its scope, the same.
@@ -328,8 +369,9 @@ fn reflective_global(name: &str) -> Option<&'static str> {
 
 impl<'a> Walk<'a> {
     pub(super) fn make(&mut self, made: Option<Made>, to: Use) -> usize {
+        let handed = if to.flags & ESC != 0 { HANDED } else { 0 };
         self.nodes.push(Node {
-            flags: to.flags,
+            flags: to.flags | handed,
             made,
             ..Node::default()
         });
@@ -428,6 +470,29 @@ impl<'a> Walk<'a> {
         out
     }
 
+    /// Per node, whether it can hold a value of kind `made`.
+    fn holding(&self, made: Made) -> Vec<bool> {
+        let mut out: Vec<bool> = self.nodes.iter().map(|n| n.made == Some(made)).collect();
+        let mut work: Vec<usize> = (0..out.len()).filter(|n| out[*n]).collect();
+        while let Some(n) = work.pop() {
+            for &t in &self.nodes[n].to {
+                if !std::mem::replace(&mut out[t], true) {
+                    work.push(t);
+                }
+            }
+        }
+        out
+    }
+
+    /// The module has a class expression: one that only names itself is a declaration.
+    fn class_expression(&self) -> bool {
+        self.nodes.iter().enumerate().any(|(i, n)| {
+            n.made == Some(Made::Class)
+                && !self.constructors.contains(&i)
+                && !n.to.iter().any(|t| self.classes.contains_key(t))
+        })
+    }
+
     /// J105-G1CXd: `class` is constructed with `args` arguments somewhere.
     fn made(made: &mut HashMap<String, usize>, class: &str, args: usize) {
         match made.get_mut(class) {
@@ -440,6 +505,8 @@ impl<'a> Walk<'a> {
 
     fn finish(mut self, text: &str) -> Flow {
         let mut made: HashMap<String, usize> = HashMap::new();
+        let mut handed_on: HashSet<String> = HashSet::new();
+        let mut own_class = false;
         for (name, scope, args) in std::mem::take(&mut self.news) {
             if let Some(n) = self.resolve(name, scope)
                 && let Some(class) = self.classes.get(&n)
@@ -449,14 +516,27 @@ impl<'a> Walk<'a> {
         }
         for (name, scope, to, at) in std::mem::take(&mut self.reads) {
             let handed = to.flags & DIRECT == 0 && (to.flags != 0 || to.node.is_some());
+            let escapes = to.flags & (ESC | DIRECT) == ESC;
             let to = Use {
-                flags: to.flags & !DIRECT,
+                flags: to.flags & !DIRECT | if escapes { HANDED } else { 0 },
                 ..to
             };
             match self.resolve(name, scope) {
                 Some(n) => {
                     if handed && let Some(class) = self.classes.get(&n) {
                         Self::made(&mut made, class, 0);
+                        // A member read off it, or a pattern, hands it to nothing.
+                        if escapes || to.node.is_some() {
+                            if self.nodes[n]
+                                .from
+                                .iter()
+                                .any(|f| self.nodes[*f].made == Some(Made::Class))
+                            {
+                                own_class = true;
+                            } else {
+                                handed_on.insert(class.to_string());
+                            }
+                        }
                     }
                     self.nodes[n].flags |= to.flags;
                     if let Some(t) = to.node {
@@ -478,7 +558,7 @@ impl<'a> Walk<'a> {
                 None => {
                     // A write of a host global patches it.
                     self.opaque |= self.hosts.contains(name);
-                    self.nodes[value].flags |= ESC;
+                    self.nodes[value].flags |= ESC | HANDED;
                 }
             }
         }
@@ -488,8 +568,16 @@ impl<'a> Walk<'a> {
             .any(|s| s.names.keys().any(|name| self.hosts.contains(name)));
         if self.opaque {
             let read = !self.constructors.is_empty();
+            // The arguments are not in place: a class expression may go anywhere.
+            let class = self.holding(Made::Class);
+            let holds = |(name, scope, _): &(&str, usize, u32)| {
+                self.resolve(name, *scope).is_some_and(|n| class[n])
+            };
             return Flow {
                 made,
+                handed: handed_on,
+                hands_class: own_class || self.class_expression(),
+                class_calls: self.called.iter().map(|c| (c.2, holds(c))).collect(),
                 made_any: if read { Some(0) } else { self.made_any },
                 ..self.opaque_flow(text)
             };
@@ -515,7 +603,14 @@ impl<'a> Walk<'a> {
             creates.push(at);
         }
         // D3: an argument of a function of the module goes to its parameter.
+        let mut passed = Vec::new();
         for (name, scope, args) in std::mem::take(&mut self.calls) {
+            if self
+                .resolve(name, scope)
+                .is_some_and(|n| self.imports.contains(&n))
+            {
+                passed.extend(args.iter().enumerate().map(|(i, arg)| (name, i, *arg)));
+            }
             let callee = match self.resolve(name, scope).map(|n| self.holds(n)).as_deref() {
                 Some([Made::Function(f)]) if !self.functions[*f].arguments => Some(*f),
                 _ => None,
@@ -524,10 +619,22 @@ impl<'a> Walk<'a> {
                 match callee.map(|f| (self.functions[f].params.get(i), self.functions[f].rest)) {
                     Some((Some(&param), _)) => self.edge(arg, param),
                     Some((None, false)) => {}
-                    _ => self.nodes[arg].flags |= ESC,
+                    _ => self.nodes[arg].flags |= ESC | HANDED,
                 }
             }
         }
+        // J105-G1CXe: with the arguments in place, a parameter may hold a class.
+        let class = self.holding(Made::Class);
+        let other = self.holding(Made::Other);
+        let class_calls = std::mem::take(&mut self.called)
+            .into_iter()
+            .filter_map(|(name, scope, at)| {
+                let n = self.resolve(name, scope)?;
+                // An import that is a class is refused; a class of a function is called here.
+                let value = !self.imports.contains(&n) && (class[n] || other[n]);
+                value.then_some((at, class[n]))
+            })
+            .collect();
         let mut writes = HashMap::new();
         let mut open_writes = false;
         for w in std::mem::take(&mut self.keyed) {
@@ -545,10 +652,14 @@ impl<'a> Walk<'a> {
                 if held.iter().any(|m| {
                     matches!(
                         m,
-                        Made::Other | Made::Builtin(..) | Made::Function(_) | Made::Create
+                        Made::Other
+                            | Made::Builtin(..)
+                            | Made::Function(_)
+                            | Made::Create
+                            | Made::Class
                     )
                 }) {
-                    open_writes = true;
+                    open_writes |= w.assigned;
                     continue;
                 }
                 literals.extend(held.iter().filter_map(|m| match m {
@@ -556,7 +667,7 @@ impl<'a> Walk<'a> {
                     _ => None,
                 }));
             }
-            open_writes |= !literals.is_empty();
+            open_writes |= w.assigned && !literals.is_empty();
             writes.insert(span, literals);
         }
         // Each node has the flags of every node its value reaches.
@@ -574,6 +685,10 @@ impl<'a> Walk<'a> {
             }
             self.nodes[n].from = from;
         }
+        // An object's `.constructor` is a class only where the unit or a caller has one.
+        let hands_class = self.nodes.iter().enumerate().any(|(i, n)| {
+            n.made == Some(Made::Class) && n.flags & HANDED != 0 && !self.constructors.contains(&i)
+        });
         // A `.constructor` only compared, tested or read for its name constructs nothing.
         let made_by = |n: &usize| self.nodes[*n].flags & !(COERCE | HOOK) != 0;
         if self.constructors.iter().any(made_by) {
@@ -584,9 +699,13 @@ impl<'a> Walk<'a> {
             open_writes,
             creates,
             made,
+            handed: handed_on,
+            hands_class,
+            class_calls,
             made_any: self.made_any,
             ..Flow::default()
         };
+        self.out_of_sight(passed, &mut flow);
         for node in &self.nodes {
             let flags = node.flags;
             match node.made {

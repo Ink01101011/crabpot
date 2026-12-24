@@ -529,6 +529,7 @@ impl Lowerer<'_> {
                 }
             }
             Place::Computed(m) if !m.optional => {
+                self.note_keyed_write(m, m.span, false);
                 let (write, o) = match self.typed_array(&m.object) {
                     Some(name) => ("_js_ta_put", self.local_py(&name)),
                     None => {

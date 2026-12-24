@@ -225,7 +225,7 @@ any of these holds:
 2. **It is followed to a reflective write.** The module's fixpoint (`lib.rs` re-lowers until nothing changes) proves the value reaches the receiver of a reflective write with a non-default effect. It may get there through locals, a module function's returns or `this`. The reflective writes are:
    - `Object.defineProperty`/`defineProperties` whose descriptor is not compile-time default (below);
    - `Object.setPrototypeOf`, an `x.__proto__ = p` write;
-   - a symbol-keyed write `o[sym] = v`;
+   - a symbol-keyed write `o[sym] = v` (J105-G1F: also `o[sym]++` and a destructuring target `[o[sym]] = [v]`);
    - `Object.seal`/`preventExtensions`.
 3. **Unit fallback, until TF2.** The compile unit (one crabpot invocation: a package) contains a reflective write with a non-default effect whose receiver the fixpoint does not follow to its allocation sites (a parameter, a property read, a call result). Then every allocation site in the unit that can reach such a write is promoted: an object literal, `Object.create(null)`, `new Object()` and `Object.fromEntries(...)` (the last two since J105-G1CXa, which also follows them in P.2). A `JSON.parse` result is a runtime `dict`, not a site: it keeps rule R's loud stop. The compiler reports the sites that caused it (`--explain`-style note in the build output), so TF2 can follow them.
    - **J105-G1C row 1:** the host `Object` or `Reflect` read as a value that goes somewhere (passed, bound, stored, returned; not an operand of `==`/`===`/`!=`/`!==` or `typeof`) is such a site: through it any call of the unit may be a reflective builtin (lodash-es `func = getNative(Object, 'defineProperty'); func({}, '', {})`, events `var R = typeof Reflect === 'object' ? Reflect : null`), a write the lowering never sees (`src/lower/reflect_values.rs`). bantamkit and ex-workflow read neither as a value.
@@ -549,7 +549,8 @@ symbol made in another unit and written into this one's `dict` stays rule R's lo
 J105-G1CXa: such a write is no site when its key is only ever a string, number, boolean, `null` or `undefined` (a name
 bound only to literals or to arithmetic, a for-in variable, `i++`) or its receiver only ever an array or typed array
 (a symbol write there is loud as it is); when its receiver is only ever literals (`const t = exports.t = {}`), it is a
-P.2 site of those. In a unit that names no `Symbol`, a write with a key not proven a string or a number still promotes
+P.2 site of those. J105-G1F: `o[k]++` and a destructuring target `[o[k]] = [v]` with such a key are sites only where
+the receiver is followed; elsewhere a symbol key there stays rule R's loud stop. In a unit that names no `Symbol`, a write with a key not proven a string or a number still promotes
 the unit's `Object.create(null)` sites that leave their function: such a table's keys may be given by a caller compiled
 in another unit (events' `emitter.on(sym, listener)`). An object literal there stays rule R's loud stop.
 
@@ -1171,7 +1172,7 @@ runs beside RF2 on FM3 + RF1, merges them in:
 
 1. **Q-OM-1. Rule P.3, the unit fallback, until TF2.**
    - **The choice.** A unit (package) has a reflective write on a receiver the compiler cannot follow. MEASURED: zod's 12 parameter sites, the only ones in the corpus. Then either:
-     - (A) every object literal in that unit is allocated as `_JsObj`. Exact now; about +40-60 ns per allocation and about +0-20 ns per plain read in that package only (8.1); TF2 narrows it later;
+     - (A) every object literal in that unit that can reach such a write is allocated as `_JsObj` (J105-G1CXa decides it per literal, 2.3 P.3; before, every literal of the unit was). Exact now; about +40-60 ns per allocation and about +0-20 ns per plain read in that package only (8.1); TF2 narrows it later;
      - (B) the literals stay `dict`, and rule R stops loudly at run time when one of them meets such a write, until TF2 follows the flow. zod would then fail at its first schema.
    - **Recommend (A).** Correctness first (the owner's 2026-12-22 rule). No unit of bantamkit or ex-workflow has such a site, so their output and speed do not move.
 

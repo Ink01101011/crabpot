@@ -399,7 +399,11 @@ impl<'s> Lowerer<'s> {
         // JS's do. A function only ever called directly keeps its parameters as written.
         let value_fn = matches!(source, FnSource::Decl(_))
             && self.cur_fn.as_ref().is_some_and(|(f, _)| {
-                self.assume.fn_values.contains(f)
+                (self.assume.fn_values.contains(f)
+                    || self
+                        .ctx
+                        .value_fns
+                        .contains(&(self.ctx.path.clone(), f.clone())))
                     && self
                         .sigs
                         .get(f)
@@ -822,6 +826,23 @@ impl<'s> Lowerer<'s> {
                         );
                         continue;
                     }
+                    // J105-G1F: one that reads its own parameter or a later one before it is bound is
+                    // JS's ReferenceError; a function that is the default reads them when called.
+                    if !matches!(
+                        strip(init),
+                        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+                    ) {
+                        let mut later = Vec::new();
+                        for q in &params.items[i..] {
+                            binding_names(&q.pattern, &mut later);
+                        }
+                        let text = self.text(init.span());
+                        if later.iter().any(|n| reads_ident(text, n)) {
+                            let construct = "parameter default that reads a later binding";
+                            self.refuse(init.span(), construct);
+                            continue;
+                        }
+                    }
                     let name = self.local_py(id.name.as_str());
                     let (value, defs) = self.default_value(init, indent + 1);
                     out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
@@ -959,6 +980,26 @@ impl<'s> Lowerer<'s> {
         None
     }
 
+    /// J105-G1F: the source of everything a parameter list evaluates: its defaults, those inside its
+    /// patterns, and their computed keys.
+    fn default_texts(&self, params: &FormalParameters<'_>) -> String {
+        let mut spans = Vec::new();
+        for p in &params.items {
+            spans.extend(p.initializer.as_ref().map(|init| init.span()));
+            pattern_reads(&p.pattern, &mut spans);
+        }
+        if let Some(rest) = &params.rest {
+            pattern_reads(&rest.rest.argument, &mut spans);
+        }
+        let texts: Vec<&str> = spans.into_iter().map(|span| self.text(span)).collect();
+        texts.join(";\n")
+    }
+
+    /// J105-G1F: a parameter default of the function being collected reads `name`.
+    pub(super) fn default_reads(&self, name: &str) -> bool {
+        !self.collect_defaults.is_empty() && reads_ident(&self.collect_defaults, name)
+    }
+
     /// ADLC B3 (#27), R2.13: the locals of a parameter list: the named parameters and every name a
     /// pattern parameter binds.
     pub(super) fn param_locals(
@@ -980,6 +1021,7 @@ impl<'s> Lowerer<'s> {
                 self.declare_pattern(&p.pattern, false, &mut stack, &mut locals);
             }
         }
+        self.collect_defaults = self.default_texts(params);
         locals
     }
 
@@ -2160,6 +2202,36 @@ pub(super) fn js_path(path: &str) -> bool {
     path.ends_with(".js") || path.ends_with(".mjs") || path.ends_with(".cjs")
 }
 
+/// The spans of the defaults and computed keys inside a parameter's pattern.
+fn pattern_reads(pattern: &BindingPattern<'_>, out: &mut Vec<Span>) {
+    match pattern {
+        BindingPattern::BindingIdentifier(_) => {}
+        BindingPattern::AssignmentPattern(a) => {
+            out.push(a.right.span());
+            pattern_reads(&a.left, out);
+        }
+        BindingPattern::ArrayPattern(a) => {
+            for element in a.elements.iter().flatten() {
+                pattern_reads(element, out);
+            }
+            if let Some(rest) = &a.rest {
+                pattern_reads(&rest.argument, out);
+            }
+        }
+        BindingPattern::ObjectPattern(o) => {
+            for property in &o.properties {
+                if property.computed {
+                    out.push(property.key.span());
+                }
+                pattern_reads(&property.value, out);
+            }
+            if let Some(rest) = &o.rest {
+                pattern_reads(&rest.argument, out);
+            }
+        }
+    }
+}
+
 /// How many leading parameters a `def` of `params` cannot be called without (`param_defaulted`).
 pub(super) fn required_params(params: &FormalParameters<'_>, js: bool) -> usize {
     let mut after_default = false;
@@ -2328,15 +2400,18 @@ pub(super) fn hoist_closure_methods(lines: Vec<String>) -> Vec<String> {
         let mut keyword = false;
         let forward: Vec<String> = split_params(params)
             .into_iter()
-            .filter(|p| *p != "*_")
-            .map(|p| {
+            .filter_map(|p| {
                 let name = p.split('=').next().unwrap_or("").trim().to_string();
                 let by_name = keyword && !name.starts_with('*');
                 keyword |= name.starts_with('*');
-                if by_name {
-                    format!("{name}={name}")
+                // J105-G1CXe: a bare `*` (a TypeScript static method without parameters that reads
+                // `this`) only marks the next ones, and `*_` is no argument.
+                if name == "*" || name == "*_" {
+                    None
+                } else if by_name {
+                    Some(format!("{name}={name}"))
                 } else {
-                    name
+                    Some(name)
                 }
             })
             .collect();

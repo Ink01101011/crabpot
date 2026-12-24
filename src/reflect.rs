@@ -112,6 +112,10 @@ pub struct Binds {
     /// ... and its computed-key writes `o[k] = v` whose key is not proven a string or a number
     /// (it may be a symbol): rule P.2 / P.3 sites only in a unit that makes symbols.
     pub keyed: Vec<Site>,
+    /// J105-G1F: the same for `o[k]++` and a destructuring target `[o[k]] = [v]`: a site only where
+    /// the receiver is followed (P.2). Elsewhere (semver's `this.prerelease[i]++`) a symbol key stays
+    /// rule R's loud stop, and the unit's literals stay as they are.
+    pub updates: Vec<Site>,
 }
 
 impl Binds {
@@ -216,6 +220,12 @@ pub fn plan<'a>(
                 }
                 None => keyed.push(site),
             }
+        }
+        for site in binds.updates.iter().filter(|_| symbols) {
+            let literals = flow.and_then(|f| f.symbol_write(site.span));
+            let followed = literals.into_iter().flatten();
+            out.literals
+                .extend(followed.map(|at| (path.to_string(), *at)));
         }
         for site in sites.iter().chain(keyed) {
             match &site.recv {

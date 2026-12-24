@@ -404,6 +404,7 @@ impl<'s> Lowerer<'s> {
         if m.optional {
             return None;
         }
+        self.note_keyed_write(m, u.span, false);
         let delta = if u.operator == UpdateOperator::Increment {
             "1"
         } else {

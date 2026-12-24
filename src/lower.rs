@@ -65,8 +65,8 @@ use builtins::*;
 use calls::*;
 use classes::*;
 pub use classes::{
-    TopMethod, class_keys, class_py_name, constructors, generator_methods, is_builtin_method,
-    top_methods,
+    TopMethod, class_keys, class_py_name, constructors, generator_methods, imported_values,
+    is_builtin_method, top_methods,
 };
 use control::*;
 use facts::*;
@@ -539,6 +539,12 @@ pub struct ModuleCtx {
     /// missing (a class read as a value and constructed by code no type checker held to it): each
     /// parameter reads `undefined` then, as a function read as a value does (`Assume::fn_values`).
     pub short_ctors: HashSet<String>,
+    /// J105-G1CXe: the functions, as (module path, name), another module of the unit hands on as a value a
+    /// caller may call with fewer arguments than they declare.
+    pub value_fns: HashSet<(String, String)>,
+    /// J105-G1CXe: per module path, the span starts of the calls of a name whose value may be a class,
+    /// which JS does not call without `new`.
+    pub class_calls: HashMap<String, HashSet<u32>>,
     /// J105-RF1 (object model 2.3): the unit's rule-P plan, from the last lowering pass.
     pub reflect: std::sync::Arc<crate::reflect::Plan>,
     /// J105-AS1 (async-model.md 1.2): package mode, a compile with no host file: promises are
@@ -1352,6 +1358,9 @@ pub struct Lowerer<'s> {
     /// enclosing functions bind where it is made, and its source range: a declaration of such a
     /// name the function also reads outside the declaration's reach is a shadowing one.
     collect_outer: HashSet<String>,
+    /// J105-G1F: the text of the parameter defaults of the function being collected (`default_texts`).
+    /// JS reads their names outside the body, so a binding the body makes of one is another.
+    collect_defaults: String,
     collect_fn: Option<Span>,
     /// J105-SCX (SCR M3): the shadowing locals that start as the TDZ mark (`ShadowSite::cell`),
     /// and, while a read is lowered, whether it is a closure's read of one before its

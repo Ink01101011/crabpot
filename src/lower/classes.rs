@@ -995,18 +995,30 @@ impl<'s> Lowerer<'s> {
                 std::mem::replace(&mut self.python_args_ctor, python_args.is_some());
             // J103-U4: where a forwarding constructor binds the parameters its body reads.
             let bind_at = out.len();
+            // J105-G1F: the body is lowered in parts, and what it binds in place of an enclosing name
+            // is in force over each of them, but not over the fields between.
+            let first = constructor
+                .and_then(|ctor| ctor.value.body.as_ref()?.statements.first())
+                .map(|s| s.span().start);
+            let renamed = first.and_then(|at| self.block_renames.remove(&at));
             if let Some(ctor) = constructor {
                 self.bind_params(&ctor.value.params, &[]);
                 if !forwards {
                     self.rest_param_line(&ctor.value.params, 2, out);
                     self.param_defaults(&ctor.value.params, &params, 2, out);
                     self.hoist_params(&ctor.value.params, 2, out);
+                }
+                let undo = renamed.clone().map(|r| self.open_block(r, 2, out));
+                if !forwards {
                     self.block(prologue, 2, out);
                     self.super_base = Some(base.to_string());
                     let super_at = out.len();
                     self.block(opening, 2, out);
                     super_lines = Some((super_at, out.len()));
                     self.super_base = None;
+                }
+                if let Some(undo) = undo {
+                    self.exit_renames(undo);
                 }
             }
             // J105-SY1 (row 4): the private methods' brand, before the fields, as JS adds it.
@@ -1071,7 +1083,14 @@ impl<'s> Lowerer<'s> {
                     out.push(format!("        self.{key} = {value}"));
                 }
             }
+            let undo = renamed.clone().map(|r| self.enter_renames(r));
             self.block(body, 2, out);
+            if let Some(undo) = undo {
+                self.exit_renames(undo);
+            }
+            if let (Some(at), Some(renamed)) = (first, renamed) {
+                self.block_renames.insert(at, renamed);
+            }
             // J105-SY3 (driver note after SY2X): a base constructor that returns an object makes it
             // `this` of every class whose `super()` reaches it (`_JsClsAnswer`, raised by
             // `_js_cls_ctor_return`): this class's fields are then defined on that object, and the
@@ -1702,6 +1721,18 @@ impl<'s> Lowerer<'s> {
             chain.push(base);
         }
         chain
+    }
+
+    /// J105-G1F: `name`, a class of this module, extends a function of the module (or a value that
+    /// is no class the compiler knows): the function's own properties are statics it inherits.
+    pub(super) fn extends_function(&self, name: &str) -> bool {
+        let key = format!("{}#{name}", self.ctx.path);
+        let base = self.ctx.class_infos.get(&key);
+        base.and_then(|info| info.base.as_deref()).is_some_and(|b| {
+            self.globals.contains_key(b)
+                && !self.classes.contains_key(b)
+                && !self.error_classes.contains(b)
+        })
     }
 
     /// J105-SYX (B3): over every chain an instance of class `key` may have (its own and its
@@ -2404,6 +2435,60 @@ impl<'s> Lowerer<'s> {
 /// `.ts` it is compiled from (`src/memory/pyyaml.ts`). None for a bare specifier.
 /// J90-2: the compiled modules of the call `program` imports a value from (a type-only import
 /// binds nothing at run time and is no edge of an import cycle).
+/// J105-G1CXe: each value that is no class `program` imports from a compiled module of the call, by its name
+/// here (`ns.name` for a namespace's): the module that declares it, through any chain of
+/// re-exports, and its name there.
+pub fn imported_values(
+    program: &Program<'_>,
+    path: &str,
+    modules: &HashMap<String, ModuleExports>,
+    packages: &[Package],
+) -> HashMap<String, (String, String)> {
+    let mut out = HashMap::new();
+    for stmt in &program.body {
+        let Statement::ImportDeclaration(i) = stmt else {
+            continue;
+        };
+        let (Some(spec), Some(specifiers)) = (i.source.value.as_str(), &i.specifiers) else {
+            continue;
+        };
+        let known = |m: &str| modules.contains_key(m);
+        let Some(target) = resolve_module(path, spec, packages, &known) else {
+            continue;
+        };
+        let Some(exports) = modules.get(&target) else {
+            continue;
+        };
+        let mut value = |imported: &str, local: String| {
+            if exports.names.get(imported).is_some_and(|(_, class)| !class) {
+                let (at, name) = origin_of(modules, &target, imported);
+                let declared = modules
+                    .get(&at)
+                    .map_or(name.as_str(), |m| m.declared(&name));
+                let declared = declared.to_string();
+                out.insert(local, (at, declared));
+            }
+        };
+        for specifier in specifiers {
+            let local = specifier.local().name.as_str();
+            match specifier {
+                ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                    value(s.imported.name().as_str(), local.to_string());
+                }
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => {
+                    value("default", local.to_string());
+                }
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(_) => {
+                    for name in exports.names.keys() {
+                        value(name, format!("{local}.{name}"));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// J103-U5: each name `program` binds to a class, by key (`<module>#<Class>`): its own top-level
 /// classes, and the names it imports (value or type) that a compiled module of the call exports
 /// as a class or that a class adapter row declares.
