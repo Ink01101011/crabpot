@@ -2497,7 +2497,7 @@ def _js_sorted_keys(value, compare):
     return _js_m_sort(_js_object_keys(value), compare)
 
 
-def _js_m_sort(receiver, compare=_JS_UNDEFINED):
+def _js_m_sort(receiver, compare=_JS_UNDEFINED, *, _short=7):
     """`.sort`: stable, in place, returns the array; `undefined` last; NaN from `compare` is 0."""
     if type(receiver) is not list and isinstance(receiver, _JsViewBase) and receiver._js_params:
         # J105-NG2: a URLSearchParams (`_url`) sorts its pairs by name and answers `undefined`;
@@ -2531,7 +2531,7 @@ def _js_m_sort(receiver, compare=_JS_UNDEFINED):
                 return 0
             return result
 
-        _js_v8_timsort(present, order)
+        _js_v8_timsort(present, order, _short)
     # J105-G1RT3: what the comparator pushed stays after them.
     items[: len(present) + missing] = present + [_JS_UNDEFINED] * missing
     return receiver
@@ -9289,15 +9289,15 @@ def _js_doubles(items, start, stop):
 _JS_V8_MIN_GALLOP: _Final = 7
 
 
-def _js_v8_timsort(items, cmp):
+def _js_v8_timsort(items, cmp, short):
     n = len(items)
     if n < 2:
         return items
     # work array, sorted in place
     a = items
     # Node v26.13.0 (V8) sorts seven or fewer elements by binary insertion alone, without
-    # looking for a run first (measured: the comparator calls it makes).
-    if n <= 7:
+    # looking for a run first (measured: the comparator calls it makes); `toSorted` does not (`short` 0).
+    if n <= short:
         _js_v8_binary_insertion(a, cmp, 0, 1, n)
         return items
     st = {"min_gallop": _JS_V8_MIN_GALLOP}

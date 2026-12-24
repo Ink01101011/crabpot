@@ -108,6 +108,7 @@ fn a_reviver_that_can_see_the_context_argument_stops_loudly() {
 fn the_newer_array_set_and_grouping_methods_answer_as_node() {
     agree(&[
         fixture!("arrays"),
+        fixture!("to_sorted_calls"),
         fixture!("collections"),
         fixture!("shadow_more"),
     ]);

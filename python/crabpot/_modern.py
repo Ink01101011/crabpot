@@ -74,7 +74,7 @@ def _js_md_of(name):
 @_js_md_of("toSorted")
 def _js_m_toSorted(items, compare=_JS_UNDEFINED):
     """`xs.toSorted(compare?)`: `.sort` of a copy."""
-    return _js_m_sort(list(items), compare)
+    return _js_m_sort(list(items), compare, _short=0)
 
 
 @_js_md_of("toReversed")
