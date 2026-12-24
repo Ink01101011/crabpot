@@ -74,19 +74,6 @@ fn an_update_on_the_right_of_and_stays_inline() {
     assert!(!c.contains("lambda"), "{c}");
 }
 
-/// Inside a callback (a lambda) a name's update on the right of `&&` stays refused: a walrus there
-/// would bind the lambda's scope.
-#[test]
-fn a_name_updated_on_the_right_inside_a_callback_stays_refused() {
-    b3_support::refused(
-        &[(
-            "src/app.ts",
-            "export function f(xs: number[]): number {\n  let n = 0;\n  xs.filter((x) => x > 0 && n++ >= 0);\n  return n;\n}\n",
-        )],
-        "update expression (++/--) used as a value",
-    );
-}
-
 // ------------------------------------------------- row 2: a member assignment used as a value
 
 node_probe!(this_member_assigned_as_a_value, "m01_this_member_as_value");
@@ -227,19 +214,6 @@ fn object_pattern_statement_lowers_step_by_step() {
     has_line(&c, "    r = _js_get(_js_t1, \"r\")");
     has_line(&c, "    if r is _JS_UNDEFINED:");
     has_line(&c, "        r = False");
-}
-
-/// A form that cannot bind where it stands stays refused (J105-EXX: the nested and the computed,
-/// defaulted object patterns compile now, `nested_pattern_texts_are_v8s`).
-#[test]
-fn unmodelled_destructuring_forms_stay_refused() {
-    b3_support::refused(
-        &[(
-            "src/app.ts",
-            "export function f(xs: any[]): any {\n  let a: any;\n  xs.forEach((x) => ({ a } = x));\n  return a;\n}\n",
-        )],
-        "assignment inside an expression",
-    );
 }
 
 // ------------------------------- J105-EXX (EXR M2, m1): V8's text for a nested pattern's TypeError
