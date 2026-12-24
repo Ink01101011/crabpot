@@ -11,7 +11,6 @@ from .runtime import (  # noqa: F401
     _js_method_of,
     _js_method_value,
     _js_str,
-    _js_types,
     _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
@@ -39,6 +38,7 @@ from .runtime import (  # noqa: F401
     _js_getter_only,
     _js_helper,
     _js_in,
+    _js_is_primitive,
     _js_own_keys,
     _js_py_args_late,
     _js_shadowable,
@@ -62,10 +62,9 @@ __all__ = [
     "_js_cls_fields",
     "_JsClsErrorAccessor",
     "_js_cls_error_cause",
-    "_js_cls_method_value",
-    "_js_cls_method_codes",
-    "_js_cls_reads_this",
-    "_js_cls_other_this",
+    "_js_cls_method",
+    "_js_cls_names",
+    "_js_cls_apply",
     "_js_cls_this_error",
     "_js_cls_error_accessor",
     "_js_cls_keys",
@@ -270,7 +269,7 @@ def _js_cls_called_on(value, this):
 def _js_cls_fields(cls):
     """J105-G6E: the names of `cls`'s own `_js_own` that are fields: a method or an accessor is in the class's dict
     under its name (a static method may share a field's)."""
-    own = {} if cls is _JsAggregateError else cls.__dict__
+    own = cls.__dict__
     return {k for k in own.get("_js_own", ()) if k not in own or type(own[k]) is _js_b_staticmethod}
 
 
@@ -316,60 +315,50 @@ def _js_cls_error_cause(error, options):
     """J105-OC5: InstallErrorCause: when `options` is an object with a `cause` property (an inherited one too), its
     value is an own, non-enumerable `cause` of `error`; one a subclass declares as a field is defined again by the
     field, enumerable."""
-    if options is None or _js_typeof(options) not in ("object", "function") or not _js_in("cause", options):
+    if _js_is_primitive(options) or type(options) is _JsSymbol or not _js_in("cause", options):
         return
     value = _js_get(options, "cause")
     if not any("cause" in _js_cls_fields(cls) for cls in type(error).__mro__):
         # The side record first: it lists the error's keys as they are.
         side = _js_helper("_js_ob_side")(error)
-        side.order.append("cause")
-        prop = _js_helper("_JsObProp")
-        side.props["cause"] = prop(False, _JS_UNDEFINED, None, None, True, False, True)
-        if isinstance(error, _JsAggregateError):
-            side.order.append("errors")
-            side.props["errors"] = prop(False, _JS_UNDEFINED, None, None, True, False, True)
+        for key in ("cause", "errors") if isinstance(error, _JsAggregateError) else ("cause",):
+            side.order.append(key)
+            side.props[key] = _js_helper("_JsObProp")(False, _JS_UNDEFINED, None, None, True, False, True)
     error.__dict__["cause"] = value
 
 
-def _js_cls_method_value(obj, key):
+def _js_cls_method(obj, key):
     """J105-OC5: `obj.key`, a method of `obj`'s class the compiler could not name (`const { send } = m`), as the one
-    `_JsMethodValue` of the class and name. A kept async method (an `async def`, or the `def` that runs it to its end) stays a loud stop."""
-    for cls in type(obj).__mro__:
-        fn = cls.__dict__.get(key)
-        if fn is not None:
-            break
-    if type(fn) is not _js_types.FunctionType or any(
-        code.co_flags & 128 or "_js_run_sync" in code.co_names for code in _js_cls_method_codes(fn)
-    ):
+    `_JsMethodValue` of the class and name. A kept async method (an `async def`, or the `def` that runs it to its end)
+    stays a loud stop."""
+    cls = next(c for c in type(obj).__mro__ if key in c.__dict__)
+    fn = cls.__dict__[key]
+    code = getattr(fn, "__code__", None)
+    if not code or code.co_flags & 128 or "_js_run_sync" in _js_cls_names(cls, fn):
         raise _js_method_value(key)
     return _js_method_of(obj, key, None, None)
 
 
-def _js_cls_method_codes(fn):
-    """The code of a method, and of the module function its one line forwards to (`_js_method_C_m`)."""
-    names = [n for n in fn.__code__.co_names if n[:11] == "_js_method_" and n.endswith("_" + fn.__name__)]
-    return [fn.__code__, *(fn.__globals__[name].__code__ for name in names)]
+def _js_cls_names(cls, fn):
+    """The names the code of a method uses: its own, that of the functions in it, of its async body (`_js_ab_m`) and of
+    the module function its one line forwards to (`_js_method_C_m`)."""
+    codes = [fn.__code__]
+    for code in codes:
+        for n in code.co_names:
+            f = cls.__dict__.get(n) if n[:7] == "_js_ab_" else n[:11] == "_js_method_" and fn.__globals__.get(n)
+            if f and f.__code__ not in codes:
+                codes.append(f.__code__)
+        codes += [c for c in code.co_consts if type(c) is type(code)]
+    return {n for code in codes for n in code.co_names}
 
 
-def _js_cls_reads_this(cls, code, seen):
-    """Whether a method's `code`, or code it holds or hands `self` to, uses its `this` in a way that says something
-    else for `undefined` than JS: `type(self)` (`this.constructor`), `super`, a private name."""
-    seen.add(code)
-    for name in code.co_names:
-        if name in ("type", "super", "_js_private_in") or name[:6] == "_js_p_":
-            return True
-        body = cls.__dict__.get(name) if name[:7] == "_js_ab_" else None
-        if body is not None and body.__code__ not in seen and _js_cls_reads_this(cls, body.__code__, seen):
-            return True
-    return any(type(c) is _js_types.CodeType and _js_cls_reads_this(cls, c, seen) for c in code.co_consts)
-
-
-def _js_cls_other_this(value, this, args):
+def _js_cls_apply(value, this, args):
     """The method value `value` called with a `this` that is no instance of its class. A nullish one runs the method:
-    its first `this.x` raises, as in JS (`_js_cls_this_error`); any other is a loud stop."""
-    fn = value._js_fn
+    its first `this.x` raises, as in JS (`_js_cls_this_error`); any other is a loud stop, and so is a method that says
+    something else for `undefined` than JS: `type(self)` (`this.constructor`), `super`, a private name."""
     if this is None or this is _JS_UNDEFINED:
-        if not any(_js_cls_reads_this(value._js_owner, code, set()) for code in _js_cls_method_codes(fn)):
+        fn = value._js_fn
+        if not any(n in ("type", "super", "_js_private_in") or n[:6] == "_js_p_" for n in _js_cls_names(value._js_owner, fn)):
             try:
                 return _js_call_loose(fn, [this, *args])
             except AttributeError as error:
@@ -382,19 +371,19 @@ def _js_cls_other_this(value, this, args):
 
 def _js_cls_this_error(error):
     """V8's TypeError for the Python `AttributeError` of `self.x`, `self` a nullish `this`; None for any other one."""
-    tb = error.__traceback__
-    while tb is not None and tb.tb_next is not None:
-        tb = tb.tb_next
-    found = str(error).partition(" has no attribute '")[2].partition("'")[0]
-    this = tb.tb_frame.f_locals.get("self", tb) if tb is not None else tb
-    if this is not None and this is not _JS_UNDEFINED or tb is None or not found or found[:3] == "_js":
-        return None
     import opcode
 
-    code = tb.tb_frame.f_code
-    if opcode.opname[code.co_code[tb.tb_lasti]] == "STORE_ATTR":
-        return _JsTypeError(f"Cannot set properties of {_js_str(this)} (setting '{found}')")
-    return _JsTypeError(f"Cannot read properties of {_js_str(this)} (reading '{found}')")
+    tb = error.__traceback__
+    while tb.tb_next:
+        tb = tb.tb_next
+    # Python 3.11 and 3.12 set no `error.name` for a store.
+    name = str(error).partition(" has no attribute '")[2].partition("'")[0]
+    this = tb.tb_frame.f_locals.get("self", tb)
+    if this is not None and this is not _JS_UNDEFINED or not name or name[:3] == "_js":
+        return None
+    put = opcode.opname[tb.tb_frame.f_code.co_code[tb.tb_lasti]] == "STORE_ATTR"
+    how = "set" if put else "read"
+    return _JsTypeError(f"Cannot {how} properties of {_js_str(this)} ({how}{'t' * put}ing '{name}')")
 
 
 def _js_cls_error_accessor(cls, key):

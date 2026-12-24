@@ -4728,7 +4728,7 @@ def _js_object_get(obj, key):
             raise _js_held_read(obj, key)
         return own[key]
     if key in _js_class_names(type(obj), "_js_own_methods"):
-        return _js_helper("_js_cls_method_value")(obj, key)
+        return _js_helper("_js_cls_method")(obj, key)
     if key in _js_class_names(type(obj), "_js_own"):
         return getattr(obj, key)
     if key in _JS_OBJECT_PROTO_NAMES:
@@ -5157,7 +5157,7 @@ def _js_method_of(receiver, name, first, length):
 class _JsMethodValue:
     """J105-FM3 (FM1 spec 3.6): a compiled class's method as a value. With an instance as `this`
     it runs; with nullish `this` and a first step reading `this`, V8's read error; with any other
-    `this`, `_js_cls_other_this`."""
+    `this`, `_js_cls_apply`."""
 
     __slots__ = ("_js_owner", "_js_name", "_js_fn", "_js_first", "_js_length", "_js_static")
 
@@ -5184,7 +5184,7 @@ class _JsMethodValue:
             raise _JsTypeError(
                 f"Cannot read properties of {_js_str(this)} (reading '{self._js_first}')"
             )
-        return _js_helper("_js_cls_other_this")(self, this, args)
+        return _js_helper("_js_cls_apply")(self, this, args)
 
     def _js_face(self, key):
         if key == "name":
@@ -5960,7 +5960,6 @@ class _JsAggregateError(_JsError):
     `errors`, an array of what `errors` iterates; what does not iterate is V8's TypeError."""
 
     _js_name = "AggregateError"
-    _js_own = frozenset({"message", "name", "toString", "errors"})
     name = "AggregateError"
 
     def __init__(self, errors=_JS_UNDEFINED, message=_JS_UNDEFINED, *rest):
@@ -5998,11 +5997,6 @@ _JS_V_EVALERROR: _Final = _JsEvalError
 _JS_V_REFERENCEERROR: _Final = _JsReferenceError
 _JS_V_URIERROR: _Final = _JsUriError
 _JS_V_AGGREGATEERROR: _Final = _JsAggregateError
-
-
-def _js_make_aggregate_error(*args):
-    """`AggregateError(errors, message, options)`, and with `new` (one object)."""
-    return _JsAggregateError(*args)
 
 
 def _js_code_generation_disallowed(*_args):
@@ -6053,11 +6047,6 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
 def _js_global_own(obj, key):
     """J105-EV2: no `__name` is a property of Node's global object: a program's own."""
     return obj is _JS_GLOBAL_THIS and str(key)[:2] == "__" and key not in _JS_OBJECT_PROTO_NAMES
-
-
-def _js_make_reference_error(*args):
-    """`ReferenceError(message)` and `new ReferenceError(message)`, as `_js_make_error`."""
-    return _JsReferenceError(*args)
 
 
 def _js_tdz(name):
@@ -6294,8 +6283,6 @@ def _js_own_property_names(value):
                 # J105-FMX (m1): so is an AggregateError's `errors`.
                 hidden.add("errors")
             for cls in type(value).__mro__:
-                if cls is _JsError or cls is _JsAggregateError:
-                    break
                 hidden -= _js_helper("_js_cls_fields")(cls)
             own = _js_class_names(type(value), "_js_own")
             return [key for key in value.__dict__ if (key[:1] != "_" or key in own) and key not in hidden]
@@ -7659,11 +7646,9 @@ def _js_catch(error):
         names = tb.tb_frame.f_globals.get("_JS_TDZ_NAMES") if tb is not None else None
         if names and error.name in names:
             return _JsReferenceError(f"Cannot access '{names[error.name]}' before initialization")
-    if type(error) is AttributeError:
-        # J105-OC5: `this.x` in a method called without a `this`.
-        found = _js_helper("_js_cls_this_error")(error)
-        if found is not None:
-            return found
+    # J105-OC5: `this.x` in a method called without a `this`.
+    if type(error) is AttributeError and (found := _js_helper("_js_cls_this_error")(error)):
+        return found
     if type(error) is _JsThrownValue:
         if error.value is None:
             # The output reads `None` as "nothing was caught".
@@ -10161,12 +10146,6 @@ _JS_SUBMODULES: _Final = {
         "_js_delete_",
         "_js_esm_",
         "_js_function_return_",
-        "_js_make_error",
-        "_js_make_eval_",
-        "_js_make_range_",
-        "_js_make_syntax_",
-        "_js_make_type_",
-        "_js_make_uri_",
         "_js_private_accessor",
         "_js_private_get",
         "_js_private_in",

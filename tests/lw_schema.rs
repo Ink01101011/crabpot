@@ -435,9 +435,9 @@ fn c_the_site_calls_the_class() {
     for line in [
         "a: _JsAny = _JsBigInt(5)",
         "b: _JsAny = _js_weak_set_new([])",
-        "c: _JsAny = _js_make_syntax_error(\"x\")",
+        "c: _JsAny = _JsSyntaxError(\"x\")",
         "d: _JsAny = _JsBigInt(a.value + 2)",
-        "e: _JsAny = _js_make_error(\"m\")",
+        "e: _JsAny = _JsError(\"m\")",
     ] {
         assert!(core.contains(line), "{line}\n{core}");
     }
