@@ -254,6 +254,8 @@ fn strip_as_node() {
 /// J105-LMF5 moved 4 (`x01_real`, `t14e_rest_params_edges`, `t14f_rest_params_closures`, `t26_inline_bounded`): a
 /// receiver nothing proves defined is tested before an argument that acts; regenerated with `generate_code_hashes`.
 /// Merge of J105-LM8b and J105-LMF5b (driver): regenerated with `generate_code_hashes`.
+/// J105-LM8c moved `b3/x6_live_for_of.ts`: `values()` and `keys()` of two Sets that are filled by `.add` are walked bare
+/// again; regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
