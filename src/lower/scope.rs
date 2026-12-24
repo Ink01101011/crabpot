@@ -1599,6 +1599,15 @@ impl<'s> Lowerer<'s> {
                     frame.reads.insert(name.to_string());
                 }
             }
+            if self.kept_lambda.is_some_and(|(depth, _)| at < depth)
+                && self.loops.iter().any(|l| {
+                    l.decls
+                        .get(name)
+                        .is_some_and(|d| LoopDecl::resolve(d, span.start).is_some())
+                })
+            {
+                self.kept_lambda = self.kept_lambda.map(|(depth, _)| (depth, true));
+            }
             // J105-SC1: a shadowing binding read in its TDZ. J105-LMX1: any other.
             if self.shadow_tdz(name, at, span)
                 || self.dead_local(name, at, span.start)

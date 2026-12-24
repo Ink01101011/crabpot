@@ -1,7 +1,9 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
-use super::object_methods::{SlotCall, dispatch_with_text, function_literal, is_data_literal};
-use super::static_methods::StaticCallee;
+use super::object_methods::{
+    SlotCall, dispatch_with_text, function_literal, is_data_literal, may_be_object,
+};
+use super::static_methods::{StaticCallee, apart_def};
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
 
@@ -1102,10 +1104,21 @@ impl<'s> Lowerer<'s> {
                             args.join(", ")
                         ));
                     }
-                    let mut all = vec![
-                        format!("_js_cls_super_static({class}, {})", py_str(method)),
-                        py_str(&format!("(intermediate value).{method}")),
-                    ];
+                    let mut read = format!("_js_cls_super_static({class}, {})", py_str(method));
+                    // A function-local class: whether its base keeps the method apart is asked where it runs.
+                    if self
+                        .cur_class
+                        .as_ref()
+                        .is_some_and(|key| !self.ctx.class_infos.contains_key(key))
+                        && self.apart_static_name(method)
+                    {
+                        let def = apart_def(method);
+                        read = format!(
+                            "(super({class}, {class}).{def} if hasattr(super({class}, {class}), {}) else {read})",
+                            py_str(&def)
+                        );
+                    }
+                    let mut all = vec![read, py_str(&format!("(intermediate value).{method}"))];
                     all.extend(args);
                     return Py::atom(format!("_js_call_value({})", all.join(", ")));
                 }
@@ -1847,12 +1860,13 @@ impl<'s> Lowerer<'s> {
                             if !matches!(a.body, ArrowFunctionBody::FunctionBody(_))
                     ))
                 .then(|| element_param(&receiver));
-                self.slot_sync = !class_method;
                 let object_slot = callback.is_some() && self.object_slot(method);
                 self.slot_class = class_method || object_slot;
                 self.slot_kept = callback.is_some()
                     && self.own_may_keep(method, class_method)
-                    && !rows::never_instance(&receiver.fact());
+                    && may_be_object(&receiver.fact());
+                // What the program's own method is given may outlive the iteration that made it.
+                self.slot_sync = !class_method && !self.slot_kept;
                 self.callback_sort = matches!(method, "sort" | "toSorted");
                 let mut this_code = None;
                 if let Some(t) = this_arg {
@@ -2063,9 +2077,7 @@ impl<'s> Lowerer<'s> {
                 }
                 if let Some(raw) = slot_raw.filter(|_| {
                     class_method
-                        || object_slot
-                            && written.is_none()
-                            && !rows::never_instance(&receiver.fact())
+                        || object_slot && written.is_none() && may_be_object(&receiver.fact())
                 }) {
                     match self.slot_value_call(&receiver.code, method, row.helper(), &raw, &args) {
                         SlotCall::Whole(code) => {
@@ -2155,6 +2167,14 @@ impl<'s> Lowerer<'s> {
                 all.extend(args);
                 all.extend(text);
                 let code = format!("{}({})", row.helper(), all.join(", "));
+                if own_test.is_some() {
+                    let asked = Py::atom(own_slot(code));
+                    return if optimistic {
+                        asked.with_fact(None)
+                    } else {
+                        asked
+                    };
+                }
                 let result = if matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
                     // An iterator that is not walked at once (`keys`, `matchAll`).
                     Py::atom(code)

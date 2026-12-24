@@ -386,6 +386,7 @@ impl<'s> Lowerer<'s> {
             slot_raw: None,
             local_apart: None,
             wants_def: false,
+            kept_lambda: None,
             field_tokens: Vec::new(),
             name_facts: HashMap::new(),
             fact_seq: 0,

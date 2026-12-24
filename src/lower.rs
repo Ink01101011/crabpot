@@ -1410,6 +1410,9 @@ pub struct Lowerer<'s> {
     local_apart: Option<(String, BTreeSet<String>)>,
     /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).
     wants_def: bool,
+    /// J105-OC3: the scopes around the callback's lambda being lowered that the program's own method may keep, and
+    /// whether it reads a binding each iteration of a loop has its own of: the lambda would read the last one's.
+    kept_lambda: Option<(usize, bool)>,
     /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and
     /// whether a function of the initializer binds it there (`field_names.rs`).
     field_tokens: Vec<field_names::Token>,

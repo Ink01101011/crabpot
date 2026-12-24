@@ -202,6 +202,18 @@ fn bound_callback(callback: &str) -> String {
     }
 }
 
+/// Nothing proves the receiver a primitive, an array, a Map or a match.
+pub(super) fn may_be_object(fact: &super::Fact) -> bool {
+    fact.top
+        || !(fact.str_
+            || fact.num
+            || fact.bool_
+            || fact.list
+            || fact.map
+            || fact.match_
+            || fact.bigint)
+}
+
 impl Lowerer<'_> {
     /// J105-OC3: `receiver.method(callback, thisArg)` where a class declares `method`: its instance and a plain object
     /// are given the two arguments (`written`), the builtin the callback bound to the second.
@@ -269,10 +281,14 @@ impl Lowerer<'_> {
     /// J105-OC3: an object or a class of the compile has its own `method`, which may keep a callback and call it with
     /// any arguments, none too: an arrow handed to it takes `undefined` for each it is not given.
     pub(super) fn own_may_keep(&mut self, method: &str, class_method: bool) -> bool {
-        let owners = self.ctx.owners_of(method, false);
-        self.object_asks
-            .insert((method.to_string(), false), owners.len());
-        class_method || !owners.is_empty()
+        for plain in [false, true] {
+            let owners = self.ctx.owners_of(method, plain);
+            self.object_asks
+                .insert((method.to_string(), plain), owners.len());
+        }
+        class_method
+            || !self.ctx.owners_of(method, false).is_empty()
+            || self.ctx.names_object_method(method)
     }
 
     /// J105-OC3: a class declared in a function of any module has a method `method`: its instance may be the receiver.
@@ -303,16 +319,7 @@ impl Lowerer<'_> {
         let function = matches!(strip(callee), Expression::StaticMemberExpression(m)
             if matches!(strip(&m.object), Expression::Identifier(id)
                 if !self.is_scoped(id.name.as_str()) && self.sigs.contains_key(id.name.as_str())));
-        if function
-            || !fact.top
-                && (fact.str_
-                    || fact.num
-                    || fact.bool_
-                    || fact.list
-                    || fact.map
-                    || fact.match_
-                    || fact.bigint)
-        {
+        if function || !may_be_object(&fact) {
             return None;
         }
         // An accessor is never the helper's to run; a plain object's own method is where it says so.

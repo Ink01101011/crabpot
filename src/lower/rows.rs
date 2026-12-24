@@ -20,7 +20,7 @@ use std::collections::HashSet;
 use oxc_ast::ast::*;
 use oxc_span::Span;
 
-use super::object_methods::{SlotCall, dispatch_with_text};
+use super::object_methods::{SlotCall, dispatch_with_text, may_be_object};
 use super::{
     ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, callee_text, js_num, len_idx, py_str,
     ret_of, returned, row_ret, strip,
@@ -762,7 +762,7 @@ impl Lowerer<'_> {
                 let mut own_test = None;
                 if let (Phrase::Method(m, _), Some(r), Some(raw)) =
                     (call.phrase, &mut receiver, slot_raw)
-                    && (dispatch || !never_instance(&r.fact()))
+                    && (dispatch || may_be_object(&r.fact()))
                     && row.bind.is_empty()
                 {
                     match self.slot_value_call(&r.code, m, py, &raw, &codes) {

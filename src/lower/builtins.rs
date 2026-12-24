@@ -198,8 +198,21 @@ impl<'s> Lowerer<'s> {
         // lambda's own scope). The lambda is tried first, so an arrow it can hold is written as before; the arrow
         // is lowered again as a `def` where the lambda stopped at one of those (`wants_def`).
         // So is one that holds a function only a `def` can be, which would stand outside the lambda.
-        if a.r#async || a.body.as_expression().is_none() || !self.def_may_stand() {
+        // J105-OC3: and one the program's own method may keep that reads a binding of a loop (`kept_lambda`).
+        if a.r#async || a.body.as_expression().is_none() {
             return self.callback_lambda(a);
+        }
+        let kept = self.slot_kept && !self.loops.is_empty();
+        let outer_kept = kept.then(|| self.kept_lambda.replace((self.scopes.len(), false)));
+        if !self.def_may_stand() {
+            let value = self.callback_lambda(a);
+            if let Some(outer) = outer_kept
+                && std::mem::replace(&mut self.kept_lambda, outer).is_some_and(|(_, read)| read)
+            {
+                self.def_stands();
+                return self.refuse(a.span, "callback that keeps a binding of a loop here");
+            }
+            return value;
         }
         let marks = (
             self.refusals.len(),
@@ -212,7 +225,10 @@ impl<'s> Lowerer<'s> {
         let outer = std::mem::replace(&mut self.wants_def, false);
         let value = self.callback_lambda(a);
         let wants_def = std::mem::replace(&mut self.wants_def, outer);
-        if !wants_def || self.refusals.len() == marks.0 {
+        let keeps = outer_kept.is_some_and(|outer| {
+            std::mem::replace(&mut self.kept_lambda, outer).is_some_and(|(_, read)| read)
+        });
+        if !keeps && (!wants_def || self.refusals.len() == marks.0) {
             return value;
         }
         self.refusals.truncate(marks.0);
