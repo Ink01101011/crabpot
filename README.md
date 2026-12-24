@@ -6,7 +6,7 @@
 
 ## Status
 
-CrabPot 1.0.0 is a release candidate. It is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and refuses at compile time what that subset does not list (`tests/refusals.rs`). See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md). No package or binary has been published.
+CrabPot 1.0.0 is a release candidate. It is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and refuses at compile time, or stops loudly at run time on, what it cannot do (`tests/refusals.rs`). See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md). No package or binary has been published.
 
 ## Build and try
 

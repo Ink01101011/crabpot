@@ -6,9 +6,9 @@ crabpot and the `crabpot-runtime` package carry one version, read from `Cargo.to
 
 - **The dictionary rows as gated.** A row marked verified has a proof recorded on Node v26.13.0, and `crabpot dict
   verify` runs every proof (`tests/dict_verify.rs`). Rows and failures on the release commit: `<GATE:dict_rows>`.
-- **The refusals as gated.** What crabpot cannot compile it refuses, in a named class with a reason
-  ([refusal classes left](../compiler/subset.md#refusal-classes-left-for-100)). Lines outside a named class on the
-  gate's corpus: `<GATE:g3>`.
+- **The refusals as gated.** A refusal on the gate's corpus is in a named class with a reason
+  ([refusal classes left](../compiler/subset.md#refusal-classes-left-for-100)); refusal lines outside a named class
+  there: `<GATE:g3>`. A few constructs the corpus does not use (`enum`, tagged templates) are refused without a class.
 - **The measured corpus result** on the release commit: frozen packages matching Node `<GATE:g1>`, silent mismatches
   `<GATE:g4>`. It covers that corpus and those inputs, nothing wider.
 - **One runtime per compiler.** In package mode a module stops at import when the installed runtime's version or
