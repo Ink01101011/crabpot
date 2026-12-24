@@ -115,7 +115,20 @@ impl Lowerer<'_> {
         let Some(text) = c.arguments.first().and_then(Argument::as_expression) else {
             return;
         };
-        if let Some(KeyText::Text(text)) = self.key_text(text)
+        let known = self.key_text(text);
+        if !matches!(known, Some(KeyText::Text(_))) {
+            // A text not known here may name any method; of a plain object only the inherited ones answer.
+            for name in [
+                "hasOwnProperty",
+                "isPrototypeOf",
+                "propertyIsEnumerable",
+                "toLocaleString",
+                "toString",
+            ] {
+                self.note_object_name(name);
+            }
+        }
+        if let Some(KeyText::Text(text)) = known
             && let Ok(value) = Json::parse(&text)
         {
             let mut left = vec![value];
