@@ -90,3 +90,9 @@ fn a_set_trap_that_keeps_the_length_stops() {
 fn a_write_to_null_names_an_object_key() {
     agree(&[fixture!("null_writes")]);
 }
+
+/// J105-SZ2: `s.match(p)`, `p` a string: the source of a RegExp, a new match each time.
+#[test]
+fn a_string_pattern_of_match_is_a_regexp_source() {
+    agree(&[fixture!("match_strings")]);
+}

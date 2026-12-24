@@ -52,6 +52,7 @@ unguarded _js_iterable _js_px_iterate _proxy
 unguarded _js_json _js_regexp_bare _regex
 unguarded _js_m_exec _js_regexp_exec _regex
 unguarded _js_m_match _js_regexp_matches _regex
+unguarded _js_m_match _js_regexp_new _regex
 unguarded _js_m_matchAll _js_regexp_each _regex
 unguarded _js_m_matchAll _js_regexp_new _regex
 unguarded _js_m_pop _js_px_array_method _proxy

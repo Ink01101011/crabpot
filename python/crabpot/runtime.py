@@ -9056,12 +9056,12 @@ def _js_m_charCodeAt(receiver, position=_JS_UNDEFINED):
 
 
 def _js_m_match(receiver, pattern):
-    """`s.match(re)` for a `_JsRegExp`: `@@match` (`_js_regexp_matches`)."""
+    """`s.match(re)` for a `_JsRegExp`: `@@match` (`_js_regexp_matches`); a string is the source of one."""
     text = _js_string_receiver("match", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_matches(pattern, text)
     if isinstance(pattern, str) or pattern is _JS_UNDEFINED:
-        raise TypeError("crabpot: .match() of anything but a regex is outside the subset")
+        return _js_helper("_js_regexp_matches")(_js_regexp_new(pattern), text)
     return _js_helper("_js_member_by")("match", text, pattern)
 
 
