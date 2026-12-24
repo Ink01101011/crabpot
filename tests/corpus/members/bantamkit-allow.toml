@@ -64,6 +64,10 @@
 #                                   explained only where the next non-blank line has its indent and is `<x> = ...` reading
 #                                   `_js_get(<name>, "<key>")` or `<name>["<key>"]` (`anchor_leftovers`). Never a changed line.
 #
+#   weak-claim  (no fields)         J105-LM8c: `_js_truthy(x)` for the condition `x`, `_js_get` for `_js_list_at`, `_js_sub(a, b)`
+#                                   for `a - b`, ...: the pairs of weak_claim.py `PAIRS`, undone in the output before the per-line
+#                                   diff, never in the reference. `--selftest` runs the wrong neighbours of weak_claim_cases.py.
+#
 # Import order (J105-MSX2). A class with `import_order = true` is no rule kind: member_bantamkit.py `undo_import_order` checks
 # the file's own lines BEFORE the per-line diff. It applies only when the top-level one-line `from .<m> import ...` and
 # `import ...` lines are the same multiset on both sides (an import whose text changed, or one added or dropped, is not
@@ -141,6 +145,11 @@ files = 2
 name = "receiver-first"
 reason = "J105-LMF5 (B4; driver ruling 2026-12-24): JS reads `v.m` before it runs an argument of `v.m(f())`, so a null `v` throws Node's TypeError first; the helper `_js_m_x(v, f())` tested `v` after `f` ran. Where nothing proves `v` defined and an argument acts, `v` is tested in its own argument position (`v if v is not None and v is not _JS_UNDEFINED else _js_get(v, \"m\")`, `:=` for a receiver that is no name, `_js_recv` where `:=` cannot stand, a statement before a loop's guarded `push`). `undo_receiver` puts the receiver back only where the check's receiver and method name are its own call's and an argument acts."
 files = 36
+
+[[class]]
+name = "weak-claim"
+reason = "J105-LM8c (driver ruling 2026-12-24 after J105-LMR6, MSX2 precedent): a member's row claims its answer only on a receiver proven builtin (J105-LM8), so `x.includes(y)` of an unproven `x`, which may be the program's own method, is `_js_truthy(_js_m_includes(x, y))` in a condition, and what is read of an unproven `.split` answer or subtracted from an unproven number goes through the general helper. LMR6 read all 449 places: none wrong, the old text wrong for an own method of another answer type and for BigInts. `weak_claim.py` puts the reference's text back in the OUTPUT, line by line in the function of the same name, only for the pairs its list `PAIRS` names, only from plain to careful, and only at the same receiver, name and arguments. What follows from a careful text goes with it: the number of a later temporary, a method moved out of its class for a `lambda`, a typed twin whose body is equal again. A dropped import is not hidden: a name of the compiler that the output binds nowhere is an unexplained line."
+files = 45
 
 [[class]]
 name = "import-order"
@@ -558,6 +567,10 @@ kind = "isinteger-once"
 [[rule]]
 class = "receiver-first"
 kind = "receiver-first"
+
+[[rule]]
+class = "weak-claim"
+kind = "weak-claim"
 
 [[rule]]
 class = "sort-claim"
