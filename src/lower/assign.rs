@@ -633,6 +633,7 @@ impl<'s> Lowerer<'s> {
                 && let Some(binding) = &binding
             {
                 self.fresh_arrays.insert(binding.clone());
+                self.note_own_array(id, binding);
             }
             // J103-UM2: a kept function's `const p = <promise>`: the promise held (an eager
             // task), observed later in its block.
@@ -1016,9 +1017,9 @@ impl<'s> Lowerer<'s> {
                     let var = self.local_py(&self.fast.as_ref().unwrap().var);
                     // J105-FX4: an element a Python caller reads as it stands.
                     let mut value = self.store_expr(&a.right);
-                    // J105-LMX2: after a value that reads a name in its dead zone, which throws first. (A function of the
-                    // host runs after the test still.)
-                    if !self.settled(&a.right) {
+                    // J105-LMX2: after the value is evaluated, which may throw or do something (a host's function;
+                    // J105-LMX3: that is not told apart where the array cannot be frozen).
+                    if !self.settled(&a.right) || !self.own_array(id) && self.calls_host(&a.right) {
                         self.tmp += 1;
                         let temp = format!("_js_t{}", self.tmp);
                         out.push(format!("{p}{temp} = {}", value.code));

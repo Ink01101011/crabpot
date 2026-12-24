@@ -72,6 +72,12 @@ fn an_own_property_named_by_an_unknown_key_is_called() {
     agree("unknown_keys");
 }
 
+/// J105-LMX3: an instance of a class, or a function, may be given the property later, by any of the ways an object is.
+#[test]
+fn a_property_given_to_an_instance_later_is_called() {
+    agree("later");
+}
+
 /// The question reads its receiver once, before the arguments and with JS's test of `null` first, wherever it stands.
 #[test]
 fn the_question_reads_its_receiver_once_and_first() {

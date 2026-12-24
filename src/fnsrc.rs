@@ -21,6 +21,8 @@ use oxc_ast::ast::Program;
 use oxc_parser::{ParseOptions, Parser};
 use oxc_span::{GetSpan, SourceType, Span};
 
+use crate::pyfmt::py_nfkc;
+
 /// What a recorded node is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FnKind {
@@ -92,7 +94,7 @@ pub fn sidecar(
         entries.push(Entry {
             start: record.span.start,
             line,
-            qualname,
+            python: py_nfkc(&qualname),
             text,
             name,
             length: record.length,
@@ -101,11 +103,11 @@ pub fn sidecar(
     // One qualname, one entry: two records that resolved to the same one are both dropped.
     let mut seen: HashMap<&str, usize> = HashMap::new();
     for e in &entries {
-        *seen.entry(&e.qualname).or_insert(0) += 1;
+        *seen.entry(&e.python).or_insert(0) += 1;
     }
     let mut keep: Vec<&Entry> = entries
         .iter()
-        .filter(|e| seen[e.qualname.as_str()] == 1)
+        .filter(|e| seen[e.python.as_str()] == 1)
         .collect();
     keep.sort_by_key(|e| (e.start, e.line));
     if keep.is_empty() {
@@ -120,7 +122,7 @@ pub fn sidecar(
         }
         json.push_str(&format!(
             "{{\"qualname\": {}, \"line\": {}, \"text\": {}",
-            json_str(&e.qualname),
+            json_str(&e.python),
             e.line,
             e.text.as_deref().map_or("null".to_string(), json_str)
         ));
@@ -141,7 +143,8 @@ pub fn sidecar(
 struct Entry {
     start: u32,
     line: usize,
-    qualname: String,
+    /// The qualname as CPython keeps it, in NFKC.
+    python: String,
     text: Option<String>,
     name: Option<String>,
     length: Option<u32>,
@@ -190,8 +193,10 @@ struct Token {
     header: bool,
 }
 
+/// A letter of a Python name. The compiler writes any other letter outside ASCII in strings and comments only, so
+/// each counts (a combining mark is a letter of a name, and no `char::is_alphanumeric`).
 fn is_ident(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+    c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()
 }
 
 /// The identifier that starts `text`.
@@ -797,11 +802,28 @@ fn find_path<'t>(
 fn ident(source: &str, n: &N) -> Option<String> {
     let (a, b) = n.span()?;
     let text = source.get(a..b)?;
-    let plain = !text.is_empty()
-        && text
-            .chars()
-            .all(|c| c == '_' || c == '$' || c == '#' || c.is_alphanumeric());
-    plain.then(|| text.to_string())
+    // An escape (`\u0041bc`) is the letter it names (J105-LMX3).
+    let mut name = String::new();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
+        if c != '\\' {
+            let letter = matches!(c, '_' | '$' | '#') || c.is_ascii_alphanumeric();
+            if !letter && (c.is_ascii() || c.is_whitespace()) {
+                return None;
+            }
+            name.push(c);
+            continue;
+        }
+        let hex = rest.strip_prefix('u')?;
+        let (digits, after) = match hex.strip_prefix('{') {
+            Some(open) => open.split_once('}')?,
+            None => hex.split_at_checked(4)?,
+        };
+        name.push(char::from_u32(u32::from_str_radix(digits, 16).ok()?)?);
+        rest = after;
+    }
+    (!name.is_empty()).then_some(name)
 }
 
 /// The name a function value standing in `parent`'s field `key` gets (`face_name`).

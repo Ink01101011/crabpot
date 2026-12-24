@@ -60,6 +60,7 @@ pub(super) fn fill_fact(method: &str, args: &[Py], spread: bool) -> Option<Fact>
                 _ => None,
             };
             Some(Fact {
+                set: true,
                 own: true,
                 elem,
                 ..Fact::default()
@@ -357,6 +358,8 @@ impl<'s> Lowerer<'s> {
             length_ok: false,
             typed_arrays: HashSet::new(),
             fresh_arrays: HashSet::new(),
+            open_blocks: Vec::new(),
+            own_arrays: HashSet::new(),
             fast: None,
             fast_init_done: false,
             fast_carry_failed: false,

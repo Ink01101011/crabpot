@@ -792,6 +792,11 @@ impl Meaning {
         self.core && self.status == Status::Verified
     }
 
+    /// J105-LMX3: the helper takes calls whose arguments it does not all hand an own method.
+    pub fn own_partly(&self) -> bool {
+        self.own_args != self.arity
+    }
+
     /// The helper a `call` row names.
     pub fn helper(&self) -> &str {
         self.py.as_deref().unwrap_or("")

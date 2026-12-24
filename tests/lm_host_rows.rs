@@ -403,6 +403,30 @@ fn a_narrower_core_sibling_keeps_its_guard() {
     }
 }
 
+/// J105-LM8c: `BigInt(x)` answers a BigInt, which is the core row's claim; a host's row claims what it says.
+#[test]
+fn a_hosts_bigint_claims_its_own_answer() {
+    let body = "return s + BigInt(x).toString();";
+    let core = compile(body, crabpot::Host::default()).unwrap().code;
+    assert!(
+        core.contains("return _js_add(s, _js_m_toString(_js_bigint(x)))"),
+        "{core}"
+    );
+    let host = compile(body, in_place_of("global.BigInt", false))
+        .unwrap()
+        .code;
+    assert!(
+        host.contains(&format!(
+            "_js_double_out(_js_add(s, _js_m_toString({HELPER}(x))))"
+        )),
+        "{host}"
+    );
+    let text = compile(body, in_place_of("global.BigInt", true))
+        .map(|m| m.code)
+        .unwrap_err();
+    assert!(text.contains("unsupported the host's words"), "{text}");
+}
+
 /// The place is the replaced row's: a guard that meets a sibling's without being wider or narrower is refused, and so
 /// is a new row beside the core's.
 #[test]

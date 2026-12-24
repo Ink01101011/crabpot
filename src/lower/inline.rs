@@ -343,14 +343,15 @@ impl<'s> Lowerer<'s> {
     }
 }
 
-/// J90-P3: the lines with every compiler temporary (`_js_caught`, `_js_error`, `_js_fn`,
-/// `_js_arg`, `_js_t`, `_js_first`, `_js_obj`, `_js_switch`, `_js_item`, `_js_v`, `_js_o` followed by digits, as a
-/// whole name) renumbered in the order it first appears: two bodies that differ only in which
-/// numbers their temporaries got are equal here.
+/// The numbered temporaries (`_js_<word>` and digits) whose number alone keeps no typed twin apart. A new
+/// one belongs here: `every_temporary_is_known` fails for a word that neither this list nor the test's names.
+const TEMPS: &[&str] = &[
+    "arg", "caught", "error", "first", "fn", "item", "o", "obj", "switch", "t", "usual", "v",
+];
+
+/// J90-P3: the lines with every compiler temporary (`TEMPS`, as a whole name) renumbered in the order it
+/// first appears: two bodies that differ only in which numbers their temporaries got are equal here.
 pub(super) fn canonical_temps(lines: &[&String]) -> Vec<String> {
-    const TEMPS: [&str; 11] = [
-        "caught", "error", "fn", "arg", "t", "first", "obj", "switch", "item", "v", "o",
-    ];
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut out = Vec::with_capacity(lines.len());
@@ -517,4 +518,78 @@ fn simple_value(code: &str) -> bool {
     !inner.trim().is_empty()
         && !inner.contains(['[', ']', '(', ')', '"', '\''])
         && inner.split(',').all(|item| simple_operand(item.trim()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TEMPS, canonical_temps};
+
+    /// Temporaries of a body whose number does keep a twin apart (needlessly: the two bodies do the same).
+    /// They were written so before the list was checked, and compiled packages hold such twins.
+    const APART: &[&str] = &[
+        "c", "case", "fa", "fin", "h", "it", "jump", "key", "l", "live", "r", "u",
+    ];
+
+    /// Numbered names that are no temporary of a body: a parameter's or a hole's place, counted from 0 in
+    /// each list; a function or a statement of the module.
+    const PLACES: &[&str] = &["a", "hole", "static", "top"];
+
+    fn sources(dir: &std::path::Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(std::fs::read_to_string(path).unwrap());
+            }
+        }
+    }
+
+    /// The words of the names `_js_<word>{...}` that the compiler's own source writes.
+    fn written(source: &str) -> Vec<String> {
+        let names = source.split("_js_").skip(1).filter_map(|rest| {
+            let end = rest.find(|c: char| !c.is_ascii_lowercase())?;
+            (end > 0 && rest[end..].starts_with('{') && !rest[end..].starts_with("{{"))
+                .then(|| rest[..end].to_string())
+        });
+        names.collect()
+    }
+
+    #[test]
+    fn every_temporary_is_known() {
+        let mut texts = Vec::new();
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        sources(&src, &mut texts);
+        let mut words: Vec<String> = texts.iter().flat_map(|t| written(t)).collect();
+        words.sort();
+        words.dedup();
+        let known = [TEMPS, APART, PLACES].concat();
+        for word in &words {
+            assert!(
+                known.contains(&word.as_str()),
+                "`_js_{word}N` is written and TEMPS does not name it"
+            );
+        }
+        for word in known {
+            assert!(
+                words.iter().any(|w| w == word),
+                "nothing writes `_js_{word}N`"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_temporarys_number_is_taken_away() {
+        let same = |a: &str, b: &str| {
+            canonical_temps(&[&a.to_string()]) == canonical_temps(&[&b.to_string()])
+        };
+        for word in TEMPS {
+            let line = |n: u32, m: u32| format!("_js_{word}{n} + _js_{word}{m}");
+            assert!(same(&line(1, 2), &line(7, 9)), "{word}");
+            assert!(!same(&line(1, 2), &line(7, 7)), "{word}");
+        }
+        assert!(!same("_js_log2(x)", "_js_log10(x)"));
+        assert!(!same("_js_top1(x)", "_js_top2(x)"));
+        assert!(!same("_js_t1x", "_js_t2x"));
+    }
 }

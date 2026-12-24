@@ -54,6 +54,7 @@ mod object_names;
 mod operators;
 mod order;
 mod own_answers;
+mod own_arrays;
 mod patterns;
 mod receiver;
 mod receiver_flow;
@@ -1329,6 +1330,10 @@ pub struct Lowerer<'s> {
     typed_arrays: HashSet<Binding>,
     /// J89-3: `const` bindings of an array literal: a fresh array no parameter can alias.
     fresh_arrays: HashSet<Binding>,
+    /// J105-LMX3 (`own_arrays.rs`): the blocks being lowered, and the fresh arrays nothing but their function's own
+    /// code reaches.
+    open_blocks: Vec<own_arrays::OpenBlock>,
+    own_arrays: HashSet<Binding>,
     /// J89-3: the proven copy of a counted loop being lowered (`fast_loop`).
     fast: Option<FastLoop>,
     /// J89-3: `fast_loop` emitted the loop's init already; `c_for_loop` skips it once.

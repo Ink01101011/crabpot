@@ -175,8 +175,8 @@ fn fixed_spellings_that_fold_are_refused() {
 }
 
 /// Where JS shows a non-ASCII name's spelling and Python would show its NFKC, the subset refuses:
-/// a class member key (n04, n05), destructuring by a non-ASCII key (n08) at compile time; a
-/// function's `.name` (n07) at run time, uncatchably.
+/// a class member key (n04, n05), destructuring by a non-ASCII key (n08) at compile time. A function's
+/// `.name` (n07) is the spelling of the source, as in Node.
 #[test]
 fn visible_spellings_stay_refused() {
     for (name, src, expected) in [
@@ -199,10 +199,9 @@ fn visible_spellings_stay_refused() {
         b3_support::refused(&[(&format!("src/{name}.ts"), src)], expected);
     }
     let src = include_str!("fixtures/nk1/n07_fn_name.ts");
-    let err = b3_support::try_run("n07_fn_name", &[("src/n07_fn_name.ts", src)], "n07_fn_name")
-        .expect_err("a function's .name is outside the subset");
-    assert!(
-        err.contains("reading 'name' of a function is outside the subset"),
-        "{err}"
+    let got = b3_support::try_run("n07_fn_name", &[("src/n07_fn_name.ts", src)], "n07_fn_name");
+    assert_eq!(
+        got.as_deref().map(str::trim_end),
+        Ok("[\"ﬁnd\",\"Ｗidget\",\"𝐟\",\"Ｗidget\"]")
     );
 }

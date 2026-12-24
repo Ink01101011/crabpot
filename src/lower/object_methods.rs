@@ -10,6 +10,8 @@
 //! object without the name where the name is `Object.prototype`'s: its keys are asked, which costs no read. A receiver that is a name is tested where it
 //! stands; any other is bound by the question's first read (`receiver.rs`), which comes before every argument.
 //!
+//! An instance of a class that is given the property later (`o.has = f`) is asked for it too, where the helper
+//! would call it with other arguments. A function is not: the helper hands its own property every argument.
 //! A class's accessor or field of the name (`get m()`, `static m = f`) is asked for the same way: no helper calls it
 //! as JS does.
 //!
@@ -62,6 +64,9 @@ fn declares(owner: Owner, first: &str, object: &str, method: &str, dispatched: b
             format!("({name} in {object} if type({first}) is dict else isinstance({object}, dict))")
         }
         Owner::Object => format!("isinstance({first}, dict)"),
+        Owner::Late => {
+            format!("isinstance({first}, _JsObject) and _js_object_has_own({object}, {name})")
+        }
         Owner::Instance if dispatched => format!(
             "{name} in _js_class_names(type({first}), \"_js_own\") and {name} not in _js_class_names(type({object}), \"_js_own_methods\")"
         ),
@@ -94,13 +99,14 @@ pub(super) fn dispatch_with_text(
 impl Lowerer<'_> {
     /// `receiver.method(...)` (`args` lowered) where an object may declare `method` itself and
     /// `builtin` (the builtin's call, given the receiver and the arguments) would answer it wrongly;
-    /// `None` where the builtin's own lowering stands. `own`: what the row says of it (`Meaning::own_args`).
+    /// `None` where the builtin's own lowering stands. `own`: what the row says of it (`Meaning::own_args`), and
+    /// whether its helper takes calls it does not hand on (`Meaning::own_partly`).
     pub(super) fn object_method_call(
         &mut self,
         (callee, arguments): (&Expression<'_>, &[Argument<'_>]),
         method: &str,
         receiver: &Py,
-        own: Option<(usize, usize)>,
+        (own, partly): (Option<(usize, usize)>, bool),
         args: &[String],
         builtin: impl Fn(&str, &[String]) -> String,
     ) -> Option<String> {
@@ -124,9 +130,14 @@ impl Lowerer<'_> {
         }
         // An accessor is never the helper's to run; a plain object's own method is where it says so.
         let plain = loses(arguments, own);
-        let owners = self.ctx.owners_of(method, plain);
+        let mut owners = self.ctx.owners_of(method, plain);
         self.object_asks
             .insert((method.to_string(), plain), owners.len());
+        // The helper hands each call of its arity on, so it stops loudly at a receiver it does not know; and the
+        // runtime gives none but a plain object a name of `Object.prototype`.
+        if !partly || is_object_proto_name(method) {
+            owners.retain(|o| *o != Owner::Late);
+        }
         if owners.is_empty() {
             return None;
         }
