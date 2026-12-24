@@ -229,8 +229,8 @@ fn every_list_fact_source_through_every_inline_sink_answers_as_node_or_is_refuse
     }
 }
 
-/// Each inline path `lower.rs` guards with a list fact by method or member name is a sink of the
-/// table above, so a new one must join it (and answer as Node or be refused for a holey array).
+/// Each row whose guard is an array writes an inline path: its method is a sink of the table above, so a new one
+/// must join it (and answer as Node or be refused for a holey array).
 #[test]
 fn the_rule_table_covers_every_named_list_sink() {
     // J105-LS: the lowering is src/lower.rs and its submodules src/lower/*.rs.
@@ -247,15 +247,8 @@ fn the_rule_table_covers_every_named_list_sink() {
         .map(|p| std::fs::read_to_string(p).unwrap())
         .collect::<Vec<_>>()
         .join("\n");
-    let mut named = Vec::new();
-    for owner in ["receiver", "object"] {
-        let guard = format!("\" if {owner}.is_list");
-        for (at, _) in lower.match_indices(&guard) {
-            let start = lower[..at].rfind('"').unwrap() + 1;
-            named.push(lower[start..at].to_string());
-        }
-    }
     // J105-LM8: a method's inline path is a row whose guard is an array, so the row names the sink.
+    let mut named = Vec::new();
     for (_, text) in crabpot::dictionary::CORE_FILES {
         let file: toml::Table = text.parse().unwrap();
         for row in file

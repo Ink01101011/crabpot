@@ -459,26 +459,49 @@ fn proof_exists(row: &crabpot::dictionary::Meaning) -> bool {
 /// Every verified core row: its cases (hand-written and generated) are compiled and the
 /// Python half runs under both hash seeds against `<id>.node.jsonl`; no Node is needed. A recording whose header
 /// is not Node 26.13.0 fails (`read_recording`).
+///
+/// J105-TST: `crabpot dict verify` (the gate's `dict` row) asks a live Node the same cases and checks the
+/// recordings too, so where it runs on this Python it proves all of this. This test is for where it does not
+/// run: a machine without Node 26.13.0, and the other Pythons. A row's proof writes its own runtime, so
+/// `CRABPOT_TEST_LAYOUT=split` changes nothing in it: the test does not run again there.
 #[test]
 fn proven_rows_agree_with_their_recordings() {
-    let mut proven = 0;
-    let mut failures = Vec::new();
-    for row in &dictionary::core().meanings {
-        if row.status != Status::Verified || !proof_exists(row) {
-            continue;
-        }
-        proven += 1;
-        let outcome = dictverify::verify_row(row, &root(), &tools(), NodeSource::Recorded).unwrap();
-        for f in &outcome.failures {
-            failures.push(format!(
-                "{} {}: {}\n  node:   {:?}\n  python: {:?}",
-                row.id, f.case, f.reason, f.node, f.python
-            ));
-        }
+    if std::env::var("CRABPOT_TEST_LAYOUT").is_ok_and(|v| v == "split") {
+        eprintln!("skipped: the same proof as without CRABPOT_TEST_LAYOUT=split");
+        return;
     }
+    let rows: Vec<_> = dictionary::core()
+        .meanings
+        .iter()
+        .filter(|row| row.status == Status::Verified && proof_exists(row))
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let failures = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        // as many workers as `dict verify` has by default
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some(row) =
+                    rows.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    let outcome =
+                        dictverify::verify_row(row, &root(), &tools(), NodeSource::Recorded)
+                            .unwrap();
+                    for f in &outcome.failures {
+                        failures.lock().unwrap().push(format!(
+                            "{} {}: {}\n  node:   {:?}\n  python: {:?}",
+                            row.id, f.case, f.reason, f.node, f.python
+                        ));
+                    }
+                }
+            });
+        }
+    });
+    let failures = failures.into_inner().unwrap();
     assert!(
         failures.is_empty(),
-        "{proven} rows:\n{}",
+        "{} rows:\n{}",
+        rows.len(),
         failures.join("\n")
     );
 }
