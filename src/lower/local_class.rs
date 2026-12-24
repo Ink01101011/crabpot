@@ -27,6 +27,8 @@ use oxc_ast::ast::{
 };
 use oxc_span::Span;
 
+use super::object_names::Owner;
+use super::static_methods::apart_def;
 use super::{BreakTarget, DefFrame, Fact, Lowerer, pad, property_key_name, strip};
 
 impl Lowerer<'_> {
@@ -41,6 +43,7 @@ impl Lowerer<'_> {
                 && let Some(name) = property_key_name(&m.key)
             {
                 self.observed.local_methods.insert(name.clone());
+                self.note_own_name(Owner::Local, &name);
                 self.imported_methods.insert(name);
             }
         }
@@ -218,14 +221,17 @@ impl Lowerer<'_> {
             .then_some(py)
     }
 
-    /// `C.m` is a static method of the function-local class `C` names here: its Python class.
+    /// `C.m` is a static method of the function-local class `C` names here: its attribute.
     pub(super) fn local_static(&self, name: &str, at: u32, method: &str) -> Option<String> {
         let scope = self.scope_of(name, at)?;
         let py = self.local_py(name);
         self.local_statics
-            .get(&(self.scope_owner[scope], py.clone(), self.site_at(name, at)))
-            .is_some_and(|s| s.contains(method))
-            .then_some(py)
+            .get(&(self.scope_owner[scope], py, self.site_at(name, at)))
+            .and_then(|s| {
+                [method.to_string(), apart_def(method)]
+                    .into_iter()
+                    .find(|def| s.contains(def))
+            })
     }
 }
 

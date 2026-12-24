@@ -66,6 +66,7 @@ mod reflect_values;
 mod regex;
 mod rows;
 mod scope;
+mod static_methods;
 mod temps;
 mod text;
 use answers::*;
@@ -535,6 +536,10 @@ pub struct ModuleCtx {
     /// J103-U5 (rows 3 and 5): every class of the call's compiled modules and of the modules its
     /// class adapter rows name, by key (`<module>#<Class>`).
     pub class_infos: BTreeMap<String, ClassInfo>,
+    /// J105-OC3: by class key, the static methods kept apart from an instance member of the name, and
+    /// every name an instance of some class has (`static_methods.rs`).
+    pub apart_statics: BTreeMap<String, BTreeSet<String>>,
+    pub instance_names: BTreeSet<String>,
     /// J103-U5 (row 5): (class name, method) where some class of those, extending that name
     /// directly or not (by name), declares the method async: an instance typed by that class may
     /// be one whose method answers a Promise.
@@ -1110,7 +1115,7 @@ pub struct Lowerer<'s> {
     instance_super: Option<String>,
     /// J105-SY2: lowering a static method of a derived class: its Python name and its base's
     /// (`super.m(...)` there is `super(C, C).m(...)`, the class as `this`).
-    static_method_super: Option<(String, String)>,
+    static_method_super: Option<(String, bool)>,
     /// J105-SY1 (row 2): the lines of the class just lowered that run once it exists.
     static_lines: Vec<String>,
     /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
@@ -1404,12 +1409,15 @@ pub struct Lowerer<'s> {
     /// method takes any value there (`args_py`), and the code of the value it was given (`calls.rs`).
     slot_class: bool,
     slot_raw: Option<String>,
+    /// J105-OC3: the callback being lowered may be kept by a method of the program and called with no argument
+    /// (`Lowerer::own_may_keep`); taken by `args_py`, then by the arrow.
+    slot_kept: bool,
+    /// J105-OC3: the function-local class being lowered, and its static methods kept apart.
+    local_apart: Option<(String, BTreeSet<String>)>,
     /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).
     wants_def: bool,
-    /// J105-GF4: the concise arrow about to be lowered is an argument a method of the program's own may keep; and,
-    /// while such a one is lowered as a lambda, how many scopes stood around it and whether it reads a binding
-    /// of a loop, which only a `def` can bind (`kept_read`).
-    kept_slot: bool,
+    /// J105-GF4: while a concise arrow a method of the program's own may keep (`slot_kept`) is lowered as a lambda,
+    /// how many scopes stood around it and whether it reads a binding of a loop, which only a `def` can bind.
     kept_open: Option<usize>,
     kept_loop: bool,
     /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and

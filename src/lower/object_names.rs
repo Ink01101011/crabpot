@@ -16,6 +16,7 @@ use oxc_ast::ast::{
 };
 
 use super::{Lowerer, ModuleCtx, is_method_row, strip};
+use crate::dictionary;
 use crate::dictverify::Json;
 use crate::types::Key;
 
@@ -24,9 +25,14 @@ use crate::types::Key;
 pub enum Owner {
     /// A plain object: its own property, a function or an accessor.
     Object,
+    /// J105-OC3: a plain object given a function under the name where the text shows it (`{ test: (s) => ... }`): asked
+    /// for where the builtin's helper stops at any object (`object_methods::stops_at_objects`), and it may keep a callback.
+    Held,
     /// J105-LMX3: anything else that holds properties of its own (a class's instance), given one later: by
     /// any of the ways an object is, or by `this[k] = f`.
     Late,
+    /// J105-OC3: an instance of a class declared in a function, whose method another module may be handed.
+    Local,
     /// A class's instances: a `get` / `set` member or a field (`Lowerer::note_own_names`).
     Instance,
     /// A class itself: a `static get` / `static set` member or a static field.
@@ -56,7 +62,9 @@ impl ModuleCtx {
         let late = object || plain && (noted(Owner::Late, name) || noted(Owner::Late, ANY));
         [
             (Owner::Object, object),
+            (Owner::Held, !object && noted(Owner::Held, name)),
             (Owner::Late, late),
+            (Owner::Local, noted(Owner::Local, name)),
             (Owner::Instance, noted(Owner::Instance, name)),
             (Owner::Class, noted(Owner::Class, name)),
         ]
@@ -81,8 +89,28 @@ impl Lowerer<'_> {
         self.note_own_name(Owner::Object, name);
     }
 
-    fn note_own_name(&mut self, owner: Owner, name: &str) {
-        if is_method_row(name) || matches!(name, "call" | "apply" | "bind") {
+    /// J105-OC3: a property `name` of an object holds `value`.
+    pub(super) fn note_held(&mut self, name: &str, value: &Expression<'_>) {
+        let function = match strip(value) {
+            Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => true,
+            Expression::Identifier(id) => {
+                !self.is_scoped(id.name.as_str()) && self.sigs.contains_key(id.name.as_str())
+            }
+            _ => false,
+        };
+        if function {
+            self.note_own_name(Owner::Held, name);
+        }
+    }
+
+    pub(super) fn note_own_name(&mut self, owner: Owner, name: &str) {
+        // A method whose every row is guarded (`charAt`, `fill`) counts for the two J105-OC3 asks about.
+        let guarded = matches!(owner, Owner::Held | Owner::Local)
+            && dictionary::active()
+                .rows_of(&format!(".{name}"))
+                .next()
+                .is_some();
+        if guarded || is_method_row(name) || matches!(name, "call" | "apply" | "bind") {
             self.object_names.insert((owner, name.to_string()));
         }
     }
@@ -162,7 +190,7 @@ impl Lowerer<'_> {
     }
 
     /// `e` is never a plain object: an array, a Map, a primitive, an instance's `this`.
-    fn never_object(&mut self, e: &Expression<'_>) -> bool {
+    pub(super) fn never_object(&mut self, e: &Expression<'_>) -> bool {
         if self.typed_array(e).is_some() {
             return true;
         }

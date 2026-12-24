@@ -1,6 +1,9 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
-use super::object_methods::{SlotCall, dispatch_with_text, function_literal};
+use super::object_methods::{
+    SlotCall, dispatch_with_text, function_literal, is_data_literal, may_be_object,
+};
+use super::static_methods::{StaticCallee, apart_def};
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
 
@@ -39,6 +42,7 @@ impl<'s> Lowerer<'s> {
         let exit_from = self.exit_args.take();
         let walrus = std::mem::take(&mut self.exit_walrus_args);
         let slot_class = std::mem::take(&mut self.slot_class);
+        let slot_kept = std::mem::take(&mut self.slot_kept);
         let mut slot_raw = None;
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
@@ -102,19 +106,20 @@ impl<'s> Lowerer<'s> {
                     }
                     slot_raw = Some(value.code.clone());
                     if !known {
-                        out.push(Py::atom(if self.callback_sort {
+                        out.push(Py::atom(with_this(if self.callback_sort {
                             format!("_js_callback_member({}, True)", value.code)
                         } else {
                             format!("_js_callback({})", value.code)
-                        }));
+                        })));
                         continue;
                     }
                 }
                 match strip(e) {
                     Expression::ArrowFunctionExpression(a) => {
                         self.sync_slot = self.slot_sync;
-                        self.kept_slot = slot_class;
+                        self.slot_kept = slot_kept;
                         let value = self.callback(a);
+                        self.slot_kept = false;
                         self.sync_slot = false;
                         out.push(value);
                     }
@@ -956,46 +961,10 @@ impl<'s> Lowerer<'s> {
                         }
                     };
                 }
-                if self.names_global(name) {
-                    // J105-LM3 (M11): a phrase whose rows read type facts has its arguments lowered before a
-                    // row is chosen; a count no row of it takes is refused first (a spread counts as one).
-                    if self.no_row_takes(name, c.arguments.len()) {
-                        let construct = format!("argument count for {name}()");
-                        return self.refuse(c.span, construct);
-                    }
-                    if name == "BigInt"
-                        && let Some(fused) = self.bigint_trunc(c)
-                    {
-                        return fused;
-                    }
-                }
-                // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
-                let call = rows::RowCall {
-                    phrase: rows::Phrase::Global(name),
-                    position: self.call_position(c.span),
-                    receiver: None,
-                    args: &c.arguments,
-                    span: c.span,
-                    callee: None,
-                };
                 if self.names_global(name)
-                    && let Some(row) = match self.pick(&call) {
-                        rows::Pick::Done(py) => return py,
-                        rows::Pick::Base(row) => Some(row),
-                        rows::Pick::None => None,
-                    }
+                    && let Some(py) = self.global_call(name, c)
                 {
-                    let (helper, (min, max), ret) =
-                        (row.helper(), row.min_max(), ret_of(row.returns));
-                    if c.arguments.len() < min || c.arguments.len() > max {
-                        let construct = format!("argument count for {name}()");
-                        return self.refuse(c.span, construct);
-                    }
-                    let Some(args) = self.args_py(&c.arguments, None, false) else {
-                        return Py::atom("None");
-                    };
-                    let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
-                    return returned(ret, format!("{helper}({})", args.join(", ")));
+                    return py;
                 }
                 if self.classes.contains_key(name) && !self.scopes.iter().any(|s| s.contains(name))
                 {
@@ -1088,6 +1057,11 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
+                if self.global_this_builtin(m)
+                    && let Some(py) = self.global_call(method, c)
+                {
+                    return py;
+                }
                 // J105-SY2: `super.m(...)` in an instance member of a derived class: a method of
                 // the base chain, called on `this` (Python's `super(C, self)` walks the same MRO
                 // JS walks from the base's prototype); any other member is read, then called.
@@ -1122,23 +1096,49 @@ impl<'s> Lowerer<'s> {
                 // of the base chain, called with the class as `this`; any other member is read
                 // from the base, then called.
                 if let Expression::Super(_) = &m.object
-                    && let Some((class, _)) = self.static_method_super.clone()
+                    && let Some((class, takes_this)) = self.static_method_super.clone()
                 {
                     let known = self.base_static_method(method);
+                    // J105-OC3: one the base keeps apart, of any module's class.
+                    let base = self.cur_class.as_ref();
+                    let apart = match base.and_then(|key| self.class_base_key(key)) {
+                        Some(base) => match self.static_callee_of(&base, method) {
+                            StaticCallee::Method(def) if def != *method => Some(def),
+                            _ => None,
+                        },
+                        None => None,
+                    };
                     self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
-                    if known {
-                        return Py::atom(format!(
-                            "super({class}, {class}).{method}({})",
-                            args.join(", ")
-                        ));
+                    // The base's method runs on this method's own `this`, a subclass too.
+                    let on_this = |read: String| match takes_this {
+                        true => format!(
+                            "(lambda _js_f: _js_with_this(getattr(_js_f, \"func\", _js_f), _js_this))({read})"
+                        ),
+                        false => read,
+                    };
+                    if let Some(def) = apart.or(known.then(|| method.to_string())) {
+                        let callee = on_this(format!("super({class}, {class}).{def}"));
+                        return Py::atom(format!("{callee}({})", args.join(", ")));
                     }
-                    let mut all = vec![
-                        format!("_js_cls_super_static({class}, {})", py_str(method)),
-                        py_str(&format!("(intermediate value).{method}")),
-                    ];
+                    let mut read = format!("_js_cls_super_static({class}, {})", py_str(method));
+                    // A function-local class: whether its base keeps the method apart is asked where it runs.
+                    if self
+                        .cur_class
+                        .as_ref()
+                        .is_some_and(|key| !self.ctx.class_infos.contains_key(key))
+                        && self.apart_static_name(method)
+                    {
+                        let def = apart_def(method);
+                        read = format!(
+                            "(super({class}, {class}).{def} if hasattr(super({class}, {class}), {}) else {read})",
+                            py_str(&def)
+                        );
+                    }
+                    let text = py_str(&format!("(intermediate value).{method}"));
+                    let mut all = vec![on_this(read), text];
                     all.extend(args);
                     return Py::atom(format!("_js_call_value({})", all.join(", ")));
                 }
@@ -1414,7 +1414,15 @@ impl<'s> Lowerer<'s> {
                         return Py::atom("None");
                     };
                     // J105-LMF6 (M2): an accessor's or a field's value is read, then called with `C` its `this`.
-                    if self.static_value(object.name.as_str(), method) {
+                    // J105-OC3: so is a name no class of the chain has (`C.nope(1)`).
+                    let callee = self.static_callee(object.name.as_str(), method);
+                    let def = match &callee {
+                        StaticCallee::Method(def) => def.as_str(),
+                        _ => method,
+                    };
+                    if self.static_value(object.name.as_str(), method)
+                        || matches!(callee, StaticCallee::Value)
+                    {
                         return Py::atom(format!(
                             "_js_call_member({py}, {}, {}, {})({})",
                             py_str(method),
@@ -1427,7 +1435,7 @@ impl<'s> Lowerer<'s> {
                     // checker's arity check: called as JS calls it (`_js_call_value`).
                     if is_cast(&c.callee) {
                         let mut all = vec![
-                            format!("{py}.{method}"),
+                            format!("{py}.{def}"),
                             py_str(&format!("{}.{method}", object.name)),
                         ];
                         all.extend(args);
@@ -1442,14 +1450,13 @@ impl<'s> Lowerer<'s> {
                             args.join(", ")
                         ));
                     }
-                    return Py::atom(format!("{py}.{method}({})", args.join(", ")));
+                    return Py::atom(format!("{py}.{def}({})", args.join(", ")));
                 }
                 // J105-G1A (row 1): `C.m(...)`, a static method of a function-local class `C`.
                 if let Expression::Identifier(object) = strip(&m.object)
                     && !is_cast(&c.callee)
-                    && self
-                        .local_static(object.name.as_str(), object.span.start, method)
-                        .is_some()
+                    && let Some(def) =
+                        self.local_static(object.name.as_str(), object.span.start, method)
                 {
                     // J105-G1X (G1R B1): read as an identifier is (`local_ctor`'s note).
                     let py = self.resolve(object.name.as_str(), object.span).code;
@@ -1457,7 +1464,7 @@ impl<'s> Lowerer<'s> {
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
-                    return Py::atom(format!("{py}.{method}({})", args.join(", ")));
+                    return Py::atom(format!("{py}.{def}({})", args.join(", ")));
                 }
                 // J105-PM1 (object model 6.7): `f.k(...)` of a module function is its expando
                 // `k` (`picomatch.test = ...`), never a builtin row of the same name; the
@@ -1493,7 +1500,7 @@ impl<'s> Lowerer<'s> {
                         args.join(", ")
                     ));
                 }
-                let class_method = self.class_method(method);
+                let class_method = self.class_method(method) || self.local_method(method);
                 // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Method(method, class_method),
@@ -1536,7 +1543,9 @@ impl<'s> Lowerer<'s> {
                         };
                         let kept =
                             self.kept_by_private_name(method) && self.is_kept_callee(&c.callee);
-                        if !kept && !self.known_class_method(method) {
+                        if !kept
+                            && (!self.known_class_method(method) || self.apart_static_name(method))
+                        {
                             let callee = self.later_class_callee(c, method, &receiver);
                             return Py::atom(format!("{callee}({})", args.join(", ")));
                         }
@@ -1599,7 +1608,13 @@ impl<'s> Lowerer<'s> {
                 // row in its place is written the general way) and takes the site's one argument as
                 // its callback; what the site claims is the row's `returns`. The forms' own helpers
                 // (`_js_bounded`, `_js_every_*`, `_js_sort_*`) stay in code: no row can name them.
-                let fused = if c.arguments.len() == 1 && callback == Some(0) && row.is_cores_own() {
+                // J105-OC3: a receiver that may be an object with its own function of the name is asked, so
+                // the call is written the general way.
+                let fused = if c.arguments.len() == 1
+                    && callback == Some(0)
+                    && row.is_cores_own()
+                    && !(self.own_may_keep(method, false) && !self.never_object(&m.object))
+                {
                     row.id.as_str()
                 } else {
                     ""
@@ -1622,10 +1637,11 @@ impl<'s> Lowerer<'s> {
                                 | Expression::ArrowFunctionExpression(_)
                         )
                     });
-                let this_arg = (!class_method
-                    && callback == Some(0)
+                let this_arg = (callback == Some(0)
                     && c.arguments.len() == max + 1
-                    && takes_this_arg(method))
+                    && takes_this_arg(method)
+                    // No function: the receiver has its own method, or the call throws.
+                    && !c.arguments[0].as_expression().is_some_and(is_data_literal))
                 .then(|| c.arguments.last().and_then(Argument::as_expression))
                 .flatten()
                 .filter(|t| {
@@ -1885,11 +1901,18 @@ impl<'s> Lowerer<'s> {
                             if !matches!(a.body, ArrowFunctionBody::FunctionBody(_))
                     ))
                 .then(|| element_param(&receiver));
-                self.slot_sync = !class_method;
-                self.slot_class = class_method;
+                let object_slot = callback.is_some() && self.object_slot(method);
+                self.slot_class = class_method || object_slot;
+                self.slot_kept = callback.is_some()
+                    && self.own_may_keep(method, class_method)
+                    && may_be_object(&receiver.fact());
+                // What the program's own method is given may outlive the iteration that made it.
+                self.slot_sync = !class_method && !self.slot_kept;
                 self.callback_sort = matches!(method, "sort" | "toSorted");
+                let mut this_code = None;
                 if let Some(t) = this_arg {
                     let t = self.expr(t);
+                    this_code = Some(t.code.clone());
                     self.callback_this = Some(t.code);
                 }
                 // J105-FX4: what a container keeps (an array's new elements, a Map's key and
@@ -2068,7 +2091,36 @@ impl<'s> Lowerer<'s> {
                 // J105-OC1: a value in the callback slot is the instance's as it is, the builtin's checked.
                 let mut receiver = receiver;
                 let mut own_test = None;
-                if let Some(raw) = slot_raw.filter(|_| class_method) {
+                // J105-OC3: an own method is given the `thisArg` as the argument it is.
+                let written: Option<Vec<String>> = this_code.map(|t| {
+                    let bound = format!(", {t})");
+                    let callback = slot_raw.clone().unwrap_or_else(|| {
+                        args[0]
+                            .strip_prefix("_js_with_this(")
+                            .and_then(|a| a.strip_suffix(&bound))
+                            .unwrap_or(&args[0])
+                            .to_string()
+                    });
+                    vec![callback, t]
+                });
+                if class_method && let Some(written) = &written {
+                    let called = Py::atom(Self::this_arg_dispatch(
+                        &receiver.code,
+                        method,
+                        row.helper(),
+                        written,
+                        &args[0],
+                    ));
+                    return if optimistic {
+                        called.with_fact(None)
+                    } else {
+                        called
+                    };
+                }
+                if let Some(raw) = slot_raw.filter(|_| {
+                    class_method
+                        || object_slot && written.is_none() && may_be_object(&receiver.fact())
+                }) {
                     match self.slot_value_call(&receiver.code, method, row.helper(), &raw, &args) {
                         SlotCall::Whole(code) => {
                             let called = Py::atom(code);
@@ -2095,7 +2147,7 @@ impl<'s> Lowerer<'s> {
                     method,
                     &receiver,
                     (row.own_args, row.own_partly()),
-                    &args,
+                    (&args, written.as_deref()),
                     |object, args| {
                         let mut all = vec![object.to_string()];
                         if class_method {
@@ -2157,6 +2209,14 @@ impl<'s> Lowerer<'s> {
                 all.extend(args);
                 all.extend(text);
                 let code = format!("{}({})", row.helper(), all.join(", "));
+                if own_test.is_some() {
+                    let asked = Py::atom(own_slot(code));
+                    return if optimistic {
+                        asked.with_fact(None)
+                    } else {
+                        asked
+                    };
+                }
                 let result = if by_symbol || matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
                     // An iterator that is not walked at once (`keys`, `matchAll`).
                     Py::atom(code)
@@ -2709,12 +2769,63 @@ impl<'s> Lowerer<'s> {
         )
     }
 
+    /// `c`, a call of the builtin global `name`, by its rows; `None`: they have no answer.
+    fn global_call(&mut self, name: &str, c: &CallExpression<'_>) -> Option<Py> {
+        // J105-LM3 (M11): a phrase whose rows read type facts has its arguments lowered before a
+        // row is chosen; a count no row of it takes is refused first (a spread counts as one).
+        if self.no_row_takes(name, c.arguments.len()) {
+            let construct = format!("argument count for {name}()");
+            return Some(self.refuse(c.span, construct));
+        }
+        if name == "BigInt"
+            && let Some(fused) = self.bigint_trunc(c)
+        {
+            return Some(fused);
+        }
+        // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
+        let call = rows::RowCall {
+            phrase: rows::Phrase::Global(name),
+            position: self.call_position(c.span),
+            receiver: None,
+            args: &c.arguments,
+            span: c.span,
+            callee: None,
+        };
+        let row = match self.pick(&call) {
+            rows::Pick::Done(py) => return Some(py),
+            rows::Pick::Base(row) => row,
+            rows::Pick::None => return None,
+        };
+        let (helper, (min, max), ret) = (row.helper(), row.min_max(), ret_of(row.returns));
+        if c.arguments.len() < min || c.arguments.len() > max {
+            let construct = format!("argument count for {name}()");
+            return Some(self.refuse(c.span, construct));
+        }
+        let Some(args) = self.args_py(&c.arguments, None, false) else {
+            return Some(Py::atom("None"));
+        };
+        let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+        Some(returned(ret, format!("{helper}({})", args.join(", "))))
+    }
+
+    /// J105-OC3: `globalThis.<name>`, a builtin function a callback slot may be handed (`String`, `parseInt`). The
+    /// program cannot have changed it, a write to `globalThis` stops loudly, and no binding of its own shadows it.
+    pub(super) fn global_this_builtin(&self, m: &StaticMemberExpression<'_>) -> bool {
+        !m.optional
+            && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "globalThis")
+            && self.names_global("globalThis")
+            && dictionary::active()
+                .callback_row(m.property.name.as_str())
+                .is_some()
+            && self.builtin_value(m.property.name.as_str())
+    }
+
     /// J105-FM3: whether `e` is a name proven a string.
     /// J105-G1A (row 2): `e` is a name, not annotated (but `any` / `unknown`), nothing proves to
     /// be a string, number, boolean, array,
     /// `Map`, match or BigInt here (so a builtin method row's arity says nothing of its call; a
     /// plain object has no such method of its own).
-    fn receiver_unproven(&mut self, e: &Expression<'_>) -> bool {
+    pub(super) fn receiver_unproven(&mut self, e: &Expression<'_>) -> bool {
         // Not a cast, nor a binding TypeScript types (it checked the call's arity there).
         let Expression::Identifier(id) = strip_parens(e) else {
             return false;

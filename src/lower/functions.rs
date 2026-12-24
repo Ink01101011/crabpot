@@ -1279,7 +1279,7 @@ impl<'s> Lowerer<'s> {
                 method,
                 &receiver,
                 (None, false),
-                &args,
+                (&args, None),
                 |object, args| {
                     let mut all = vec![object.to_string(), py_str(&text)];
                     all.extend_from_slice(args);

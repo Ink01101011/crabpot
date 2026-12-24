@@ -20,10 +20,10 @@ use std::collections::HashSet;
 use oxc_ast::ast::*;
 use oxc_span::Span;
 
-use super::object_methods::{SlotCall, dispatch_with_text};
+use super::object_methods::{SlotCall, dispatch_with_text, may_be_object};
 use super::{
-    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, js_num, len_idx, py_str, ret_of,
-    returned, row_ret, strip,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, callee_text, js_num, len_idx, py_str,
+    ret_of, returned, row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
@@ -447,7 +447,16 @@ impl Lowerer<'_> {
         // A spread argument is refused (`spread argument`), as the lowering's own code for a
         // global's or a builtin's call refuses it: a helper takes a fixed list of arguments.
         // J105-OC3: a class's own method of the name takes any value there, as in the lowering's own code.
-        self.slot_class = callback.is_some() && matches!(call.phrase, Phrase::Method(_, true));
+        self.slot_class = callback.is_some()
+            && match call.phrase {
+                Phrase::Method(name, class_method) => self.object_slot(name) || class_method,
+                _ => false,
+            };
+        self.slot_kept = callback.is_some()
+            && match call.phrase {
+                Phrase::Method(name, class_method) => self.own_may_keep(name, class_method),
+                _ => false,
+            };
         let args = self.args_py(call.args, callback, false)?;
         Some((receiver, args))
     }
@@ -646,6 +655,29 @@ impl Lowerer<'_> {
         // J105-GEX (GER m1): a dispatched site's arity is the receiver's to check at run time (a
         // class's own method may take other arguments), as the lowering's own dispatch does.
         if !spread && !dispatches(call, row) && (args.len() < min || args.len() > max) {
+            // J105-OC3: a receiver nothing proves a builtin's may be an object with its own function, which takes
+            // any number of arguments (as the unguarded rows, `calls.rs`).
+            if let (Phrase::Method(name, _), Some(at), Some(callee), Some(object)) =
+                (&call.phrase, call.receiver, call.callee, &receiver)
+                && row.callback.is_none()
+                && self.receiver_unproven(at)
+                && let Some(text) = callee_text(callee)
+            {
+                let (helper, most) = if args.len() > max {
+                    ("_js_member_extra", format!(", {max}"))
+                } else {
+                    ("_js_call_member", String::new())
+                };
+                let passed: Vec<&str> = args.iter().map(|a| a.code.as_str()).collect();
+                return Py::atom(format!(
+                    "{helper}({}, {}, {}, {}{most})({})",
+                    object.code,
+                    py_str(name),
+                    py_str(&text),
+                    args.len(),
+                    passed.join(", ")
+                ));
+            }
             let construct = format!("argument count for {}", call.phrase.counted(call.position));
             return self.refuse(call.span, construct);
         }
@@ -731,7 +763,7 @@ impl Lowerer<'_> {
                 let mut own_test = None;
                 if let (Phrase::Method(m, _), Some(r), Some(raw)) =
                     (call.phrase, &mut receiver, slot_raw)
-                    && dispatch
+                    && (dispatch || may_be_object(&r.fact()))
                     && row.bind.is_empty()
                 {
                     match self.slot_value_call(&r.code, m, py, &raw, &codes) {
@@ -761,7 +793,7 @@ impl Lowerer<'_> {
                         m,
                         r,
                         (row.own_args, row.own_partly()),
-                        &codes,
+                        (&codes, None),
                         |object, args| {
                             let mut all = vec![object.to_string()];
                             if dispatch {
@@ -1139,7 +1171,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn pick_value(&mut self, phrase: Phrase<'_>, span: Span) -> Option<Py> {
+    pub(super) fn pick_value(&mut self, phrase: Phrase<'_>, span: Span) -> Option<Py> {
         let call = RowCall {
             phrase,
             position: Position::Value,
