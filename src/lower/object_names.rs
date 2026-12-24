@@ -73,12 +73,6 @@ impl ModuleCtx {
         .collect()
     }
 
-    /// An object of the compile, as far as it is lowered, has a property `name`, whatever it holds.
-    pub fn names_object_method(&self, name: &str) -> bool {
-        self.object_methods
-            .contains(&(Owner::Object, name.to_string()))
-    }
-
     /// The names an object of the module `lowered` declares. Not `settled`: a round whose facts a
     /// later one may change, so what a key's binding holds is not known yet.
     pub fn note_object_names(&mut self, lowered: &Lowerer<'_>, settled: bool) {

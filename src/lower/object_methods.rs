@@ -281,14 +281,10 @@ impl Lowerer<'_> {
     /// J105-OC3: an object or a class of the compile has its own `method`, which may keep a callback and call it with
     /// any arguments, none too: an arrow handed to it takes `undefined` for each it is not given.
     pub(super) fn own_may_keep(&mut self, method: &str, class_method: bool) -> bool {
-        for plain in [false, true] {
-            let owners = self.ctx.owners_of(method, plain);
-            self.object_asks
-                .insert((method.to_string(), plain), owners.len());
-        }
-        class_method
-            || !self.ctx.owners_of(method, false).is_empty()
-            || self.ctx.names_object_method(method)
+        let owners = self.ctx.owners_of(method, false);
+        self.object_asks
+            .insert((method.to_string(), false), owners.len());
+        class_method || !owners.is_empty()
     }
 
     /// J105-OC3: a class declared in a function of any module has a method `method`: its instance may be the receiver.
