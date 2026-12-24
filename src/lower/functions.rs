@@ -902,7 +902,7 @@ impl<'s> Lowerer<'s> {
                         BindingPattern::ObjectPattern(o) => {
                             self.object_pattern_decl(
                                 o,
-                                PatternSource::Param(&temp, false),
+                                PatternSource::Param(&temp, p.initializer.is_some()),
                                 p.span,
                                 indent,
                                 out,

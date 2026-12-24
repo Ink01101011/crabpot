@@ -129,7 +129,8 @@ const UNARY: u8 = 13;
 const ATOM: u8 = 16;
 
 /// ADLC B3 (#27), R2.13: what a destructuring pattern unpacks: a declaration's initializer, or a
-/// parameter's positional temporary (`true`: an object pattern parameter comes before it).
+/// parameter's positional temporary (an array pattern's `true`: an object pattern parameter comes before it; an
+/// object pattern's `true`: it has a default).
 #[derive(Clone, Copy)]
 enum PatternSource<'a, 'b> {
     Init(Option<&'a Expression<'b>>),

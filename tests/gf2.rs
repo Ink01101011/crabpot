@@ -45,3 +45,13 @@ fn a_conversion_calls_the_class_it_finds() {
     let got = b3_support::try_run_entry("gf2-class", &sources, "class_methods", "probe");
     assert_eq!(got.as_deref(), Ok(node));
 }
+
+/// m1: `null` given to an object pattern parameter with a default is worded as V8 words it, whatever the default is.
+#[test]
+fn a_parameter_with_a_default_is_worded_by_it() {
+    let main = include_str!("fixtures/gf2/param_default_text.mjs");
+    let node = include_str!("fixtures/gf2/param_default_text.node.txt");
+    let sources = [("src/param_default_text.mjs", main)];
+    let got = b3_support::try_run_entry("gf2-default", &sources, "param_default_text", "probe");
+    assert_eq!(got.as_deref(), Ok(node));
+}
