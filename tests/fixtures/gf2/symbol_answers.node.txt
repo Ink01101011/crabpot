@@ -1,0 +1,53 @@
+literal split_at "z"
+literal split_length 8
+literal split_held ["z",7,1,false]
+literal split_limit ["z",7]
+literal split_loop ["a",3,"z",8]
+literal split_count 14
+written split_at "z"
+written split_length 8
+written split_held ["z",7,1,false]
+written split_limit ["z",7]
+written split_loop ["a",3,"z",8]
+written split_count 14
+built split_at "z"
+built split_length 8
+built split_held ["z",7,1,false]
+built split_limit ["z",7]
+built split_loop ["a",3,"z",8]
+built split_count 14
+taken split_at "z"
+taken split_length 8
+taken split_held ["z",7,1,false]
+taken split_limit ["z",7]
+taken split_loop ["a",3,"z",8]
+taken split_count 14
+far split_at "z"
+far split_length 8
+far split_held ["z",7,1,false]
+far split_limit ["z",7]
+far split_loop ["a",3,"z",8]
+far split_count 14
+late split_at "z"
+late split_length 8
+late split_held ["z",7,1,false]
+late split_limit ["z",7]
+late split_loop ["a",3,"z",8]
+late split_count 14
+child split_at "z"
+child split_length 8
+child split_held ["z",7,1,false]
+child split_limit ["z",7]
+child split_loop ["a",3,"z",8]
+child split_count 14
+proxy split_at "z"
+proxy split_length 8
+proxy split_held ["z",7,1,false]
+proxy split_limit ["z",7]
+proxy split_loop ["a",3,"z",8]
+proxy split_count 14
+replace [10,true,"t",null,10,"9z","9z"]
+replace zero [1,false,"f",null,1,"0z","0z"]
+search ["found1",null,"found1",false,true,"string"]
+matchAll [5,6]
+builtin [3,3,"ab1",2]

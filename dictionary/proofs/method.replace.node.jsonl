@@ -9,6 +9,8 @@
 {"id": "dollar-digit-no-groups", "canon": "\"a$1c\""}
 {"id": "function-replacer", "canon": "\"aBc\""}
 {"id": "regex-pattern", "canon": "\"a#b#\""}
+{"id": "own-symbol", "canon": "0"}
+{"id": "own-symbol-used", "canon": "[1,2,1]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.replace is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.replace is not a function\")"}
 {"id": "gen.recv.2", "canon": "\"abc\""}

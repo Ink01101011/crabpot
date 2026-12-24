@@ -15,6 +15,7 @@ fn in_place_of(raw: &toml::Table, refuse: bool) -> toml::Value {
         "warn",
         "fresh",
         "own_method",
+        "own_symbol",
         "own_args",
         "narrows",
     ] {

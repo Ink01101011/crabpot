@@ -1982,6 +1982,7 @@ impl<'s> Lowerer<'s> {
                     [cb] if method == "map" => cb.returns.clone(),
                     _ => None,
                 };
+                let by_symbol = self.symbol_answers(row, &args);
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
                 let text = self.null_proto_text_arg(method, &receiver, &c.callee);
                 // J105-LM7c: the receiver may be an object that declares the name itself.
@@ -2052,7 +2053,7 @@ impl<'s> Lowerer<'s> {
                 all.extend(args);
                 all.extend(text);
                 let code = format!("{}({})", row.helper(), all.join(", "));
-                let result = if matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
+                let result = if by_symbol || matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
                     // An iterator that is not walked at once (`keys`, `matchAll`).
                     Py::atom(code)
                 } else {
@@ -2064,7 +2065,7 @@ impl<'s> Lowerer<'s> {
                 // J103-U6 (B3): `_js_m_matchAll` answers a lazy iterator of match arrays (each what
                 // `exec` answers: `Fact::match_`) or raises; it is iterated at once (a for-of or
                 // a spread), so the list fact stands for its elements only.
-                if method == "matchAll" && generator_ok {
+                if method == "matchAll" && generator_ok && !by_symbol {
                     let each = Fact {
                         match_: true,
                         ..Fact::default()

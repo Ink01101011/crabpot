@@ -15,6 +15,7 @@ pub mod lower;
 mod proxies;
 pub mod pyfmt;
 pub mod reflect;
+mod symbols;
 pub mod types;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -977,6 +978,7 @@ pub fn compile_modules(
     }
 
     // What each module exports, before anything is lowered, so imports between them resolve.
+    let proxies = proxies::made(sources, &options.host);
     let mut ctx = lower::ModuleCtx {
         adapter_module: options
             .adapter_module
@@ -986,7 +988,8 @@ pub fn compile_modules(
         mixed: !options.host.async_kept.is_empty(),
         packages: packages.clone(),
         promise_model: !options.host.host_file,
-        proxies: proxies::made(sources, &options.host),
+        proxies,
+        symbol_methods: symbols::made(&programs, &options.host, proxies),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods

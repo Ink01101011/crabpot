@@ -2,7 +2,7 @@
 //! value carries (dictionary.md 2.7, R). A row says it, `dict verify` holds Node to it, and nothing here
 //! reads a method's name.
 
-use super::{Fact, Py, Ret, returned};
+use super::{Fact, Lowerer, Py, Ret, returned};
 use crate::dictionary::{Meaning, Returns};
 
 /// J105-DX2: what a dictionary row's `returns` lets the lowering assume (`Ret`); `function` (VR)
@@ -54,6 +54,18 @@ pub(super) fn ret_of(returns: Option<Returns>) -> Ret {
             | Returns::ElementOfReceiver,
         )
         | None => Ret::Any,
+    }
+}
+
+impl Lowerer<'_> {
+    /// J105-GF2: the answer of `row`'s call on `args` may be the first argument's own symbol method's
+    /// (`'a,b'.split({ [Symbol.split]: () => 1 })`), so the site claims nothing of it. A primitive has none, and a regex
+    /// is given none (the write is refused at run time).
+    pub(super) fn symbol_answers(&self, row: &Meaning, args: &[Py]) -> bool {
+        let builtin = |p: &Py| {
+            p.is_str || p.is_num || p.is_bool || p.is_big || p.code.starts_with("_js_regexp_")
+        };
+        row.own_symbol && self.ctx.symbol_methods && !args.first().is_some_and(builtin)
     }
 }
 

@@ -472,6 +472,9 @@ pub struct ModuleCtx {
     /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one) that proves no list, not the inline
     /// `isinstance(x, list)`. J105-RFX (RFR B4) asked it of the module's own text.
     pub proxies: bool,
+    /// J105-GF2: a file of the compile can make an object with its own `Symbol.split` or one of its family
+    /// (`symbols.rs`), which answers for `s.split(o)`.
+    pub symbol_methods: bool,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J105-LM7c: builtin method names an object of some compiled module declares itself (a

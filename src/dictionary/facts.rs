@@ -43,6 +43,7 @@ pub(super) struct Declared<'r> {
     pub returns: Option<Returns>,
     pub fresh: Option<bool>,
     pub own_method: Option<bool>,
+    pub own_symbol: Option<bool>,
     pub narrows: Option<Narrows>,
     pub protos: &'r [String],
 }
@@ -114,6 +115,19 @@ pub(super) fn check(
             if guard.receiver_values() & V_OBJECT == 0 {
                 return Err(
                     "own_method needs a receiver that may be \"object\": no other holds its own method"
+                        .to_string(),
+                );
+            }
+        }
+    }
+    match said.own_symbol {
+        None => {}
+        Some(false) => return Err("own_symbol is true or absent".to_string()),
+        Some(true) => {
+            let claims = said.returns.is_some_and(|kind| kind != Returns::Any);
+            if !method || !called || !claims || arity.is_none_or(|(min, _)| min == 0) {
+                return Err(
+                    "own_symbol is for emit = \"call\" rows of a method's call (js = \".name\") with an argument whose returns claims something"
                         .to_string(),
                 );
             }
