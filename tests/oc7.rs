@@ -60,6 +60,12 @@ fn an_async_static_method_hands_on_its_this() {
     as_node("static_super_async");
 }
 
+/// J105-PF3.
+#[test]
+fn a_method_of_the_function_a_class_extends_is_called_unless_hidden() {
+    as_node("function_base");
+}
+
 /// What stays loud: no function there, a member JS reads before the arguments run, a method that reads a foreign `this`.
 #[test]
 fn a_call_that_would_answer_wrongly_stops() {
