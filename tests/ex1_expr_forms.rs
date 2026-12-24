@@ -104,7 +104,7 @@ node_probe!(this_computed_member_writes, "m07_this_computed");
 #[test]
 fn member_values_inside_a_callback_take_the_thunk_helpers() {
     let c = code(
-        "export function f(xs: string[], o: any, g: () => any): any[] {\n  const a = xs.map((x) => (g()[x] += 1));\n  const b = xs.map((x) => (o[x] ??= x));\n  return [a, b];\n}\n",
+        "function g(): any {\n  return {};\n}\nexport function f(xs: string[], o: any): any[] {\n  const a = xs.map((x) => (g()[x] += 1));\n  const b = xs.map((x) => (o[x] ??= x));\n  return [a, b];\n}\n",
     );
     assert!(
         c.contains("_js_update_with(g(), x, lambda _js_c")
