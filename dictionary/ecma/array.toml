@@ -534,3 +534,85 @@ node    = "26.13.0"
 proof   = "proofs/method.length.array.jsonl"
 status  = "verified"
 why     = "an array's length, its holes counted, is Python's len of the list"
+
+# J105-OC2.
+[[meaning]]
+id      = "method.toSorted"
+js      = ".toSorted"
+py      = "_js_m_toSorted"
+arity   = [0, 1]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.toSorted.jsonl"
+status  = "verified"
+why     = "Array.prototype.toSorted: a sorted copy, the receiver unchanged; by string without a comparator, undefined last, stable."
+
+[[meaning]]
+id      = "method.toReversed"
+js      = ".toReversed"
+py      = "_js_m_toReversed"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.toReversed.jsonl"
+status  = "verified"
+why     = "Array.prototype.toReversed: a reversed copy, the receiver unchanged."
+
+[[meaning]]
+id      = "method.toSpliced"
+js      = ".toSpliced"
+py      = "_js_m_toSpliced"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.toSpliced.jsonl"
+status  = "verified"
+why     = "Array.prototype.toSpliced: a copy as splice leaves it, the receiver unchanged."
+
+[[meaning]]
+id      = "method.with"
+js      = ".with"
+py      = "_js_m_with"
+arity   = [2, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.with.jsonl"
+status  = "verified"
+why     = "Array.prototype.with: a copy with one element replaced; a negative index counts from the end, one out of range is V8's RangeError."
+
+[[meaning]]
+id      = "method.findLast"
+js      = ".findLast"
+py      = "_js_m_findLast"
+arity   = [1, 1]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.findLast.jsonl"
+status  = "verified"
+why     = "Array.prototype.findLast: from the end, the first element the callback accepts, or undefined."
+
+[[meaning]]
+id      = "method.findLastIndex"
+js      = ".findLastIndex"
+py      = "_js_m_findLastIndex"
+arity   = [1, 1]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.findLastIndex.jsonl"
+status  = "verified"
+why     = "Array.prototype.findLastIndex: the index findLast stops at, or -1."
+
+[[meaning]]
+id      = "method.reduceRight"
+js      = ".reduceRight"
+py      = "_js_m_reduceRight"
+arity   = [1, 2]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.reduceRight.jsonl"
+status  = "verified"
+why     = "Array.prototype.reduceRight: reduce from the end; an empty array with no initial value throws a TypeError."

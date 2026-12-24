@@ -1,0 +1,1 @@
+["ReferenceError: Cannot access 'b' before initialization",7,"ReferenceError: Cannot access 'b' before initialization","ReferenceError: Cannot access 'b' before initialization",{"f":2},{"f":5},6]

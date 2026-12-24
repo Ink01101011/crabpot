@@ -1,7 +1,0 @@
-{"id": "value"}
-{"id": "squared", "program": "result = Math.SQRT1_2 * Math.SQRT1_2;"}
-{"id": "exact", "program": "result = Math.SQRT1_2 === 0.7071067811865476;"}
-{"id": "typeof", "program": "result = typeof Math.SQRT1_2;"}
-{"id": "text", "program": "result = `${Math.SQRT1_2}`;"}
-{"id": "negated", "program": "result = -Math.SQRT1_2;"}
-{"id": "off-shadowed", "program": "const Math = { SQRT1_2: 1 }; result = Math.SQRT1_2;", "guard": false, "note": "a binding of the name never reaches the row"}

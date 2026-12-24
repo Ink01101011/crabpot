@@ -8,3 +8,5 @@
 {"id": "dollar-digit-no-groups", "receiver": "abc", "args": ["b", "$1"], "note": "a string pattern has no groups: $1 is literal"}
 {"id": "function-replacer", "program": "result = 'abc'.replace('b', (m: string) => m.toUpperCase());"}
 {"id": "regex-pattern", "program": "result = 'a1b2'.replace(/\\d/g, '#');"}
+{"id": "own-symbol", "program": "const o: any = { [Symbol.replace]: () => (0) }; result = 'a,b'.replace(o, 'x');", "note": "J105-GF2: a pattern's own Symbol.replace answers, whatever it answers"}
+{"id": "own-symbol-used", "program": "const o: any = { [Symbol.replace]: () => (0) }; const r = 'a,b'.replace(o, 'x'); result = [r + 1, r ? 1 : 2, 'a,b'.replace(o, 'x') + 1];"}

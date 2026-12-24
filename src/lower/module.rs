@@ -864,20 +864,23 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
-        let object = self.expr(d.init.as_ref().expect("checked"));
-        // The text V8 words the TypeError with: the name as written, `require(...)` for a
-        // require (`_rqN` stands where the call stands in the source).
-        let written = self.src.get(src.span.start as usize..).unwrap_or_default();
-        let text = if src.name.starts_with("_rq") && written.starts_with("require(") {
-            py_str("require(...)")
-        } else {
-            py_str(src.name.as_str())
-        };
-        out.push(format!(
-            "_js_destructure_guard({}, {text}, {})",
-            object.code,
-            py_str(&pairs[0].0)
-        ));
+        // J105-OC4: the global `Math` is no value of the subset and never nullish: only its members are read.
+        if !(src.name == "Math" && self.names_global("Math")) {
+            let object = self.expr(d.init.as_ref().expect("checked"));
+            // The text V8 words the TypeError with: the name as written, `require(...)` for a
+            // require (`_rqN` stands where the call stands in the source).
+            let written = self.src.get(src.span.start as usize..).unwrap_or_default();
+            let text = if src.name.starts_with("_rq") && written.starts_with("require(") {
+                py_str("require(...)")
+            } else {
+                py_str(src.name.as_str())
+            };
+            out.push(format!(
+                "_js_destructure_guard({}, {text}, {})",
+                object.code,
+                py_str(&pairs[0].0)
+            ));
+        }
         for (key, id, span) in pairs {
             // `x.key`, parsed where the property stands so that its spans are the source's.
             let text = format!("{}{}.{key}", " ".repeat(span.start as usize), src.name);
@@ -946,7 +949,7 @@ impl<'s> Lowerer<'s> {
             // ADLC B3 (#27): `export * from './m'` (`export type *` exports types only).
             Statement::ExportAllDeclaration(e) => {
                 if !e.export_kind.is_type() {
-                    self.export_star(e);
+                    self.export_star(e, out);
                 }
             }
             Statement::ExportDefaultDeclaration(e) => self.export_default(e),

@@ -582,6 +582,7 @@ struct RawMeaning {
     /// J105-LM8 (R): the answer is an array nothing else holds.
     fresh: Option<bool>,
     own_method: Option<bool>,
+    own_symbol: Option<bool>,
     /// J105-LM8 (R3): what the predicate proves of an argument where it holds.
     narrows: Option<facts::Narrows>,
     /// J105-LMF6: the argument counts with which the helper hands a plain object's own method every argument.
@@ -727,6 +728,9 @@ pub struct Meaning {
     /// J105-LM8 (R): the helper calls an object's own method of the name and passes its answer on, so
     /// `returns` is claimed only of a receiver proven a builtin's.
     pub own_method: bool,
+    /// J105-GF2 (R): the helper calls the first argument's own symbol method (`Symbol.split`, ...) and passes its answer
+    /// on, so `returns` is not claimed where a file of the compile can make one (`symbols.rs`).
+    pub own_symbol: bool,
     /// J105-LM8 (R3, spec 2.7): what the answer `true` (of `op:typeof`, a word) proves of an argument.
     pub narrows: Option<facts::Narrows>,
     /// J105-LMF6 (spec 2.7 M): with `min` to `max` arguments the helper calls a plain object's own
@@ -1746,6 +1750,7 @@ fn check_meaning(
         returns,
         fresh: raw.fresh,
         own_method: raw.own_method,
+        own_symbol: raw.own_symbol,
         narrows: raw.narrows,
         protos: raw.protos.as_deref().unwrap_or_default(),
     };
@@ -1914,6 +1919,7 @@ fn check_meaning(
         as_callback: raw.as_callback,
         fresh: raw.fresh.unwrap_or(false),
         own_method: raw.own_method.unwrap_or(false),
+        own_symbol: raw.own_symbol.unwrap_or(false),
         narrows: raw.narrows,
         own_args,
         fast,
@@ -2428,6 +2434,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         as_callback: None,
         fresh: false,
         own_method: false,
+        own_symbol: false,
         narrows: None,
         own_args: None,
         fast: false,
@@ -2754,7 +2761,7 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `fresh`, `own_method`, `narrows`, `own_args`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `fresh`, `own_method`, `own_symbol`, `narrows`, `own_args`"
     );
     bad!(
         unknown_guard_key,

@@ -1,0 +1,1 @@
+[[4,3,2,1,0],["25","16","9","4","1","605032704"],[5,4,3,2,1,605032704],[{"n":5}],92,"ReferenceError: zz is not defined","TypeError: bad op nop",[],[],"Error: fuel"]

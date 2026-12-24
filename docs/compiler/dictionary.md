@@ -87,6 +87,7 @@ Rows live in TOML files (the host configuration is already TOML). A file holds a
 | `bind` | array of strings, each a Python literal | no | J105-LM0a (2.7, B): literals written before the call's arguments (after a method's receiver). Only on a guarded `emit = "call"` row that is not an `op:` row; J105-LM5c: also on an `op:instanceof` row with `when.right`, one word: the right operand (2.7, O). | none (code) |
 | `fresh` | `true` | no | J105-LM8 (2.7, R): the answer is a new array nothing else holds. Only with `returns` `"same-as-receiver"` or `"array-of-string"`. | none (code) |
 | `own_method` | `true` | no | J105-LM8 (2.7, R): the helper calls an object's own method of the name and passes its answer on, so `returns` is claimed only of a receiver proven a builtin's. | none (code) |
+| `own_symbol` | `true` | no | J105-GF2 (2.7, R): the helper calls the first argument's own symbol method (`Symbol.split`, ...) and passes its answer on, so `returns` is not claimed where a file of the compile can make such an argument. | none (code) |
 | `narrows` | `{ arg = i, to = "array" \| "finite-number" \| "typeof" }` | no | J105-LM8 (2.7, R3): what argument `i` is where the predicate answers `true`. | none (code) |
 | `as_callback` | string, a runtime helper (`_js_[a-z0-9_]+`) | no | J105-LM1b (2.7, K): the helper a callback slot calls when the row's global is named there (`xs.map(String)`). Only on a verified `emit = "call"` row of a global's call. | `String`'s `_js_fx_string` and a list of seven names in `args_py` |
 | `own_args` | `[min, max]` as `arity`, or `[]` for none | no | J105-LMF6 (2.7, M): the argument counts with which the helper hands a plain object's own method every argument. Within the row's `arity`. Only on a verified `emit = "call"` row of a method's call. Default: in a host row, what the core's row of the same `js` says; else the `arity`. | `toString`, `set`, `has`, `delete`, `hasOwnProperty`, `propertyIsEnumerable` in `object_methods.rs` |
@@ -241,7 +242,7 @@ Eval-class rows (owner ruling 2026-12-20 ~21:35). MEASURED with
 id         = "global.Function.new"
 js         = "Function"
 when       = { position = "new" }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -255,7 +256,7 @@ why        = "throws EvalError 'Code generation from strings disallowed for this
 id         = "global.Function.call"
 js         = "Function"
 when       = { position = "call" }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -505,6 +506,12 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
     boolean, BigInt, array, Map or Set, or `own`; elsewhere the answer is `any`. For `emit = "call"` rows of a method's call
     whose `returns` claims something and whose guard lets an object through; anything else is a load error.
 
+  - `own_symbol = true` (J105-GF2): the pattern's own method may answer. `'a,b'.split({ [Symbol.split]: () => 9 })` is 9, and so
+    are `.replace`, `.replaceAll` (`Symbol.replace`), `.search` and `.matchAll`. The key is the symbol itself, so only a file
+    that reads it off `Symbol` or the global object, or makes a Proxy, can make one: `src/symbols.rs` asks the text of every
+    file of the compile (and of the host's adapters). Where one can, the site claims the `returns` only of a pattern proven a
+    primitive or written as a regex; elsewhere the claim stands. A pattern made by another compile that shares the runtime,
+    or by a Python caller, is not seen: the site reads its answer as the type the row says, and may answer wrongly.
   - *Whose object it may be* (J105-LM8b): the proof is of the value, not of the compile set. That no file of a compile
     makes an own method of the name (or, for `- & | ^ << >> ~`, a BigInt) proves nothing of a value that comes from
     outside, and any caller of an exported function, another module or a Python one, can pass such an object or a
@@ -972,7 +979,8 @@ or refuse, and at least one must be `true` on both sides. A callback gets answer
 `.map` is told from `.sort`. J105-LMX2: `returns = "match"` is asked for the `index` a match has and the list of a `/g`
 regex has not; an operator's row without a guard that says a number is asked of two BigInts nothing proves. A row with `narrows` gets `gen.narrow.<k>`: the predicate of every hard value of every
 type, a function, a Uint8Array, a Set. Where Node answers `true` (of `op:typeof`, a word), the value's own class must be the
-declared one; hand cases with `args` are held to it too, and some case must show it. A row with `own_method` must have a
+declared one; hand cases with `args` are held to it too, and some case must show it. A row with `own_symbol`
+must have a program that ends in the phrase with an argument whose own symbol method answers another type. A row with `own_method` must have a
 program that ends in the phrase on an object whose own method answers another type; without the key that case fails
 the row's `returns`, and a test (`tests/lm_facts.rs`) asks each method row's helper whether it passes such an answer on.
 A mismatch fails the row:
@@ -1078,7 +1086,7 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
 
 22 verified core rows and one refuse row (`global.toml` holds them all, 31 rows in the file now):
 
-- **Eval class.** `global.Function.new`, `global.Function.call`, `global.eval.call` (helper `_js_code_generation_disallowed`) are proven with `node_flags = ["--disallow-code-generation-from-strings"]`;
+- **Eval class.** `global.Function.new`, `global.Function.call` (helper `_js_code_fn`), `global.eval.call` (helper `_js_code_generation_disallowed`) are proven with `node_flags = ["--disallow-code-generation-from-strings"]`;
   J105-EV: `global.eval.value` and `global.Function.value` are the two as values (`_JS_CODE_*`, not `_JS_V_*`, so a call through a `const` alias runs at run time and
   converts `Function`'s arguments first), `globalthis.eval` and `globalthis.Function` the calls through the global object. `EvalError` is a runtime class now (`_JsEvalError`).
 - **The fixed phrase and the global object.** `global.Function.return-this` (proven WITHOUT the flag) and `global.globalThis.value`. Side by side, as the note after 2.5 asks: the phrase's recording
@@ -1086,7 +1094,7 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
   one opaque value (`_JS_GLOBAL_THIS`); the harness canonicalisers (`scripts/corpus/node_driver.mjs` and `py_driver.py`) both print it `<globalThis>`. A call of the phrase in one expression
   (`Function('return this')()`) is a call of its value (`_js_call_value`, J105-FM3; it was refused as a call of a computed callee), not a row of its own.
 - **Error constructors.** `global.<Name>.call` for the seven, `global.<Name>.new` for `SyntaxError`, `EvalError`, `ReferenceError`, `URIError` (`new Error`, `new TypeError`, `new RangeError` are the
-  lowering's own, so no row of the `new` position would ever be selected; their `new` form is proven inside the call rows' programs). Helpers `_js_make_*`.
+  lowering's own, so no row of the `new` position would ever be selected; their `new` form is proven inside the call rows' programs). J105-OC5: the rows name the classes (`_JsError`, ...).
 - **console.** `console.log`, `.info`, `.error`, `.warn`. The proof harness compares answers, and these answer `undefined`; what they print is pinned by `tests/vr2_console.rs` against Node's
   recorded stdout and stderr (`tests/fixtures/vr2/`).
 - **atob / btoa.** `global.atob`, `global.btoa`; the error is `_JsInvalidCharacterError` (`constructor.name` `DOMException`, `name` `InvalidCharacterError`, `code` 5).
@@ -1520,7 +1528,7 @@ no part of `cargo test` or of the gate. A file takes about a minute with `--jobs
 |---|---|
 | `helper` | `py` is that of another row of the file written the same way (`emit`, position, `right`): the 12 nearest |
 | `returns` | every other kind |
-| `fact` | `fresh` or `own_method` put on or taken off, `narrows` put on or changed (J105-LM8) |
+| `fact` | `fresh`, `own_method` or `own_symbol` put on or taken off, `narrows` put on or changed (J105-LM8) |
 | `arity` | one argument more or fewer at either end; `when.arity` follows |
 | `guard` | one key of `when` left out, or one type one step wider |
 | `bind` | another literal |

@@ -142,14 +142,7 @@ fn what_export_star_cannot_carry_is_refused() {
         "src/main.ts:1:10: unsupported import of shared from ./mid, which that module does not export: shared",
     );
     // J105-MA1: `export * as ns` of a compiled module compiles (tests/modules_esm.rs); of a
-    // module not compiled in the same call it stays refused.
-    refused_with(
-        &[
-            ("src/mid.ts", "export * as ns from './missing';\n"),
-            ("src/a.ts", A),
-        ],
-        "src/mid.ts:1:1: unsupported export * as a namespace of a module not compiled in the same call: export * as ns from './missing';",
-    );
+    // module not compiled in the same call it is a stand-in (tests/ev2_constructs.rs).
     refused_with(
         &[("src/mid.ts", "export * from './missing';\n")],
         "src/mid.ts:1:1: unsupported export * from a module not compiled in the same call: export * from './missing';",

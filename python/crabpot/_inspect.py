@@ -1,3 +1,16 @@
+# crabpot runtime submodule `_inspect`: ported from Node's lib/internal/util/inspect.js (v26.13.0), MIT:
+# Copyright Node.js contributors. All rights reserved.
+# Copyright Joyent, Inc. and other Node contributors. All rights reserved.
+# Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+# documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+# permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright
+# notice and this permission notice shall be included in all copies or substantial portions of the Software. THE
+# SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+# WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+# COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+# OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 # crabpot runtime submodule `_inspect` (J105-NG1, C12c `console`): Node 26.13's `util.inspect` and `util.format` for
 
 # the values of the subset, ported from Node's `lib/internal/util/inspect.js` (`formatValue`, `formatRaw`,
@@ -38,6 +51,7 @@ from .runtime import (  # noqa: F401
     _js_parse_int,
     _js_re,
     _js_str,
+    _js_typeof,
     _js_symbol_text,
     _js_to_number,
     _js_to_primitive,
@@ -89,6 +103,7 @@ __all__ = [
     "_js_insp_builtin_to_string",
     "_js_insp_circular",
     "_js_insp_format",
+    "_js_insp_thrown",
     "_js_insp_dir",
 ]
 
@@ -943,6 +958,13 @@ def _js_insp_format(args, colors):
 
 
 # `inspect`'s options `console.dir` may pass, with the values the port reproduces.
+def _js_insp_thrown(value):
+    """The line Node prints for a thrown `value`, no Error, that nothing caught (`_JsThrownValue`)."""
+    if value is None or _js_typeof(value) not in ("object", "function", "symbol"):
+        return _js_str(value)
+    return _js_insp_format([value], False)
+
+
 def _js_insp_dir(value, options, colors):
     """`console.dir(value, options)`: `util.inspect(value, { customInspect: false, colors, ...options })`. `depth`
     (a number, `null` or `Infinity`; `undefined` is no limit, as Node reads it), `breakLength`, `compact` (a number of

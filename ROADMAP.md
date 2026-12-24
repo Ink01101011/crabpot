@@ -24,7 +24,7 @@ they held and 1.0.0 does not meet is under *After 1.0.0*. `<GATE:...>` marks wha
 ### Definition
 
 - [x] ES modules and static CommonJS in `.ts`, `.js`, `.mjs` and `.cjs` are accepted in package mode. Evidence: #60, #65, #81; `tests/modules_esm.rs`, `tests/ms2_commonjs.rs`, `tests/mo1_module_forms.rs`.
-- [ ] Ordinary ES2022+ JavaScript and TypeScript modules compile with exact Node v26.13.0 parity (the gate below): `<GATE:parity>`
+- [ ] Ordinary ES2022+ JavaScript and TypeScript modules compile with exact Node v26.13.0 parity, as far as the gate below measures it (a frozen corpus, not every program): `<GATE:parity>`. Of the whole programs in `tests/corpus/ordinary`, written without regard to the subset, `<GATE:ordinary>` compile and match Node.
 - [x] A dictionary row loads as verified only with a Node proof. Evidence: #57, #63; `src/dictionary.rs` (`proof is required when status = "verified"`), `dictionary/proofs/`.
 - [ ] Every proof passes on the release commit, rows added after this draft included: `<GATE:dict_rows>`
 - [ ] `eval(string)`, `new Function(...)` and `Function(...)` compile with a warning and throw, at run time, the catchable error Node throws with `--disallow-code-generation-from-strings`. Tests: `tests/ev_values.rs`, `tests/corpus/cases/eval-class.jsonl`; gate G5:

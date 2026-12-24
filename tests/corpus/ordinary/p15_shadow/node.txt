@@ -1,0 +1,1 @@
+[2,2,"no",2,true,[1,1],"mine:x","mine:x",true,7,3,10,[1,2,["p2","q2"],"str5"],2,[["local","object"],5,4,"<0,0>","90",1],[["local","object"],4,4,"<1,1>","91",1],[["local","object"],3,4,"<2,2>","92",1],["z"],13,8,"121","sym a","truthy",5,false,false,"symbol",true,true]

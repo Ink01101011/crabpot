@@ -1,0 +1,1 @@
+["{\"retryCount\":3,\"verbose\":true} x,y","{\"retryCount\":7} -v","build {\"outDir\":\"out\",\"watch\":true} a","build {\"outDir\":\"a=b\"} ","build {\"outDir\":\"dist\",\"watch\":false} ","docs num:number1","docs num:number0","Error|unknown option --nope for 'tool'","Error|-o needs a value","{\"retryCount\":3} ","{\"retryCount\":3} help","SyntaxError: bad spec \"bad\"","true"]

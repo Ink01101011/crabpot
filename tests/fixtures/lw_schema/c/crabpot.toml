@@ -15,7 +15,7 @@ node     = "26.13.0"
 proof    = "proofs/lw.c.error-call.jsonl"
 status   = "verified"
 override = true
-why      = "Error(message) of a proven string: the runtime's Error of that message, as _js_make_error makes it"
+why      = "Error(message) of a proven string: the runtime's Error of that message, as _JsError makes it"
 
 [[meaning]]
 id       = "lw.c.weakset-new"

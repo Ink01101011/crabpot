@@ -317,6 +317,9 @@ fn shared_runtime(
     host: &crate::Host,
 ) -> Result<(), String> {
     let why = "the runtime that the modules of this run share";
+    if dir.exists() && !dir.is_dir() {
+        return Err(format!("--out-dir {} is not a folder", dir.display()));
+    }
     let files = crate::runtime_files(SHARED_RUNTIME, None, host);
     for (name, _) in &files {
         let stem = name.trim_end_matches(".py");
@@ -344,6 +347,9 @@ fn shared_runtime(
             ));
         }
     }
+    // After every check: a run that stops leaves no folder behind.
+    std::fs::create_dir_all(dir)
+        .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
     for (name, text) in files {
         let path = dir.join(name);
         std::fs::write(&path, text)

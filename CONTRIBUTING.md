@@ -10,12 +10,12 @@ Thanks for helping CrabPot cook. Contributions are welcome: bug reports, test ca
 
 ## Development setup
 
-Use Rust 1.100.1, Node 26.13.0, and Python 3.14 or 3.15 for compiler validation. The wider project tooling also requires npm.
+Use Rust 1.100.1, Node 26.13.0 (the parity reference), and Python 3.11 or later for compiler validation. The wider project tooling also requires npm.
 
 ```sh
 git clone https://github.com/Ink01101011/crabpot.git
 cd crabpot
-git switch release/0.1.0
+git switch main
 git switch -c feat/your-change
 npm install
 ```
@@ -49,7 +49,7 @@ Use `CRABPOT_PYTHON` to select a specific Python interpreter. Run `npm run check
 
 1. Fork the repository if you do not already have write access; create a branch from the active development branch.
 2. Include a description, reproduction or rationale, and test results. Link relevant issues.
-3. Open the pull request against the active development branch (`release/0.1.0` at present).
+3. Open the pull request against the active development branch (`main` at present).
 4. Address review feedback with follow-up commits and keep the changes scoped.
 
 Contributions are made under the repository's [MIT license](LICENSE); ensure you have the right to contribute the material. Report suspected vulnerabilities privately to maintainers through GitHub's private vulnerability reporting if enabled; otherwise request a private reporting channel without exposing exploit details in a public issue.

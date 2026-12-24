@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// J105-GF2: V8's text of what an object pattern parameter with a default takes apart, whatever the default is.
+const PARAM_WITH_DEFAULT: &str = "(intermediate value)(intermediate value)(intermediate value)";
+
 impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- J86: destructuring
 
@@ -492,6 +495,7 @@ impl<'s> Lowerer<'s> {
         let child = match (source, &render) {
             (PatternSource::Init(_), Some(text)) => Nest::Src(text),
             (PatternSource::Init(_), None) => Nest::Unknown,
+            (PatternSource::Param(_, true), _) => Nest::Src(PARAM_WITH_DEFAULT),
             (PatternSource::Param(..), _) => Nest::Param,
             (PatternSource::ForOf(_), _) => Nest::Unknown,
             (PatternSource::Nested(..), _) => Nest::Deep,
@@ -514,6 +518,12 @@ impl<'s> Lowerer<'s> {
             );
             return;
         }
+        if let Some(init) = init
+            && rest.is_none()
+            && self.math_pattern(o, init, indent, out)
+        {
+            return;
+        }
         let source = match (init, source) {
             (Some(init), _) => {
                 let value = self.expr(init);
@@ -526,19 +536,23 @@ impl<'s> Lowerer<'s> {
                     tmp
                 }
             }
-            (None, PatternSource::Param(temp, _)) => {
+            (None, PatternSource::Param(temp, has_default)) => {
                 // ADLC B3 (#27), R2.13: `undefined` / `null` is V8's TypeError worded with the
                 // value (not the source) and the first property; with a default on that property
-                // V8 words it as a property read, which `_js_get` raises.
+                // V8 words it as a property read, which `_js_get` raises. J105-GF2: a parameter with a
+                // default is worded by the default V8 wrote for it, whatever the value is.
                 let first = o.properties.first();
                 if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
                     let key = first
                         .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
                         .map_or_else(|| "None".to_string(), |k| py_str(&k));
-                    out.push(format!(
-                        "{}_js_destructure_param_guard({temp}, {key})",
-                        pad(indent)
-                    ));
+                    let guard = if has_default {
+                        let text = py_str(PARAM_WITH_DEFAULT);
+                        format!("_js_destructure_guard({temp}, {text}, {key})")
+                    } else {
+                        format!("_js_destructure_param_guard({temp}, {key})")
+                    };
+                    out.push(format!("{}{guard}", pad(indent)));
                 }
                 temp.to_string()
             }
@@ -749,6 +763,42 @@ impl<'s> Lowerer<'s> {
             ));
             self.bind(id.name.as_str(), Fact::default());
         }
+    }
+
+    /// J105-OC4: `const { sqrt, PI: pi } = Math`: `Math` is no value of the subset, but each member the pattern
+    /// names has a value row; `false` (nothing written) when one has none or the pattern is any other.
+    fn math_pattern(
+        &mut self,
+        o: &ObjectPattern<'_>,
+        init: &Expression<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> bool {
+        if !matches!(strip(init), Expression::Identifier(id) if id.name == "Math")
+            || !self.names_global("Math")
+        {
+            return false;
+        }
+        let mut reads = Vec::new();
+        for property in &o.properties {
+            let (BindingPattern::BindingIdentifier(id), Some(key), false) = (
+                &property.value,
+                pattern_key(&property.key),
+                property.computed,
+            ) else {
+                return false;
+            };
+            let Some(py) = self.member_row("Math", &key, property.span) else {
+                return false;
+            };
+            reads.push((id.name.as_str(), py.code));
+        }
+        for (name, code) in reads {
+            let target = self.local_py(name);
+            out.push(format!("{}{target} = {code}", pad(indent)));
+            self.bind(name, Fact::default());
+        }
+        true
     }
 
     /// `[a, b] = e` (an expression statement): as the declaration, into existing locals.

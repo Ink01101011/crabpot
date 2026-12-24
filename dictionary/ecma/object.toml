@@ -767,3 +767,16 @@ node    = "26.13.0"
 proof   = "proofs/method.constructor.value.jsonl"
 status  = "verified"
 why     = "x.constructor: an own property of the name, else the compiled class of an instance, else the builtin's value object; null and undefined throw Node's TypeError, and a builtin with no value object is refused at run time"
+
+# J105-OC2.
+[[meaning]]
+id      = "object.groupBy"
+js      = "Object.groupBy"
+py      = "_js_md_object_group_by"
+arity   = [2, 2]
+returns = "any"
+callback = 1
+node    = "26.13.0"
+proof   = "proofs/object.groupBy.jsonl"
+status  = "verified"
+why     = "Object.groupBy: an object with no prototype, one array for each key the callback answers (ToPropertyKey), any iterable."

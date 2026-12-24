@@ -84,6 +84,18 @@ proof   = "proofs/number.parseInt.jsonl"
 status  = "verified"
 why     = "Number.parseInt is the global parseInt: radix prefixes and bounds, trailing text, a number argument through ToString (5e-7 gives 5), a string beyond 2^53 rounds as a double."
 
+[[meaning]]
+id      = "number.parseFloat"
+js      = "Number.parseFloat"
+when    = { spread = false }
+py      = "_js_parse_float"
+arity   = [1, 1]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/number.parseFloat.jsonl"
+status  = "verified"
+why     = "Number.parseFloat is the global parseFloat: ToString, leading JS whitespace skipped, then the longest decimal prefix ('3.5px' is 3.5, '0x10' is 0); no prefix is NaN."
+
 # src/lower.rs JS_METHOD_NAMES at 615f25d, in its order.
 [[names]]
 kind  = "builtin-methods"
@@ -280,3 +292,16 @@ node    = "26.13.0"
 proof   = "proofs/number.MIN_VALUE.value.jsonl"
 status  = "verified"
 why     = "the smallest positive double (a subnormal), its shortest text the same in both languages"
+
+# J105-OC2.
+[[meaning]]
+id      = "method.toPrecision"
+js      = ".toPrecision"
+py      = "_js_m_toPrecision"
+arity   = [0, 1]
+returns = "string"
+own_method = true
+node    = "26.13.0"
+proof   = "proofs/method.toPrecision.jsonl"
+status  = "verified"
+why     = "Number.prototype.toPrecision: the digits nearest to the exact binary value, the larger on a tie; an exponent below -6 or from the digits on prints as d.de+N; digits outside 1..100 are a RangeError."

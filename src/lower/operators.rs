@@ -1086,7 +1086,15 @@ impl<'s> Lowerer<'s> {
 }
 
 /// J105-LMX1: the array methods whose runtime helper tests what the callback answers (`_js_truthy(callback(..))`).
-const TESTS_CALLBACK: [&str; 5] = ["every", "some", "find", "findIndex", "filter"];
+const TESTS_CALLBACK: [&str; 7] = [
+    "every",
+    "some",
+    "find",
+    "findIndex",
+    "findLast",
+    "findLastIndex",
+    "filter",
+];
 
 /// J105-LM5: an operand of an operator whose answer has one type whatever the operand is (`instanceof` a
 /// boolean, `typeof` a string): an operand still optimistic does not make the answer so (`write_op`).
@@ -1658,7 +1666,11 @@ mod tests {
             if let Some(head) = line.strip_prefix("def ") {
                 def = head.split('(').next().unwrap();
             } else if line.contains("_js_truthy(callback(") {
-                found.push(def.trim_start_matches("_js_m_"));
+                match def {
+                    // the two methods' common walk (J105-OC2)
+                    "_js_md_last" => found.extend(["findLast", "findLastIndex"]),
+                    _ => found.push(def.trim_start_matches("_js_m_")),
+                }
             }
         }
         found.sort_unstable();

@@ -443,6 +443,8 @@ impl<'s> Lowerer<'s> {
             && !matches!(m.property.name.as_str(), "name" | "length")
             && let Some(builtin) = self.builtin_named(id.name.as_str(), id.span.start)
             && !self.builtin_class_value(&builtin)
+            // J105-EV2: an Error constructor's value is its class, which holds every static V8 gives it.
+            && !builtin.ends_with("Error")
         {
             if m.property.name == "prototype"
                 && let Some(py) = self.builtin_prototype(&builtin, m.span)

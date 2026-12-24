@@ -1,0 +1,41 @@
+{"node": "26.13.0", "flags": []}
+{"id": "words", "canon": "NullProto{\"1\":[\"c\"],\"2\":[\"ab\",\"de\"]}"}
+{"id": "no-prototype", "canon": "[true,false]"}
+{"id": "index", "canon": "NullProto{\"even\":[5,7],\"odd\":[6]}"}
+{"id": "key-order", "canon": "[\"1\",\"2\",\"3\",\"a\"]"}
+{"id": "set", "canon": "NullProto{\"small\":[1],\"big\":[2,3]}"}
+{"id": "null", "canon": "throw(\"TypeError\",\"Object.groupBy called on null or undefined\")"}
+{"id": "read-missing", "canon": "[1,0]"}
+{"id": "entries", "canon": "[\"odd:2\",\"even:1\"]"}
+{"id": "off-shadowed", "canon": "\"mine1\""}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.4", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.5", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.6", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.7", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.8", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.9", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.12", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"Object.groupBy called on null or undefined\")"}
+{"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"Object.groupBy called on null or undefined\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"0 is not a function\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"abc is not a function\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\" is not a function\")"}
+{"id": "gen.arg1.4", "canon": "throw(\"TypeError\",\"true is not a function\")"}
+{"id": "gen.arg1.5", "canon": "throw(\"TypeError\",\"false is not a function\")"}
+{"id": "gen.arg1.6", "canon": "throw(\"TypeError\",\"[object Array] is not a function\")"}
+{"id": "gen.arg1.7", "canon": "throw(\"TypeError\",\"[object Array] is not a function\")"}
+{"id": "gen.arg1.8", "canon": "throw(\"TypeError\",\"#<Object> is not a function\")"}
+{"id": "gen.arg1.9", "canon": "throw(\"TypeError\",\"#<Object> is not a function\")"}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"1 is not a function\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"0 is not a function\")"}
+{"id": "gen.arg1.12", "canon": "throw(\"TypeError\",\"#<Map> is not a function\")"}
+{"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"#<Map> is not a function\")"}
+{"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"undefined is not a function\")"}
+{"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"null is not a function\")"}

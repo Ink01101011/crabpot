@@ -1,0 +1,2 @@
+main
+tick x 2

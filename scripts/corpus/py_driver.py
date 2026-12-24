@@ -263,9 +263,9 @@ for c in plan["cases"]:
             value = value.result()
         text = canon(value)
     except BaseException as exc:  # noqa: BLE001 - every outcome is data
-        if type(exc).__name__ == "JsRejected":
-            # A rejection with a value that is not an Error: node_driver.mjs's `throw(typeof, String)`.
-            reason = exc.reason
+        if type(exc).__name__ in ("JsRejected", "_JsThrownValue"):
+            # A rejection with, or a throw of (J105-GF3), no Error: node_driver.mjs's `throw(typeof, String)`.
+            reason = exc.reason if type(exc).__name__ == "JsRejected" else exc.value
             text = f"throw({escape(runtime._js_typeof(reason))},{escape(runtime._js_str(reason))})"
         elif isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
             text = f"harness-error({escape(type(exc).__name__ + ': ' + str(exc))})"

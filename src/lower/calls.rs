@@ -252,6 +252,26 @@ impl<'s> Lowerer<'s> {
                         }
                         out.push(Py::atom(format!("_js_callback({})", value.code)));
                     }
+                    // J105-GF6: any other builtin static whose function has a value row (`xs.map(Math.max)`,
+                    // `xs.reduce(Math.hypot)`, `xs.map(Number.parseFloat)`): the same value object.
+                    Expression::StaticMemberExpression(m)
+                        if !m.optional
+                            && matches!(strip(&m.object), Expression::Identifier(o)
+                            if self.names_global(o.name.as_str())
+                                && dictionary::active()
+                                    .rows_of(&format!("{}.{}", o.name, m.property.name))
+                                    .any(|row| {
+                                        row.returns == Some(dictionary::Returns::Function)
+                                            && row.guard.position()
+                                                == Some(dictionary::Position::Value)
+                                    })) =>
+                    {
+                        let value = self.expr(e);
+                        if value.code == "None" {
+                            return None;
+                        }
+                        out.push(Py::atom(format!("_js_callback({})", value.code)));
+                    }
                     // J105-FM3: a call's answer (`xs.map(f.bind(t))`), checked as a function value.
                     Expression::CallExpression(_) => {
                         let value = self.expr(e);
@@ -1076,7 +1096,7 @@ impl<'s> Lowerer<'s> {
                 // of the base chain, called with the class as `this`; any other member is read
                 // from the base, then called.
                 if let Expression::Super(_) = &m.object
-                    && let Some((class, _)) = self.static_method_super.clone()
+                    && let Some((class, takes_this)) = self.static_method_super.clone()
                 {
                     let known = self.base_static_method(method);
                     // J105-OC3: one the base keeps apart, of any module's class.
@@ -1092,17 +1112,16 @@ impl<'s> Lowerer<'s> {
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
-                    if let Some(def) = apart {
-                        return Py::atom(format!(
-                            "super({class}, {class}).{def}({})",
-                            args.join(", ")
-                        ));
-                    }
-                    if known {
-                        return Py::atom(format!(
-                            "super({class}, {class}).{method}({})",
-                            args.join(", ")
-                        ));
+                    // The base's method runs on this method's own `this`, a subclass too.
+                    let on_this = |read: String| match takes_this {
+                        true => format!(
+                            "(lambda _js_f: _js_with_this(getattr(_js_f, \"func\", _js_f), _js_this))({read})"
+                        ),
+                        false => read,
+                    };
+                    if let Some(def) = apart.or(known.then(|| method.to_string())) {
+                        let callee = on_this(format!("super({class}, {class}).{def}"));
+                        return Py::atom(format!("{callee}({})", args.join(", ")));
                     }
                     let mut read = format!("_js_cls_super_static({class}, {})", py_str(method));
                     // A function-local class: whether its base keeps the method apart is asked where it runs.
@@ -1118,7 +1137,8 @@ impl<'s> Lowerer<'s> {
                             py_str(&def)
                         );
                     }
-                    let mut all = vec![read, py_str(&format!("(intermediate value).{method}"))];
+                    let text = py_str(&format!("(intermediate value).{method}"));
+                    let mut all = vec![on_this(read), text];
                     all.extend(args);
                     return Py::atom(format!("_js_call_value({})", all.join(", ")));
                 }
@@ -1337,6 +1357,27 @@ impl<'s> Lowerer<'s> {
                         "{}[{}]({})",
                         receiver.at(ATOM),
                         py_str(method),
+                        args.join(", ")
+                    ));
+                }
+                // J105-EV2: `Error.captureStackTrace(e)`: what the class holds now (a program may write it).
+                if let Expression::Identifier(object) = strip(&m.object)
+                    && self
+                        .builtin_named(object.name.as_str(), object.span.start)
+                        .is_some_and(|b| b.ends_with("Error"))
+                    && let Some(text) = callee_text(&c.callee)
+                {
+                    let receiver = self.expr(&m.object);
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    return Py::atom(format!(
+                        "_js_call_member({}, {}, {}, {})({})",
+                        receiver.code,
+                        py_str(method),
+                        py_str(&text),
+                        arg_count(&c.arguments),
                         args.join(", ")
                     ));
                 }
@@ -2045,6 +2086,7 @@ impl<'s> Lowerer<'s> {
                     [cb] if method == "map" => cb.returns.clone(),
                     _ => None,
                 };
+                let by_symbol = self.symbol_answers(row, &args);
                 let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
                 // J105-OC1: a value in the callback slot is the instance's as it is, the builtin's checked.
                 let mut receiver = receiver;
@@ -2175,7 +2217,7 @@ impl<'s> Lowerer<'s> {
                         asked
                     };
                 }
-                let result = if matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
+                let result = if by_symbol || matches!(ret, Ret::Any) && row_ret(row) != Ret::Any {
                     // An iterator that is not walked at once (`keys`, `matchAll`).
                     Py::atom(code)
                 } else {
@@ -2187,7 +2229,7 @@ impl<'s> Lowerer<'s> {
                 // J103-U6 (B3): `_js_m_matchAll` answers a lazy iterator of match arrays (each what
                 // `exec` answers: `Fact::match_`) or raises; it is iterated at once (a for-of or
                 // a spread), so the list fact stands for its elements only.
-                if method == "matchAll" && generator_ok {
+                if method == "matchAll" && generator_ok && !by_symbol {
                     let each = Fact {
                         match_: true,
                         ..Fact::default()
@@ -2332,10 +2374,10 @@ impl<'s> Lowerer<'s> {
                 all.extend(args);
                 Py::atom(format!("_js_call_value({})", all.join(", ")))
             }
-            // J105-AS2: an async arrow called where it is written (`(async () => { ... })()`), in
-            // package mode: the function value it is, called at once (its promise the answer).
+            // J105-AS2, J105-EV2: an arrow called where it is written (`(() => { ... })()`; an async one
+            // in package mode): the function value it is, called at once.
             Expression::ArrowFunctionExpression(a)
-                if a.r#async && self.ctx.promise_model && !self.in_kept() =>
+                if !a.r#async || self.ctx.promise_model && !self.in_kept() =>
             {
                 let saved = self.module_init;
                 if self.scopes.is_empty() {
@@ -2343,6 +2385,9 @@ impl<'s> Lowerer<'s> {
                 }
                 let callee = self.expr(&c.callee);
                 self.module_init = saved;
+                if callee.code == "None" {
+                    return callee;
+                }
                 self.spread_call = true;
                 let Some(args) = self.args(&c.arguments, None, true) else {
                     return Py::atom("None");
@@ -2512,10 +2557,8 @@ impl<'s> Lowerer<'s> {
             // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
             if self.ctx.promise_model {
                 self.pm_used = true;
-                self.next_pm_handler = true;
                 let callback = expr_arrow_first(&n.arguments).then_some(0);
                 let args = self.args(&n.arguments, callback, false);
-                self.next_pm_handler = false;
                 let Some(args) = args else {
                     return Py::atom("None");
                 };

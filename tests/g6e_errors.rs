@@ -116,7 +116,7 @@ fn an_errors_own_property_beside_an_accessor() {
     ]);
 }
 
-/// Row 4: `name` is no own property, so its accessor answers (a guard: right at 35d26c8b too); the value of a `cause` and the text of a `stack` the constructor made are not modelled, a loud stop where the accessor answered.
+/// Row 4: `name` is no own property, so its accessor answers (a guard: right at 35d26c8b too); J105-OC5: a `cause` the options gave is found before the accessor; the text of a `stack` is not modelled, a loud stop where the accessor answered.
 #[test]
 fn an_errors_other_own_properties() {
     agree(&[
@@ -130,11 +130,11 @@ fn an_errors_other_own_properties() {
         fixture!("b22_method_message", "mjs"),
         fixture!("b25_static_message", "mjs"),
         fixture!("c03_super", "mjs"),
-    ]);
-    loud(&[
         fixture!("a_cause_gs", "mjs"),
         fixture!("a_cause_g", "mjs"),
         fixture!("a_cause_s", "mjs"),
+    ]);
+    loud(&[
         fixture!("a_stack_gs", "mjs"),
         fixture!("a_stack_g", "mjs"),
         fixture!("a_stack_s", "mjs"),

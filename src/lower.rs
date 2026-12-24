@@ -130,7 +130,8 @@ const UNARY: u8 = 13;
 const ATOM: u8 = 16;
 
 /// ADLC B3 (#27), R2.13: what a destructuring pattern unpacks: a declaration's initializer, or a
-/// parameter's positional temporary (`true`: an object pattern parameter comes before it).
+/// parameter's positional temporary (an array pattern's `true`: an object pattern parameter comes before it; an
+/// object pattern's `true`: it has a default).
 #[derive(Clone, Copy)]
 enum PatternSource<'a, 'b> {
     Init(Option<&'a Expression<'b>>),
@@ -474,6 +475,9 @@ pub struct ModuleCtx {
     /// `_js_is_array` (a proxy's IsArray, V8's TypeError for a revoked one) that proves no list, not the inline
     /// `isinstance(x, list)`. J105-RFX (RFR B4) asked it of the module's own text.
     pub proxies: bool,
+    /// J105-GF2: a file of the compile can make an object with its own `Symbol.split` or one of its family
+    /// (`symbols.rs`), which answers for `s.split(o)`.
+    pub symbol_methods: bool,
     /// Method names declared by any class in any compiled module, and by the adapter classes.
     pub class_methods: HashSet<String>,
     /// J105-LM7c: builtin method names an object of some compiled module declares itself (a
@@ -814,6 +818,8 @@ pub struct Lowerer<'s> {
     /// Per scope in `scopes`, as `scope_twins`.
     twin_candidates: Vec<HashMap<String, Vec<u32>>>,
     renames: Vec<(String, String)>,
+    /// J105-GF7: the length of `renames` where each scope was entered (`mask_renames`).
+    rename_depths: Vec<usize>,
     /// J105-FM2 (FM1 spec 8.3): the name of each named function expression being lowered, the
     /// Python name of its `def`, and the index its own scope has in `scopes`: inside it (and not
     /// shadowed there), the name is the function itself.
@@ -1109,7 +1115,7 @@ pub struct Lowerer<'s> {
     instance_super: Option<String>,
     /// J105-SY2: lowering a static method of a derived class: its Python name and its base's
     /// (`super.m(...)` there is `super(C, C).m(...)`, the class as `this`).
-    static_method_super: Option<(String, String)>,
+    static_method_super: Option<(String, bool)>,
     /// J105-SY1 (row 2): the lines of the class just lowered that run once it exists.
     static_lines: Vec<String>,
     /// J105-SY1 (row 2): the static fields of the classes this module declares, by source name.
@@ -1122,6 +1128,8 @@ pub struct Lowerer<'s> {
     /// J89-4a: the call being lowered is a for-of's iterable or an array spread's argument, the
     /// two places a generator function may be called.
     generator_call_ok: bool,
+    /// J105-EV2: the next nested `def` is a `function*` expression (`gen_wrap`).
+    next_gen: bool,
     /// J103-C1: the module-level names a call of which is an async call: the `async function`s
     /// this module declares or imports from a compiled module, and the adapter functions whose
     /// row says `promise = true`. Each may only be called, as the operand of `await`.
@@ -1316,14 +1324,9 @@ pub struct Lowerer<'s> {
     /// J105-ASX: the next nested `def` is an `async function*` (package mode): its body an async
     /// generator's (`pm_agen`), its name answering the generator object (`pm_agen_wrap`).
     next_pm_agen: bool,
-    /// J105-AS1: the next `nested_def_closure` is a promise job's own function (a `.then`
-    /// handler, an executor, `Promise.try`'s callback): its `throw` of any value rejects.
-    next_pm_handler: bool,
     /// J105-AS2: arrows handed to a timer global of package mode (`setTimeout(() => ..., d)`):
     /// each runs later, as a promise handler does (`handler`).
     timer_args: HashSet<Span>,
-    /// J105-AS1: the `rets` depth of the promise job function being lowered.
-    pm_throw_depth: Option<usize>,
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
     /// entry) when set.
     next_this_fn: bool,
@@ -1397,6 +1400,9 @@ pub struct Lowerer<'s> {
     /// ADLC B3 (#27): the statements being lowered, innermost last: the span of each, and whether
     /// it may hold an update expression whose value is used (`update_expr`).
     stmt_spans: Vec<(Span, bool)>,
+    /// J105-GF5: where the statement starts before which `pre` is written: a `def` made in it binds its defaults
+    /// there, before anything the statement does (`loop_binds`).
+    pre_from: u32,
     /// ADLC B3 (#27): lowering a module-level initializer (`module_init_expr`).
     module_init: bool,
     /// J105-OC1: the callback slot of the call being lowered belongs to a name some class declares too, whose own
@@ -1410,9 +1416,10 @@ pub struct Lowerer<'s> {
     local_apart: Option<(String, BTreeSet<String>)>,
     /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).
     wants_def: bool,
-    /// J105-OC3: the scopes around the callback's lambda being lowered that the program's own method may keep, and
-    /// whether it reads a binding each iteration of a loop has its own of: the lambda would read the last one's.
-    kept_lambda: Option<(usize, bool)>,
+    /// J105-GF4: while a concise arrow a method of the program's own may keep (`slot_kept`) is lowered as a lambda,
+    /// how many scopes stood around it and whether it reads a binding of a loop, which only a `def` can bind.
+    kept_open: Option<usize>,
+    kept_loop: bool,
     /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and
     /// whether a function of the initializer binds it there (`field_names.rs`).
     field_tokens: Vec<field_names::Token>,
@@ -1637,7 +1644,7 @@ impl LoopDecl {
 struct LoopFrame {
     decls: HashMap<String, Vec<LoopDecl>>,
     assigned: HashSet<(String, u32)>,
-    captures: Vec<(String, u32, Span)>,
+    captures: Vec<HeadCapture>,
     /// J105-SC1: the loop statement's source range, and a C-style `for`'s body's.
     span: (u32, u32),
     body: Option<(u32, u32)>,
@@ -1645,6 +1652,8 @@ struct LoopFrame {
     /// position), and per capture of a `for (let ...;;)` head binding (name, declaration end, the
     /// function's span) the ranges of the loops between the head's loop and the function.
     assigned_at: Vec<(String, u32, u32)>,
+    /// J105-GF4: the same for a write a callback called at once makes (`callback_writes`): the callback's start.
+    callback_at: Vec<(String, u32, u32)>,
     head_captures: Vec<HeadCapture>,
 }
 
@@ -1700,6 +1709,10 @@ struct DefFrame {
     catch_read: bool,
     start: u32,
     binds: BTreeSet<String>,
+    /// J105-GF4: which of them (and whether the catch binding) a function made in it that may outlive
+    /// it reads or assigns (`note_kept`).
+    kept: BTreeSet<String>,
+    kept_catch: bool,
 }
 
 /// J105-LM7b: one binding, not every binding of its name: the key its facts are met under and where
@@ -1798,6 +1811,7 @@ impl<'s> Lowerer<'s> {
         let start = out.len();
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let saved_from = std::mem::replace(&mut self.pre_from, s.span().start);
         // ADLC B3 (#27): a statement lowered once, its expressions in JS order (no loop header).
         let updates = matches!(
             s,
@@ -1829,6 +1843,7 @@ impl<'s> Lowerer<'s> {
                 span: (s.span().start, s.span().end),
                 body,
                 assigned_at: Vec::new(),
+                callback_at: Vec::new(),
                 head_captures: Vec::new(),
             });
         }
@@ -1884,12 +1899,17 @@ impl<'s> Lowerer<'s> {
                     self.refuse_loop_def(*span, &why);
                 }
             }
-            for (name, end, span) in &frame.captures {
+            for (name, end, span, inner) in &frame.captures {
                 let konst = frame.decls[name]
                     .iter()
                     .find(|d| d.end == *end)
                     .is_some_and(|d| d.is_const);
-                if konst || !frame.assigned.contains(&(name.clone(), *end)) {
+                let late = frame.callback_at.iter().any(|(n, e, at)| {
+                    n == name
+                        && e == end
+                        && (*at > span.start || inner.iter().any(|(s, e)| s <= at && at < e))
+                });
+                if konst || !late && !frame.assigned.contains(&(name.clone(), *end)) {
                     continue;
                 }
                 self.ask_cell(name, *end);
@@ -1899,6 +1919,7 @@ impl<'s> Lowerer<'s> {
         }
         self.stmt_spans.pop();
         self.cur_indent = saved_indent;
+        self.pre_from = saved_from;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
         if !pre.is_empty() {
             out.splice(start..start, pre);
@@ -2155,33 +2176,11 @@ impl<'s> Lowerer<'s> {
             Statement::ForStatement(f) => self.c_for(f, indent, out),
             Statement::TryStatement(t) => self.try_stmt(t, indent, out),
             Statement::SwitchStatement(sw) => self.switch(sw, indent, out),
-            // J87-3: `throw e` inside `catch (e)` rethrows what was caught, as it is (J105-GF1: unless `e` is
-            // assigned: any value).
-            Statement::ThrowStatement(t)
-                if matches!(strip(&t.argument), Expression::Identifier(id)
-                if self.catch_param(id.name.as_str()).is_some_and(|at| {
-                    !self.assume.catch_writes.contains(&self.catch_params[at].1)
-                })) =>
-            {
-                let Expression::Identifier(id) = strip(&t.argument) else {
-                    unreachable!("matched above")
-                };
-                let index = self.catch_param(id.name.as_str()).expect("matched above");
-                let caught = self.catch_params[index].1.clone();
-                self.unobserved_before(t.span);
-                out.push(format!("{p}raise {caught}"));
-            }
             Statement::ThrowStatement(t) => {
                 let value = self.expr(&t.argument);
                 self.unobserved_before(t.span);
                 if self.is_error_construction(&t.argument) {
                     out.push(format!("{p}raise {}", value.code));
-                } else if self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
-                    || self.pm_throw_depth == Some(self.rets.len())
-                {
-                    // J105-AS1 (a40): a package-mode async body rejects its promise with any
-                    // value; a `catch` that would take a non-Error stays the `throw` refusal.
-                    out.push(format!("{p}raise _js_p_throw({})", value.code));
                 } else {
                     out.push(format!("{p}raise _js_throw({})", value.code));
                 }

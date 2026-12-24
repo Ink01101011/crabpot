@@ -1,0 +1,10 @@
+{"id": "typeof", "program": "result = typeof Math.LN10;"}
+{"id": "text", "program": "result = [String(Math.LN10), `${Math.LN10}`, (Math.LN10).toString()];"}
+{"id": "arithmetic", "program": "result = [Math.LN10 + 1, Math.LN10 - 1, Math.LN10 * 2, Math.LN10 / 2, -Math.LN10];"}
+{"id": "square", "program": "result = Math.LN10 ** 2;"}
+{"id": "compare", "program": "const x: any = Math.LN10; result = [x === Math.LN10, x > 0, x < 0, Number.isInteger(x), Number.isSafeInteger(x), Number.isFinite(x), Object.is(x, Math.LN10)];"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (let i = 0; i < 3; i++) out.push(Math.LN10 - i); result = out;"}
+{"id": "json", "program": "result = JSON.stringify({ v: Math.LN10 });"}
+{"id": "off-shadowed-name", "program": "const Math: any = { LN10: 'mine' }; result = Math.LN10;", "guard": false}
+{"id": "use", "program": "const f = (r: number) => Math.LN10 * r ** 2; result = [f(2), f(0.5), Math.floor(Math.LN10 * 100) / 100, (Math.LN10).toFixed(4), Math.LN10 > 1 ? 'big' : 'small'];"}
+{"id": "off-shadowed-parameter", "program": "const g = (Math: any) => Math.LN10; result = g({ LN10: 'mine' });", "guard": false}

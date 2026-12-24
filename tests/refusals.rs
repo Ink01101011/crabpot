@@ -118,14 +118,15 @@ fn labelled_break_and_continue() {
 fn unsupported_builtin_calls() {
     // J88-2 lowered `Object.assign` and `.trim`; their neighbours stay refused (J105-VR1 lowered
     // `.trimEnd`; its alias `.trimLeft` stays refused).
-    // J105-PM1 lowered `Object.create` (`tests/pm1_prototype.rs`).
+    // J105-PM1 lowered `Object.create` (`tests/pm1_prototype.rs`); J105-OC2, J105-OC4 the `Math` functions but
+    // `f16round` and `sumPrecise`.
     assert_refused(
         "export function f(s: string): string {\n  return s.trimLeft();\n}\n",
         "t.ts:2:10: unsupported builtin method .trimLeft: s.trimLeft()",
     );
     assert_refused(
-        "export function f(): number {\n  return Math.log(1.5);\n}\n",
-        "t.ts:2:10: unsupported builtin call Math.log: Math.log(1.5)",
+        "export function f(): number {\n  return Math.f16round(1.5);\n}\n",
+        "t.ts:2:10: unsupported builtin call Math.f16round: Math.f16round(1.5)",
     );
 }
 
@@ -138,10 +139,10 @@ fn other_refusals() {
     // J105-FM2: a function value by name in a callback slot compiles (`_js_callback`,
     // `tests/fm2_functions.rs`); J105-FM2b row 5: a member read there too
     // (`_js_callback_member`, `tests/fm2b_functions.rs`). A builtin namespace's member that is
-    // no callback row (`Math.max`) is not.
+    // no value row (`Math.sumPrecise`; J105-GF6: `Math.max` has one) is not.
     assert_refused(
-        "export function f(xs: number[]): unknown {\n  return xs.map(Math.max);\n}\n",
-        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.max",
+        "export function f(xs: number[]): unknown {\n  return xs.map(Math.sumPrecise);\n}\n",
+        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.sumPrecise",
     );
     // J88-2: an arrow used as a value is a nested `def`; J105-OC1: inside a callback lambda too, the callback
     // then one itself (`tests/oc1.rs`).

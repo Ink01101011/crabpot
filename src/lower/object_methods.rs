@@ -51,7 +51,7 @@ pub(super) fn stops_at_objects(method: &str) -> bool {
     STOPS_AT_OBJECTS.binary_search(&method).is_ok()
 }
 
-pub const STOPS_AT_OBJECTS: [&str; 54] = [
+pub const STOPS_AT_OBJECTS: [&str; 50] = [
     "at",
     "charAt",
     "charCodeAt",
@@ -65,8 +65,6 @@ pub const STOPS_AT_OBJECTS: [&str; 54] = [
     "filter",
     "find",
     "findIndex",
-    "findLast",
-    "findLastIndex",
     "flat",
     "flatMap",
     "forEach",
@@ -82,7 +80,6 @@ pub const STOPS_AT_OBJECTS: [&str; 54] = [
     "padStart",
     "pop",
     "reduce",
-    "reduceRight",
     "repeat",
     "replace",
     "replaceAll",
@@ -99,7 +96,6 @@ pub const STOPS_AT_OBJECTS: [&str; 54] = [
     "test",
     "toExponential",
     "toLowerCase",
-    "toSorted",
     "toUpperCase",
     "trim",
     "trimEnd",
@@ -275,7 +271,7 @@ impl Lowerer<'_> {
         let owners = self.ctx.owners_of(method, false);
         self.object_asks
             .insert((method.to_string(), false), owners.len());
-        owners.contains(&Owner::Held) && stops_at_objects(method)
+        owners.contains(&Owner::Held)
     }
 
     /// J105-OC3: an object or a class of the compile has its own `method`, which may keep a callback and call it with

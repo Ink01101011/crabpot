@@ -263,11 +263,12 @@ fn r1_typeof_of_canonical_answers() {
 
 #[test]
 fn x1_numeric_literal_rows_pass_their_proofs() {
-    rows_pass("x1", 4);
+    rows_pass("x1", 2);
 }
 
 /// The site is the constant itself (no helper); a negative one in parentheses (`(-1) ** 2` is 1,
-/// `-1 ** 2` is -1 in Python); the core layer alone refuses `Math.PI` (`global Math`).
+/// `-1 ** 2` is -1 in Python); J105-OC2: `Math.PI` and `Math.SQRT1_2` are
+/// core rows now, and a constant without a row stays refused (`global Math`).
 #[test]
 fn x1_the_site_is_the_literal() {
     let dir = copy("x1", "x1-bytes");
@@ -282,7 +283,7 @@ fn x1_the_site_is_the_literal() {
     ] {
         assert!(py.contains(line), "{line}\n{py}");
     }
-    let core = compile("export const a = Math.PI;\n", Arc::default()).unwrap_err();
+    let core = compile("export const a = Math.LW;\n", Arc::default()).unwrap_err();
     assert_eq!(core, ["src/lw.ts:1:18: unsupported global Math: Math"]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -435,9 +436,9 @@ fn c_the_site_calls_the_class() {
     for line in [
         "a: _JsAny = _JsBigInt(5)",
         "b: _JsAny = _js_weak_set_new([])",
-        "c: _JsAny = _js_make_syntax_error(\"x\")",
+        "c: _JsAny = _JsSyntaxError(\"x\")",
         "d: _JsAny = _JsBigInt(a.value + 2)",
-        "e: _JsAny = _js_make_error(\"m\")",
+        "e: _JsAny = _JsError(\"m\")",
     ] {
         assert!(core.contains(line), "{line}\n{core}");
     }

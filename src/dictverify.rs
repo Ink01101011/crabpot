@@ -2015,7 +2015,7 @@ pub fn verify_row_with(
             }
         }
         let mut kinds_checked = 0usize;
-        let mut own_answers = false;
+        let (mut own_answers, mut symbol_answers) = (false, false);
         let mut callbacks_matched = 0usize;
         let mut shown = facts::Shown::default();
         let mut kinds_seen: BTreeSet<&str> = BTreeSet::new();
@@ -2115,8 +2115,13 @@ pub fn verify_row_with(
                 });
                 // J105-LM8: an object's own method answers what it likes (a program holds the object; a
                 // case with a receiver of its own is a builtin's).
-                own_answers |= !ok && row.own_method && matches!(c.body, Body::Program(_));
-                if !ok && !(row.own_method && matches!(c.body, Body::Program(_))) {
+                // J105-GF2: so does a pattern's own symbol method (the program names the symbol).
+                let program = |by_symbol: bool| matches!(&c.body, Body::Program(p) if p.contains("Symbol.") == by_symbol);
+                let own = !ok && row.own_method && program(false);
+                let symbol = !ok && row.own_symbol && program(true);
+                own_answers |= own;
+                symbol_answers |= symbol;
+                if !ok && !own && !symbol {
                     let what = if row.index {
                         "no integer from 0 to 2^52".to_string()
                     } else {
@@ -2300,6 +2305,10 @@ pub fn verify_row_with(
         }
         if row.own_method && !own_answers {
             let reason = "own_method = true: no program ends in the phrase on an object whose own method answers another type".to_string();
+            fail(&mut outcome, "-", reason);
+        }
+        if row.own_symbol && !symbol_answers {
+            let reason = "own_symbol = true: no program ends in the phrase with an argument whose own symbol method answers another type".to_string();
             fail(&mut outcome, "-", reason);
         }
         // A statement's answer is discarded, so its row has nothing to claim but `any`.

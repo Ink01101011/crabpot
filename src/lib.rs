@@ -15,6 +15,7 @@ pub mod lower;
 mod proxies;
 pub mod pyfmt;
 pub mod reflect;
+mod symbols;
 pub mod types;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -61,6 +62,8 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_pattern", include_str!("../python/crabpot/_pattern.py")),
     ("_rare", include_str!("../python/crabpot/_rare.py")),
     ("_numeric", include_str!("../python/crabpot/_numeric.py")),
+    ("_math", include_str!("../python/crabpot/_math.py")),
+    ("_modern", include_str!("../python/crabpot/_modern.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
@@ -101,6 +104,18 @@ pub fn runtime_submodule_body(text: &str) -> &str {
     text[end + 3..].trim_start_matches('\n')
 }
 
+/// J105-OC4: the licence notice at the head of a submodule's source (its leading comment, when that names a copyright
+/// holder), which every form that holds the submodule's code keeps; else empty.
+fn runtime_submodule_notice(text: &str) -> &str {
+    let end = text
+        .split_inclusive('\n')
+        .take_while(|line| line.starts_with('#'))
+        .map(str::len)
+        .sum();
+    let head = &text[..end];
+    if head.contains("Copyright") { head } else { "" }
+}
+
 /// J105-HP3: the whole runtime as one module (what an inlined module holds, and what a test that
 /// writes one runtime file writes): the core, then each submodule's body, then the line that marks
 /// it loaded, so the core never imports it.
@@ -115,6 +130,7 @@ pub fn runtime_single_of(core: &str, submodules: &[(&str, &str)]) -> String {
     let mut out = core.to_string();
     for (name, text) in submodules {
         out.push_str("\n\n");
+        out.push_str(runtime_submodule_notice(text));
         out.push_str(runtime_submodule_body(text));
         out.push_str(&format!(
             "\n\n_JS_LOADED[\"{name}\"] = None  # J105-HP3: inlined above\n"
@@ -1013,6 +1029,7 @@ pub fn compile_modules(
     }
 
     // What each module exports, before anything is lowered, so imports between them resolve.
+    let proxies = proxies::made(sources, &options.host);
     let mut ctx = lower::ModuleCtx {
         adapter_module: options
             .adapter_module
@@ -1022,7 +1039,8 @@ pub fn compile_modules(
         mixed: !options.host.async_kept.is_empty(),
         packages: packages.clone(),
         promise_model: !options.host.host_file,
-        proxies: proxies::made(sources, &options.host),
+        proxies,
+        symbol_methods: symbols::made(&programs, &options.host, proxies),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -1935,7 +1953,18 @@ pub fn compile_modules(
             .as_ref()
             .filter(|_| shares_runtime)
             .unwrap_or(options);
-        let code = emit(source, display_path, own, depth, &lowerer, body, wrap);
+        let mut code = emit(source, display_path, own, depth, &lowerer, body, wrap);
+        // J105-OC2: the ticks of a CommonJS entry run before its promise jobs, those of an ES module after them.
+        if uses(body, "_js_node_defer")
+            && display_path.ends_with(".ts")
+            && cjs::typescript_runs_as_script(
+                display_path,
+                program,
+                scope_of(display_path).as_ref(),
+            )
+        {
+            code = code.replace("\n    _js_p_main()\n", "\n    _js_p_main(script=True)\n");
+        }
         if let Some(at) = at {
             profile.emit += at.elapsed();
         }
@@ -2061,9 +2090,11 @@ fn emit(
     };
     let mut bound_imports: Vec<&str> = Vec::new();
     // J105-ASX (merge of NG, NGR L5): a package-mode module that calls `process.emitWarning`
-    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop.
-    let pm_used =
-        lowerer.pm_used || (!options.host.host_file && uses(body, "_js_node_emit_warning"));
+    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop. J105-OC2: so does one
+    // that calls `process.nextTick`.
+    let pm_used = lowerer.pm_used
+        || (!options.host.host_file
+            && (uses(body, "_js_node_emit_warning") || uses(body, "_js_node_defer")));
     // J103-UX3 (B1): a module that defines an `async def` (a kept function, method or arrow)
     // names itself to the runtime, which then tells a kept coroutine from a host's on a host's
     // event loop (`_js_is_kept`).

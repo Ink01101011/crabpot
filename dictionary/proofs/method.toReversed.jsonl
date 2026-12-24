@@ -1,0 +1,6 @@
+{"id": "copy", "program": "const a = [1, 2, 3]; const b = a.toReversed(); result = [a, b, a === b];"}
+{"id": "empty", "program": "result = [].toReversed();"}
+{"id": "nested", "program": "const o = { n: 1 }; const b = [o, 2].toReversed(); o.n = 5; result = b;"}
+{"id": "chain", "program": "result = 'abc'.split('').toReversed().join('');"}
+{"id": "loop", "program": "const out: any[] = []; for (const x of [1, 2, 3].toReversed()) out.push(x * 2); result = out;"}
+{"id": "own", "program": "const o: any = { toReversed: () => 'own' }; result = o.toReversed();"}

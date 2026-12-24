@@ -1,0 +1,1 @@
+["user map","set 1",2,"boom",1,"p08",3,true,false,"TypeError",true,"mine","noname"]

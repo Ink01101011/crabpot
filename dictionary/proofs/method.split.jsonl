@@ -12,3 +12,5 @@
 {"id": "own-method-object", "program": "const o: any = { split: () => ({ length: 'mine' }) }; result = o.split(',');", "note": "J105-LM8: an object's own method answers, whatever it answers"}
 {"id": "own-method-primitive", "program": "const o: any = { split: () => 1 }; result = o.split(',');"}
 {"id": "own-method-used", "program": "const o: any = { split: () => ({ length: 'mine' }) }; const one: any = { split: () => 1 }; const r = o.split(','); result = [r.length, o.split(',').length, one.split(',') === true, !one.split(','), typeof one.split(','), one.split(',') + 1];"}
+{"id": "own-symbol", "program": "const o: any = { [Symbol.split]: () => ('mine') }; result = 'a,b'.split(o);", "note": "J105-GF2: a pattern's own Symbol.split answers, whatever it answers"}
+{"id": "own-symbol-used", "program": "const o: any = { [Symbol.split]: () => ('mine') }; const r = 'a,b'.split(o); result = [r + 1, r.length, 'a,b'.split(o).length + 1, 'a,b'.split(o) === 'mine'];"}

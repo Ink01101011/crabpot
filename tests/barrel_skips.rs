@@ -13,11 +13,11 @@ const INDEX: &str =
 const USED: &str = "import { LIMIT } from './consts';\nexport function used(x: number): number { return x > LIMIT ? LIMIT : x + 1; }\n";
 const CONSTS: &str =
     "export const LIMIT = 5;\nexport const NOTE = `max ${Number.MAX_SAFE_INTEGER}`;\n";
-const UNUSED: &str = "import { LIMIT } from './consts';\nexport class Spare { size = LIMIT; }\nexport function unused(x: number): number { return Math.log2(x); }\n";
+const UNUSED: &str = "import { LIMIT } from './consts';\nexport class Spare { size = LIMIT; }\nexport function unused(x: number): number { return Math.f16round(x); }\n";
 const MAIN: &str = "import { used } from './lib';\nexport function probe(): string { return JSON.stringify([used(1), used(9)]); }\n";
 // Node 26.13.0 (specifiers with `.ts`).
 const NODE: &str = "[2,5]\n";
-const LOG2: &str = "unsupported builtin call Math.log2";
+const UNKNOWN: &str = "unsupported builtin call Math.f16round";
 
 fn options() -> crabpot::Options {
     crabpot::Options {
@@ -54,7 +54,7 @@ fn kept(sources: &[(&str, &str)]) {
     assert!(
         lines
             .iter()
-            .any(|l| l.starts_with("src/lib/unused.ts:") && l.contains(LOG2)),
+            .any(|l| l.starts_with("src/lib/unused.ts:") && l.contains(UNKNOWN)),
         "{lines:?}"
     );
 }
@@ -101,17 +101,17 @@ fn a_load_pure_module_no_kept_module_needs_is_left_out() {
 fn an_impure_module_is_kept() {
     // A call at load.
     kept(&call(
-        "import { used } from './used';\nexport const T = used(1);\nexport function unused(x: number): number { return Math.log2(x); }\n",
+        "import { used } from './used';\nexport const T = used(1);\nexport function unused(x: number): number { return Math.f16round(x); }\n",
         &[],
     ));
     // A class that extends anything (the base is read at load).
     kept(&call(
-        "export class Spare extends Error {}\nexport function unused(x: number): number { return Math.log2(x); }\n",
+        "export class Spare extends Error {}\nexport function unused(x: number): number { return Math.f16round(x); }\n",
         &[],
     ));
     // A builtin it shadows is no builtin constant.
     kept(&call(
-        "const Number = { MAX_SAFE_INTEGER: 1 };\nexport const N = `${Number.MAX_SAFE_INTEGER}`;\nexport function unused(x: number): number { return Math.log2(x); }\n",
+        "const Number = { MAX_SAFE_INTEGER: 1 };\nexport const N = `${Number.MAX_SAFE_INTEGER}`;\nexport function unused(x: number): number { return Math.f16round(x); }\n",
         &[],
     ));
 }
@@ -119,7 +119,7 @@ fn an_impure_module_is_kept() {
 #[test]
 fn a_pure_module_importing_an_impure_one_is_kept() {
     kept(&call(
-        "import { Z } from './effect';\nexport function unused(x: number): number { return Math.log2(x) + Z.length; }\n",
+        "import { Z } from './effect';\nexport function unused(x: number): number { return Math.f16round(x) + Z.length; }\n",
         &[("src/lib/effect.ts", "export const Z = [1].map((v) => v);\n")],
     ));
 }
@@ -144,7 +144,7 @@ fn a_used_name_a_root_barrel_and_a_missing_import_keep_it() {
     ]);
     // An import of a name its module does not export is a link error in Node.
     let lines = refused(&call(
-        "import { NOPE } from './consts';\nexport function unused(x: number): number { return Math.log2(x); }\n",
+        "import { NOPE } from './consts';\nexport function unused(x: number): number { return Math.f16round(x); }\n",
         &[],
     ));
     assert!(

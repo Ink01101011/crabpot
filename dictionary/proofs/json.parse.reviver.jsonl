@@ -1,0 +1,9 @@
+{"id": "double", "program": "result = JSON.parse('{\"a\":[1,{\"b\":2}],\"c\":\"x\"}', (k, v) => (typeof v === 'number' ? v * 2 : v));"}
+{"id": "order", "program": "const seen: string[] = []; JSON.parse('{\"b\":1,\"2\":0,\"a\":{\"c\":[7]},\"1\":0}', (k, v) => { seen.push(k); return v; }); result = seen;"}
+{"id": "remove", "program": "result = JSON.parse('{\"a\":1,\"b\":null}', (k, v) => (v === null ? undefined : v));"}
+{"id": "root", "program": "result = JSON.parse('5', (k, v) => (k === '' ? 'root' + v : v));"}
+{"id": "dates", "program": "result = JSON.parse('{\"at\":\"2020-01-02T03:04:05.000Z\"}', (k, v) => (k === 'at' ? new Date(v) : v)).at.getTime();"}
+{"id": "not-a-function", "program": "const r: any = null; result = JSON.parse('{\"a\":1}', r);"}
+{"id": "bad-text", "program": "try { JSON.parse('{', (k, v) => v); } catch (e) { result = (e as Error).name; }"}
+{"id": "off-one", "program": "result = JSON.parse('[1]');", "guard": false, "note": "one argument is the row json.parse"}
+{"id": "this", "program": "result = JSON.parse('{\"a\":1}', function (this: any, k: string, v: any) { return k === 'a' ? Object.keys(this).length : v; });", "expect": "refused", "note": "Node's `this` is the holder"}

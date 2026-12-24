@@ -7,16 +7,23 @@
 # core's index). A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_call_loose,
+    _js_method_of,
+    _js_method_value,
+    _js_str,
     _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
+    _JS_FN_PROPS,
     _JS_FROZEN,
     _JS_UNDEFINED,
     _JS_OBJECT_PROTO_FACES,
     _JS_PROTOTYPES,
     _JS_SYM_TO_PRIMITIVE,
     _JS_SYM_TO_STRING_TAG,
+    _JsAggregateError,
     _JsObj,
+    _JsProxyBase,
     _JsPyArgsError,
     _JsSymbol,
     _js_symbol_text,
@@ -31,12 +38,16 @@ from .runtime import (  # noqa: F401
     _js_get,
     _js_num_str,
     _js_getter_only,
+    _js_helper,
+    _js_in,
+    _js_is_primitive,
     _js_own_keys,
     _js_py_args_late,
     _js_shadowable,
     _js_static_accessor,
     _js_submodule,
     _js_typeof,
+    _js_types,
     _JsTypeError,
 )
 
@@ -53,6 +64,11 @@ __all__ = [
     "_js_cls_called_on",
     "_js_cls_fields",
     "_JsClsErrorAccessor",
+    "_js_cls_error_cause",
+    "_js_cls_method",
+    "_js_cls_names",
+    "_js_cls_apply",
+    "_js_cls_this_error",
     "_js_cls_error_accessor",
     "_js_cls_keys",
     "_js_cls_for_in",
@@ -264,7 +280,7 @@ class _JsClsErrorAccessor(_js_shadowable):
     """J105-G6E: an accessor `message`, `stack` or `cause` of an Error subclass. V8's Error constructor DEFINES an own
     data property of the name on the instance (`message` when one is passed, `cause` when the options have one,
     `stack` always), so a read finds that first and a write goes to it; the getter and setter answer only without
-    it. The text of a `stack` and the value of a `cause` the constructor made are not modelled: a loud stop."""
+    it. The text of a `stack` is not modelled: a loud stop."""
 
     def _js_is_own(self, obj):
         own = obj.__dict__
@@ -272,7 +288,7 @@ class _JsClsErrorAccessor(_js_shadowable):
         if key in own or key == "stack":
             return True
         if key == "cause":
-            return "_js_cause_own" in own
+            return len(obj.args) > 1  # J105-OC5: a `[[python_args]]` error's
         if isinstance(obj, _JsPyArgsError) and obj.args:
             # J103-UX3 (B2): made at its first read
             own[key] = _js_py_args_late(obj.args[0])
@@ -296,6 +312,86 @@ class _JsClsErrorAccessor(_js_shadowable):
             raise _js_getter_only(obj, self._js_key)
         else:
             self.fset(obj, value)
+
+
+def _js_cls_error_cause(error, options):
+    """J105-OC5: InstallErrorCause: when `options` is an object with a `cause` property (an inherited one too), its
+    value is an own, non-enumerable `cause` of `error`; one a subclass declares as a field is defined again by the
+    field, enumerable."""
+    if _js_is_primitive(options) or type(options) is _JsSymbol or not _js_in("cause", options):
+        return
+    value = _js_get(options, "cause")
+    if not any("cause" in _js_cls_fields(cls) for cls in type(error).__mro__):
+        # The side record first: it lists the error's keys as they are.
+        side = _js_helper("_js_ob_side")(error)
+        for key in ("cause", "errors") if isinstance(error, _JsAggregateError) else ("cause",):
+            side.order.append(key)
+            side.props[key] = _js_helper("_JsObProp")(False, _JS_UNDEFINED, None, None, True, False, True)
+    error.__dict__["cause"] = value
+
+
+def _js_cls_method(obj, key):
+    """J105-OC5: `obj.key`, a method of `obj`'s class the compiler could not name (`const { send } = m`), as the one
+    `_JsMethodValue` of the class and name. A kept async method (an `async def`, or the `def` that runs it to its end)
+    stays a loud stop."""
+    cls = next(c for c in type(obj).__mro__ if key in c.__dict__)
+    fn = cls.__dict__[key]
+    code = getattr(fn, "__code__", None)
+    if not code or code.co_flags & 128 or "_js_run_sync" in _js_cls_names(cls, fn):
+        raise _js_method_value(key)
+    return _js_method_of(obj, key, None, None)
+
+
+def _js_cls_names(cls, fn):
+    """The names the code of a method uses: its own, that of the functions in it, of its async body (`_js_ab_m`) and of
+    the module function its one line forwards to (`_js_method_C_m`)."""
+    codes = [fn.__code__]
+    for code in codes:
+        for n in code.co_names:
+            f = cls.__dict__.get(n) if n[:7] == "_js_ab_" else n[:11] == "_js_method_" and fn.__globals__.get(n)
+            if f and f.__code__ not in codes:
+                codes.append(f.__code__)
+        codes += [c for c in code.co_consts if type(c) is type(code)]
+    return {n for code in codes for n in code.co_names}
+
+
+def _js_cls_apply(value, this, args):
+    """The method value `value` called with a `this` that is no instance of its class. A nullish one runs the method:
+    its first `this.x` raises, as in JS (`_js_cls_this_error`), and any other runs one that never reads `this`;
+    the rest is a loud stop, and so is a method that says something else for `undefined` than JS: `type(self)`
+    (`this.constructor`), `super`, a private name."""
+    import dis
+
+    fn = value._js_fn
+    # J105-OC7: what an instruction names, two names in one of 3.13's.
+    said = [i.argval for i in dis.get_instructions(fn)]
+    if this is None or this is _JS_UNDEFINED or not any("self" in (a if type(a) is tuple else [a]) for a in said):
+        if not any(n in ("type", "super", "_js_private_in") or n[:6] == "_js_p_" for n in _js_cls_names(value._js_owner, fn)):
+            try:
+                return _js_call_loose(fn, [this, *args])
+            except AttributeError as error:
+                raise _js_cls_this_error(error) or error from None
+    raise TypeError(
+        f"crabpot: calling the method {getattr(value._js_owner, '_js_name', '?')}.{value._js_name}"
+        " with a this that is not an instance of its class is outside the subset"
+    )
+
+
+def _js_cls_this_error(error):
+    """V8's TypeError for the Python `AttributeError` of `self.x`, `self` a nullish `this`; None for any other one."""
+    import opcode
+
+    tb = error.__traceback__
+    while tb.tb_next:
+        tb = tb.tb_next
+    # Python 3.11 and 3.12 set no `error.name` for a store.
+    name = str(error).partition(" has no attribute '")[2].partition("'")[0]
+    this = tb.tb_frame.f_locals.get("self", tb)
+    if this is not None and this is not _JS_UNDEFINED or not name or name[:3] == "_js":
+        return None
+    put = opcode.opname[tb.tb_frame.f_code.co_code[tb.tb_lasti]] == "STORE_ATTR"
+    how = "set" if put else "read"
+    return _JsTypeError(f"Cannot {how} properties of {_js_str(this)} ({how}{'t' * put}ing '{name}')")
 
 
 def _js_cls_error_accessor(cls, key):
@@ -340,21 +436,38 @@ def _js_cls_for_in(value):
     return (k for k in keys if _js_class_in(value, k))
 
 
-def _js_cls_no_new(fn, *_):
-    """J105-G1CXe: a class called without `new`: Node's TypeError for a compiled one."""
-    if fn is not _JS_ERROR_CLASS and "_js_own_methods" in fn.__dict__:
+def _js_cls_no_new(fn, *args):
+    """J105-G1CXe: a class called without `new`: Node's TypeError for a compiled one. J105-GF2: `Error` and its
+    native subclasses (the core's) make an error."""
+    if fn.__module__ == _JS_ERROR_CLASS.__module__ and issubclass(fn, _JS_ERROR_CLASS) and fn._js_name != "AggregateError":
+        return fn(*args)
+    if "_js_own_methods" in fn.__dict__:
         raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")
     raise TypeError("crabpot: calling a class without new is outside the subset")
 
 
 def _js_cls_invoke(receiver, name, args):
-    """`receiver.name(...args)`, `name` also a method of another compiled class, on an instance of a class that
-    extends a function (or on that class): the function `[[Get]]` finds, called with `this` = `receiver`."""
-    core = _js_submodule.__globals__
+    """`receiver.name(...args)`, `name` also a method of a compiled class the receiver is no instance of (J105-OC7: a
+    plain object, ...): the function `[[Get]]` finds, called with `this` = `receiver`; anything else is a loud stop,
+    and so is a call with arguments whose member a getter or a `get` trap answers: JS runs that before the arguments."""
     fn = _js_get(receiver, name)
-    if isinstance(fn, type) or _js_typeof(fn) != "function":
-        raise core["_js_outside"](name, receiver)
-    return core["_js_call_this"](fn, receiver, args)
+    late = isinstance(fn, type) or _js_typeof(fn) != "function"
+    if args and not late:
+        at = receiver
+        while isinstance(at, _JsProxyBase):
+            late = late or _js_in("get", at._px_handler)
+            at = at._px_target
+        if type(at) is _js_types.FunctionType:
+            at = _JS_FN_PROPS.get(at)
+        late = late or isinstance(getattr(type(at), name, None), _js_b_property) or _js_b_hasattr(at, "_js_s_" + name)
+        if type(at) is _JsObj:
+            found = _js_helper("_js_ob_chain_find")(at, name)
+            late = late or found and found[1].accessor
+        elif side := getattr(at, "_js_side", None):
+            late = late or name in side.props and side.props[name].accessor
+    if late:
+        raise _js_helper("_js_outside")(name, receiver)
+    return _js_helper("_js_call_this")(fn, receiver, args)
 
 
 # The methods a conversion or `await` finds on an instance through its class's `_js_own_methods`.

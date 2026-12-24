@@ -1,0 +1,22 @@
+await string true
+reject true
+own true
+await number true
+reject true
+own true
+await undefined true
+reject true
+own true
+await object true
+reject true
+own true
+await object true
+reject true
+own true
+2
+AggregateError a 2
+rejected 4 4
+6
+true
+1W
+then 8

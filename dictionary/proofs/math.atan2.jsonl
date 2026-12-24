@@ -1,0 +1,11 @@
+{"id": "v0", "args": [1, 1]}
+{"id": "v1", "args": [1, -1]}
+{"id": "v2", "args": [-1, -1]}
+{"id": "v3", "args": [0, -1]}
+{"id": "v4", "args": [{"$": "-0"}, -1]}
+{"id": "v5", "args": [0, 0]}
+{"id": "v6", "args": [{"$": "Infinity"}, {"$": "-Infinity"}]}
+{"id": "v7", "args": [3, 4]}
+{"id": "v8", "args": [{"$": "NaN"}, 1]}
+{"id": "v9", "args": ["1", "2"]}
+{"id": "off-shadowed", "program": "const Math: any = { atan2: (a: number, b: number) => a + '|' + b }; result = Math.atan2(4, 5);", "guard": false}

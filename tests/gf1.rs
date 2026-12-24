@@ -1,13 +1,11 @@
 //! J105-GF1. Item 1: `throw new C()` (`Lowerer::is_error_construction`). A class whose bases end at the global `Error` is raised
-//! as itself; any other value is the subset's loud stop, never Python's own "must derive from BaseException".
+//! as itself; any other value goes through `_js_throw` (J105-GF3), never Python's own "must derive from BaseException".
 //!
 //! Item 2: the modules of an `--out-dir` run that import each other share one runtime (`cli.rs`, `shared_runtime`).
 mod b3_support;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-
-const STOP: &str = "crabpot: throwing a value that is not an Error is outside the subset";
 
 /// `main` (its declarations, `throws` inside a `try`) beside the module `b.ts`.
 fn sources(pre: &str, throws: &str, read: &str, b: &str) -> Vec<(String, String)> {
@@ -31,7 +29,7 @@ fn run(name: &str, sources: &[(String, String)]) -> Result<String, String> {
 const PLAIN: &str = "export class B { v = 7; }\nexport default class D { v = 7; }\n";
 
 #[test]
-fn a_class_that_is_no_error_stops_loudly() {
+fn a_class_that_is_no_error_is_caught() {
     let user_error = "export class Error { v = 7; }\nexport class E extends Error { w = 1; }\n";
     let fn_error = "export function Error(this: any) { this.v = 7; }\n// @ts-ignore\nexport class E extends Error { w = 1; }\n";
     for (name, pre, throws, b) in [
@@ -100,8 +98,12 @@ fn a_class_that_is_no_error_stops_loudly() {
             "",
         ),
     ] {
-        let err = run(name, &sources(pre, throws, "e.v", b)).expect_err(name);
-        assert!(err.contains(STOP), "{name}: {err}");
+        let node = match name {
+            "regexp" | "map" => "cundefined",
+            _ => "c7",
+        };
+        let got = run(name, &sources(pre, throws, "e.v", b));
+        assert_eq!(got.as_deref().map(str::trim), Ok(node), "{name}");
     }
 }
 
@@ -164,7 +166,7 @@ fn an_error_class_is_raised_as_itself() {
 fn an_async_body_rejects_with_the_value() {
     let src = "class C { v = 7; }\nexport async function f(): Promise<number> { throw new C(); }\n";
     let code = crabpot::compile(src, "src/main.ts", &b3_support::options()).unwrap();
-    assert!(code.contains("raise _js_p_throw("), "{code}");
+    assert!(code.contains("raise _js_throw("), "{code}");
 }
 
 // ---- item 2: one runtime for the modules of an `--out-dir` run that import each other
@@ -421,4 +423,47 @@ fn a_taken_name_is_an_error_and_nothing_is_written() {
         &["m.ts", "n.ts", "_date.ts"],
         "_date.ts compiles to _date.py",
     );
+}
+
+/// J105-GF3: the first run of a project has no output folder yet.
+#[test]
+fn the_output_folder_is_made_when_it_is_missing() {
+    let n = user("./m.js");
+    let run = |name: &str, out: &str, files: &[(&str, &str)]| {
+        let mut all = vec![("m.ts", LIB), ("n.ts", n.as_str())];
+        all.extend(files);
+        let dir = folder(name, &all);
+        std::fs::remove_dir(dir.join("pkg")).unwrap();
+        let inputs = all.iter().map(|(p, _)| *p).filter(|p| p.ends_with(".ts"));
+        let done = Command::new(env!("CARGO_BIN_EXE_crabpot"))
+            .args(inputs)
+            .args(["--out-dir", out])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&done.stderr).to_string();
+        (dir, done.status.code(), err)
+    };
+    let (dir, code, err) = run("missing", "pkg", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(probe(&dir, "n"), NODE);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let (dir, code, err) = run("missing_deep", "out/deep/pkg", &[]);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(probe(&dir.join("out/deep"), "n"), NODE);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let taken = [("_date.ts", "export const d = 1;\n")];
+    let (dir, code, err) = run("missing_taken", "out/pkg", &taken);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("_date.ts compiles to _date.py"), "{err}");
+    assert!(!dir.join("out").exists());
+    std::fs::remove_dir_all(dir).unwrap();
+
+    let (dir, code, err) = run("a_file", "taken", &[("taken", "mine")]);
+    assert_eq!(code, Some(2), "{err}");
+    assert_eq!(err, "crabpot: --out-dir taken is not a folder\n");
+    assert_eq!(std::fs::read_to_string(dir.join("taken")).unwrap(), "mine");
+    std::fs::remove_dir_all(dir).unwrap();
 }

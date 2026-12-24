@@ -1,0 +1,10 @@
+{"id": "typeof", "program": "result = typeof Math.PI;"}
+{"id": "text", "program": "result = [String(Math.PI), `${Math.PI}`, (Math.PI).toString()];"}
+{"id": "arithmetic", "program": "result = [Math.PI + 1, Math.PI - 1, Math.PI * 2, Math.PI / 2, -Math.PI];"}
+{"id": "square", "program": "result = Math.PI ** 2;"}
+{"id": "compare", "program": "const x: any = Math.PI; result = [x === Math.PI, x > 0, x < 0, Number.isInteger(x), Number.isSafeInteger(x), Number.isFinite(x), Object.is(x, Math.PI)];"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (let i = 0; i < 3; i++) out.push(Math.PI - i); result = out;"}
+{"id": "json", "program": "result = JSON.stringify({ v: Math.PI });"}
+{"id": "off-shadowed-name", "program": "const Math: any = { PI: 'mine' }; result = Math.PI;", "guard": false}
+{"id": "use", "program": "const f = (r: number) => Math.PI * r ** 2; result = [f(2), f(0.5), Math.floor(Math.PI * 100) / 100, (Math.PI).toFixed(4), Math.PI > 1 ? 'big' : 'small'];"}
+{"id": "off-shadowed-parameter", "program": "const g = (Math: any) => Math.PI; result = g({ PI: 'mine' });", "guard": false}

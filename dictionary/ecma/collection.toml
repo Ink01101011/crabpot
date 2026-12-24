@@ -252,3 +252,93 @@ node    = "26.13.0"
 proof   = "proofs/method.size.value.jsonl"
 status  = "verified"
 why     = "x.size: the count of a Map or a Set, else whatever the object holds under the name (undefined when nothing); null and undefined throw Node's TypeError"
+
+# J105-OC2.
+[[meaning]]
+id      = "map.groupBy"
+js      = "Map.groupBy"
+py      = "_js_md_map_group_by"
+arity   = [2, 2]
+returns = "any"
+callback = 1
+node    = "26.13.0"
+proof   = "proofs/map.groupBy.jsonl"
+status  = "verified"
+why     = "Map.groupBy: a Map from each key the callback answers (SameValueZero) to the array of its items."
+
+[[meaning]]
+id      = "method.union"
+js      = ".union"
+py      = "_js_m_union"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.union.jsonl"
+status  = "verified"
+why     = "Set.prototype.union: the items of both, the receiver's first; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.intersection"
+js      = ".intersection"
+py      = "_js_m_intersection"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.intersection.jsonl"
+status  = "verified"
+why     = "Set.prototype.intersection: the items in both, in the order of the smaller; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.difference"
+js      = ".difference"
+py      = "_js_m_difference"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.difference.jsonl"
+status  = "verified"
+why     = "Set.prototype.difference: the items the argument has not; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.symmetricDifference"
+js      = ".symmetricDifference"
+py      = "_js_m_symmetricDifference"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.symmetricDifference.jsonl"
+status  = "verified"
+why     = "Set.prototype.symmetricDifference: the items in one only; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.isSubsetOf"
+js      = ".isSubsetOf"
+py      = "_js_m_isSubsetOf"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.isSubsetOf.jsonl"
+status  = "verified"
+why     = "Set.prototype.isSubsetOf: whether every item is in the argument; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.isSupersetOf"
+js      = ".isSupersetOf"
+py      = "_js_m_isSupersetOf"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.isSupersetOf.jsonl"
+status  = "verified"
+why     = "Set.prototype.isSupersetOf: whether every item of the argument is in the receiver; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.isDisjointFrom"
+js      = ".isDisjointFrom"
+py      = "_js_m_isDisjointFrom"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.isDisjointFrom.jsonl"
+status  = "verified"
+why     = "Set.prototype.isDisjointFrom: whether they share no item; the argument is a Set or a Map (its keys), any other set-like object is refused."

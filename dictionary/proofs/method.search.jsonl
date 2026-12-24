@@ -5,3 +5,5 @@
 {"id": "undefined-pattern", "program": "result = 'abc'.search(undefined);", "note": "undefined is the empty pattern"}
 {"id": "anchor", "program": "result = 'ab\\nc'.search(/^c/m);"}
 {"id": "sticky-ignored", "program": "result = 'abc'.search(/c/y);", "note": "search ignores sticky and lastIndex"}
+{"id": "own-symbol", "program": "const o: any = { [Symbol.search]: () => ('mine') }; result = 'a,b'.search(o);", "note": "J105-GF2: a pattern's own Symbol.search answers, whatever it answers"}
+{"id": "own-symbol-used", "program": "const o: any = { [Symbol.search]: () => ('mine') }; const r = 'a,b'.search(o); result = [r + 1, r - 1, 'a,b'.search(o) + 1, r > 0];"}

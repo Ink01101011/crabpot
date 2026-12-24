@@ -35,7 +35,8 @@ pub(super) fn bag_name_ok(name: &str, is_error: bool) -> bool {
         && !is_object_proto_name(name)
 }
 impl<'s> Lowerer<'s> {
-    /// J105-PM2: a static method (not an accessor) whose body reads `this` and not `super`.
+    /// J105-PM2: a static method (not an accessor) whose body reads `this`. J105-OC3: a `super.m(...)` hands on the
+    /// `this` the method was called with; one with any other use of `super` reads none.
     fn static_reads_this(&self, m: &MethodDefinition<'_>) -> bool {
         if !m.r#static || m.kind != MethodDefinitionKind::Method {
             return false;
@@ -47,7 +48,22 @@ impl<'s> Lowerer<'s> {
             .map(|b| self.code_text(b.span))
             .unwrap_or_default();
         // `this` outside string and template text (G6: a word in a string is no read).
-        names_this(&body) && word_count(&body, "super") == 0
+        let supers = word_count(&body, "super");
+        let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+        let calls = body
+            .match_indices("super.")
+            .filter(|(at, dot)| {
+                !body[..*at].ends_with(word)
+                    && body[at + dot.len()..]
+                        .trim_start_matches(word)
+                        .starts_with('(')
+            })
+            .count();
+        if supers == 0 {
+            names_this(&body)
+        } else {
+            calls == supers
+        }
     }
 
     /// J105-PM2 (object model 6.6): `class [Name] extends <expr> {}`, an empty body, as a value: the
@@ -1443,7 +1459,7 @@ impl<'s> Lowerer<'s> {
             error_base
                 .clone()
                 .filter(|_| derived)
-                .map(|b| (name.clone(), b)),
+                .map(|_| (name.clone(), false)),
         );
         for m in statics {
             let key = match &m.key {
@@ -1503,6 +1519,9 @@ impl<'s> Lowerer<'s> {
             // async) takes its receiver keyword-only, as a function does (FM3); `@_JsObStaticThis`
             // hands `C.m(...)` the class `C` (a subclass, `new this(...)` builds that one).
             let static_this = !pm && self.static_reads_this(m);
+            if let Some((_, takes_this)) = &mut self.static_method_super {
+                *takes_this = static_this;
+            }
             if static_this {
                 self.this_frames.push(Some(false));
             }

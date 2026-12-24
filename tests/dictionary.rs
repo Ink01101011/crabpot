@@ -172,6 +172,8 @@ const DATE_METHODS: &[&str] = &[
 /// J105-LM3: the static rows guarded by their argument count (M18; dictionary.md 2.5's own example) or by
 /// `position = "statement"` (M09). J105-LM9: and the two of `Atomics.wait`.
 const LM_STATICS: &[&str] = &[
+    // J105-OC2: the two-argument call.
+    "json.parse.reviver",
     "json.stringify.with",
     "globalthis.structuredClone.none",
     "globalthis.structuredClone.many",

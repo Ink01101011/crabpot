@@ -109,6 +109,7 @@ fn an_objects_own_function_under_a_builtin_name_is_called() {
         "own_method_this_arg",
         "own_starts_with",
         "local_super",
+        "static_super_this",
         "kept_in_loop",
         "own_class_method_two",
         "this_arg_beside_class",
