@@ -629,6 +629,9 @@ struct ClassCtx {
     /// `this.x` is `_js_get(self, "x")` and `this.m(...)` `_js_call_member`'s, both reading the
     /// chain as JS does.
     open_base: bool,
+    /// J105-OC9: the class extends `Error` (through any compiled class): its `cause` is what the
+    /// constructor's options gave, a member no class declares.
+    error: bool,
 }
 
 /// J91-3 (#341): how a local is read where the read lets nothing else reach its value

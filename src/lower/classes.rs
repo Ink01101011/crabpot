@@ -720,6 +720,7 @@ impl<'s> Lowerer<'s> {
         let assigned_here = types::assigned_this_members(self.text(c.span));
         ctx.constructor_assigned = assigned_here.contains("constructor");
         ctx.open_base = dynamic_base.is_some();
+        ctx.error = is_error;
         let own_bag: BTreeSet<String> = assigned_here
             .into_iter()
             .filter(|name| usable(name) && !(own.contains(name) && !own_methods.contains(name)))
@@ -2495,6 +2496,12 @@ impl<'s> Lowerer<'s> {
                     && self.class_ctx.as_ref().is_some_and(|class| class.open_base) =>
             {
                 Py::atom(format!("_js_get(self, {})", py_str(name)))
+            }
+            // J105-OC9: the run time knows whether the constructor's options had a cause.
+            Some(false)
+                if name == "cause" && self.class_ctx.as_ref().is_some_and(|class| class.error) =>
+            {
+                Py::atom("_js_object_get(self, \"cause\")")
             }
             Some(false) => {
                 let construct = format!("this.{name} for a member the class does not declare");
