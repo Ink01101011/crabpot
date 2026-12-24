@@ -206,7 +206,7 @@ subset stops loudly rather than exhaust the host).
 with its reactions, the statics and combinators, `_js_async` / `_js_p_step` (an async body is a generator), the
 checkpoint, `run_loop`, a program entry's `_js_p_main` and the exit note. A module compiled with a host file never names
 it; a package-mode module loads it at the first promise form it runs. The core keeps two hooks: `_JsThrownValue` (a
-non-Error rejection reason thrown into a body, which `_js_catch` refuses) and the `_js_face` lookup of
+thrown value that is no Error, which `_js_catch` unwraps) and the `_js_face` lookup of
 `_js_function_face` (the resolving functions' `name` and `length`).
 
 ### `_date`: the Date value (J105-DT1, C12c `Date`)
