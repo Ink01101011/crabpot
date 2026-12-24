@@ -211,3 +211,18 @@ fn super_calls_a_static_member_cannot_hand_this_to_are_refused() {
         b3_support::refused(&[("src/main.ts", source.as_str())], text);
     }
 }
+
+/// J105-PF1: a static method that hands its `this` on by `super.m()` only to methods that read none is called as plainly
+/// as they are; one that is handed on to a method that reads it is not.
+#[test]
+fn a_static_super_call_whose_method_reads_no_this_is_plain() {
+    answers_as_node("static_super_plain");
+    let source = fixture("static_super_plain.ts");
+    let code = crabpot::compile(&source, "src/m.ts", &b3_support::options()).unwrap();
+    for text in [
+        "    @staticmethod\n    def solo(x):\n        return super(_C, _C).solo([x])",
+        "    @_JsObStaticThis\n    def two(x, *, _js_this=",
+    ] {
+        assert!(code.contains(text), "{text}\n{code}");
+    }
+}

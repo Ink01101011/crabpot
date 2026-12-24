@@ -50,6 +50,22 @@ impl ModuleCtx {
             })
     }
 
+    /// J105-PF1: the static method `name` of the class `key` reads no `this`, nor does any method it hands its own
+    /// on to (`super.m(...)`): which class it is called on cannot be seen.
+    pub(crate) fn static_this_free(&self, key: &str, name: &str) -> bool {
+        let supers = (self.class_infos.get(key))
+            .filter(|info| info.statics.get(name) == Some(&true))
+            .and_then(|info| info.static_free.get(name));
+        supers.is_some_and(|supers| {
+            supers.iter().all(|m| {
+                let at = self.chain(key).into_iter().skip(1).find(|k| {
+                    (self.class_infos.get(k)).is_some_and(|info| info.statics.contains_key(m))
+                });
+                at.is_some_and(|k| self.static_this_free(&k, m))
+            })
+        })
+    }
+
     /// The classes on the prototype chain of `key`, itself first.
     pub(crate) fn chain(&self, key: &str) -> Vec<String> {
         let mut chain = vec![key.to_string()];

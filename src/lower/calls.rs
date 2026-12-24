@@ -1123,7 +1123,15 @@ impl<'s> Lowerer<'s> {
                         false => read,
                     };
                     if let Some(def) = apart.or(known.then(|| method.to_string())) {
-                        let callee = on_this(format!("super({class}, {class}).{def}"));
+                        let own = format!("super({class}, {class}).{def}");
+                        // J105-PF1: `super` of a compiled subclass binds the method to it.
+                        let callee = match takes_this {
+                            true => format!(
+                                "(super({class}, _js_this).{def} if _js_this is {class} or isinstance(_js_this, type) and issubclass(_js_this, {class}) else {})",
+                                on_this(own)
+                            ),
+                            false => own,
+                        };
                         return Py::atom(format!("{callee}({})", args.join(", ")));
                     }
                     let mut read = format!("_js_cls_super_static({class}, {})", py_str(method));

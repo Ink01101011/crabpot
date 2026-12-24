@@ -1436,8 +1436,29 @@ pub struct ClassInfo {
     pub getter_names: BTreeSet<String>,
     /// J105-LMF6: its public static members, and whether each is a method.
     pub statics: BTreeMap<String, bool>,
+    /// J105-PF1: its static methods, not async and no generator, that read no `this`: the methods each calls
+    /// as `super.m(...)`, its only use of `super`.
+    pub static_free: BTreeMap<String, BTreeSet<String>>,
     /// J105-LMF6b: the fields (`true`: a static one) whose declaration says they hold no function.
     pub uncalled: BTreeSet<(bool, String)>,
+}
+
+/// The names `text` calls as `super.m(...)`; `None` where it uses `super` in another way.
+fn super_calls(text: &str) -> Option<BTreeSet<String>> {
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let mut names = BTreeSet::new();
+    for (at, found) in text.match_indices("super") {
+        let rest = &text[at + found.len()..];
+        if text[..at].ends_with(word) || rest.starts_with(word) {
+            continue;
+        }
+        let (name, call) = rest.strip_prefix('.')?.split_once('(')?;
+        if name.is_empty() || !name.chars().all(word) || call.is_empty() {
+            return None;
+        }
+        names.insert(name.to_string());
+    }
+    Some(names)
 }
 
 /// J105-FM3: whether `text` holds `word` as a whole identifier (in a string or comment too).
@@ -1626,6 +1647,16 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     }
                     if m.r#static {
                         if let Some(name) = signature_key(&m.key) {
+                            let text = m.value.span.source_text(program.source_text);
+                            info.static_free.remove(&name);
+                            if m.kind == MethodDefinitionKind::Method
+                                && !m.value.r#async
+                                && !m.value.generator
+                                && !has_word(text, "this")
+                                && let Some(supers) = super_calls(text)
+                            {
+                                info.static_free.insert(name.clone(), supers);
+                            }
                             info.statics
                                 .insert(name, m.kind == MethodDefinitionKind::Method);
                         }
