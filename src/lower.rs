@@ -1428,6 +1428,10 @@ pub struct Lowerer<'s> {
     /// how many scopes stood around it and whether it reads a binding of a loop, which only a `def` can bind.
     kept_open: Option<usize>,
     kept_loop: bool,
+    /// J105-PF1: the bindings `kept_loop` found, and the call whose fused form is being lowered beside the call of an
+    /// object's own method (`own_or_fused`).
+    kept_names: BTreeSet<String>,
+    fused_twin: Option<Span>,
     /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and
     /// whether a function of the initializer binds it there (`field_names.rs`).
     field_tokens: Vec<field_names::Token>,

@@ -1,5 +1,7 @@
 //! builtin fast paths and fused builtin phrases (job LM moves their meanings to rows) (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::object_methods::may_be_object;
+use super::object_names::Owner;
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL};
 
@@ -246,6 +248,122 @@ impl<'s> Lowerer<'s> {
     pub(super) fn def_stands(&mut self) -> bool {
         self.wants_def |= self.in_callback > self.chain_lambdas;
         self.def_may_stand()
+    }
+
+    /// J105-PF1: `v.some((x) => e)` (`every`, `map`, `filter`) where an object of the program holds a function of the
+    /// name: `<v's own, called> if type(v) is not list and isinstance(v, dict) else <the fused form>`, so only an object is made a function.
+    /// `None`: the call is written the general way.
+    pub(super) fn own_or_fused(
+        &mut self,
+        c: &CallExpression<'_>,
+        object: &Expression<'_>,
+        method: &str,
+    ) -> Option<Py> {
+        let Some(Expression::ArrowFunctionExpression(arrow)) =
+            c.arguments[0].as_expression().map(strip)
+        else {
+            return None;
+        };
+        if !matches!(method, "every" | "some" | "map" | "filter")
+            || !matches!(strip(object), Expression::Identifier(_))
+            || !self.inlinable_callback(arrow)
+        {
+            return None;
+        }
+        let owners = self.ctx.owners_of(method, true);
+        self.object_asks
+            .insert((method.to_string(), true), owners.len());
+        // `Late`: the helper and the fused form stop at the same receivers (`_js_array`).
+        if !owners
+            .iter()
+            .all(|o| matches!(o, Owner::Object | Owner::Held | Owner::Late))
+        {
+            return None;
+        }
+        let text = callee_text(&c.callee)?;
+        let marks = (
+            self.refusals.len(),
+            self.pre.len(),
+            self.fn_sources.len(),
+            self.rows.selected.len(),
+            self.rows.warnings.len(),
+        );
+        let wants_def = self.wants_def;
+        let both = self.own_and_fused(c, object, arrow);
+        if self.refusals.len() == marks.0
+            && self.pre.len() == marks.1
+            && let Some((receiver, own, fused)) = both
+        {
+            let answer = Py::atom(format!(
+                "(_js_call_member({0}, {1}, {2}, 1)({own}) if type({0}) is not list and isinstance({0}, dict) else {3})",
+                receiver.code,
+                py_str(method),
+                py_str(&text),
+                fused.at(TERNARY)
+            ));
+            return Some(if receiver.top || fused.top {
+                answer.with_fact(None)
+            } else {
+                answer
+            });
+        }
+        self.refusals.truncate(marks.0);
+        self.pre.truncate(marks.1);
+        self.fn_sources.truncate(marks.2);
+        self.rows.selected.truncate(marks.3);
+        self.rows.warnings.truncate(marks.4);
+        self.wants_def = wants_def;
+        None
+    }
+
+    /// `own_or_fused`'s receiver, the function its own method is given and the fused call.
+    fn own_and_fused(
+        &mut self,
+        c: &CallExpression<'_>,
+        object: &Expression<'_>,
+        arrow: &ArrowFunctionExpression<'_>,
+    ) -> Option<(Py, String, Py)> {
+        let receiver = self.expr(object);
+        let fact = receiver.fact();
+        let name = |c: char| c.is_alphanumeric() || c == '_';
+        if fact.dict_ && !fact.top || !may_be_object(&fact) || !receiver.code.chars().all(name) {
+            return None;
+        }
+        self.slot_kept = true;
+        self.kept_names.clear();
+        let (value, reads_loop) = self.kept_lambda(arrow, true);
+        let mut own = value.code;
+        if reads_loop {
+            // The lambda binds what it reads of the loop, as the `def` of a kept arrow does.
+            let reads = std::mem::take(&mut self.kept_names);
+            if reads.is_empty() || !self.def_may_stand() || self.kept_open.is_some() {
+                return None;
+            }
+            let frame = DefFrame {
+                scope: self.scopes.len(),
+                catches: self.catch_params.len(),
+                reads,
+                assigns: BTreeSet::new(),
+                catch_read: false,
+                start: arrow.span.start,
+                binds: BTreeSet::new(),
+                kept: BTreeSet::new(),
+                kept_catch: false,
+            };
+            let binds = self.loop_binds(arrow.span, &frame);
+            let (head, body) = own.split_once(": ")?;
+            let mut params: Vec<&str> = head.split(", ").collect();
+            for bind in &binds {
+                if !params.contains(&bind.as_str()) {
+                    params.push(bind);
+                }
+            }
+            own = format!("{}: {body}", params.join(", "));
+        }
+        let outer = self.fused_twin.replace(c.span);
+        let fused = self.call_inner(c);
+        self.fused_twin = outer;
+        Some((receiver, own, fused))
     }
 
     /// J105-GF4: `callback_lambda`, and whether the lambda, one that may be `kept`, reads a binding of a loop: Python

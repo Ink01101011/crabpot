@@ -211,3 +211,28 @@ fn super_calls_a_static_member_cannot_hand_this_to_are_refused() {
         b3_support::refused(&[("src/main.ts", source.as_str())], text);
     }
 }
+
+/// J105-PF1: a static method that hands its `this` on by `super.m()` only to methods that read none is called as plainly
+/// as they are; one that is handed on to a method that reads it is not.
+#[test]
+fn a_static_super_call_whose_method_reads_no_this_is_plain() {
+    answers_as_node("static_super_plain");
+    let source = fixture("static_super_plain.ts");
+    let code = crabpot::compile(&source, "src/m.ts", &b3_support::options()).unwrap();
+    for text in [
+        "    @staticmethod\n    def solo(x):\n        return super(_C, _C).solo([x])",
+        "    @_JsObStaticThis\n    def two(x, *, _js_this=",
+    ] {
+        assert!(code.contains(text), "{text}\n{code}");
+    }
+}
+
+/// J105-PF1: where an object of the program has its own `some`, any other receiver runs the callback written inline.
+#[test]
+fn only_an_object_with_its_own_method_is_made_a_callback() {
+    answers_as_node("own_or_builtin_callback");
+    let source = fixture("own_or_builtin_callback.ts");
+    let code = crabpot::compile(&source, "src/m.ts", &b3_support::options()).unwrap();
+    let text = "if type(v) is not list and isinstance(v, dict) else any(_js_strict_eq(x, k) for x in _js_bounded(_js_array(\"some\", v))))";
+    assert!(code.contains(text), "{code}");
+}

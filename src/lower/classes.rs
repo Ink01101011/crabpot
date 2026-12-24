@@ -48,7 +48,15 @@ impl<'s> Lowerer<'s> {
             .map(|b| self.code_text(b.span))
             .unwrap_or_default();
         // `this` outside string and template text (G6: a word in a string is no read).
-        names_this(&body) || word_count(&self.code_text(m.value.span), "super") > 0
+        // J105-PF1: a `super.m(...)` whose method reads none hands on nothing.
+        let free = || {
+            let name = property_key_name(&m.key);
+            self.cur_class
+                .as_ref()
+                .zip(name)
+                .is_some_and(|(key, name)| self.ctx.static_this_free(key, &name))
+        };
+        names_this(&body) || word_count(&self.code_text(m.value.span), "super") > 0 && !free()
     }
 
     /// J105-PM2 (object model 6.6): `class [Name] extends <expr> {}`, an empty body, as a value: the
