@@ -262,6 +262,7 @@ fn strip_as_node() {
 /// J105-LM8c moved `b3/x6_live_for_of.ts`: `values()` and `keys()` of two Sets that are filled by `.add` are walked bare
 /// again; regenerated with `generate_code_hashes`.
 /// Merge of feat/lm `208d49fd` into feat/p1 (J105-P1M): regenerated with `generate_code_hashes`.
+/// A generator's call answers a generator object (`_js_gen_obj`), which moved `dr/s01_strip.ts` (job105).
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

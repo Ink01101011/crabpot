@@ -21,6 +21,7 @@ from .runtime import (  # noqa: F401
     _Final,
     _JS_BUILTIN_VALUES,
     _JsBuiltin,
+    _js_b_bytes,
     _js_double_out,
     _js_importlib,
     _js_math,
@@ -112,7 +113,7 @@ def _js_mt_from(word, low=0):
 
 def _js_mt_cut(x):
     """`x` with its low 32 bits cleared."""
-    return _js_struct.unpack(">d", _js_struct.pack(">d", x)[:4] + bytes(4))[0]
+    return _js_struct.unpack(">d", _js_struct.pack(">d", x)[:4] + _js_b_bytes(4))[0]
 
 
 def _js_mt_poly(x, total, *rest):

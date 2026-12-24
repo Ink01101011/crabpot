@@ -7,6 +7,8 @@
 # core's index). A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_b_next,
+    _js_b_tuple,
     _js_call_loose,
     _js_method_of,
     _js_method_value,
@@ -379,7 +381,7 @@ def _js_cls_method(obj, key):
     """J105-OC5: `obj.key`, a method of `obj`'s class the compiler could not name (`const { send } = m`), as the one
     `_JsMethodValue` of the class and name. A kept async method (an `async def`, or the `def` that runs it to its end)
     stays a loud stop."""
-    cls = next(c for c in type(obj).__mro__ if key in c.__dict__)
+    cls = _js_b_next(c for c in type(obj).__mro__ if key in c.__dict__)
     fn = cls.__dict__[key]
     code = getattr(fn, "__code__", None)
     if not code or code.co_flags & 128 or "_js_run_sync" in _js_cls_names(cls, fn):
@@ -410,7 +412,7 @@ def _js_cls_apply(value, this, args):
     fn = value._js_fn
     # J105-OC7: what an instruction names, two names in one of 3.13's.
     said = [i.argval for i in dis.get_instructions(fn)]
-    if this is None or this is _JS_UNDEFINED or not any("self" in (a if type(a) is tuple else [a]) for a in said):
+    if this is None or this is _JS_UNDEFINED or not any("self" in (a if type(a) is _js_b_tuple else [a]) for a in said):
         if not any(n in ("type", "super", "_js_private_in") or n[:6] == "_js_p_" for n in _js_cls_names(value._js_owner, fn)):
             try:
                 return _js_call_loose(fn, [this, *args])
@@ -486,7 +488,7 @@ def _js_cls_for_in(value):
 def _js_cls_no_new(fn, *args):
     """J105-G1CXe: a class called without `new`: Node's TypeError for a compiled one. J105-GF2: `Error` and its
     native subclasses (the core's) make an error."""
-    if fn.__module__ == _JS_ERROR_CLASS.__module__ and issubclass(fn, _JS_ERROR_CLASS) and fn._js_name != "AggregateError":
+    if fn.__module__ == _JS_ERROR_CLASS.__module__ and _js_b_issubclass(fn, _JS_ERROR_CLASS) and fn._js_name != "AggregateError":
         return fn(*args)
     if "_js_own_methods" in fn.__dict__:
         raise _JsTypeError(f"Class constructor {fn._js_name} cannot be invoked without 'new'")

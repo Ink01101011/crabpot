@@ -109,11 +109,9 @@ fn abort_signal_abort() {
         fixture!("r4_reject_with_reason", "ts"),
         fixture!("r4_signal_text", "ts"),
         fixture!("r4_throw_if_aborted", "ts"),
+        fixture!("r4_throw_string", "ts"),
     ]);
-    loud(&[
-        fixture!("r4_throw_string_loud", "ts"),
-        fixture!("r4_unmodelled_loud", "ts"),
-    ]);
+    loud(&[fixture!("r4_unmodelled_loud", "ts")]);
 }
 
 /// Row 2: a function expression (named or not) that reads its own `arguments` beside a `'function'` string or a

@@ -50,6 +50,7 @@ _js_b_property = property
 _js_b_RecursionError = RecursionError
 _js_b_round = round
 _js_b_RuntimeError = RuntimeError
+_js_b_slice = slice
 _js_b_staticmethod = staticmethod
 _js_b_StopAsyncIteration = StopAsyncIteration
 _js_b_StopIteration = StopIteration
@@ -983,7 +984,7 @@ def _js_get(obj, key):
         name = _JS_GLOBAL_THIS_KEYS.get(key)
         if name is None:
             return _JS_UNDEFINED
-        if type(name) is tuple:
+        if type(name) is _js_b_tuple:
             return name[0]
         return _JS_GLOBAL_THIS if name == "_JS_GLOBAL_THIS" else _js_helper(name)
     if isinstance(obj, BaseException) and not isinstance(obj, _JS_OBJECT_CLASS):

@@ -245,7 +245,12 @@ fn a_new_expression_of_too_many_arguments_is_refused_by_its_row() {
         "RangeError",
     ] {
         let id = format!("global.{name}.new");
-        let body = format!("new ({name} as any)(x, y)");
+        // J105-OC5: an error takes its options too.
+        let error = name.ends_with("Error");
+        let body = format!(
+            "new ({name} as any)(x, y{})",
+            if error { ", x" } else { "" }
+        );
         let text = refused(&body, &[]);
         assert_eq!(
             text,
@@ -253,6 +258,7 @@ fn a_new_expression_of_too_many_arguments_is_refused_by_its_row() {
         );
         let (from, to) = match name {
             "WeakSet" => ("[1, 1]", "[1, 2]"),
+            _ if error => ("[0, 2]", "[0, 3]"),
             _ => ("[0, 1]", "[0, 2]"),
         };
         compile(&body, &[(&id, from, to)]).unwrap_or_else(|e| panic!("{body}: {e}"));

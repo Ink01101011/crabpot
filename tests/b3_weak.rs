@@ -81,13 +81,15 @@ fn keys_are_identity_and_ids_are_never_reused() {
     assert_eq!(got.trim(), r#"[7,null,0,"object","{}","{}"]"#);
 }
 
-/// A method read as a value is refused already, so no bound method reaches a key.
+/// A method read as a value is one function (J105-OC6: `this.m` too), so it is found again.
 #[test]
-fn a_method_key_is_refused() {
-    // J105-FM3: `c.m` of a proven instance is a method value (`tests/fm3_this.rs`); `this.m`
-    // in the class stays refused.
-    let source = "class C { m(): number { return 1; } k(w: WeakSet<object>): void { w.add(this.m); } }\n\
+fn a_method_is_a_key() {
+    let source = "class C { m(): number { return 1; }\n\
+         k(w: WeakSet<object>): boolean { w.add(this.m); return w.has(this.m) && w.has(new C().m); } }\n\
          export function probe(): string {\n\
-         const c = new C(); const w = new WeakSet<object>(); c.k(w); return 'x';\n}\n";
-    b3_support::refused(&[("src/t19d.ts", source)], "read as a value");
+         return String(new C().k(new WeakSet<object>()));\n}\n";
+    assert_eq!(
+        b3_support::run("t19d", &[("src/t19d.ts", source)], "t19d").trim(),
+        "true"
+    );
 }

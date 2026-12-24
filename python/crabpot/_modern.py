@@ -9,6 +9,7 @@ from .runtime import (  # noqa: F401
     _JsSet,
     _JsTypeError,
     _js_array,
+    _js_b_hasattr,
     _js_decimal,
     _js_is_number,
     _js_iterable,
@@ -267,7 +268,7 @@ def _js_md_sees(fn, count):
     its target. A callable of any other kind is taken to."""
     if type(fn) is _JsBound:
         return _js_md_sees(fn._js_target, count + len(fn._js_partials))
-    own = hasattr(fn, "__func__")
+    own = _js_b_hasattr(fn, "__func__")
     code = getattr(fn.__func__ if own else fn, "__code__", None)
     if code is None:
         return getattr(fn, "_js_hi", count + 1) > count

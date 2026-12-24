@@ -235,14 +235,14 @@ fn a_general_row_beside_a_narrower_one_of_the_host_is_verified() {
     let Some(tools) = tools() else { return };
     let row = |id: &str, when: &str| {
         format!(
-            "\n[[meaning]]\nid      = \"{id}\"\njs      = \"Math.cbrt\"\nwhen    = {{ {when} }}\npy      = \"_js_sign\"\narity   = [1, 1]\nreturns = \"number\"\nnode    = \"26.13.0\"\nproof   = \"p.jsonl\"\nstatus  = \"verified\"\nwhy     = \"a test row: the cube root of 0, 1 and -1 is its sign\"\n"
+            "\n[[meaning]]\nid      = \"{id}\"\njs      = \"Math.f16round\"\nwhen    = {{ {when} }}\npy      = \"_js_sign\"\narity   = [1, 1]\nreturns = \"number\"\nnode    = \"26.13.0\"\nproof   = \"p.jsonl\"\nstatus  = \"verified\"\nwhy     = \"a test row: of 0, 1 and -1 it is the sign\"\n"
         )
     };
-    let extra =
-        row("math.cbrt.number", "args = [\"number\"]") + &row("math.cbrt.int", "args = [\"int\"]");
+    let extra = row("math.f16round.number", "args = [\"number\"]")
+        + &row("math.f16round.int", "args = [\"int\"]");
     let dir = proof("host", "{\"id\": \"h\", \"args\": [0.5]}\n");
     let same = ("_js_sign", "_js_sign");
-    let out = verify(&tools, "math.cbrt.number", same, &extra, &dir);
+    let out = verify(&tools, "math.f16round.number", same, &extra, &dir);
     assert!(out.cases > 10, "{out:?}");
     assert!(
         out.failures

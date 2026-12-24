@@ -22,6 +22,8 @@ from .runtime import (  # noqa: F401
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTOTYPE,
     _JS_OBJECT_PROTO_NAMES,
+    _js_b_hasattr,
+    _js_b_next,
     _js_method_value,
     _JS_REGEXP_METHODS,
     _JS_SET_METHODS,
@@ -1239,7 +1241,7 @@ def _js_error_capture(target=_JS_UNDEFINED, *_rest):
     if (
         not isinstance(target, _JsError)
         or "stack" in target.__dict__
-        or hasattr(type(target), "stack")
+        or _js_b_hasattr(type(target), "stack")
         or side is not None
         and not (type(stack).__name__ == "_JsObStackProp" and side.extensible and stack.configurable and stack.writable)
         or id(target) in _JS_FROZEN
@@ -1271,7 +1273,7 @@ class _js_gen_obj(_JsLiveIter):
 
     def __iter__(self):
         walk = _js_gen_loop(self._walk)
-        next(walk)
+        _js_b_next(walk)
         return walk
 
     def _js_next(self, *_ignored):

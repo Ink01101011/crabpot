@@ -289,7 +289,7 @@ fn packages_reach_the_runtime_at_the_root() {
         &[
             ("root/a/b/m.ts", LIB),
             ("root/a/index.ts", "export * from './b/m.js';\n"),
-            ("root/c/d/n.ts", &user("../../a/index.js")),
+            ("root/c/d/n.ts", &user(concat!("../", "../a/index.js"))),
             ("lib/deep.ts", LIB),
             (
                 "root/e/p.ts",

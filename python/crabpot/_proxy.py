@@ -9,6 +9,10 @@
 # proxy's own `_px_*` method, so no other value pays for it. Every top-level name here is also a name of the core
 # (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_b_hasattr,
+    _js_b_map,
+    _js_b_next,
+    _js_b_slice,
     _js_symbol_text,
     _JS_OB_ABSENT,
     _JS_OB_BUILTIN_METHODS,
@@ -667,7 +671,7 @@ class _JsPxView(list):
                 yield self[index]
 
     def __getitem__(self, key):
-        if type(key) is slice:
+        if type(key) is _js_b_slice:
             return [self[index] for index in range(self._px_n)[key]]
         proxy = self._px
         if (
@@ -682,7 +686,7 @@ class _JsPxView(list):
 
     def __setitem__(self, key, value):
         proxy = under = self._px
-        if type(key) is not slice:
+        if type(key) is not _js_b_slice:
             proxy._px_set(str(key), value, proxy, True)
             return
         start, size = key.start or 0, self._px_n
@@ -730,7 +734,7 @@ def _js_px_view(proxy, name):
     replaced stops loudly. `flat`'s stack: an element it meets, itself when it is no array; the arrays
     being walked stop at the length they have before a trap can run."""
     if type(name) is list:
-        name[:] = [(map(next, [i] * i.__length_hint__()) if hasattr(i, "__length_hint__") else i, n) for i, n in name]
+        name[:] = [(_js_b_map(_js_b_next, [i] * i.__length_hint__()) if _js_b_hasattr(i, "__length_hint__") else i, n) for i, n in name]
         return _JsPxView(proxy, None) if proxy._px_is_array() else proxy
     if proxy._px_get(name, proxy) is not _js_ob_array_method(name):
         raise _js_outside(name, proxy)
