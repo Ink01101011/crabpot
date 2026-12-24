@@ -24,6 +24,9 @@ use crate::types::Key;
 pub enum Owner {
     /// A plain object: its own property, a function or an accessor.
     Object,
+    /// J105-LMX3: anything else that holds properties of its own (a class's instance, a function), given one later: by
+    /// any of the ways an object is, or by `this[k] = f`.
+    Late,
     /// A class's instances: a `get` / `set` member or a field (`Lowerer::note_own_names`).
     Instance,
     /// A class itself: a `static get` / `static set` member or a static field.
@@ -41,19 +44,25 @@ pub enum KeyText {
     Never,
 }
 
+/// In the place of a name: `this[k] = f` of a key not known.
+const ANY: &str = "*";
+
 impl ModuleCtx {
     /// What in the compile may declare `name` itself, as far as it is lowered; a plain object only
     /// where `plain`.
     pub fn owners_of(&self, name: &str, plain: bool) -> Vec<Owner> {
-        [Owner::Object, Owner::Instance, Owner::Class]
-            .into_iter()
-            .filter(|&owner| {
-                let object = owner == Owner::Object;
-                (plain || !object)
-                    && (object && self.any_object_method
-                        || self.object_methods.contains(&(owner, name.to_string())))
-            })
-            .collect()
+        let noted = |owner, name: &str| self.object_methods.contains(&(owner, name.to_string()));
+        let object = plain && (self.any_object_method || noted(Owner::Object, name));
+        let late = object || plain && (noted(Owner::Late, name) || noted(Owner::Late, ANY));
+        [
+            (Owner::Object, object),
+            (Owner::Late, late),
+            (Owner::Instance, noted(Owner::Instance, name)),
+            (Owner::Class, noted(Owner::Class, name)),
+        ]
+        .into_iter()
+        .filter_map(|(owner, declares)| declares.then_some(owner))
+        .collect()
     }
 
     /// The names an object of the module `lowered` declares. Not `settled`: a round whose facts a
@@ -129,6 +138,13 @@ impl Lowerer<'_> {
     pub(super) fn note_computed_write(&mut self, m: &ComputedMemberExpression<'_>) {
         if !self.never_object(&m.object) {
             self.note_object_key(&m.expression);
+        } else if matches!(strip(&m.object), Expression::ThisExpression(_)) {
+            let name = match self.key_text(&m.expression) {
+                Some(KeyText::Text(name)) => name,
+                Some(KeyText::Never) => return,
+                _ => ANY.to_string(),
+            };
+            self.object_names.insert((Owner::Late, name));
         }
     }
 

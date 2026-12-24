@@ -793,6 +793,11 @@ impl Meaning {
     }
 
     /// The helper a `call` row names.
+    /// J105-LMX3: the helper takes calls whose arguments it does not all hand an own method.
+    pub fn own_partly(&self) -> bool {
+        self.own_args != self.arity
+    }
+
     pub fn helper(&self) -> &str {
         self.py.as_deref().unwrap_or("")
     }
