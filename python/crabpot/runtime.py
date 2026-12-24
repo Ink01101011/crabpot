@@ -4020,8 +4020,8 @@ def _js_m_toString(receiver, *args, _js_text=None):
     `toString` is called with the call's arguments (JS's arity rule, `_js_call_loose`), and an
     argument past `radix` is ignored, as JS ignores it. J105-RFX (RFR B6): `_js_text`: [[Get]]."""
     kind = type(receiver)
-    if _js_text is not None and (kind is _JsObj or kind is _JsNullProto):
-        return _js_call_member(receiver, "toString", _js_text)(*args)
+    if kind is _JsObj or kind is _JsNullProto or kind is dict and "toString" in receiver:
+        return _js_helper("_js_ob_to_string_call")(receiver, args, _js_text)
     radix = args[0] if args else _JS_UNDEFINED
     if isinstance(receiver, _JS_OBJECT_CLASS):
         method = _js_own_callable(receiver, "toString")
@@ -4065,13 +4065,6 @@ def _js_m_toString(receiver, *args, _js_text=None):
     if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
         if receiver is None:
             raise TypeError("Cannot read properties of null (reading 'toString')")
-        if isinstance(receiver, dict) and "toString" in receiver:
-            own = receiver["toString"]
-            if not callable(own):
-                raise _JsTypeError("{" + "(intermediate value)" * len(receiver) + "}.toString is not a function")
-            if args and kind is dict:
-                # J105-G6E
-                return _js_call_this(own, receiver, args)
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 

@@ -173,6 +173,7 @@ __all__ = [
     "_js_ob_to_primitive",
     "_js_ob_tag_text",
     "_js_ob_ordinary_to_primitive",
+    "_js_ob_to_string_call",
     "_js_ob_chain_to_primitive",
     "_js_ob_pairs",
     "_js_ob_in",
@@ -760,6 +761,18 @@ def _js_ob_ordinary_to_primitive(value, hint):
         if _js_is_primitive(result) or type(result) is _JsSymbol:
             return result
     raise _JsTypeError("Cannot convert object to primitive value")
+
+
+def _js_ob_to_string_call(receiver, args, text):
+    """`receiver.toString(...args)`: its own function's answer as it is. `text`: the callee's, for V8's TypeError."""
+    if type(receiver) is _JsObj and _js_ob_chain_find(receiver, "toString") is None and _js_ob_chain_ends_at_object(receiver):
+        return _js_ob_tag_text(receiver)
+    if text is not None:
+        return _js_call_member(receiver, "toString", text)(*args)
+    own = _js_get(receiver, "toString")
+    if not _js_ob_callable(own):
+        raise _JsTypeError("{" + "(intermediate value)" * len(receiver) + "}.toString is not a function")
+    return _js_ob_call(own, receiver, args)
 
 
 def _js_ob_chain_to_primitive(value, hint):

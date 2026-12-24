@@ -76,3 +76,16 @@ fn an_object_as_a_key_may_be_a_symbol() {
 fn an_item_of_a_for_of_iterates() {
     agree(&[fixture!("for_items")]);
 }
+
+/// `o.toString()` whose function answers no string: the answer as it is, compared, added, tested and read.
+#[test]
+fn an_own_to_string_answers_what_its_function_does() {
+    agree(&[fixture!("own_to_string"), fixture!("r3_to_string")]);
+}
+
+/// Where a class declares `toString` too and the module has an object without a prototype: an inherited one and the
+/// builtin's (J105-P1M: the callee's text does not hide the builtin).
+#[test]
+fn a_to_string_beside_a_class_and_a_null_prototype() {
+    agree(&[fixture!("to_string_chain")]);
+}
