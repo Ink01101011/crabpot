@@ -2705,6 +2705,12 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   that names no `this` runs with any `this`; any other call stops loudly. A static method read as
   a value (`C.s`) is such a value that ignores `this`; a class's `name` is its JS name (`length`
   stays loud).
+  J105-OC5: on a receiver the compiler does not know, and in a pattern (`const { send } = m`), the
+  run time makes the same value (`_js_object_get`, `_js_cls_method_value`). Called with a nullish
+  `this` a method runs with it: `this.x` throws V8's `Cannot read properties of undefined (reading
+  'x')` (or `Cannot set ... (setting 'x')`), which a `catch` inside the method sees too
+  (`_js_cls_this_error`). One that names `this.constructor`, `super` or a private name stops loudly
+  on such a call. `this.m` as a value inside the class stays refused.
 - **`await` of a thenable** (J105-FM3, CMR M2). In erased code, `await v` where `v` may be an
   object (not proven a primitive or an array, and not a call of a compiled async function), and
   an erased async function's `return v`, adopt a thenable (`_js_adopt`): a plain object's or a

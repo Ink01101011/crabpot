@@ -4728,7 +4728,7 @@ def _js_object_get(obj, key):
             raise _js_held_read(obj, key)
         return own[key]
     if key in _js_class_names(type(obj), "_js_own_methods"):
-        raise _js_method_value(key)
+        return _js_helper("_js_cls_method_value")(obj, key)
     if key in _js_class_names(type(obj), "_js_own"):
         return getattr(obj, key)
     if key in _JS_OBJECT_PROTO_NAMES:
@@ -5157,7 +5157,7 @@ def _js_method_of(receiver, name, first, length):
 class _JsMethodValue:
     """J105-FM3 (FM1 spec 3.6): a compiled class's method as a value. With an instance as `this`
     it runs; with nullish `this` and a first step reading `this`, V8's read error; with any other
-    `this`, a loud stop."""
+    `this`, `_js_cls_other_this`."""
 
     __slots__ = ("_js_owner", "_js_name", "_js_fn", "_js_first", "_js_length", "_js_static")
 
@@ -5184,10 +5184,7 @@ class _JsMethodValue:
             raise _JsTypeError(
                 f"Cannot read properties of {_js_str(this)} (reading '{self._js_first}')"
             )
-        raise TypeError(
-            f"crabpot: calling the method {getattr(self._js_owner, '_js_name', '?')}.{self._js_name}"
-            " with a this that is not an instance of its class is outside the subset"
-        )
+        return _js_helper("_js_cls_other_this")(self, this, args)
 
     def _js_face(self, key):
         if key == "name":
@@ -7662,6 +7659,11 @@ def _js_catch(error):
         names = tb.tb_frame.f_globals.get("_JS_TDZ_NAMES") if tb is not None else None
         if names and error.name in names:
             return _JsReferenceError(f"Cannot access '{names[error.name]}' before initialization")
+    if type(error) is AttributeError:
+        # J105-OC5: `this.x` in a method called without a `this`.
+        found = _js_helper("_js_cls_this_error")(error)
+        if found is not None:
+            return found
     if type(error) is _JsThrownValue:
         if error.value is None:
             # The output reads `None` as "nothing was caught".

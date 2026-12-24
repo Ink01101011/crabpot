@@ -279,13 +279,12 @@ fn j103_u5_row2_a_string_keyed_record_read_by_literal_answers_as_node() {
 }
 
 #[test]
-fn j103_u5_row2_reaches_a_class_instance_and_is_refused_at_run_time() {
+fn j103_u5_row2_reaches_a_class_instance_and_reads_its_method() {
     let (js, py) = run(&[("records", RECORDS)], "records", &["instance"]);
     assert!(js.contains("instance answered function"), "{js}");
+    // J105-OC5: the method value, as Node reads it.
     assert!(
-        py.contains(
-            "instance refused crabpot: reading the method 'store' as a value is outside the subset"
-        ),
+        py.contains("instance answered") && py.contains("_JsMethodValue"),
         "{py}"
     );
 }
@@ -408,17 +407,16 @@ fn j103_u5_row4_a_module_that_cannot_import_the_class_reads_the_name_as_data() {
 }
 
 #[test]
-fn j103_u5_row4_reaches_an_instance_returned_to_it_and_is_refused_at_run_time() {
+fn j103_u5_row4_reaches_an_instance_returned_to_it_and_reads_its_method() {
     let (js, py) = run(
         &[("tree", TREE), ("ledger", LEDGER), ("main", ENTRY)],
         "main",
         &["instance"],
     );
     assert!(js.contains("instance answered function"), "{js}");
+    // J105-OC5: the method value, as Node reads it.
     assert!(
-        py.contains(
-            "instance refused crabpot: reading the method 'first' as a value is outside the subset"
-        ),
+        py.contains("instance answered") && py.contains("_JsMethodValue"),
         "{py}"
     );
 }

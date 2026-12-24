@@ -45,8 +45,8 @@ fn a_field_named_like_a_method_is_the_field() {
 }
 
 /// Row 1: what stays refused or stops. On `this` the read is refused where it is written; on a
-/// receiver that is not proven, a method a class instance or an array carries stops loudly when
-/// read (never a different answer). (On a receiver proven an instance of a compiled class with
+/// receiver that is not proven, a class's method is a value (J105-OC5: `tests/oc5.rs`) and its
+/// source text stops loudly. (On a receiver proven an instance of a compiled class with
 /// that method the read was refused here until J105-FM3 made it a method value:
 /// `tests/fm3_this.rs`.)
 #[test]
@@ -63,7 +63,7 @@ fn a_method_read_as_a_value_still_refuses_or_stops() {
         "class K { at(i: number): number { return i; } } \
          function read(x: any): unknown { return x.at; } \
          export function probe(): string { return String(read(new K())); }",
-        "reading the method 'at' as a value is outside the subset",
+        "String() of a function whose source text is not known is outside the subset",
     );
     stops(
         "array_method_untyped",

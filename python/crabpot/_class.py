@@ -7,6 +7,11 @@
 # core's index). A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_call_loose,
+    _js_method_of,
+    _js_method_value,
+    _js_str,
+    _js_types,
     _js_with_this,
     _JS_ERROR_CLASS,
     _JS_OBJECT_CLASS,
@@ -57,6 +62,11 @@ __all__ = [
     "_js_cls_fields",
     "_JsClsErrorAccessor",
     "_js_cls_error_cause",
+    "_js_cls_method_value",
+    "_js_cls_method_codes",
+    "_js_cls_reads_this",
+    "_js_cls_other_this",
+    "_js_cls_this_error",
     "_js_cls_error_accessor",
     "_js_cls_keys",
     "_js_cls_for_in",
@@ -319,6 +329,72 @@ def _js_cls_error_cause(error, options):
             side.order.append("errors")
             side.props["errors"] = prop(False, _JS_UNDEFINED, None, None, True, False, True)
     error.__dict__["cause"] = value
+
+
+def _js_cls_method_value(obj, key):
+    """J105-OC5: `obj.key`, a method of `obj`'s class the compiler could not name (`const { send } = m`), as the one
+    `_JsMethodValue` of the class and name. A kept async method (an `async def`, or the `def` that runs it to its end) stays a loud stop."""
+    for cls in type(obj).__mro__:
+        fn = cls.__dict__.get(key)
+        if fn is not None:
+            break
+    if type(fn) is not _js_types.FunctionType or any(
+        code.co_flags & 128 or "_js_run_sync" in code.co_names for code in _js_cls_method_codes(fn)
+    ):
+        raise _js_method_value(key)
+    return _js_method_of(obj, key, None, None)
+
+
+def _js_cls_method_codes(fn):
+    """The code of a method, and of the module function its one line forwards to (`_js_method_C_m`)."""
+    names = [n for n in fn.__code__.co_names if n[:11] == "_js_method_" and n.endswith("_" + fn.__name__)]
+    return [fn.__code__, *(fn.__globals__[name].__code__ for name in names)]
+
+
+def _js_cls_reads_this(cls, code, seen):
+    """Whether a method's `code`, or code it holds or hands `self` to, uses its `this` in a way that says something
+    else for `undefined` than JS: `type(self)` (`this.constructor`), `super`, a private name."""
+    seen.add(code)
+    for name in code.co_names:
+        if name in ("type", "super", "_js_private_in") or name[:6] == "_js_p_":
+            return True
+        body = cls.__dict__.get(name) if name[:7] == "_js_ab_" else None
+        if body is not None and body.__code__ not in seen and _js_cls_reads_this(cls, body.__code__, seen):
+            return True
+    return any(type(c) is _js_types.CodeType and _js_cls_reads_this(cls, c, seen) for c in code.co_consts)
+
+
+def _js_cls_other_this(value, this, args):
+    """The method value `value` called with a `this` that is no instance of its class. A nullish one runs the method:
+    its first `this.x` raises, as in JS (`_js_cls_this_error`); any other is a loud stop."""
+    fn = value._js_fn
+    if this is None or this is _JS_UNDEFINED:
+        if not any(_js_cls_reads_this(value._js_owner, code, set()) for code in _js_cls_method_codes(fn)):
+            try:
+                return _js_call_loose(fn, [this, *args])
+            except AttributeError as error:
+                raise _js_cls_this_error(error) or error from None
+    raise TypeError(
+        f"crabpot: calling the method {getattr(value._js_owner, '_js_name', '?')}.{value._js_name}"
+        " with a this that is not an instance of its class is outside the subset"
+    )
+
+
+def _js_cls_this_error(error):
+    """V8's TypeError for the Python `AttributeError` of `self.x`, `self` a nullish `this`; None for any other one."""
+    tb = error.__traceback__
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    found = str(error).partition(" has no attribute '")[2].partition("'")[0]
+    this = tb.tb_frame.f_locals.get("self", tb) if tb is not None else tb
+    if this is not None and this is not _JS_UNDEFINED or tb is None or not found or found[:3] == "_js":
+        return None
+    import opcode
+
+    code = tb.tb_frame.f_code
+    if opcode.opname[code.co_code[tb.tb_lasti]] == "STORE_ATTR":
+        return _JsTypeError(f"Cannot set properties of {_js_str(this)} (setting '{found}')")
+    return _JsTypeError(f"Cannot read properties of {_js_str(this)} (reading '{found}')")
 
 
 def _js_cls_error_accessor(cls, key):
