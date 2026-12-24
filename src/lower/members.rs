@@ -382,7 +382,21 @@ impl<'s> Lowerer<'s> {
                     py_str(m.property.name.as_str())
                 ));
             }
-            let construct = method_as_value(m.property.name.as_str());
+            // J105-OC6: `this.m`, a sync method of the class: read of the instance, whose class may be a
+            // subclass that has its own `m` (what no method value may be stops there, loudly).
+            if self.class_this(&m.object) && self.own_sync_method(m.property.name.as_str()) {
+                return Py::atom(format!(
+                    "_js_object_get(self, {})",
+                    py_str(m.property.name.as_str())
+                ));
+            }
+            let name = m.property.name.as_str();
+            let mut construct = method_as_value(name);
+            if self.class_this(&m.object) {
+                construct.pop();
+                construct +=
+                    &format!("; `(...a) => this.{name}(...a)` is a function that calls it)");
+            }
             return self.refuse(m.span, construct);
         }
         // J86: `this.x` is the attribute itself; `Object.prototype` a stand-in compared by

@@ -246,11 +246,10 @@ fn method_read_as_a_value() {
             "export function f(xs: number[]): unknown {\n  return xs['map'];\n}\n",
             "t.ts:2:10: unsupported method .map read as a value (a method may only be called directly): xs['map']",
         ),
-        // A class method on `this`. J105-FM3: on another receiver (`a.m`, `g(a.m)`) it is the
-        // method as a value (FM1 spec 3.6, `tests/fm3_this.rs`).
+        // An async method on `this`. J105-OC6: a sync one is a value there (`tests/oc6.rs`).
         (
-            "export class A {\n  m(): number {\n    return 1;\n  }\n  n(): unknown {\n    return this.m;\n  }\n}\n",
-            "t.ts:6:12: unsupported method .m read as a value (a method may only be called directly): this.m",
+            "export class A {\n  async m(): Promise<number> {\n    return 1;\n  }\n  n(): unknown {\n    return this.m;\n  }\n}\n",
+            "t.ts:6:12: unsupported method .m read as a value (a method may only be called directly; `(...a) => this.m(...a)` is a function that calls it): this.m",
         ),
     ] {
         assert_refused(source, expected);

@@ -432,7 +432,9 @@ def _js_cls_this_error(error):
     this = tb.tb_frame.f_locals.get("self", tb)
     if this is not None and this is not _JS_UNDEFINED or not name or name[:3] == "_js":
         return None
-    put = opcode.opname[tb.tb_frame.f_code.co_code[tb.tb_lasti]] == "STORE_ATTR"
+    code, arg = tb.tb_frame.f_code.co_code[tb.tb_lasti :][:2]
+    # A field named like a Python keyword is written by `setattr`, the one call with three arguments.
+    put = (op := opcode.opname[code]) == "STORE_ATTR" or op == "CALL" and arg == 3
     how = "set" if put else "read"
     return _JsTypeError(f"Cannot {how} properties of {_js_str(this)} ({how}{'t' * put}ing '{name}')")
 

@@ -747,7 +747,12 @@ impl<'s> Lowerer<'s> {
             ctx.members.insert(name.clone());
             own_bag.insert(name.clone());
         }
-        let own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
+        let mut own_listed: BTreeSet<String> = own.union(&own_bag).cloned().collect();
+        // J105-OC6: `_js_own` tells the run time which `cause` a field defines again, enumerable, after the
+        // constructor's own; one only assigned keeps what `super(m, options)` made of it.
+        if is_error && !own.contains("cause") {
+            own_listed.remove("cause");
+        }
         self.note_own_names(Owner::Instance, &own_bag);
         self.strict_spans.push((c.span.start, c.span.end));
         let saved = self.class_ctx.replace(ctx);

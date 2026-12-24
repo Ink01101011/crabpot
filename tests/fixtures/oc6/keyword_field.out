@@ -1,0 +1,6 @@
+set Cannot set properties of undefined (setting 'from')
+setSum Cannot set properties of undefined (setting 'class')
+get Cannot read properties of undefined (reading 'from')
+both Cannot read properties of undefined (reading 'from')
+plain Cannot set properties of undefined (setting 'n')
+inc Cannot read properties of undefined (reading 'from')

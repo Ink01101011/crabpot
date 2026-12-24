@@ -2718,7 +2718,12 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `this` a method runs with it: `this.x` throws V8's `Cannot read properties of undefined (reading
   'x')` (or `Cannot set ... (setting 'x')`), which a `catch` inside the method sees too
   (`_js_cls_this_error`). One that names `this.constructor`, `super` or a private name stops loudly
-  on such a call. `this.m` as a value inside the class stays refused.
+  on such a call.
+  J105-OC6: `this.m` in the class is that value too, read of the instance (`_js_object_get(self,
+  "m")`: a subclass's own `m`, or what was assigned), so `this.m.bind(this)` and `xs.map(this.m,
+  this)` answer as in Node; `this.f`, `f` a field that holds a function, is a callback as any
+  member is. An async or a private method, and `length` of the value, stay refused or loud;
+  `(...a) => this.m(...a)` is what to write instead.
 - **`await` of a thenable** (J105-FM3, CMR M2). In erased code, `await v` where `v` may be an
   object (not proven a primitive or an array, and not a call of a compiled async function), and
   an erased async function's `return v`, adopt a thenable (`_js_adopt`): a plain object's or a
@@ -2790,7 +2795,7 @@ compiled program is known to reach; a block twin with its own Python local is lo
 
 **A method read as a value (J86-R finding 3).** A member whose target is callable may only be
 the callee of a direct call: `const f = a.get`, `a.get === a.get`, `[xs.push]`, `g(s.trim)`,
-`xs['map']` and `this.m` are refused, `a.get(k)` and `this.m()` are not. In JS such a read is a
+`xs['map']` are refused (`this.m` was, until J105-OC6), `a.get(k)` and `this.m()` are not. In JS such a read is a
 function (`this` lost on a later call, the same function on every read); in Python it was a fresh
 bound method or `undefined`. On any receiver but `this` the NAME decides: a method of String,
 Array, Map, Set, RegExp, Number, Function or `Object.prototype` (`JS_METHOD_NAMES` in

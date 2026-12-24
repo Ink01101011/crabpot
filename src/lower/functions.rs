@@ -1304,12 +1304,25 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         let keys = self.decl_of(object).classes?;
+        self.method_value_in(&keys, name)
+    }
+
+    /// J105-OC6: whether the class being lowered has `name`, its own or a compiled base's, as a sync
+    /// method that is not kept (`this.name` is then a method value).
+    pub(super) fn own_sync_method(&self, name: &str) -> bool {
+        self.cur_class.as_ref().is_some_and(|key| {
+            self.method_value_in(&BTreeSet::from([key.clone()]), name)
+                .is_some()
+        })
+    }
+
+    fn method_value_in(&self, keys: &BTreeSet<String>, name: &str) -> Option<String> {
         if keys.is_empty() {
             return None;
         }
         let mut firsts = BTreeSet::new();
         let mut lengths = BTreeSet::new();
-        for key in &keys {
+        for key in keys {
             let mut at = Some(key.clone());
             let mut depth = 0;
             let mut found = false;

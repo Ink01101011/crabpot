@@ -4440,7 +4440,7 @@ class _JsObject:
                 return _js_ob_getattr(self, prop)
         # J105-CM1 (C05): a member the class lists in `_js_own` that no instance attribute or class
         # attribute answers is a member of the attribute bag not assigned yet: JS reads `undefined`.
-        if name in _js_class_names(type(self), "_js_own"):
+        if name == "cause" or name in _js_class_names(type(self), "_js_own"):
             if _js_b_hasattr(type(self), name) and name != "mro":
                 # J105-G6E: its getter raised AttributeError, which Python drops on the way here: run it
                 # again for the error itself (`type` has an `mro` of its own).
@@ -5185,10 +5185,8 @@ class _JsMethodValue:
 
     def _js_apply(self, this, args):
         if self._js_static:
-            if self._js_fn.__code__ in _JS_THIS_FNS:
-                # J105-PM2: a static method that reads `this` is handed the receiver.
-                return self._js_fn(*args, _js_this=this)
-            return _js_call_loose(self._js_fn, list(args))
+            # J105-PM2: a static method that reads `this` is handed the receiver.
+            return _js_call_this(self._js_fn, this, args)
         if isinstance(this, self._js_owner) or self._js_first == "":
             return _js_call_loose(self._js_fn, [this, *args])
         if (this is None or this is _JS_UNDEFINED) and self._js_first is not None:

@@ -54,7 +54,7 @@ fn a_method_read_as_a_value_still_refuses_or_stops() {
     b3_support::refused(
         &[(
             "src/t.ts",
-            "export class K { m(): number { return 1; } g(): unknown { return this.m; } }",
+            "export class K { async m(): Promise<number> { return 1; } g(): unknown { return this.m; } }",
         )],
         "unsupported method .m read as a value",
     );
