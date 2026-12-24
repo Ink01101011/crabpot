@@ -2437,6 +2437,38 @@ def selftest_proven_receiver_direct(allow, rules):
     return problems
 
 
+def selftest_class_call_check(allow, rules):
+    """J105-G1IN item 2: `class-call-check` explains the question before a call of a name that may hold a class, only in the
+    file it names; another callee, another name in the question, a turned test or another argument are red."""
+    if "class-call-check" not in {c["name"] for c in allow["class"]}:
+        return ["no class class-call-check in the allow-list"]
+    problems = []
+    own = [r for r in rules if r["class"] == "class-call-check"]
+    if not own or any(r.get("only_files") is None for r in own):
+        problems.append("a class-call-check rule names no files (`only_files`)")
+    named = min((f for r in own for f in r.get("only_files") or ()), default="shiftworkcore.py")
+    ref = "def check(shape, other, doc):\n    schema = shape(doc)\n    return schema\n"
+    ask = (
+        '(shape if not isinstance(shape, type) or shape is _JS_ERROR_CLASS or "_js_own_methods" not in shape.__dict__ '
+        "else lambda *_, _js_c=shape: _js_ob_reflect_apply(_js_c, None, []))"
+    )
+    good = ref.replace("shape(doc)", ask + "(doc)")
+    counts, unexplained, _ = classify_file(ref, good, rules, named)
+    if unexplained or "class-call-check" not in counts:
+        problems.append(f"the checked call is not explained: {counts} {unexplained}")
+    for out, name, label in (
+        (good, "other.py", "a file the class does not name"),
+        (good.replace("(shape if", "(other if"), named, "another callee"),
+        (good.replace("_js_c=shape", "_js_c=other"), named, "another class in the fallback"),
+        (good.replace("not isinstance", "isinstance"), named, "a turned test"),
+        (good.replace("))(doc)", "))(other)"), named, "another argument"),
+    ):
+        counts, unexplained, _ = classify_file(ref, out, rules, name)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -2471,7 +2503,8 @@ def selftest(allow, rules):
             + selftest_push(allow, rules) + selftest_receiver(allow, rules) + selftest_asked(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
-            + selftest_proven_receiver_direct(allow, rules) + selftest_weak_claim(allow, rules))
+            + selftest_proven_receiver_direct(allow, rules) + selftest_class_call_check(allow, rules)
+            + selftest_weak_claim(allow, rules))
 
 
 def selftest_weak_claim(allow, rules):

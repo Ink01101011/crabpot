@@ -180,6 +180,11 @@ reason = "J105-TF2X row 5 (driver note, step 2): a receiver proven a `_JsMap` (`
 files = 2
 
 [[class]]
+name = "class-call-check"
+reason = "J105-G1IN item 2 (speed accepted by the owner on 2026-12-24): a call of a name that may hold a class of another compile unit asks first, `(f if not isinstance(f, type) or f is _JS_ERROR_CLASS or \"_js_own_methods\" not in f.__dict__ else lambda *_, _js_c=f: _js_ob_reflect_apply(_js_c, None, []))(...)` where it was `f(...)`: a class called without `new` throws Node's TypeError, where it answered silently. A function is called as before. 3 calls of a parameter in shiftworkcore. The rule asks for one name in all six places and applies only in that file."
+files = 1
+
+[[class]]
 name = "builtin-alias"
 reason = "J105-FX2 row 1: `n.toString(16)` on an index is `_js_b_format(n, \"x\")`, the runtime's alias of Python's `format`, where it was `format(n, \"x\")`, so a source `format` (an export, a parameter) keeps its name and shadows nothing (skillfile 1 line). The same value; only the name read differs."
 files = 1
@@ -533,6 +538,13 @@ class = "proven-receiver-direct"
 kind = "rewrite"
 only_files = ["docread.py", "queries.py"]
 pattern = '_js_truthy\((_js_m_has\([A-Za-z_]\w*, [A-Za-z_]\w*\))\)'
+repl = '\1'
+
+[[rule]]
+class = "class-call-check"
+kind = "rewrite"
+only_files = ["shiftworkcore.py"]
+pattern = '\(([A-Za-z_]\w*) if not isinstance\(\1, type\) or \1 is _JS_ERROR_CLASS or "_js_own_methods" not in \1\.__dict__ else lambda \*_, _js_c=\1: _js_ob_reflect_apply\(_js_c, None, \[\]\)\)(?=\()'
 repl = '\1'
 
 [[rule]]
