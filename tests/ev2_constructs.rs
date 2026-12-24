@@ -25,3 +25,8 @@ fn agrees(name: &str) {
 fn an_arrow_called_where_it_is_written() {
     agrees("arrow_called");
 }
+
+#[test]
+fn file_read_as_a_value_and_tested() {
+    agrees("file_value");
+}

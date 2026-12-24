@@ -486,6 +486,18 @@ proof   = "proofs/op.instanceof.URLSearchParams.jsonl"
 status  = "verified"
 why     = "every URLSearchParams, that of url.searchParams included, is a _JsURLSearchParams"
 
+[[meaning]]
+id      = "op.instanceof.File"
+js      = "op:instanceof"
+when    = { right = "File" }
+py      = "_js_instanceof_builtin"
+bind    = ['"File"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.File.jsonl"
+status  = "verified"
+why     = "false: no value of the subset is a File (making one is refused); a Proxy's getPrototypeOf trap runs"
+
 # ---- typeof, delete, unary - and ~ -------------------------------------------------------------
 # J105-LM5 (M23). The lowering keeps the forms that read no value or fuse the read: `typeof` of an unresolvable
 # name or of a member named like a method (`_js_typeof_get`), `typeof x === "string"`, a signed numeric

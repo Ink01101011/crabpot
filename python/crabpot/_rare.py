@@ -181,6 +181,8 @@ __all__ = [
     "_js_code_ctor",
     "_JS_CODE_FUNCTION",
     "_JS_CODE_EVAL",
+    "_js_file_call",
+    "_JS_FILE",
 ]
 
 
@@ -1108,3 +1110,11 @@ def _js_code_ctor(fn):
 
 _JS_CODE_FUNCTION: _Final = _JS_BUILTIN_VALUES["Function"]
 _JS_CODE_EVAL: _Final = _JsBuiltin("eval", 1, "_js_code_generation_disallowed", 0, 1)
+
+
+# J105-EV2: `File`: no program can make one (`new` is a loud stop).
+def _js_file_call():
+    raise _JsTypeError("Class constructor File cannot be invoked without 'new'")
+
+
+_JS_FILE: _Final = _JsBuiltin("File", 2, "_js_file_call", 0, 0)

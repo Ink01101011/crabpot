@@ -2983,10 +2983,8 @@ def _js_ob_on_chain(value, proto):
 
 
 def _js_ob_instance_of(value, ctor):
-    """`value instanceof ctor` (6.3, InstanceofOperator): a compiled class is `isinstance`; a
-    function walks `value`'s chain for its `prototype` (a bound one uses its target's); V8's
-    TypeErrors for a right side that is not an object, not callable, or whose `prototype` is not
-    an object. An own `@@hasInstance` is J105-PM2's."""
+    """`value instanceof ctor` (6.3, InstanceofOperator): a compiled class is `isinstance`; a function
+    walks `value`'s chain for its `prototype` (a bound one uses its target's)."""
     if isinstance(ctor, type):
         if _js_ob_issubclass(ctor):
             return _js_instanceof(value, ctor)
@@ -3216,7 +3214,8 @@ def _js_ob_get_prototype_of(value):
     if type(value) is _JsSymbol:
         return _js_module_getattr("_js_cls_symbol_proto")()  # J105-G1C row 2: `Symbol.prototype`
     if not isinstance(value, type) and _js_typeof(value) == "function":
-        # J105-RF2 (5.5), J105-EV: `Function.prototype`, or its kind's
+        if getattr(value, "_js_label", "") == "File":
+            raise TypeError("crabpot: the prototype of File is outside the subset")
         kind = _js_helper("_js_code_ctor")(value)._js_label
         return _JS_FUNCTION_PROTOTYPE if kind == "Function" else _js_builtin_prototype(kind)
     # J105-FM4: a builtin's values share its prototype stand-in with `<Builtin>.prototype`.

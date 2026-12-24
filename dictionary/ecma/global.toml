@@ -1213,6 +1213,21 @@ proof   = "proofs/global.AggregateError.value.jsonl"
 status  = "verified"
 why     = "the AggregateError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
 
+# J105-EV2: `File` read as a value (`typeof File !== "undefined" && x instanceof File`). No program of the subset makes one:
+# `new File(...)` stays a loud stop, so `x instanceof File` (`op.instanceof.File`) is false for every value there is.
+[[meaning]]
+id      = "global.File.value"
+js      = "File"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_FILE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.File.value.jsonl"
+status  = "verified"
+why     = "the File class as one object (===), a function of length 2; a call without new is Node's TypeError, new of it is refused at run time"
+
 # J105-G1B (row 4): `AbortSignal.abort(reason)` (`_node.py`): an already aborted signal, as p-limit's
 # `clearQueue` reads it (`AbortSignal.abort().reason`).
 [[meaning]]

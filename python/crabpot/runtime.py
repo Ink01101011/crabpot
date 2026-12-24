@@ -529,7 +529,7 @@ def _js_function_source(f):
     face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _js_types.FunctionType else None
     if face is not None:
         return f"function {face[0]}() {{ [native code] }}"
-    if type(f) is _JsBuiltin:
+    if type(f) is _JsBuiltin and f._js_label != "File":
         # J105-FM4: V8's text for a builtin function.
         return f"function {f._js_label}() {{ [native code] }}"
     if f is _JS_FUNCTION_PROTOTYPE:
@@ -5276,7 +5276,7 @@ class _JsBuiltin:
         )
 
 
-_JS_BUILTIN_PROTO_LABELS: _Final = frozenset("Object Number String Boolean Array Date RegExp Map Set".split())
+_JS_BUILTIN_PROTO_LABELS: _Final = frozenset("Object Number String Boolean Array Date RegExp Map Set File".split())
 
 
 def _js_helper(name):
@@ -10204,6 +10204,7 @@ _JS_SUBMODULES: _Final = {
         "_JS_BASE64_",
         "_JS_CODE_",
         "_JS_COLLECTION_",
+        "_JS_FILE",
         "_JsInvalidCharacterError",
         "_js_arguments_at",
         "_js_atob",
@@ -10216,6 +10217,7 @@ _JS_SUBMODULES: _Final = {
         "_js_code_fn",
         "_js_concat_",
         "_js_fdiv",
+        "_js_file_call",
         "_js_fn_apply",
         "_js_fn_bind",
         "_js_instanceof_",
