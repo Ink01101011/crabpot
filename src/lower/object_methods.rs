@@ -51,7 +51,7 @@ pub(super) fn stops_at_objects(method: &str) -> bool {
     STOPS_AT_OBJECTS.binary_search(&method).is_ok()
 }
 
-pub const STOPS_AT_OBJECTS: [&str; 50] = [
+pub const STOPS_AT_OBJECTS: [&str; 54] = [
     "at",
     "charAt",
     "charCodeAt",
@@ -65,6 +65,8 @@ pub const STOPS_AT_OBJECTS: [&str; 50] = [
     "filter",
     "find",
     "findIndex",
+    "findLast",
+    "findLastIndex",
     "flat",
     "flatMap",
     "forEach",
@@ -80,6 +82,7 @@ pub const STOPS_AT_OBJECTS: [&str; 50] = [
     "padStart",
     "pop",
     "reduce",
+    "reduceRight",
     "repeat",
     "replace",
     "replaceAll",
@@ -96,6 +99,7 @@ pub const STOPS_AT_OBJECTS: [&str; 50] = [
     "test",
     "toExponential",
     "toLowerCase",
+    "toSorted",
     "toUpperCase",
     "trim",
     "trimEnd",
@@ -330,10 +334,22 @@ impl Lowerer<'_> {
             return None;
         }
         // The property's value, called as JS calls it. V8 prints a receiver that is no name, member
-        // or call as `(intermediate value)`.
+        // or call as `(intermediate value)`, an object literal as one for each property, in braces.
         let text = callee_text(callee)
             .or_else(|| callee_text_opt(callee))
-            .unwrap_or_else(|| format!("(intermediate value).{method}"));
+            .unwrap_or_else(|| {
+                let object = match strip(callee) {
+                    Expression::StaticMemberExpression(m) => strip(&m.object),
+                    _ => callee,
+                };
+                let object = match object {
+                    Expression::ObjectExpression(o) => {
+                        format!("{{{}}}", "(intermediate value)".repeat(o.properties.len()))
+                    }
+                    _ => "(intermediate value)".to_string(),
+                };
+                format!("{object}.{method}")
+            });
         let (name, text) = (py_str(method), py_str(&text));
         let read = |object: &str| format!("_js_call_member({object}, {name}, {text}, {count})");
         let passed = written.unwrap_or(args).join(", ");

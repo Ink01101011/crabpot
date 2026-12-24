@@ -107,6 +107,7 @@ fn an_objects_own_function_under_a_builtin_name_is_called() {
         "own_function_names",
         "own_function_shadows",
         "own_method_this_arg",
+        "own_starts_with",
         "own_class_method_two",
         "this_arg_beside_class",
         "this_arg_function",

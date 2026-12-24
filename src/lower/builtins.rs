@@ -640,8 +640,6 @@ impl<'s> Lowerer<'s> {
             "endsWith" | "startsWith"
                 if args.len() == 1
                     && !self.class_method(method)
-                    && !self.object_slot(method)
-                    && !self.local_method(method)
                     && !receiver.is_str
                     && is_name(&receiver.code)
                     && matches!(call.arguments.first().and_then(|a| a.as_expression()).map(strip),
@@ -649,6 +647,27 @@ impl<'s> Lowerer<'s> {
             {
                 let py = method.to_ascii_lowercase();
                 let (r, lit) = (&receiver.code, &args[0].code);
+                // J105-OC3: an object of the compile, or a class of another module's function, may have its own.
+                let (object, local) = (self.object_slot(method), self.local_method(method));
+                if (object || local)
+                    && let Some(text) = callee_text(&call.callee)
+                {
+                    let name = py_str(method);
+                    let mut other = if local {
+                        format!("_js_dispatch({r}, {name}, _js_m_{method}, {lit})")
+                    } else {
+                        format!("_js_m_{method}({r}, {lit})")
+                    };
+                    if object {
+                        other = format!(
+                            "_js_call_member({r}, {name}, {}, 1)({lit}) if isinstance({r}, dict) else {other}",
+                            py_str(&text)
+                        );
+                    }
+                    return Some(Py::atom(format!(
+                        "({r}.{py}({lit}) if type({r}) is str else {other})"
+                    )));
+                }
                 Some(Py::boolean(
                     format!(
                         "({r}.{py}({lit}) if type({r}) is str else _js_m_{method}({r}, {lit}))"
