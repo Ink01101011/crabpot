@@ -1302,6 +1302,27 @@ impl<'s> Lowerer<'s> {
                         args.join(", ")
                     ));
                 }
+                // J105-EV2: `Error.captureStackTrace(e)`: what the class holds now (a program may write it).
+                if let Expression::Identifier(object) = strip(&m.object)
+                    && self
+                        .builtin_named(object.name.as_str(), object.span.start)
+                        .is_some_and(|b| b.ends_with("Error"))
+                    && let Some(text) = callee_text(&c.callee)
+                {
+                    let receiver = self.expr(&m.object);
+                    self.spread_call = true;
+                    let Some(args) = self.args(&c.arguments, None, false) else {
+                        return Py::atom("None");
+                    };
+                    return Py::atom(format!(
+                        "_js_call_member({}, {}, {}, {})({})",
+                        receiver.code,
+                        py_str(method),
+                        py_str(&text),
+                        arg_count(&c.arguments),
+                        args.join(", ")
+                    ));
+                }
                 if let Expression::Identifier(object) = strip(&m.object)
                     && (self.names_global(object.name.as_str())
                         || self.is_namespace(object.name.as_str()))

@@ -30,3 +30,8 @@ fn an_arrow_called_where_it_is_written() {
 fn file_read_as_a_value_and_tested() {
     agrees("file_value");
 }
+
+#[test]
+fn members_of_the_error_constructors() {
+    agrees("error_members");
+}

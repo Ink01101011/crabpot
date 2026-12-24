@@ -44,6 +44,7 @@ const INSTANCEOF: &[(&str, &str, &str)] = &[
     ("Uint32Array", "_js_instanceof_builtin", ", \"Uint32Array\""),
     ("URL", "_js_instanceof", ", _JsURL"),
     ("URLSearchParams", "_js_instanceof", ", _JsURLSearchParams"),
+    ("File", "_js_instanceof_builtin", ", \"File\""),
 ];
 
 #[test]

@@ -181,8 +181,11 @@ __all__ = [
     "_js_code_ctor",
     "_JS_CODE_FUNCTION",
     "_JS_CODE_EVAL",
-    "_js_file_call",
     "_JS_FILE",
+    "_js_error_file",
+    "_js_error_static",
+    "_js_error_is",
+    "_js_error_capture",
 ]
 
 
@@ -1112,9 +1115,39 @@ _JS_CODE_FUNCTION: _Final = _JS_BUILTIN_VALUES["Function"]
 _JS_CODE_EVAL: _Final = _JsBuiltin("eval", 1, "_js_code_generation_disallowed", 0, 1)
 
 
-# J105-EV2: `File`: no program can make one (`new` is a loud stop).
-def _js_file_call():
+# J105-EV2: `File`: no program can make one
+_JS_FILE: _Final = _JsBuiltin("File", 2, "_js_error_file", 0, 0)
+
+
+def _js_error_file():
     raise _JsTypeError("Class constructor File cannot be invoked without 'new'")
 
 
-_JS_FILE: _Final = _JsBuiltin("File", 2, "_js_file_call", 0, 0)
+def _js_error_static(key, *new):
+    """J105-EV2: `Error.<key>` read as a value, or written."""
+    if new:
+        _JS_BUILTIN_VALUES[key] = new[0]
+    elif key not in _JS_BUILTIN_VALUES:
+        call = {"captureStackTrace": "_js_error_capture", "isError": "_js_error_is"}.get(key, "")
+        name = key if call else "ErrorPrepareStackTrace"
+        _JS_BUILTIN_VALUES[key] = _JsBuiltin(name, 1 + (key != "isError"), call, 1, 1)
+    return _JS_BUILTIN_VALUES.get(key)
+
+
+def _js_error_is(value):
+    return isinstance(value, _JsError)
+
+
+def _js_error_capture(target=_JS_UNDEFINED, *_rest):
+    """An Error's own `stack` is written; no program reads its text (loud). Any other target is loud."""
+    if _js_is_primitive(target) or type(target) is _JsSymbol:
+        raise _JsTypeError("invalid_argument")
+    if (
+        not isinstance(target, _JsError)
+        or "stack" in target.__dict__
+        or hasattr(type(target), "stack")
+        or getattr(target, "_js_side", None) is not None
+        or id(target) in _JS_FROZEN
+    ):
+        raise TypeError("crabpot: Error.captureStackTrace of this value is outside the subset")
+    return _JS_UNDEFINED

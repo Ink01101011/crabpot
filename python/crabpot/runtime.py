@@ -4685,7 +4685,7 @@ def _js_class_put(cls, key, value):
         own = klass.__dict__
         if slot in own:
             member = own[slot]
-            if type(member) is _js_static_accessor:
+            if type(member) is _js_static_accessor and (klass is not _JsError or cls is klass):
                 if member.fset is None:
                     raise _JsTypeError(
                         f"Cannot set property {key} of {_js_function_source(cls)}"
@@ -5991,12 +5991,14 @@ class _JsAggregateError(_JsError):
         raise _JsTypeError(f"{shown} is not iterable (cannot read property Symbol(Symbol.iterator))")
 
 
-# J105-FM4: the builtin Error constructors read as values (their value rows) are their classes.
-# J105-FMX (merge of SY #87): a builtin Error constructor read as a value answers V8's `length`
-# (`_js_class_get` reads an own `_js_length`; the lowered `__init__` is not JS's signature).
+# J105-FM4, J105-EV2: a builtin Error constructor as a value is its class, with V8's `length` and statics.
 for _js_c, _js_n in ((_JsError, 1), (_JsTypeError, 1), (_JsRangeError, 1), (_JsSyntaxError, 1),
                      (_JsEvalError, 1), (_JsReferenceError, 1), (_JsUriError, 1), (_JsAggregateError, 2)):
     _js_c._js_length = _js_n
+_JsError._js_s_stackTraceLimit = 10
+for _js_c in ("captureStackTrace", "isError", "prepareStackTrace"):
+    _js_n = lambda *v, k=_js_c: _js_helper("_js_error_static")(k, *v)
+    setattr(_JsError, "_js_s_" + _js_c, _js_static_accessor(_js_n, _js_n))
 del _js_c, _js_n
 _JS_V_ERROR: _Final = _JsError
 _JS_V_TYPEERROR: _Final = _JsTypeError
@@ -10217,7 +10219,7 @@ _JS_SUBMODULES: _Final = {
         "_js_code_fn",
         "_js_concat_",
         "_js_fdiv",
-        "_js_file_call",
+        "_js_error_",
         "_js_fn_apply",
         "_js_fn_bind",
         "_js_instanceof_",
