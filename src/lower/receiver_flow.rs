@@ -24,11 +24,55 @@ pub(super) enum Proof {
 
 type Env = HashMap<String, Proof>;
 
+/// The global constructors that answer `instanceof` as `Function.prototype[Symbol.hasInstance]` does: false of
+/// a value that is no object. A constructor of the program's own may answer true of `null`.
+const PLAIN: &[&str] = &[
+    "AggregateError",
+    "Array",
+    "ArrayBuffer",
+    "BigInt64Array",
+    "BigUint64Array",
+    "Boolean",
+    "Buffer",
+    "DataView",
+    "Date",
+    "Error",
+    "EvalError",
+    "Float32Array",
+    "Float64Array",
+    "Function",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "Map",
+    "Number",
+    "Object",
+    "Promise",
+    "RangeError",
+    "ReferenceError",
+    "RegExp",
+    "Set",
+    "String",
+    "SyntaxError",
+    "TypeError",
+    "URIError",
+    "URL",
+    "URLSearchParams",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "WeakMap",
+    "WeakRef",
+    "WeakSet",
+];
+
 /// The proven receivers of `program`, by the span start of the name.
 pub(super) fn solid_receivers(program: &Program<'_>, src: &str) -> HashMap<u32, Proof> {
     let mut walk = Walk {
         src,
         env: Env::new(),
+        bound: Vec::new(),
         banned: HashSet::new(),
         found: HashMap::new(),
         again: false,
@@ -42,6 +86,9 @@ pub(super) fn solid_receivers(program: &Program<'_>, src: &str) -> HashMap<u32, 
 struct Walk<'s> {
     src: &'s str,
     env: Env,
+    /// The names bound here, the nearest last, each with whether it is a class that answers `instanceof` as
+    /// `PLAIN`'s do.
+    bound: Vec<(String, bool)>,
     /// Names something other than an assignment may bind again: two `var`s, a `var` and a parameter,
     /// a parameter of a function that names `arguments`.
     banned: HashSet<String>,
@@ -142,13 +189,39 @@ impl Walk<'_> {
     fn shadow(&mut self, names: &[String]) {
         names.iter().for_each(|n| {
             self.env.remove(n);
+            self.bound.push((n.clone(), false));
         });
+    }
+
+    /// `<v> instanceof <e>` is false of `null` and `undefined`: `e` names a constructor of `PLAIN`, or a class
+    /// declared here that has no own `Symbol.hasInstance`.
+    fn plain(&self, e: &Expression<'_>) -> bool {
+        let Expression::Identifier(id) = strip(e) else {
+            return false;
+        };
+        match self.bound.iter().rfind(|(n, _)| *n == id.name.as_str()) {
+            Some((_, plain)) => *plain,
+            None => PLAIN.contains(&id.name.as_str()),
+        }
+    }
+
+    /// The class `c` neither has nor inherits a static member whose name is computed (`[Symbol.hasInstance]`).
+    fn plain_class(&self, c: &Class<'_>) -> bool {
+        let computed = c.body.body.iter().any(|element| match element {
+            ClassElement::MethodDefinition(m) => m.r#static && m.computed,
+            ClassElement::PropertyDefinition(p) => p.r#static && p.computed,
+            ClassElement::AccessorProperty(p) => p.r#static && p.computed,
+            _ => false,
+        });
+        !computed && c.heritage.iter().all(|h| self.plain(&h.expression))
     }
 
     /// Run `f`; what it proves does not hold after it.
     fn scoped(&mut self, f: impl FnOnce(&mut Self)) -> Env {
         let saved = self.env.clone();
+        let bound = self.bound.len();
         f(self);
+        self.bound.truncate(bound);
         std::mem::replace(&mut self.env, saved)
     }
 
@@ -166,7 +239,22 @@ impl Walk<'_> {
     fn list(&mut self, body: &[Statement<'_>]) {
         let mut own = Vec::new();
         let mut solid = Vec::new();
+        let mut classes = Vec::new();
         for s in body {
+            match s {
+                Statement::ImportDeclaration(i) => {
+                    let specifiers = i.specifiers.iter().flatten();
+                    own.extend(specifiers.map(|s| s.local().name.to_string()));
+                }
+                Statement::ExportDefaultDeclaration(e) => match &e.declaration {
+                    ExportDefaultDeclarationKind::FunctionDeclaration(f) => {
+                        own.extend(f.id.iter().map(|id| id.name.to_string()));
+                    }
+                    ExportDefaultDeclarationKind::ClassDeclaration(c) => classes.push(&**c),
+                    _ => {}
+                },
+                _ => {}
+            }
             match declaration(s) {
                 Some(Declaration::VariableDeclaration(d)) if !d.kind.is_var() => {
                     for d1 in &d.declarations {
@@ -185,10 +273,18 @@ impl Walk<'_> {
                 Some(Declaration::FunctionDeclaration(f)) => {
                     own.extend(f.id.iter().map(|id| id.name.to_string()));
                 }
-                Some(Declaration::ClassDeclaration(c)) => {
-                    own.extend(c.id.iter().map(|id| id.name.to_string()));
-                }
-                _ => {}
+                Some(Declaration::ClassDeclaration(c)) => classes.push(&**c),
+                Some(other) => own.extend(other.id().map(|id| id.name.to_string())),
+                None => {}
+            }
+        }
+        let bound = self.bound.len();
+        self.bound.extend(own.iter().map(|n| (n.clone(), false)));
+        for c in classes {
+            if let Some(id) = &c.id {
+                let plain = self.plain_class(c);
+                self.bound.push((id.name.to_string(), plain));
+                own.push(id.name.to_string());
             }
         }
         let outer: Vec<_> = own
@@ -197,6 +293,7 @@ impl Walk<'_> {
             .collect();
         self.env.extend(solid);
         body.iter().for_each(|s| self.statement(s));
+        self.bound.truncate(bound);
         for (name, proof) in outer {
             match proof {
                 Some(proof) => self.env.insert(name, proof),
@@ -392,7 +489,9 @@ impl Walk<'_> {
         c.heritage.iter().for_each(|h| self.expr(&h.expression));
         self.scoped(|w| {
             let own: Vec<String> = c.id.iter().map(|id| id.name.to_string()).collect();
+            let plain = w.plain_class(c);
             w.shadow(&own);
+            w.bound.extend(own.into_iter().map(|n| (n, plain)));
             for element in &c.body.body {
                 match element {
                     ClassElement::MethodDefinition(m) => w.function(&m.value),
@@ -580,7 +679,9 @@ impl Walk<'_> {
                 let equal = match b.operator {
                     BinaryOperator::StrictEquality | BinaryOperator::Equality => when,
                     BinaryOperator::StrictInequality | BinaryOperator::Inequality => !when,
-                    BinaryOperator::Instanceof if when => return self.see(&b.left),
+                    BinaryOperator::Instanceof if when && self.plain(&b.right) => {
+                        return self.see(&b.left);
+                    }
                     _ => return,
                 };
                 let loose = matches!(
