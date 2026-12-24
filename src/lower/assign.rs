@@ -1013,7 +1013,14 @@ impl<'s> Lowerer<'s> {
                     let py = self.local_py(id.name.as_str());
                     let var = self.local_py(&self.fast.as_ref().unwrap().var);
                     // J105-FX4: an element a Python caller reads as it stands.
-                    let value = self.store_expr(&a.right);
+                    let mut value = self.store_expr(&a.right);
+                    // J105-LMX2: after the value is evaluated, which may throw or do something (a host's function).
+                    if self.store_acts(&a.right) {
+                        self.tmp += 1;
+                        let temp = format!("_js_t{}", self.tmp);
+                        out.push(format!("{p}{temp} = {}", value.code));
+                        value = Py::atom(temp);
+                    }
                     // ADLC B3 (#27): a frozen array raises Node's TypeError before the store.
                     out.push(format!("{p}_JS_FROZEN and _js_frozen_write({py}, {var})"));
                     out.push(format!("{p}{py}[{var}] = {}", value.code));

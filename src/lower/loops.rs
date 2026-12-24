@@ -30,6 +30,8 @@ struct LoopScan {
     /// an `if` test, a `const` initializer. Anywhere else, reading an element (or a `const` read
     /// from one) makes its array `numeric_arrays`.
     sink: bool,
+    /// J105-LMX2: a function of the host is called.
+    host: bool,
 }
 
 /// J89-3: a counted loop `fast_loop` versions: the bound's Python code, and the guard's parts.
@@ -864,6 +866,20 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-LMX2: the value `e` in the proven copy of a loop may throw or do something: it calls a function of the host,
+    /// the only code `scan_expr` lets a value run, or reads a name that may be in its dead zone.
+    pub(super) fn store_acts(&self, e: &Expression<'_>) -> bool {
+        let mut scan = LoopScan {
+            var: self
+                .fast
+                .as_ref()
+                .map(|f| f.var.clone())
+                .unwrap_or_default(),
+            ..LoopScan::default()
+        };
+        !self.scan_expr(e, &mut scan, false) || scan.host || !self.settled(e)
+    }
+
     fn scan_assign(&self, a: &AssignmentExpression<'_>, sc: &mut LoopScan) -> bool {
         let numeric = a.operator != AssignmentOperator::Assign;
         match &a.left {
@@ -923,6 +939,7 @@ impl<'s> Lowerer<'s> {
                 if self.adapter_fns.contains(id.name.as_str())
                     && !self.is_scoped(id.name.as_str()) =>
             {
+                sc.host = true;
                 args_ok(self, sc, false)
             }
             Expression::StaticMemberExpression(m) => {
