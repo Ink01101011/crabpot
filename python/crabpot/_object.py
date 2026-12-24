@@ -296,6 +296,7 @@ __all__ = [
     "_JS_OB_CLASS_PROTOS",
     "_JS_OB_CLASS_OF",
     "_js_ob_class_of",
+    "_js_ob_of_runtime",
     "_js_ob_class_proto",
     "_js_ob_method_value",
     "_js_ob_fn_holder",
@@ -2752,6 +2753,12 @@ def _js_ob_class_of(proto):
     return klass if klass is not None and _JS_OB_CLASS_PROTOS.get(klass) is proto else None
 
 
+def _js_ob_of_runtime(klass):
+    """J105-EV3: whether the Error class or subclass `klass` is one of the runtime's own: every class of a program
+    declares `_js_own_methods` itself. Its module does not tell: an inlined file holds both."""
+    return klass is _JsError or "_js_own_methods" not in klass.__dict__
+
+
 def _js_ob_class_proto(klass):
     """`K.prototype` of a compiled class `K` (5.3, o71, o11): one object per class: its `constructor`, then
     the methods and accessors `K` declares, non-enumerable; its prototype the base class's, or `Object.prototype`."""
@@ -2764,7 +2771,7 @@ def _js_ob_class_proto(klass):
     side = proto._js_side = _JsObClassSide([])
     side.order.append("constructor")
     side.props["constructor"] = _JsObProp(False, klass, None, None, True, False, True)
-    if klass.__module__ == _JsError.__module__:
+    if _js_ob_of_runtime(klass):
         for name in ("name", "message"):
             side.order.append(name)
             side.props[name] = _JsObProp(False, getattr(klass, name), None, None, True, False, True)
@@ -3092,7 +3099,8 @@ def _js_ob_class_extends(base, name):
     a Python subclass of a compiled or Error class, its own JS name `name`; `null` and a
     constructor function stay outside the subset; any other value is V8's TypeError."""
     if isinstance(base, type) and (_js_ob_issubclass(base) or _js_b_issubclass(base, _JS_ERROR_CLASS)):
-        return type(base.__name__, (base,), {"_js_name": name, "__module__": base.__module__})
+        members = {"_js_name": name, "_js_own_methods": frozenset(), "__module__": base.__module__}
+        return type(base.__name__, (base,), members)
     if base is None or _js_ob_callable(base):
         raise TypeError("crabpot: a class that extends null or a function is outside the subset")
     raise _JsTypeError(f"Class extends value {_js_ob_text(base)} is not a constructor or null")
