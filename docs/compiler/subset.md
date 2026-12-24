@@ -2194,9 +2194,10 @@ Where an earlier table above says "refused" for a form listed here, this section
   proxy (`new p`, J105-PM1's `new` of a value; `Reflect.construct(p, args)` runs the trap). A proxy of an array (J105-RFX,
   RFR B3/B4) is not a `list` to the runtime: `Array.isArray(p)` is `_js_is_array` in a module whose text names `Proxy` (IsArray
   through the proxy, V8's TypeError once revoked); `for-of`, spread, an array pattern, `Array.from` and `new Set(p)` take
-  Node's trap sequence (`@@iterator`, then `length` and the index per step); `p.push(...)` / `p.pop()` without a `get` trap run
-  Array.prototype's generic algorithm through the `set` / `deleteProperty` traps. Known limit (loud): any other array method on
-  a proxy, `push` / `pop` behind a `get` trap, a write past the end (a hole) and a delete of an element of the target.
+  Node's trap sequence (`@@iterator`, then `length` and the index per step); an array method called on
+  it (J105-G1RT4, `_JsPxView`) runs Array.prototype's algorithm through the traps in Node's order. Known limit (loud): a
+  method a `get` trap replaces, `copyWithin`, `lastIndexOf`, a hole met on the way, a write past the end (a hole), a delete of
+  an element of the target, and a `set` trap that keeps the `length` a method shortens where no `deleteProperty` trap is.
 - **R2.20, `Math.round(x)` and `Date.parse(s)` (ADLC B3, #27; `b3_round_parse`).** `Math.round` follows ECMA-262 (a tie toward +Infinity; NaN, the infinities and the sign of
   zero kept: `Math.round(-0.4)` is `-0`). `Date.parse(s)` of a string in the ECMA-262 date-time format (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, optionally `THH:mm`,
   `:ss`, `.fraction` of up to 9 digits and `Z` or `±HH:mm`; six-digit `±YYYYYY` years). A date-only form is UTC; a day up to 31 runs into the next month as in V8; an

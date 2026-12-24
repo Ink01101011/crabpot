@@ -12,6 +12,7 @@ eager _proxy _JS_OB_ABSENT _object
 eager _proxy _JS_OB_BUILTIN_METHODS _object
 eager _proxy _JsObDesc _object
 eager _proxy _JsObProp _object
+eager _proxy _js_ob_array_method _object
 eager _proxy _js_ob_class_proto _object
 eager _proxy _js_ob_define _object
 eager _proxy _js_ob_is_extensible _object
@@ -30,6 +31,7 @@ eager _proxy _js_ob_to_descriptor _object
 eager _proxy _js_ob_validate_and_apply _object
 unguarded _JsObject _js_ob_getattr _object
 unguarded _JsObject _js_ob_setattr _object
+unguarded _js_array _js_px_view _proxy
 unguarded _js_array_from _js_ob_iterate _object
 unguarded _js_array_from _js_px_iterate _proxy
 unguarded _js_delete _js_ob_delete _object
@@ -53,7 +55,6 @@ unguarded _js_m_match _js_regexp_matches _regex
 unguarded _js_m_matchAll _js_regexp_each _regex
 unguarded _js_m_matchAll _js_regexp_new _regex
 unguarded _js_m_pop _js_px_array_method _proxy
-unguarded _js_m_push _js_px_array_method _proxy
 unguarded _js_m_replace _js_regexp_replace _regex
 unguarded _js_m_replaceAll _js_regexp_replace _regex
 unguarded _js_m_search _js_regexp_match _regex

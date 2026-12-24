@@ -21,6 +21,7 @@ from .runtime import (  # noqa: F401
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTOTYPE,
     _JS_OBJECT_PROTO_NAMES,
+    _js_method_value,
     _JS_REGEXP_METHODS,
     _JS_SET_METHODS,
     _JS_STRING_METHODS,
@@ -149,6 +150,7 @@ __all__ = [
     "_js_member_symbol_own",
     "_js_member_symbol_put",
     "_js_member_object_tag",
+    "_js_member_array_method",
     "_js_member_stand_in",
     "_js_member_extra",
     "_js_member_null",
@@ -665,6 +667,15 @@ def _js_member_object_tag(value):
     return tag
 
 
+def _js_member_array_method(key):
+    """J105-G1RT4: `xs[key]`, `key` a name an array inherits: `Array.prototype`'s method, or `Object.prototype`'s member."""
+    if key == "constructor":
+        return _JS_BUILTIN_VALUES["Array"]
+    if key in _JS_OBJECT_PROTO_NAMES:
+        raise _js_method_value(key)
+    return _js_helper("_js_ob_array_method")(key)
+
+
 def _js_member_stand_in(proto, key):
     """J105-G1X (G1R M1): `p.key` of a builtin's prototype stand-in (`Object.getPrototypeOf([])`,
     `=== Array.prototype`): `Array.prototype`'s methods that are values (`slice`, `splice`, `push`)
@@ -783,10 +794,7 @@ def _js_member_user(receiver, name):
         if _js_helper("_js_ob_own")(receiver, name) is None:
             return None
         fn = _js_get(receiver, name)
-    elif isinstance(receiver, _JsProxyBase) and not (
-        name in ("push", "pop") and isinstance(_js_helper("_js_px_base")(receiver), list)
-    ):
-        # A proxied array's `push` and `pop` are builtins (`_js_px_array_method`).
+    elif isinstance(receiver, _JsProxyBase) and not isinstance(_js_helper("_js_px_base")(receiver), list):
         fn = _js_get(receiver, name)
     else:
         return None
@@ -811,10 +819,10 @@ def _js_m_fill(receiver, value=_JS_UNDEFINED, start=_JS_UNDEFINED, end=_JS_UNDEF
     length = len(items)
     lo = _js_slice_bound(start, length, 0)
     hi = _js_slice_bound(end, length, length)
-    if type(items) is list and not (_JS_FROZEN and id(items) in _JS_FROZEN):
+    if type(items) is not _JS_HOLEY_CLASS and not (_JS_FROZEN and id(items) in _JS_FROZEN):
         if lo < hi:
             items[lo:hi] = [value] * (hi - lo)
-        return items
+        return receiver
     for index in range(lo, hi):
         _js_put(items, index, value)
     return items
@@ -880,6 +888,8 @@ def _js_m_concat(receiver, *items):
             if type(item) is _JS_HOLEY_CLASS and item._js_holes:
                 return _js_concat_holey(receiver, items)
             out.extend(item)
+        elif isinstance(item, _JsProxyBase) and item._px_is_array():
+            out.extend(_js_helper("_JsPxView")(item, ""))
         else:
             out.append(item)
     return out

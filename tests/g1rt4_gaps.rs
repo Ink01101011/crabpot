@@ -53,3 +53,34 @@ fn the_statics_of_a_class_are_listed_alike() {
 fn an_object_key_may_be_a_symbol() {
     agree(&[fixture!("symbol_keys")]);
 }
+
+/// The array methods of a proxied array: their answers, a trap that answers, one that refuses, a proxy of a proxy.
+#[test]
+fn the_array_methods_run_on_a_proxied_array() {
+    agree(&[fixture!("proxied_array")]);
+}
+
+/// The traps an array method runs, in Node's order.
+#[test]
+fn an_array_method_runs_the_traps_in_order() {
+    agree(&[fixture!("proxied_array_traps")]);
+}
+
+/// J105-SZ2: with no `deleteProperty` trap the elements go with the length, so a `set` trap that keeps the length would
+/// keep them where Node has deleted them: a loud stop, whether the trap answers false, throws or lies.
+#[test]
+fn a_set_trap_that_keeps_the_length_stops() {
+    for trap in ["return false", "throw new RangeError('no')", "return true"] {
+        for call in ["pop()", "shift()", "splice(0, 1)"] {
+            let src = format!(
+                "export function probe() {{\n  const t = [3, 1, 2];\n  const p = new Proxy(t, {{ set(o, k, v) {{ if (k === 'length') {trap}; o[k] = v; return true; }} }});\n  p.{call};\n  return String(t.length);\n}}\n"
+            );
+            let got = b3_support::try_run("g1rt4-kept", &[("src/kept.mjs", &src)], "kept");
+            let stop = "of a proxy whose 'set' trap keeps the length is outside the subset";
+            assert!(
+                got.as_ref().is_err_and(|e| e.contains(stop)),
+                "{trap}, {call}: {got:?}"
+            );
+        }
+    }
+}

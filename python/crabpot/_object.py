@@ -3406,8 +3406,10 @@ class _JsObArrayMethod:
 
     def __call__(self, *args, _js_this=_JS_UNDEFINED):
         key = self._js_key
-        helper, _length, most = _JS_OB_ARRAY_METHODS[key]
-        if not isinstance(_js_this, list) or (key == "splice" and not args):
+        if isinstance(_js_this, _JsProxyBase):
+            return _js_helper("_js_px_apply")(_js_this, key, args)
+        helper, _length, most = _JS_OB_ARRAY_METHODS.get(key, (None, 0, 0))
+        if not helper or not isinstance(_js_this, list) or (key == "splice" and not args):
             raise TypeError(
                 f"crabpot: calling Array.prototype.{key} with this receiver through its value is outside the subset"
             )
