@@ -146,3 +146,22 @@ fn every_builtin_method_name_is_an_objects_own() {
     let answer = b3_support::run("oc3_every_name", &[("src/main.ts", &source)], "main");
     assert_eq!(answer.trim(), "[]");
 }
+
+/// J105-OC3 (item 2b, J105-GTRL): the class whose method has a builtin's name is declared in a function of another
+/// module than the one that calls the method, whichever imports the other.
+#[test]
+fn a_local_class_of_another_module_has_its_own_method_called() {
+    for name in ["local_across", "local_handed_out"] {
+        let (main, lib) = (
+            fixture(&format!("{name}.ts")),
+            fixture(&format!("{name}_lib.ts")),
+        );
+        let path = format!("src/{name}_lib.ts");
+        let sources = [
+            ("src/main.ts", main.as_str()),
+            (path.as_str(), lib.as_str()),
+        ];
+        let answer = b3_support::run(&format!("oc3_{name}"), &sources, "main");
+        assert_eq!(answer.trim(), fixture(&format!("{name}.node.txt")).trim());
+    }
+}

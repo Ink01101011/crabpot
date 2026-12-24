@@ -27,6 +27,7 @@ use oxc_ast::ast::{
 };
 use oxc_span::Span;
 
+use super::object_names::Owner;
 use super::static_methods::apart_def;
 use super::{BreakTarget, DefFrame, Fact, Lowerer, pad, property_key_name, strip};
 
@@ -42,6 +43,7 @@ impl Lowerer<'_> {
                 && let Some(name) = property_key_name(&m.key)
             {
                 self.observed.local_methods.insert(name.clone());
+                self.note_own_name(Owner::Local, &name);
                 self.imported_methods.insert(name);
             }
         }

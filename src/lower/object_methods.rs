@@ -129,7 +129,9 @@ fn declares(owner: Owner, first: &str, object: &str, method: &str, dispatched: b
         Owner::Instance if dispatched => format!(
             "{name} in _js_class_names(type({first}), \"_js_own\") and {name} not in _js_class_names(type({object}), \"_js_own_methods\")"
         ),
-        Owner::Instance => format!("{name} in _js_class_names(type({first}), \"_js_own\")"),
+        Owner::Instance | Owner::Local => {
+            format!("{name} in _js_class_names(type({first}), \"_js_own\")")
+        }
         Owner::Class => format!(
             "isinstance({first}, type) and hasattr({object}, {})",
             py_str(&format!("_js_s_{method}"))
@@ -260,6 +262,14 @@ impl Lowerer<'_> {
         owners.contains(&Owner::Held)
     }
 
+    /// J105-OC3: a class declared in a function of any module has a method `method`: its instance may be the receiver.
+    pub(super) fn local_method(&mut self, method: &str) -> bool {
+        let owners = self.ctx.owners_of(method, false);
+        self.object_asks
+            .insert((method.to_string(), false), owners.len());
+        owners.contains(&Owner::Local)
+    }
+
     /// `receiver.method(...)` (`args` lowered) where an object may declare `method` itself and
     /// `builtin` (the builtin's call, given the receiver and the arguments) would answer it wrongly;
     /// `None` where the builtin's own lowering stands. `own`: what the row says of it (`Meaning::own_args`), and
@@ -302,6 +312,8 @@ impl Lowerer<'_> {
         if !partly || is_object_proto_name(method) {
             owners.retain(|o| *o != Owner::Late);
         }
+        // Asked by the site's dispatch.
+        owners.retain(|o| *o != Owner::Local);
         if owners.is_empty() {
             return None;
         }

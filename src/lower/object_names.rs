@@ -31,6 +31,8 @@ pub enum Owner {
     /// J105-LMX3: anything else that holds properties of its own (a class's instance), given one later: by
     /// any of the ways an object is, or by `this[k] = f`.
     Late,
+    /// J105-OC3: an instance of a class declared in a function, whose method another module may be handed.
+    Local,
     /// A class's instances: a `get` / `set` member or a field (`Lowerer::note_own_names`).
     Instance,
     /// A class itself: a `static get` / `static set` member or a static field.
@@ -65,6 +67,7 @@ impl ModuleCtx {
                 !object && stops_at_objects(name) && noted(Owner::Held, name),
             ),
             (Owner::Late, late),
+            (Owner::Local, noted(Owner::Local, name)),
             (Owner::Instance, noted(Owner::Instance, name)),
             (Owner::Class, noted(Owner::Class, name)),
         ]
@@ -103,7 +106,7 @@ impl Lowerer<'_> {
         }
     }
 
-    fn note_own_name(&mut self, owner: Owner, name: &str) {
+    pub(super) fn note_own_name(&mut self, owner: Owner, name: &str) {
         if is_method_row(name) || matches!(name, "call" | "apply" | "bind") {
             self.object_names.insert((owner, name.to_string()));
         }
