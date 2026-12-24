@@ -2431,8 +2431,6 @@ def _js_ob_define_data(obj, key, value):
     object an own data property (`__proto__` too) unless it is frozen (V8's texts); anything else
     through the full algorithm. Answers `obj`."""
     if type(obj) is dict or (type(obj) is _JsObj and obj._js_side is None):
-        if type(key) is not str and type(key) is not _JsSymbol:
-            key = _js_ob_key(key)
         if type(key) is str:
             if _JS_FROZEN and id(obj) in _JS_FROZEN:
                 if key in obj:
@@ -2440,6 +2438,8 @@ def _js_ob_define_data(obj, key, value):
                 raise _JsTypeError(f"Cannot define property {key}, object is not extensible")
             dict.__setitem__(obj, key, value)
             return obj
+        if type(key) is not _JsSymbol:
+            return _js_ob_define_data(obj, _js_ob_key(key), value)
     return _js_ob_define_property(
         obj, key, {"value": value, "writable": True, "enumerable": True, "configurable": True}
     )
