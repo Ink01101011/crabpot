@@ -25,7 +25,6 @@ PAIRS = [
     ("test", "A", "(T := A) is True or T is not False and _js_truthy(T)"),
     ("test", "A != 0 and A == A", "_js_truthy(A)"),
     ("", "A < B", "_js_lt(A, B)"),
-    ("", "A <= B", "_js_le(A, B)"),
     ("", "A > B", "_js_gt(A, B)"),
     ("", "A >= B", "_js_ge(A, B)"),
     ("", "A == B", "_js_strict_eq(A, B)"),
@@ -47,19 +46,18 @@ PAIRS = [
     ("walk", "_js_m_keys(A)", "_js_m_keys(T) if type(T := A) in _JS_FOR_OF_TYPES else _js_for_of(_js_m_keys(T), K, True)"),
 ]
 # An element read: the reference's receiver is claimed a list, the output's is asked.
-LIST_READS = [
-    "_js_list_at(A, B)",
-    "A[N]",
-    "A[B] if type(B) is int and B < len(A) else _js_list_at(A, B)",
-    "A[B] if type(B) is int and 0 <= B < len(A) else _js_list_at(A, B)",
-    "A[N] if N < len(A) else _js_list_at(A, N)",
+# An element of a list that is claimed no longer: read by the general helper, or in line behind a test for a list.
+_LISTED, _INDEXED, _COUNTED = (f"A[B] if {test} else _js_list_at(A, B)" for test in (
+    "type(B) is int and B < len(A)", "type(B) is int and 0 <= B < len(A)", "B < len(A)"))
+_TESTED = "A[B] if type(A) is list and type(B) is int and 0 <= B < len(A) else _js_get(A, B)"
+PAIRS += [
+    ("", "_js_list_at(A, B)", "_js_get(A, B)"),
+    ("", "A[N]", "_js_get(A, B)"),
+    ("", _LISTED, _TESTED),
+    ("", _INDEXED, "_js_get(A, B)"),
+    ("", _INDEXED, _TESTED),
+    ("", _COUNTED.replace("B", "N"), "A[N] if type(A) is list and N < len(A) else _js_get(A, N)"),
 ]
-ANY_READS = [
-    "_js_get(A, B)",
-    "A[B] if type(A) is list and type(B) is int and 0 <= B < len(A) else _js_get(A, B)",
-    "A[N] if type(A) is list and N < len(A) else _js_get(A, N)",
-]
-PAIRS += [("", plain, careful) for plain in LIST_READS for careful in ANY_READS]
 
 
 @functools.cache
