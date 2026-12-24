@@ -108,6 +108,40 @@ fn a_wrong_helper_is_noticed() {
     noticed(&tools, "op.truthy", ("_js_truthy", "_js_pos"), "mismatch");
 }
 
+/// J105-LMX2: claims that no canonical text shows: a `/g` list prints as a match does, and two BigInts that
+/// nothing proves reach the row that asks nothing of its operands.
+#[test]
+fn a_claim_that_no_answer_shows_is_noticed() {
+    let Some(tools) = tools() else { return };
+    let any = "returns = \"any\"";
+    let claimed = "where the claim holds with true";
+    noticed(
+        &tools,
+        "method.match",
+        (any, "returns = \"match\""),
+        claimed,
+    );
+    for (id, kind) in [
+        ("op.pow", "number"),
+        ("op.bitwise-and", "index"),
+        ("op.bitwise-or", "number"),
+        ("op.bitwise-xor", "number"),
+        ("op.shift-left", "number"),
+        ("op.shift-right", "number"),
+    ] {
+        let to = format!("returns = \"{kind}\"");
+        noticed(&tools, id, (any, &to), claimed);
+    }
+    for wrong in ["_js_neg", "_js_mul", "_js_fdiv"] {
+        noticed(
+            &tools,
+            "op.pow",
+            ("\"_js_pow\"", &format!("\"{wrong}\"")),
+            "",
+        );
+    }
+}
+
 /// M3: what a case writes to a stream is part of its answer.
 #[test]
 fn a_write_to_the_other_stream_is_noticed() {

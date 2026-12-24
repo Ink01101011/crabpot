@@ -1,0 +1,51 @@
+early arrow: ReferenceError: Cannot access 'q' before initialization
+early inner: ReferenceError: Cannot access 'q' before initialization
+early mapped: ReferenceError: Cannot access 'q' before initialization
+early byDefault: ReferenceError: Cannot access 'q' before initialization
+early m: ReferenceError: Cannot access 'q' before initialization
+early g: ReferenceError: Cannot access 'q' before initialization
+early field: ReferenceError: Cannot access 'q' before initialization
+early s: ReferenceError: Cannot access 'q' before initialization
+early type: ReferenceError: Cannot access 'q' before initialization
+late arrow: 5
+late inner: [6]
+late mapped: [6,7]
+late byDefault: 5
+late m: 5
+late g: [5]
+late field: 5
+late s: 5
+late type: "number"
+early write set: ReferenceError: Cannot access 'n' before initialization
+early write value: ReferenceError: Cannot access 'n' before initialization
+early write add: ReferenceError: Cannot access 'n' before initialization
+early write post: ReferenceError: Cannot access 'n' before initialization
+early write up: ReferenceError: Cannot access 'n' before initialization
+early write or: ReferenceError: Cannot access 'n' before initialization
+early write list: ReferenceError: Cannot access 'n' before initialization
+evaluated: ["value"]
+late write set: 7
+late write value: 8
+late write add: 9
+late write post: 9
+late write up: 11
+late write or: 11
+late write list: 4
+evaluated: [["value","value"],4]
+static: ReferenceError: Cannot access 'q' before initialization
+extends: ReferenceError: Cannot access 'B' before initialization
+early new: ReferenceError: Cannot access 'B' before initialization
+early instanceof: ReferenceError: Cannot access 'B' before initialization
+static: 4
+extends: 1
+new: 1
+instanceof: [false,true]
+down 0: ReferenceError: Cannot access 'q' before initialization
+down 0: 0
+down 1: ReferenceError: Cannot access 'q' before initialization
+down 1: 10
+down 2: ReferenceError: Cannot access 'q' before initialization
+down 2: 20
+own value: ["ReferenceError"]
+shadows a module name: ReferenceError: Cannot access 'q' before initialization
+shadows a module name: "local"

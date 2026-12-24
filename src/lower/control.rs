@@ -22,6 +22,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         let undo = self.enter_renames(renamed);
+        let (early, top) = (self.enter_early_block(stmts), out.len());
         // J105-SCX (SCR m2): after the body's renames, so a `var` of a module-level name is
         // its own local.
         for name in vars.unwrap_or_default() {
@@ -40,6 +41,10 @@ impl<'s> Lowerer<'s> {
             }
         }
         self.block_scoped(stmts, indent, out);
+        if early {
+            let marks = self.leave_early_block(indent);
+            out.splice(top..top, marks);
+        }
         self.exit_renames(undo);
     }
 

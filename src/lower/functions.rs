@@ -816,7 +816,11 @@ impl<'s> Lowerer<'s> {
                 self.viewless.push(binding);
             }
         }
+        let early = self.enter_early_params(params);
         self.param_default_lines(params, names, indent, out);
+        if early {
+            self.leave_early_params(indent, out);
+        }
         self.viewless.truncate(outer);
     }
 
@@ -830,6 +834,7 @@ impl<'s> Lowerer<'s> {
         for (i, p) in params.items.iter().enumerate() {
             match &p.pattern {
                 BindingPattern::BindingIdentifier(id) => {
+                    self.bind_early_param(id.name.as_str(), indent, out);
                     let Some(init) = &p.initializer else {
                         continue;
                     };
@@ -850,7 +855,10 @@ impl<'s> Lowerer<'s> {
                     }
                     let name = self.local_py(id.name.as_str());
                     let (value, defs) = self.default_value(init, indent + 1);
+                    let (before, under) = self.mark_early_params(id.name.as_str(), indent);
+                    out.extend(before);
                     out.push(format!("{}if {name} is _JS_UNDEFINED:", pad(indent)));
+                    out.extend(under);
                     out.extend(defs);
                     out.push(format!("{}{name} = {}", pad(indent + 1), value.code));
                 }
@@ -861,6 +869,7 @@ impl<'s> Lowerer<'s> {
                         continue;
                     };
                     let temp = spelled.split('=').next().unwrap_or(spelled).to_string();
+                    let first = out.len();
                     if let Some(span) = self.param_default_hazard(params, i) {
                         self.refuse(
                             span,
@@ -910,6 +919,8 @@ impl<'s> Lowerer<'s> {
                     self.cur_indent = saved_indent;
                     let pre = std::mem::replace(&mut self.pre, saved_pre);
                     out.splice(start..start, pre);
+                    let (before, _) = self.mark_early_params("", indent);
+                    out.splice(first..first, before);
                 }
             }
         }

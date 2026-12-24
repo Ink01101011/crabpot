@@ -170,8 +170,7 @@ fn a_compound_assignment_is_the_row_of_its_operator() {
     }
 }
 
-/// The operands' types choose the row, as at the site of `a op b`. (Not the BigInt rows of `**`, `<<` and `>>`: the
-/// lowering does not prove what `n **= m` writes a BigInt, so the binding `n` is not proven one.)
+/// The operands' types choose the row, as at the site of `a op b`.
 #[test]
 fn the_operands_of_a_compound_assignment_choose_its_row() {
     for (op, id, types) in [
@@ -184,6 +183,9 @@ fn the_operands_of_a_compound_assignment_choose_its_row() {
         ("&", "op.bitwise-and.bigint", "bigint"),
         ("|", "op.bitwise-or.bigint", "bigint"),
         ("^", "op.bitwise-xor.bigint", "bigint"),
+        ("**", "op.pow.bigint", "bigint"),
+        ("<<", "op.shift-left.bigint", "bigint"),
+        (">>", "op.shift-right.bigint", "bigint"),
     ] {
         let one = match types {
             "number" => "3",
@@ -437,5 +439,49 @@ fn the_target_is_evaluated_once_and_first() {
         let src = function(&format!("{target} ??= x;\n  {target} += x;"));
         let (code, _) = compile(&src, &core()).unwrap();
         assert!(code.contains("_js_put(o, "), "{code}");
+    }
+}
+
+/// J105-LMX2: `n op= v` proves the BigInt that `n = n op v` proves: the row of two BigInts is chosen at the same sites
+/// after it, with another helper and refused.
+#[test]
+fn a_compound_assignment_proves_the_bigint_its_operator_does() {
+    let pair = "when = { args = [\"bigint\", \"bigint\"] }\n";
+    for (op, id) in [
+        ("**", "op.pow.bigint"),
+        ("<<", "op.shift-left.bigint"),
+        (">>", "op.shift-right.bigint"),
+    ] {
+        for body in [
+            "let n = 2n; n @ 3n; return n OP 2n;",
+            "let n = 2n; n @ BigInt(k); n @ 1n; return n;",
+            "let n = 2n; for (const x of [1n, 2n]) { n @ 3n; n @ x; } return n OP 1n;",
+            "let n = 2n; if (k) n @ k; return n OP 2n;",
+            "let n = 2n; const m = (n @ 3n); return m OP n;",
+            "const o = { n: 2n }; o.n @ 3n; const m = (o.n @ 2n); return m OP 2n;",
+            "class K { n = 2n; #p = 2n; f() { this.n @ 1n; this.#p @ 1n; return this.n OP this.#p; } } return new K().f();",
+        ] {
+            let body = body.replace("OP", op);
+            let short = body.replace('@', &format!("{op}="));
+            let mut long = body.clone();
+            for name in ["o.n", "this.n", "this.#p", "n"] {
+                long = long.replace(&format!(" {name} @"), &format!(" {name} = {name} {op}"));
+                long = long.replace(&format!("({name} @"), &format!("({name} = {name} {op}"));
+            }
+            let other = host(&row(op, id, pair, Some(("_js_loose_eq", "bigint"))));
+            let count = |body: &str| {
+                let (code, _) = compile(&function(&body.replace('k', "x")), &other).unwrap();
+                code.matches("_js_loose_eq(").count()
+            };
+            let chosen = count(&long);
+            assert_eq!(count(&short), chosen, "{op}: {short}");
+            assert!(
+                chosen > 0 || op == "**" && body.starts_with("class"),
+                "{op}: {long}"
+            );
+            let refuse = host(&row(op, id, pair, None));
+            let src = function(&short.replace('k', "x"));
+            assert_eq!(compile(&src, &refuse).is_err(), chosen > 0, "{op}: {short}");
+        }
     }
 }
