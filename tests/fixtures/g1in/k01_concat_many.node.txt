@@ -1,0 +1,11 @@
+ten=[11,11,"a1234567890"]
+mixed=[32,32,"anullundefinedtrue01.5x1,2NaN10z"]
+inside=[11,9,"ab😀c\ud83dd\ude00😀e"]
+first=[12,11,"a😀b12345678"]
+firstlone=[12,12,"a\ud83db\ude0012345678"]
+halves=[12,6,"😀😀😀😀😀😀"]
+order=rab3456789cd|a,b,c,d
+throws=RangeErrora,b
+symbol=TypeError: Cannot convert a Symbol value to a string
+nine=[10,9,"a1234567😀"]
+loop=[44,44,"00000000000111111111112222222222233333333333"]

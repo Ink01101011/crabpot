@@ -34,3 +34,30 @@ fn the_runtime_words_a_class_called_without_new() {
         fixture!("n28_call_apply_no_bind"),
     ]);
 }
+
+/// `s.concat(...)` of ten items or more, with surrogate halves on both sides of every boundary.
+#[test]
+fn concat_of_many_items_answers_as_node() {
+    agree(&[fixture!("k01_concat_many")]);
+}
+
+/// ... joins the items once: the text is not copied again for each of them.
+#[test]
+fn concat_of_many_items_joins_once() {
+    let check = "
+import crabpot._rare as r
+calls = []
+cat = r._js_cat
+r._js_cat = lambda a, b: calls.append(1) or cat(a, b)
+assert r._js_m_concat('a', *['b'] * 1000) == 'a' + 'b' * 1000
+print(len(calls))
+";
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into());
+    let out = std::process::Command::new(python)
+        .args(["-B", "-c", check])
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("python"))
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "1\n", "{err}");
+}
