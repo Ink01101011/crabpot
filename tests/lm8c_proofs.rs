@@ -120,3 +120,8 @@ fn a_usual_temporarys_number_makes_no_typed_twin() {
 }
 
 /// LMR6 group 1: `BigInt(x)` is a BigInt or throws.
+#[test]
+fn a_bigint_has_no_method_of_its_own() {
+    let py = compile("export function f(x: any): string { return 'n' + BigInt(x).toString(); }");
+    assert!(!py.contains("_js_str("), "{py}");
+}
