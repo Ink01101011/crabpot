@@ -17,12 +17,12 @@ from .runtime import (  # noqa: F401
     _js_loosen,
     _js_m_keys,
     _js_m_sort,
-    _js_m_splice,
     _js_math,
     _js_num,
     _js_own_keys,
     _js_own_method_call,
     _js_property_key,
+    _js_slice_bound,
     _js_str,
     _js_takes_this,
     _js_to_integer,
@@ -79,26 +79,32 @@ def _js_m_toSorted(items, compare=_JS_UNDEFINED):
 
 @_js_md_of("toReversed")
 def _js_m_toReversed(items):
-    return list(items)[::-1]
+    return items[::-1]
 
 
 @_js_md_of("toSpliced")
 def _js_m_toSpliced(items, *args):
     """`xs.toSpliced(start, skip?, ...items)`: a copy as `.splice` leaves it."""
-    items = list(items)
-    _js_m_splice(items, *args)
-    return items
+    size = len(items)
+    lo = _js_slice_bound(args[0], size, 0) if args else 0
+    skip = size if len(args) == 1 else _js_to_integer(args[1]) if args else 0
+    hi = lo + min(max(skip, 0), size - lo)
+    return [*items[0:lo], *args[2:], *items[hi:size]]
 
 
 @_js_md_of("with")
 def _js_m_with(items, index, value):
     """`xs.with(index, value)`: a copy with one element replaced; out of range is V8's RangeError."""
-    items = list(items)
+    size = len(items)
     at = _js_to_integer(index)
-    if not -len(items) <= at < len(items):
+    if not -size <= at < size:
         raise _JsRangeError(f"Invalid index : {_js_str(at)}")
-    items[at] = value
-    return items
+    if type(items) is list:
+        items = items[:]
+        items[at] = value
+        return items
+    at %= size
+    return [*items[0:at], value, *items[at + 1 : size]]
 
 
 def _js_md_last(items, callback):
