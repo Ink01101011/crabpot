@@ -105,7 +105,9 @@ the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).
 - Package (`--runtime-module crabpot_runtime`): the wheel holds `crabpot_runtime/__init__.py` (the core),
   `crabpot_runtime/_regex.py`, `crabpot_runtime/_unidata.py` (`from . import (`) and `py.typed`. `RUNTIME_SHA256` is the sha256 of the core's
   source followed by each submodule's source, in index order (`crabpot::runtime_sha256`).
-- Inlined (no `--runtime-module`): the runtime is pasted into the module as one text, `crabpot::runtime_single()`:
+- Inlined (no `--runtime-module`, except for the modules of an `--out-dir` run that import each other, for which
+  crabpot writes one shared `_crabpot_runtime.py` and its submodules into the output directory, J105-GF1): the
+  runtime is pasted into the module as one text, `crabpot::runtime_single()`:
   the core, then each submodule's body (its import line and `__all__` left out), then a line that marks it
   loaded. Tests that write the runtime as one file use the same text.
 - mypyc (the core and its submodules compiled in one group, as bantamkit's build compiles every file of

@@ -2439,18 +2439,37 @@ impl<'s> Lowerer<'s> {
         self.classes.get(name).cloned()
     }
 
-    /// `throw new X(...)` with X a class or a built-in Error: raised as itself.
+    /// `throw new X(...)` with X a built-in Error or a class whose bases end at the global `Error`: raised as
+    /// itself. Any other class makes no Python exception (J105-GF1); a name `Error` of the program is no proof.
     pub(super) fn is_error_construction(&self, e: &Expression<'_>) -> bool {
-        match strip(e) {
-            Expression::NewExpression(n) => {
-                self.compiled_class(&n.callee).is_some()
-                    || matches!(strip(&n.callee), Expression::Identifier(id)
-                    if self.instanceof_builtin(id).is_some_and(|name| {
-                        (name == "RegExp" || name.ends_with("Error")) && tests_a_class(&name)
-                    }))
-            }
-            _ => false,
+        let Expression::NewExpression(n) = strip(e) else {
+            return false;
+        };
+        let Expression::Identifier(id) = strip(&n.callee) else {
+            return false;
+        };
+        if self.compiled_class(&n.callee).is_none() {
+            return self
+                .instanceof_builtin(id)
+                .is_some_and(|name| name.ends_with("Error") && tests_a_class(&name));
         }
+        let name = id.name.as_str();
+        let Some(key) = self.class_key(name) else {
+            return false;
+        };
+        let last = self.class_chain(&key).pop().unwrap_or(key);
+        // No facts of it: an adapter's class.
+        let Some(info) = self.ctx.class_infos.get(&last) else {
+            return self.error_classes.contains(name);
+        };
+        let global = match last.rsplit_once('#') {
+            Some((module, _)) if module != self.ctx.path => (self.ctx.modules.get(module))
+                .is_none_or(|m| {
+                    !m.names.contains_key("Error") && !m.fn_decls.contains_key("Error")
+                }),
+            _ => self.names_global("Error"),
+        };
+        info.base.as_deref() == Some("Error") && global
     }
 }
 
