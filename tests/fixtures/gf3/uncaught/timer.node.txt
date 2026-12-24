@@ -1,0 +1,8 @@
+exit 1
+
+timer.mjs:2
+  throw { a: 1 };
+  ^
+{ a: 1 }
+
+Node.js v26.13.0

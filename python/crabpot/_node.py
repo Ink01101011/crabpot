@@ -972,7 +972,6 @@ class _JsNodeAbortSignal(_JsHostObject):
         raise self._js_outside(f"calling {_js_str(key)!r}")
 
     def _js_throw_if_aborted(self, *_args):
-        # `throw this.reason`: a reason that is no Error is thrown as `throw value` is (`_js_throw`: a loud stop).
         raise _js_throw(self._js_reason)
 
     def _js_listener(self, kind=_JS_UNDEFINED, listener=_JS_UNDEFINED, *_rest):

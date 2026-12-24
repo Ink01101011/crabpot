@@ -1317,14 +1317,9 @@ pub struct Lowerer<'s> {
     /// J105-ASX: the next nested `def` is an `async function*` (package mode): its body an async
     /// generator's (`pm_agen`), its name answering the generator object (`pm_agen_wrap`).
     next_pm_agen: bool,
-    /// J105-AS1: the next `nested_def_closure` is a promise job's own function (a `.then`
-    /// handler, an executor, `Promise.try`'s callback): its `throw` of any value rejects.
-    next_pm_handler: bool,
     /// J105-AS2: arrows handed to a timer global of package mode (`setTimeout(() => ..., d)`):
     /// each runs later, as a promise handler does (`handler`).
     timer_args: HashSet<Span>,
-    /// J105-AS1: the `rets` depth of the promise job function being lowered.
-    pm_throw_depth: Option<usize>,
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
     /// entry) when set.
     next_this_fn: bool,
@@ -2148,33 +2143,11 @@ impl<'s> Lowerer<'s> {
             Statement::ForStatement(f) => self.c_for(f, indent, out),
             Statement::TryStatement(t) => self.try_stmt(t, indent, out),
             Statement::SwitchStatement(sw) => self.switch(sw, indent, out),
-            // J87-3: `throw e` inside `catch (e)` rethrows what was caught, as it is (J105-GF1: unless `e` is
-            // assigned: any value).
-            Statement::ThrowStatement(t)
-                if matches!(strip(&t.argument), Expression::Identifier(id)
-                if self.catch_param(id.name.as_str()).is_some_and(|at| {
-                    !self.assume.catch_writes.contains(&self.catch_params[at].1)
-                })) =>
-            {
-                let Expression::Identifier(id) = strip(&t.argument) else {
-                    unreachable!("matched above")
-                };
-                let index = self.catch_param(id.name.as_str()).expect("matched above");
-                let caught = self.catch_params[index].1.clone();
-                self.unobserved_before(t.span);
-                out.push(format!("{p}raise {caught}"));
-            }
             Statement::ThrowStatement(t) => {
                 let value = self.expr(&t.argument);
                 self.unobserved_before(t.span);
                 if self.is_error_construction(&t.argument) {
                     out.push(format!("{p}raise {}", value.code));
-                } else if self.pm_async.is_some_and(|(d, _)| d == self.rets.len())
-                    || self.pm_throw_depth == Some(self.rets.len())
-                {
-                    // J105-AS1 (a40): a package-mode async body rejects its promise with any
-                    // value; a `catch` that would take a non-Error stays the `throw` refusal.
-                    out.push(format!("{p}raise _js_p_throw({})", value.code));
                 } else {
                     out.push(format!("{p}raise _js_throw({})", value.code));
                 }

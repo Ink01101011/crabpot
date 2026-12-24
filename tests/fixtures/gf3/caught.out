@@ -1,0 +1,38 @@
+string [true,11]
+string [true,11]
+number [true,11]
+number [true,11]
+number [true,11]
+boolean [true,11]
+undefined [true,11]
+bigint [true,11]
+symbol [true,11]
+object [true,11]
+object [true,11]
+object [true,11]
+function [true,11]
+object [true,11]
+object [true,11]
+object [true,11]
+object [true,11]
+405 Nm false true {"status":404,"name":"N","message":"m","x":1}
+8 true true
+string:s object:E undefined:undefined 1
+860 41
+fin1
+afb
+x! true
+m y
+str y
+[object Object] y
+5 y
+undefined n
+true Cannot read properties of undefined (reading 'message')
+map 3
+sort 3
+replace 3
+forEach 3
+from 3
+json 3
+toString 3
+1 G!

@@ -1693,7 +1693,6 @@ impl<'s> Lowerer<'s> {
         let this_fn = std::mem::take(&mut self.next_this_fn);
         let pm = std::mem::take(&mut self.next_pm_async);
         let agen = std::mem::take(&mut self.next_pm_agen);
-        let pm_handler = std::mem::take(&mut self.next_pm_handler);
         let gen_fn = std::mem::take(&mut self.next_gen);
         let ctor = self.next_ctor.take();
         let saved_arguments = self.arguments_fn;
@@ -1799,10 +1798,6 @@ impl<'s> Lowerer<'s> {
         if pm {
             self.pm_used = true;
         }
-        let saved_pm_throw = std::mem::replace(
-            &mut self.pm_throw_depth,
-            pm_handler.then_some(self.rets.len()),
-        );
         // J103-UM2: an async arrow's body is a kept body that runs work at once, with its own
         // promise locals.
         let saved_async = (self.async_fn, self.async_concurrent);
@@ -1854,7 +1849,6 @@ impl<'s> Lowerer<'s> {
         let pm_yields = std::mem::replace(&mut self.pm_yields, saved_pm_yields);
         self.pm_async = saved_pm;
         self.pm_agen = saved_agen;
-        self.pm_throw_depth = saved_pm_throw;
         if agen && pm_yields == 0 {
             body_out.push(format!(
                 "{}yield  # an async function* is a generator",

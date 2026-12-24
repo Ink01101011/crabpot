@@ -250,6 +250,11 @@ name = "b3-lowering"
 reason = "ADLC B3 lowering in crabpot: frozen-object write guards, bounded containers, spread guards, negative-index fast-path fix, `_JsMap` key guard, `_js_num` wraps, `_js_constructor_name`, block-scoped closure definitions."
 files = 58
 
+[[class]]
+name = "rethrow-value"
+reason = "J105-GF3: a caught value may be no Error, so `throw e` of a `catch` binding is `raise _js_throw(_js_caughtN)` where it was `raise _js_caughtN`; for an Error `_js_throw` hands back the same object. The rule reads only a whole `raise` line of one caught name. Measured at the pin: 118 rethrows in 27 files."
+files = 27
+
 [[rule]]
 class = "regex-engine"
 kind = "line"
@@ -693,3 +698,9 @@ kind = "def-arity-head"
 "skillpromote.py" = ["_default_symlink"]
 "skillreport.py" = ["_item"]
 "store.py" = ["utc_now"]
+
+[[rule]]
+class = "rethrow-value"
+kind = "rewrite"
+pattern = '^(\s*raise )_js_throw\((_js_caught(?:\d+|N))\)$'
+repl = '\1\2'

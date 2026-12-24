@@ -6191,21 +6191,21 @@ _JS_BUILTIN_ERRORS: _Final = frozenset(
 
 
 class _JsThrownValue(Exception):
-    """J105-AS1: a promise's rejection reason that is not an Error, thrown into an async body at its
-    `await` (async-model.md 1.3). Uncaught, it rejects the body's promise with the value, as JS
-    does; a `catch` refuses it loudly (the subset throws Errors only)."""
+    """A JS throw of `value`, which is not an Error (J105-GF3). A Python caller catches this class
+    and reads `.value`; its text is the line Node prints for the value uncaught."""
 
     def __init__(self, value):
-        Exception.__init__(self, "crabpot: a JS throw of a value that is not an Error")
         self.value = value
+
+    def __str__(self):
+        return _js_helper("_js_insp_thrown")(self.value)
 
 
 def _js_throw(value):
-    """`throw value`: an Error (any Python exception) is raised as itself; throwing anything else
-    is outside the subset."""
+    """What `throw value` raises: an Error (any Python exception) itself, else a `_JsThrownValue`."""
     if isinstance(value, BaseException):
         return value
-    return TypeError("crabpot: throwing a value that is not an Error is outside the subset")
+    return _JsThrownValue(value)
 
 
 _JS_PROTOTYPES: dict = {}
@@ -7678,8 +7678,10 @@ def _js_catch(error):
         if names and error.name in names:
             return _JsReferenceError(f"Cannot access '{names[error.name]}' before initialization")
     if type(error) is _JsThrownValue:
-        # J105-AS1: an awaited rejection whose reason is not an Error, caught: the `throw` rule.
-        raise TypeError("crabpot: throwing a value that is not an Error is outside the subset") from None
+        if error.value is None:
+            # The output reads `None` as "nothing was caught".
+            raise TypeError("crabpot: catching a thrown null is outside the subset") from None
+        return error.value
     raise error
 
 

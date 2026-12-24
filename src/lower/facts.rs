@@ -352,8 +352,6 @@ impl<'s> Lowerer<'s> {
             next_pm_async: false,
             next_pm_agen: false,
             timer_args: HashSet::new(),
-            next_pm_handler: false,
-            pm_throw_depth: None,
             next_this_fn: false,
             next_ctor: None,
             length_ok: false,

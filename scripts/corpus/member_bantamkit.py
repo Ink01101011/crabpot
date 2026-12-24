@@ -2269,6 +2269,42 @@ def selftest_hole_name(allow, rules):
     return problems
 
 
+RETHROW_REF = """def load(path):
+    _js_caught0 = None
+    try:
+        rec = parse(path)
+    except Exception as _js_error1:
+        _js_caught0 = _js_catch(_js_error1)
+    if _js_caught0 is not None:
+        if not known(_js_caught0):
+            raise _js_caught0
+        raise fail(path)
+    return rec
+"""
+RETHROW_OUT = RETHROW_REF.replace("raise _js_caught0", "raise _js_throw(_js_caught0)")
+
+
+def selftest_rethrow(allow, rules):
+    """J105-GF3: `rethrow-value` explains only `raise <caught>` written `raise _js_throw(<the same caught>)`."""
+    if "rethrow-value" not in {c["name"] for c in allow["class"]}:
+        return ["no class rethrow-value in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(RETHROW_REF, RETHROW_OUT, rules)
+    if unexplained or "rethrow-value" not in counts:
+        problems.append(f"the rethrow is not explained: {counts} {unexplained}")
+    for out, label in (
+        (RETHROW_OUT.replace("_js_throw(_js_caught0)", "_js_throw(rec)"), "another value"),
+        (RETHROW_OUT.replace("raise fail(path)", "raise _js_throw(fail(path))"), "a wrapped throw that is no rethrow"),
+        (RETHROW_OUT.replace("_js_throw(_js_caught0)", "_js_throw(_js_caught0, path)"), "a second argument"),
+        (RETHROW_OUT.replace("raise _js_throw(_js_caught0)", "_js_throw(_js_caught0)"), "a rethrow that raises nothing"),
+        (RETHROW_OUT.replace("known(_js_caught0)", "known(_js_throw(_js_caught0))"), "a wrap outside `raise`"),
+    ):
+        counts, unexplained, _ = classify_file(RETHROW_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 SWAPT_REF = """def gcd(a, b):
     while b:
         a, b = [b, _js_mod(a, b)]
@@ -2504,7 +2540,7 @@ def selftest(allow, rules):
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
             + selftest_proven_receiver_direct(allow, rules) + selftest_class_call_check(allow, rules)
-            + selftest_weak_claim(allow, rules))
+            + selftest_weak_claim(allow, rules) + selftest_rethrow(allow, rules))
 
 
 def selftest_weak_claim(allow, rules):

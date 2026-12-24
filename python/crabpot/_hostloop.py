@@ -28,6 +28,7 @@ from .runtime import (  # noqa: F401
     _js_str,
     _js_then_of,
     _js_throw,
+    _JsThrownValue,
     _js_with_this,
     _mypyc_attr,
 )
@@ -89,6 +90,7 @@ __all__ = [
     "_js_settle_like",
     "_js_resolve",
     "_js_started",
+    "_js_reason",
     "_js_then",
     "_js_finally",
     "_js_combine",
@@ -1109,6 +1111,11 @@ def _js_started(value):
     return value
 
 
+def _js_reason(error):
+    """The JS value a rejection carries (J105-GF3): a thrown value that is no Error, or the Error."""
+    return error.value if type(error) is _JsThrownValue else error
+
+
 def _js_then(promise, on_fulfilled, on_rejected):
     """`promise.then(on_fulfilled, on_rejected)` (`.catch(g)` is `then(None, g)`): a new promise,
     settled by the handler's answer in a job after `promise` settles; a missing handler passes the
@@ -1136,7 +1143,7 @@ def _js_then(promise, on_fulfilled, on_rejected):
             _js_settle_like(out, done)
             return
         try:
-            answer = handler(error if error is not None else done.result())
+            answer = handler(done.result() if error is None else _js_reason(error))
         except Exception as thrown:  # noqa: BLE001 -- a handler's throw rejects the promise
             out.set_exception(thrown)
             return
@@ -1208,7 +1215,7 @@ def _js_combine(items, kind):
                     return
                 values[at] = done.result()
             elif error is not None:
-                values[at] = {"status": "rejected", "reason": error}
+                values[at] = {"status": "rejected", "reason": _js_reason(error)}
             else:
                 values[at] = {"status": "fulfilled", "value": done.result()}
             left[0] -= 1
