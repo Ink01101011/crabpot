@@ -5,94 +5,99 @@ All notable changes to crabpot. `#N` is the pull request.
 ## 1.0.0 (not released)
 
 This section covers the changes after 0.1.0 development reached #47 (`615f25d`). 0.1.0 itself was never published.
-Gate numbers for 1.0.0 are not recorded here yet: <!-- GT1: measured -->
+Gate results on the release commit: `<GATE:summary>`. Each entry ends with the tests or script behind it (files
+under `tests/` unless a path is given).
 
 ### Packaging and runtime
 
-- HP (#56): the runtime is also the `crabpot-runtime` Python package, built offline and reproducibly; package mode checks it at import. The RegExp engine loads only when used.
-- PY (#59): RegExp case folding and group names use Unicode 17.0 tables, so every supported Python answers as Node does.
-- PY2 (#61): `toLowerCase` (final sigma included) and `normalize` answer as Node does on older Pythons; the tables are thread-safe.
-- PY3 (#71): the runtime package requires Python 3.11 or later.
-- Runtime limits (#83, #86): the size limits were raised while this release's jobs merged; RTS set the final ones.
-- RTS (#100): cold runtime code moved into lazily loaded submodules, so a program loads only what it uses.
-- CPU (#98): compile time brought back down; the emitted code is byte for byte the same.
-- RX (#62): the RegExp engine is faster, thread-safe, and still answers as Node does.
+- HP (#56): the runtime is also the `crabpot-runtime` Python package, built offline and reproducibly; package mode checks it at import. The RegExp engine loads only when used. (runtime_package, runtime_split, runtime_watch)
+- PY (#59): RegExp case folding and group names use Unicode 17.0 tables, so every supported Python answers as Node does. (dr_unidata, dr_idname)
+- PY2 (#61): `toLowerCase` (final sigma included) and `normalize` answer as Node does on older Pythons; the tables are thread-safe. (dr_core_unicode, dr_core_race)
+- PY3 (#71): the runtime package requires Python 3.11 or later. (runtime_package)
+- Runtime limits (#83, #86): the size limits were raised while this release's jobs merged; RTS set the final ones. (dr_budget)
+- RTS (#100): cold runtime code moved into lazily loaded submodules, so a program loads only what it uses. (runtime_split, dr_budget)
+- CPU (#98): compile time brought back down; the emitted code is byte for byte the same. (cpu_prepass)
+- RX (#62): the RegExp engine is faster, thread-safe, and still answers as Node does. (dr_regex_end_start, dr_engine)
 
 ### Modules and scopes
 
-- MA (#60): `.js` and `.mjs` sources compile in package mode; more ES module forms and block-scoped twins.
-- NK (#64): names are compared as Python reads them (NFKC), so two source names can no longer collide silently.
-- NKX (#67): a source name `self` no longer replaces the instance; a class that would shadow a Python builtin is refused.
-- MS (#65): module-level state, `var`, static CommonJS, and imports that load in source order.
-- MO (#81): `module` / `exports` / `require` in ES modules, namespace objects, import cycles, `node:` modules and package dependency closures.
-- SC (#82): block scoping, shadowing, catch bindings and nested or defaulted destructuring as V8 does them.
+- MA (#60): `.js` and `.mjs` sources compile in package mode; more ES module forms and block-scoped twins. (modules_esm, scopes_ma2, c14_ma3)
+- NK (#64): names are compared as Python reads them (NFKC), so two source names can no longer collide silently. (nk1_nfkc, nk1_py_key)
+- NKX (#67): a source name `self` no longer replaces the instance; a class that would shadow a Python builtin is refused. (nkx_names)
+- MS (#65): module-level state, `var`, static CommonJS, and imports that load in source order. (ms1_module_state, ms2_commonjs)
+- MO (#81): `module` / `exports` / `require` in ES modules, namespace objects, import cycles, `node:` modules and package dependency closures. (mo1_module_forms)
+- SC (#82): block scoping, shadowing, catch bindings and nested or defaulted destructuring as V8 does them. (sc1_scoping, scx_scoping)
 
 ### The meaning dictionary
 
-- DX (#57): the meaning of each built-in is data (a row) with a proof run on Node; a project can add its own rows.
-- GE (#63): a row can be guarded by proven facts, can refuse, and can warn.
-- OP (#68): `==`, `!=`, unary `+`, `void`, truthiness, and every compound and logical assignment.
-- VR (#70): more vocabulary rows and binary data; `eval` and `new Function` throw the error Node throws when code generation is disallowed; `Function('return this')` is the global object.
-- TF (#80): more array and string rows; holes and Symbol conversion fixes.
+- DX (#57): the meaning of each built-in is data (a row) with a proof run on Node; a project can add its own rows. (dictionary, dict_verify)
+- GE (#63): a row can be guarded by proven facts, can refuse, and can warn. (dictionary_guards)
+- OP (#68): `==`, `!=`, unary `+`, `void`, truthiness, and every compound and logical assignment. (operators, temporaries)
+- VR (#70): more vocabulary rows and binary data; a call of `eval` or `new Function` compiles with a warning and throws the error Node throws when code generation is disallowed; `Function('return this')` is the global object. (vr2_console, vr3_binary, vrx_spread)
+- TF (#80): more array and string rows; holes and Symbol conversion fixes. (tf1_type_facts)
 
 ### Language
 
-- CM (#74): classes whose members are only assigned (`this.x = ...`), static getters, `Symbol(description)`.
-- DT (#76): `Date`: construction, getters, setters, formatting and parsing, in the process time zone.
-- CF (#77): labels, `switch` fall-through, `for-in` in V8's key order, `for-of` into an existing binding.
-- EX (#84): updates, assignments and destructuring used as values.
-- SY (#87): class syntax: static fields and blocks, computed keys, setters, `#private`, generator methods.
-- SY2X (#90): an object returned by a base constructor is never dropped silently; Error heritage text as V8 writes it.
-- SY3 (#99): object-literal accessors, members named like Python keywords, undeclared members read through the heritage chain.
-- FM1 (#66): the specification of the function model.
-- FM (#91): functions as values: function expressions, nested declarations, `this`, arity, built-ins as callbacks.
-- PM (#97): the prototype model: `new F`, `F.prototype`, prototype chains, `instanceof`, `new.target`.
-- RF (#95): property descriptors, symbols, `Proxy` and `Reflect`.
+- CM (#74): classes whose members are only assigned (`this.x = ...`), static getters, `Symbol(description)`. (cm1_class_members, cmx_review_fixes)
+- DT (#76): `Date`: construction, getters, setters, formatting and parsing, in the process time zone. (dt1_dates, dt2_dates, dt3_dispatch, dt3_parse, dtx_review_fixes)
+- CF (#77): labels, `switch` fall-through, `for-in` in V8's key order, `for-of` into an existing binding. (cf1_control_flow, cfx_control_flow, cfx2_control_flow)
+- EX (#84): updates, assignments and destructuring used as values. (ex1_expr_forms)
+- SY (#87): class syntax: static fields and blocks, computed keys, setters, `#private`, generator methods. (sy1_class_syntax, sy2_heritage)
+- SY2X (#90): an object returned by a base constructor is never dropped silently; Error heritage text as V8 writes it. (sy2_heritage)
+- SY3 (#99): object-literal accessors, members named like Python keywords, undeclared members read through the heritage chain. (sy3_classes)
+- FM1 (#66): the specification of the function model. (docs/compiler/function-model.md, a specification; no test)
+- FM (#91): functions as values: function expressions, nested declarations, `this`, arity, built-ins as callbacks. (fm2_functions, fm2b_functions, fm3_this, fm4_builtins, fmx_findings)
+- PM (#97): the prototype model: `new F`, `F.prototype`, prototype chains, `instanceof`, `new.target`. (pm1_prototype, pm2_constructors, pmx_review)
+- RF (#95): property descriptors, symbols, `Proxy` and `Reflect`. (rf2_reflection)
 
 ### Numbers, types and performance
 
-- BI (#88): the BigInt value model and `**`.
-- TF2 (#94): an integral float stored by a typed function prints as Node prints it; fewer wraps where types are proven.
-- TF2X (#96): proven receivers call built-ins directly.
+- BI (#88): the BigInt value model and `**`. (bi1_bigint)
+- TF2 (#94): an integral float stored by a typed function prints as Node prints it; fewer wraps where types are proven. (tf2_flow_facts)
+- TF2X (#96): proven receivers call built-ins directly. (tf2_flow_facts)
 
 ### Node built-ins
 
-- AS (#93): promises, the microtask order of `await`, and top-level `await`.
-- NG (#92): `process`, `console` printing as `util.inspect` does, `crypto.randomUUID` and other Node globals.
-- NG2 (#85): WHATWG `URL` and `URLSearchParams`.
-- BY (#89): `Buffer`, base64, `TextEncoder` and `TextDecoder`.
+- AS (#93): promises, the microtask order of `await`, and top-level `await`. (as1_promises, as2_async_values)
+- NG (#92): `process`, `console` printing as `util.inspect` does, `crypto.randomUUID` and other Node globals. (ng1_globals, ngx_findings)
+- NG2 (#85): WHATWG `URL` and `URLSearchParams`. (ng2_url, ng2_wpt)
+- BY (#89): `Buffer`, base64, `TextEncoder` and `TextDecoder`. (by1_binary)
 
 ### Fixes
 
-- FX1 (#69): eight lowering fixes (`toString` arguments, extra arguments to built-ins, float products and literals).
-- OPX (#72): `-=` on members, BigInt comparisons and `++`/`--`, the catchable `TypeError` on a failed write.
-- FX2 (#73): built-in aliases, and float results that reach Python callers as integers where Node's value is one.
-- FX3 (#75), FX4 (#78): an integral float leaves every exit as an integer; binary `-` follows JS.
+- FX1 (#69): eight lowering fixes (`toString` arguments, extra arguments to built-ins, float products and literals). (fx1_followups)
+- OPX (#72): `-=` on members, BigInt comparisons and `++`/`--`, the catchable `TypeError` on a failed write. (operators_followups)
+- FX2 (#73): built-in aliases, and float results that reach Python callers as integers where Node's value is one. (fx2_builtin_aliases, fx2_numbers)
+- FX3 (#75), FX4 (#78): an integral float leaves every exit as an integer; binary `-` follows JS. (fx3_js_sub, fx3_maybe_float, fx4_maybe_float_exits)
 
 ### Measurement (not shipped to users)
 
-- CH (#58): the bantamkit comparison checks every function body in order.
-- CS (#79): differential cases for six corpus packages.
+- CH (#58): the bantamkit comparison checks every function body in order. (scripts/corpus/g6.py)
+- CS (#79): differential cases for six corpus packages. (corpus_harness, tests/corpus/cases/)
 
-### Pending (GT1 fills in)
+### After #100 (merged for the release candidate; no pull request number yet)
 
-- G1A: named imports from CommonJS modules, a class declared inside a function, and expando calls, so dequal, picomatch and semver match their cases. <!-- GT1: PR #, confirm -->
-- G1B: `node:crypto` `createHash`, `AbortSignal.abort`, a function's own `arguments`, array holes, built-ins read as values. <!-- GT1: PR #, confirm -->
-- G1C: cases that lodash and events stopped on loudly once they compiled (global object reads, symbol keys, `console.warn = fn`, anonymous function text). <!-- GT1: PR #, confirm -->
-- G1CY: silent differences fixed: writes on frozen or sealed objects in sloppy files, members of `Symbol.prototype`, a saved console method. <!-- GT1: PR #, confirm -->
-- G1CX: the compiler findings of the G1C review, the remaining loud lodash and events cases, and cheaper object literals. <!-- GT1: PR #, confirm -->
-- LS: `src/lower.rs` split into grouped submodules; no change in behaviour. <!-- GT1: PR #, confirm -->
-- LM0a: new dictionary row forms (return kinds, class loanwords, bound arguments, getters as values). <!-- GT1: PR #, confirm -->
-- LM0b: rows for dotted paths and property reads. <!-- GT1: PR #, confirm -->
-- LM0c: name lists and operator rows in the row schema. <!-- GT1: PR #, confirm -->
-- LM1: values and constants become rows. <!-- GT1: PR #, confirm -->
-- LM2: constructors, and built-ins called without `new`, become rows. <!-- GT1: PR #, confirm -->
-- LM3: static and global calls become rows. <!-- GT1: PR #, confirm -->
-- LM4: property reads become rows. <!-- GT1: PR #, confirm -->
-- LM5: `instanceof`, equality, nullish, logical and unary operators become rows. <!-- GT1: PR #, confirm -->
-- LM6: name lists become data. <!-- GT1: PR #, confirm -->
-- LM7: fast methods on proven receivers become rows. <!-- GT1: PR #, confirm -->
-- LM8: rows feed the type facts. <!-- GT1: PR #, confirm -->
-- LM9: callbacks and fused phrases pick their row by id. <!-- GT1: PR #, confirm -->
-- LM10: arithmetic, comparison and bitwise operators become rows. <!-- GT1: PR #, confirm -->
-- LMR and LMX: review of the dictionary move and its fixes. <!-- GT1: PR #, confirm -->
+Packages, gate cases and the object model:
+
+- G1A: named imports from CommonJS modules, a class declared inside a function, and calls of a function that has properties of its own (g1a_case_programs).
+- G1B: `node:crypto` `createHash`, `AbortSignal.abort`, a function's own `arguments`, holes in array literals, built-in statics and `Array.prototype` methods read as values (g1b_package_rows).
+- G1C, G1X: the loud stops a utility library and `events` reached once they compiled: global object reads, symbol keys, `console.<method> = fn`, anonymous function text, bound-function properties (g1c_loud_cases).
+- G1CY: silent differences fixed: sloppy writes on frozen or sealed objects, symbol reads through `Symbol.prototype`, a saved console method (g1c_loud_cases).
+- G1CX: only an object literal that can reach an untraced reflective write is promoted, so other literals stay plain dicts; classes that extend a constructor function; array holes and own properties (g1cxa_literals, g1cxb_events, g1cxc_lodash, g1cxd, g1cxe).
+- G1F, G1RT: review findings in the compiler and runtime, among them a pattern's own `Symbol.split` family, `Object.assign` from a class and symbol object keys (g1f, g1rt_gaps, g1rt2_gaps, g1rt3_gaps, g1rt4_gaps).
+- G1IN: writes past the end of `[]`, surrogate halves in `JSON.parse`, `concat`; a class made by another compile unit and called without `new` throws as in Node (g1in, g1in_units).
+- G1SZ: repeated runtime code removed to fit the size limits (dr_budget).
+- EV: `eval` and `Function` read as values are values; calling one throws the catchable `EvalError` (ev_values).
+
+The dictionary move (job LM) and the lowering split:
+
+- LS: `src/lower.rs` split into grouped modules under `src/lower/`, with no logic change (when it was made: 0 of 35,260 output files differed).
+- LM0a, LM0b, LM0c: new row forms (return kinds, runtime classes, bound arguments, dotted paths, property reads, operator and name-list rows) (lw_schema, lw_names, lw_reads, lw_operators).
+- LM1 to LM10: constants, constructors, static and global calls, property reads, operators, name lists, fast methods, type facts, callbacks and fused phrases are rows (lm_static_rows, lm_ctor_rows, lm_callback_rows, lm_fused_rows, lm_operator_rows, lm_assign_rows, lm_facts, lm7b_facts, lm7c_gaps, lm8b_facts, lm8c_proofs, lw_fast, lw_shadow, lw_values).
+- LMF, LMX: review fixes: order of evaluation, temporal dead zones, host rows, an object's own method of a built-in's name, and `dict verify` failing a wrong row (lm_order, lm_dead_zone, lm_receiver_first, lm_host_rows, lm_object_methods, lm_verify_cases, dict_verify_strict).
+- P1M: the dictionary rows and the object model are one tree (on the joined tree `dict verify` reported 521 rows, 0 failed; the release figure is `<GATE:dict_rows>`).
+
+Tooling (not shipped to users):
+
+- TST: no test limits wall-clock time; `scripts/probeall.py` runs probes against Node.
+- EV2 and SZ2: `<GATE:ev2_sz2_entries>`

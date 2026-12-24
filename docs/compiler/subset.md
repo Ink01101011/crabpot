@@ -2713,31 +2713,31 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 ## Refusal classes left (for 1.0.0)
 
 The classes are the ones `scripts/corpus/classify.py` gives each refusal line. The examples are what the frozen corpus
-packages still hit, and what a one-line probe is refused for, at the commit this section was drafted on. No line may be
-in class "other" (C14). <!-- GT1: confirm every row on the release commit -->
+packages still hit, and what a one-line probe is refused for. No line may be in class "other" (C14); the gate's G3 row
+counts them: `<GATE:g3>`.
 
 | Class | Still refused (examples) | Reason |
 |---|---|---|
 | C00 syntax error | a source that does not parse | not JavaScript or TypeScript |
 | C01 CommonJS | `require(expr)` in a CommonJS module, a `require` inside a function, `with` and other sloppy-only syntax | the module set must be known at compile time; `with` makes names unknown until run time |
-| C02 ESM forms | `import(expr)`; an import with no compiled module and no adapter; an `export * as` of a module not in the call | the module or name cannot be resolved at compile time. `node:crypto` `createHash` <!-- GT1: confirm (G1B) --> |
+| C02 ESM forms | `import(expr)`; an import with no compiled module and no adapter; an `export * as` of a module not in the call | the module or name cannot be resolved at compile time |
 | C03 module state | a module-level read before its declaration whose Python name is a builtin (`map`) | Python would find its builtin where Node throws a `ReferenceError` |
 | C04 other class syntax | an async generator method; a `namespace` that holds code | no async iterator model for a method; a TypeScript-only construct that emits code is not lowered |
-| C06 / C06b function objects and prototypes | `extends` of a built-in other than `Error` (`extends Array`); a few function expression and `instanceof` forms the compiler cannot place | a built-in's exotic instances are not modelled. Function expressions and `instanceof` in the corpus <!-- GT1: confirm (G1, LM) --> |
-| C07 operators | a hole in an array literal (`[, -0]`) | holes are modelled for `new Array(n)` only. <!-- GT1: confirm (G1B) --> |
+| C06 / C06b function objects and prototypes | `extends` of a built-in other than `Error` (`extends Array`); a few function expression and `instanceof` forms the compiler cannot place | a built-in's exotic instances are not modelled |
+| C07 operators | a hole in an array literal beside a spread element (`[...xs, , 2]`) | that literal is not built as a holey array |
 | C08 functions as values | a call of a computed callee (`(a || b)[k]()`) | the callee and its `this` are not known at the site |
 | C09 block scoping | the name collisions and redeclarations listed under *C14 lines given a class* | Python has one local per name per function |
 | C11 async | the package-mode forms listed under *Async functions* | Node's order cannot be kept there |
 | C12a binary data | typed arrays the dictionary does not model, read as values (`Float32Array`, `Int8Array`, ...) | no row yet |
-| C12b reflection | `Object`, `Function`, `Proxy`, `WeakMap`, `WeakRef`, `WeakSet` read as values in some positions; `eval` read as a value | the built-in has no value form in that position; only a call of `eval` is translated. <!-- GT1: confirm (G1B, G1C, LM) --> |
-| C12c other built-ins | `Math.log`, `Intl`, `BigInt64Array`, `SharedArrayBuffer`; `Array`, `String`, `Math`, `JSON` and others read as values in some positions | no row yet; V8's `Math.log` last bit is not the same function on every platform. <!-- GT1: confirm (G1B, G1C, LM) --> |
-| C13 cascade | `Atomics`, `FinalizationRegistry`, `Float16Array`, `HTMLElement`, `File` | a name no row or import binds; `AbortSignal.abort` <!-- GT1: confirm (G1B) --> |
+| C12b reflection | `Object`, `Function`, `Proxy`, `WeakMap`, `WeakRef`, `WeakSet` read as values in some positions | the built-in has no value form in that position |
+| C12c other built-ins | `Math.log`, `Intl`, `BigInt64Array`, `SharedArrayBuffer`; `Array`, `String`, `Math`, `JSON` and others read as values in some positions | no row yet; V8's `Math.log` last bit is not the same function on every platform |
+| C13 cascade | `Atomics`, `FinalizationRegistry`, `Float16Array`, `HTMLElement`, `File` | a name no row or import binds |
 
 Also refused, without a corpus line: `enum`, a `namespace` that holds code, and tagged templates.
 
 Some cases are accepted at compile time and stop loudly at run time (`TypeError: crabpot: ... is outside the subset`):
 see *Refusals, as emitted*, *The prototype model* and *J105-SY2: class heritage* below. The *Refused* list after this
-section is older than parts of the compiler. <!-- GT1: remove from it what now compiles (nested functions, function expressions) -->
+section does not repeat this table.
 
 ## Refused (not exhaustive: anything unlisted above is refused)
 
@@ -2748,7 +2748,7 @@ a jump to a label no enclosing statement carries (J105-CF1 lowers labelled state
 above (`Object.create`, `Math.log`,
 `Uint16Array.from`, `s.shift()`, ...; J89-2: `Math.log` and `Math.log1p` stay refused because
 V8's last bit is not a function of the input across platforms, so a port of CPython's arithmetic
-calls `pysem`'s adapters instead; J105-VR1 lowers `Math.pow` (see below) and `s.trimEnd()`), `var` other than as *Statements* lists it (J105-MS1), nested `function` declarations, function expressions, an arrow inside a loop that assigns a loop-scoped binding or reads one R2.9 refuses, an
+calls `pysem`'s adapters instead; J105-VR1 lowers `Math.pow` (see below) and `s.trimEnd()`), `var` other than as *Statements* lists it (J105-MS1), an arrow inside a loop that assigns a loop-scoped binding or reads one R2.9 refuses, an
 arrow inside a callback lambda (J88-2 accepts one anywhere else), a callback that is neither an
 inline arrow nor a module function or adapter named directly,
 destructuring forms other than J105-SC1's in a declaration, a parameter or a for-of head, and J105-EX1's / J105-EXX's in an assignment pattern (the *Expressions* table's destructuring row; J105-SC1: array rest `[a, ...r]` in a declaration or parameter, a new array of what the iteration has left; defaults and nested patterns in array and object patterns, an array pattern with one stepped element by element as V8 does, `_JsPatternIter`, with IteratorClose on a throw; a string key no identifier spells, `{ "~standard": _, ...r }`; J105-SCX (SCR m1, m6): an array rest that is a pattern (`[a, ...[b, c]]`, the rest array destructured), a pattern that binds nothing (`[]`, `[, ,]`: the value is opened and stepped as V8 does), a computed key (`{ [k]: v, ...r }`: the key evaluated once, in order, `_js_property_key`; the rest leaves it out), a digit-led string key (`{ '10': a }`), a for-of declaration head with a default, a nested pattern or a rest (each item stepped; V8's `.for is not iterable`), an array pattern's literal or object-literal initializer named as V8 names it, and a hole beside a source binding spelled `_` (it is `_js_hole`, a callback's extras `*_js_extra`); still refused: a nested object pattern with no property under a kind-only or unknown source, a computed key in a module with async members, a default naming a binding its declaration binds at or after it, a run-time refusal for a non-iterable given to an array pattern nested in an object pattern, which V8 words with the enclosing pattern's source; ADLC B3, #27: *ADLC B3* section above accepts object rest in a declaration, destructuring and rest parameters, computed keys of a primitive value and the optional call), `delete`, `++`/`--` of anything but
