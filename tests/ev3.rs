@@ -102,3 +102,26 @@ fn the_runtime_names_its_attributes_js() {
     }
     assert!(seen > 0);
 }
+
+/// A `function*` declaration read as a value answers a generator object that a loop left early ends.
+#[test]
+fn a_generator_declaration_held_as_a_value() {
+    agrees("generator_declaration");
+}
+
+/// The same, read as a value by another module; one only called where it is iterated stays a Python generator.
+#[test]
+fn a_generator_declaration_of_another_module() {
+    let lib = "export function* f(n: number) { yield n; yield n + 1; }\n";
+    let main = "import { f } from './lib.ts';\nexport function probe(): string {\n  const w: any = f;\n  const it = w(3);\n  const r: any[] = [];\n  for (const x of it) {\n    r.push(x);\n    break;\n  }\n  r.push([...it].length);\n  return JSON.stringify(r);\n}\n";
+    let files = [("src/lib.ts", lib), ("src/main.ts", main)];
+    assert_eq!(
+        b3_support::try_run("ev3-gen-import", &files, "main")
+            .unwrap()
+            .trim_end(),
+        "[3,0]"
+    );
+    let direct = "function* f(n: number) { yield n; }\nexport function probe(): number {\n  return [...f(1)].length;\n}\n";
+    let out = crabpot::compile(direct, "direct.ts", &crabpot::Options::default()).unwrap();
+    assert!(!out.contains("def _js_ab_f("), "{out}");
+}
