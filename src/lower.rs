@@ -41,6 +41,7 @@ mod control;
 mod destructure;
 mod early_reads;
 mod facts;
+mod field_names;
 mod fn_arguments;
 mod functions;
 mod globals;
@@ -1393,6 +1394,9 @@ pub struct Lowerer<'s> {
     stmt_spans: Vec<(Span, bool)>,
     /// ADLC B3 (#27): lowering a module-level initializer (`module_init_expr`).
     module_init: bool,
+    /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and
+    /// whether a function of the initializer binds it there (`field_names.rs`).
+    field_tokens: Vec<field_names::Token>,
     /// J91-1 (#341): per Python name, what the last read of it proved, stamped with `fact_seq`
     /// when it was read. A guarded expansion takes an operand's fact only from a read made while
     /// lowering that very expression (`proven`): every operand it would test is a name read there.

@@ -26,3 +26,33 @@ fn a_static_field_holds_a_function() {
 fn a_function_in_a_static_field_has_its_own_this() {
     answers_as_node("static_field_this");
 }
+
+/// A field's initializer that binds a name of the constructor's itself reads its own.
+#[test]
+fn a_field_binds_a_name_the_constructor_has_too() {
+    answers_as_node("field_names");
+}
+
+/// One place that reads the module's binding, or may, and the field stays refused.
+#[test]
+fn a_field_that_reads_a_name_of_the_constructor_is_refused() {
+    for field in [
+        "reducer",
+        "() => reducer",
+        "() => typeof reducer",
+        "() => { reducer = 2; return 1; }",
+        "[(reducer: any) => reducer, () => reducer]",
+        "(a: any) => { { const reducer = 1; a = reducer; } return reducer; }",
+        "(a = reducer) => { const reducer = 1; return [a, reducer]; }",
+        "({ a = reducer }: any) => a",
+        "() => { const g = (reducer: any) => reducer; return g(1) + reducer; }",
+    ] {
+        let source = format!(
+            "export let reducer: any = 'm';\nclass S {{ r: any; constructor(reducer: any) {{ this.r = reducer; }}\n  d: any = {field}; }}\nexport const s = new S(1);\n"
+        );
+        b3_support::refused(
+            &[("src/main.ts", &source)],
+            "class field initializer that reads `reducer`, also declared by the constructor",
+        );
+    }
+}

@@ -1764,6 +1764,11 @@ impl<'s> Lowerer<'s> {
             (self.collect_outer, self.collect_fn) = saved;
         }
         self.push_scope(locals, a.span.start);
+        let body = match &a.body {
+            ClosureBody::Block(b) => b.span,
+            ClosureBody::Expr(e) => e.span(),
+        };
+        self.note_field_binds(a.params, a.span, body);
         let saved_this = this_fn.then(|| self.enter_this_fn());
         self.def_frames.push(DefFrame {
             scope: self.scopes.len() - 1,

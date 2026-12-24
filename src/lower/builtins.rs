@@ -313,6 +313,7 @@ impl<'s> Lowerer<'s> {
         let element = self.sort_elem.take().unwrap_or_default();
         self.open_lambda(a.span.start);
         self.push_scope(scope, a.span.start);
+        self.note_field_binds(&a.params, a.span, body.span());
         if let Some((name, _)) = &rest {
             self.bind_decl(
                 name,
@@ -481,6 +482,7 @@ impl<'s> Lowerer<'s> {
         let mut scope = HashSet::new();
         scope.insert(id.name.to_string());
         self.push_scope(scope, a.span.start);
+        self.note_field_binds(&a.params, a.span, body.span());
         if genexp {
             self.genexp_scopes.push(self.scopes.len() - 1);
         }
