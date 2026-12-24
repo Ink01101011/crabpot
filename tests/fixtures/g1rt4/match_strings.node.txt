@@ -1,0 +1,89 @@
+m0_0 [0,"a.b",1,["a"],0]
+m0_1 [0,"a.b",1,[""],0]
+m0_2 null
+m0_3 null
+m0_4 null
+m0_5 THROW SyntaxError: Invalid regular expression: /(/: Unterminated group
+m0_6 THROW SyntaxError: Invalid regular expression: /[a-/: Unterminated character class
+m0_7 [0,"a.b",2,["a","a"],"a"]
+m0_8 [0,"a.b",1,[""],0]
+m0_9 [0,"a.b",1,["a"],0]
+m0_10 null
+m0_11 null
+m0_12 null
+m0_13 [0,"a.b",1,[""],0]
+m1_0 null
+m1_1 [0,"",1,[""],0]
+m1_2 null
+m1_3 null
+m1_4 null
+m1_5 THROW SyntaxError: Invalid regular expression: /(/: Unterminated group
+m1_6 THROW SyntaxError: Invalid regular expression: /[a-/: Unterminated character class
+m1_7 null
+m1_8 [0,"",1,[""],0]
+m1_9 null
+m1_10 null
+m1_11 null
+m1_12 null
+m1_13 [0,"",1,[""],0]
+m2_0 [0,"aXbXc",1,["a"],0]
+m2_1 [0,"aXbXc",1,[""],0]
+m2_2 [1,"aXbXc",1,["X"],0]
+m2_3 null
+m2_4 null
+m2_5 THROW SyntaxError: Invalid regular expression: /(/: Unterminated group
+m2_6 THROW SyntaxError: Invalid regular expression: /[a-/: Unterminated character class
+m2_7 [0,"aXbXc",2,["a","a"],"a"]
+m2_8 [0,"aXbXc",1,[""],0]
+m2_9 [0,"aXbXc",1,["a"],0]
+m2_10 null
+m2_11 null
+m2_12 null
+m2_13 [0,"aXbXc",1,[""],0]
+m3_0 [0,"(x)",1,["("],0]
+m3_1 [0,"(x)",1,[""],0]
+m3_2 null
+m3_3 [1,"(x)",2,["x","x"],0]
+m3_4 null
+m3_5 THROW SyntaxError: Invalid regular expression: /(/: Unterminated group
+m3_6 THROW SyntaxError: Invalid regular expression: /[a-/: Unterminated character class
+m3_7 null
+m3_8 [0,"(x)",1,[""],0]
+m3_9 null
+m3_10 null
+m3_11 null
+m3_12 null
+m3_13 [0,"(x)",1,[""],0]
+m4_0 [0,"a\\d1",1,["a"],0]
+m4_1 [0,"a\\d1",1,[""],0]
+m4_2 null
+m4_3 null
+m4_4 [3,"a\\d1",1,["1"],0]
+m4_5 THROW SyntaxError: Invalid regular expression: /(/: Unterminated group
+m4_6 THROW SyntaxError: Invalid regular expression: /[a-/: Unterminated character class
+m4_7 [0,"a\\d1",2,["a","a"],"a"]
+m4_8 [0,"a\\d1",1,[""],0]
+m4_9 [0,"a\\d1",1,["a"],0]
+m4_10 null
+m4_11 null
+m4_12 null
+m4_13 [0,"a\\d1",1,[""],0]
+m5_0 [0,"😀a",1,["\ud83d"],0]
+m5_1 [0,"😀a",1,[""],0]
+m5_2 null
+m5_3 null
+m5_4 null
+m5_5 THROW SyntaxError: Invalid regular expression: /(/: Unterminated group
+m5_6 THROW SyntaxError: Invalid regular expression: /[a-/: Unterminated character class
+m5_7 [2,"😀a",2,["a","a"],"a"]
+m5_8 [0,"😀a",1,[""],0]
+m5_9 null
+m5_10 [0,"😀a",1,["😀"],0]
+m5_11 null
+m5_12 null
+m5_13 [0,"😀a",1,[""],0]
+m_lit ["a",1,null]
+m_loop 3
+m_cls "cls."
+m_num [1,null,1,"true"]
+m_same [2,1]

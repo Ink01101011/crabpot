@@ -947,7 +947,7 @@ def _js_get(obj, key):
         if key in ("groups", "indices") and isinstance(obj, _JS_MATCH_ARRAY_CLASS):
             return getattr(obj, key, _JS_UNDEFINED)
         if key in _JS_ARRAY_METHODS:
-            raise _js_method_value(key)
+            return _js_helper("_js_member_array_method")(key)
         return _js_xp_props(obj).get(_js_str(key), _JS_UNDEFINED) if _JS_ARRAY_PROPS else _JS_UNDEFINED
     if type(key) is _JsSymbol:
         # J105-RF1: a symbol key (a string's or an array's: in its branch above).
@@ -1201,6 +1201,8 @@ def _js_put(obj, key, value):
         return
     if not isinstance(key, str):
         if type(key) is not int and type(key) is not float:
+            if (obj is None or obj is _JS_UNDEFINED) and not _js_is_primitive(key):
+                raise _js_helper("_js_member_null")(obj, key, "set", "setting")
             return _js_put(obj, _js_helper("_js_ob_key")(key), value)
         key = _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
@@ -2175,6 +2177,8 @@ def _js_m_test(receiver, text):
 
 def _js_array(method, receiver):
     if not isinstance(receiver, list):
+        if isinstance(receiver, _JsProxyBase):
+            return _js_px_view(receiver, method)
         raise _js_outside(method, receiver)
     if type(receiver) is _JS_HOLEY_CLASS and receiver._js_holes and method not in _JS_HOLE_BLIND:
         raise _js_holes_outside(f".{method}()")
@@ -2210,7 +2214,7 @@ def _js_m_every(receiver, callback):
     # ADLC B3 (#27): the length is read once; each step reads live, an index the callback made
     # disappear is skipped (HasProperty).
     for index in range(len(items)):
-        if index < len(items) and not _js_truthy(callback(items[index], index, items)):
+        if index < len(items) and not _js_truthy(callback(items[index], index, receiver)):
             return False
     return True
 
@@ -2253,7 +2257,7 @@ def _js_m_some(receiver, callback):
     items = _js_array("some", receiver)
     callback = _js_loosen(callback, 3)
     for index in range(len(items)):
-        if index < len(items) and _js_truthy(callback(items[index], index, items)):
+        if index < len(items) and _js_truthy(callback(items[index], index, receiver)):
             return True
     return False
 
@@ -2266,7 +2270,7 @@ def _js_m_find(receiver, callback):
     # `undefined`.
     for index in range(len(items)):
         item = items[index] if index < len(items) else _JS_UNDEFINED
-        if _js_truthy(callback(item, index, items)):
+        if _js_truthy(callback(item, index, receiver)):
             return item
     return _JS_UNDEFINED
 
@@ -2280,7 +2284,7 @@ def _js_m_map(receiver, callback):
     for index in range(len(items)):
         if index >= len(items):
             raise _js_map_shrunk()
-        out.append(callback(items[index], index, items))
+        out.append(callback(items[index], index, receiver))
     return out
 
 
@@ -2312,7 +2316,7 @@ def _js_m_flatMap(receiver, callback):
     index = 0
     while index < length:
         if index < len(items):
-            value = callback(items[index], index, items)
+            value = callback(items[index], index, receiver)
             if type(value) is list:
                 out.extend(value)
             elif type(value) is _JS_HOLEY_CLASS:
@@ -2330,10 +2334,8 @@ def _js_m_at(receiver, index=_JS_UNDEFINED):
     from the end; out of range is `undefined`. A string answers its UTF-16 code unit there."""
     if isinstance(receiver, str):
         items = receiver if receiver.isascii() else _js_code_units(receiver)
-    elif isinstance(receiver, list):
-        items = receiver
     else:
-        raise _js_outside("at", receiver)
+        items = receiver if type(receiver) is list else _js_array("at", receiver)
     k = _js_to_integer(index)
     if k < 0:
         k += len(items)
@@ -2349,7 +2351,7 @@ def _js_m_findIndex(receiver, callback):
     callback = _js_loosen(callback, 3)
     for index in range(len(items)):
         item = items[index] if index < len(items) else _JS_UNDEFINED
-        if _js_truthy(callback(item, index, items)):
+        if _js_truthy(callback(item, index, receiver)):
             return index
     return -1
 
@@ -2394,10 +2396,7 @@ def _js_m_push(receiver, *items):
         # J86-5: `_js_array` passes a list unchanged.
         receiver.extend(items)
         return len(receiver)
-    if isinstance(receiver, _JsProxyBase):
-        # J105-RFX (RFR B3)
-        return _js_px_array_method(receiver, "push", items)
-    if isinstance(receiver, dict):
+    if isinstance(receiver, (dict, _JsProxyBase)):
         # J105-G1CXc: its own or inherited `push`
         return _js_chain_method(receiver, "push", items)
     _js_array("push", receiver).extend(items)
@@ -2528,7 +2527,7 @@ def _js_m_sort(receiver, compare=_JS_UNDEFINED):
         _js_v8_timsort(present, order)
     # J105-G1RT3: what the comparator pushed stays after them.
     items[: len(present) + missing] = present + [_JS_UNDEFINED] * missing
-    return items
+    return receiver
 
 
 def _js_json_quote(text):
@@ -2855,8 +2854,9 @@ def _js_m_indexOf(receiver, search, position=_JS_UNDEFINED):
             return receiver.find(search, min(max(position, 0), len(receiver)))
     if isinstance(receiver, _JS_BYTES):
         return _js_buffer_index_of(receiver, search, position)
-    if isinstance(receiver, list):
-        _js_no_holes(".indexOf()", receiver)
+    if not isinstance(receiver, str):
+        if type(receiver) is not list:
+            receiver = _js_array("indexOf", receiver)
         length = len(receiver)
         start = _js_to_integer(position)
         if start == _js_math.inf:
@@ -2867,7 +2867,7 @@ def _js_m_indexOf(receiver, search, position=_JS_UNDEFINED):
             if _js_strict_eq(receiver[index], search):
                 return index
         return -1
-    units = _js_code_units(_js_string_receiver("indexOf", receiver))
+    units = _js_code_units(receiver)
     needle = _js_code_units(_js_str(search))
     start = min(max(_js_to_integer(position), 0), len(units))
     return units.find(needle, int(start))
@@ -3283,7 +3283,7 @@ def _js_m_reverse(receiver):
         _js_frozen_array("reverse", items, ())
         return items
     items.reverse()
-    return items
+    return receiver
 
 
 def _js_m_pop(receiver):
@@ -3303,7 +3303,7 @@ def _js_m_filter(receiver, callback):
     for index in range(len(items)):
         if index < len(items):
             item = items[index]
-            if _js_truthy(callback(item, index, items)):
+            if _js_truthy(callback(item, index, receiver)):
                 out.append(item)
     return out
 
@@ -7481,7 +7481,7 @@ def _js_m_reduce(receiver, callback, *initial):
         index = 1
     while index < length:
         if index < len(items):
-            accumulator = callback(accumulator, items[index], index, items)
+            accumulator = callback(accumulator, items[index], index, receiver)
         index += 1
     return accumulator
 
@@ -7955,7 +7955,7 @@ def _js_array_walk(receiver, kind):
     the walk, once ended, stays ended."""
     index = 0
     while index < len(receiver):
-        item = receiver[index]
+        item = receiver[index] if kind else 0
         yield index if kind == 0 else item if kind == 1 else [index, item]
         index += 1
 
@@ -8044,7 +8044,7 @@ def _js_m_forEach(receiver, callback):
     callback = _js_loosen(callback, 3)
     for index in range(len(items)):
         if index < len(items):
-            callback(items[index], index, items)
+            callback(items[index], index, receiver)
     return _JS_UNDEFINED
 
 
@@ -8832,7 +8832,7 @@ _JS_HOLEY_CLASS: type = _JsHoleyArray
 
 # ADLC B3 (#27): the `_js_array` methods that answer the same for a hole as for `undefined`
 # (`push` appends past every hole; J105-VR3: `fill` writes over one, through `_js_put`).
-_JS_HOLE_BLIND: _Final = frozenset({"push", "find", "findIndex", "join", "fill"})
+_JS_HOLE_BLIND: _Final = frozenset({"at", "push", "find", "findIndex", "join", "fill"})
 
 
 def _js_array_holey(length):
@@ -9057,12 +9057,12 @@ def _js_m_charCodeAt(receiver, position=_JS_UNDEFINED):
 
 
 def _js_m_match(receiver, pattern):
-    """`s.match(re)` for a `_JsRegExp`: `@@match` (`_js_regexp_matches`)."""
+    """`s.match(re)` for a `_JsRegExp`: `@@match` (`_js_regexp_matches`); a string is the source of one."""
     text = _js_string_receiver("match", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_matches(pattern, text)
     if isinstance(pattern, str) or pattern is _JS_UNDEFINED:
-        raise TypeError("crabpot: .match() of anything but a regex is outside the subset")
+        return _js_helper("_js_regexp_matches")(_js_regexp_new(pattern), text)
     return _js_helper("_js_member_by")("match", text, pattern)
 
 
@@ -10243,6 +10243,7 @@ _JS_SUBMODULES: _Final = {
         "_js_update_with",
         "_js_weak_set_",
         "_JS_XP_",
+        "_JsXp",
         "_js_xp_",
     ),
     "_numeric": (

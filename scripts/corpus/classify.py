@@ -153,7 +153,7 @@ NAMED = [
     ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
      "instanceof, extends)", r"^Array\.prototype\.[A-Za-z]+ read as a value",
      "`Array.prototype.m` (or `arrayProto.m`, a module alias only read through) read as a value where `m` is not "
-     "slice, splice or push (`_JS_OB_ARRAY_METHODS`): the stand-in would answer nothing, so it is refused by name"),
+     "slice, splice or push (`_JS_XP_ARRAY_METHODS`): the stand-in would answer nothing, so it is refused by name"),
     # J105-FM2b: probe p48, named from the start.
     ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
      r"^function declaration used before a binding it reads is initialized",

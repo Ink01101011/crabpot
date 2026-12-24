@@ -3,5 +3,5 @@
 {"id": "global", "program": "result = 'a1b22'.match(/\\d+/g);"}
 {"id": "groups", "program": "result = 'k=v'.match(/(\\w)=(\\w)/);"}
 {"id": "global-miss", "program": "result = 'abc'.match(/x/g);"}
-{"id": "string-pattern", "program": "result = 'a.b'.match('.');", "expect": "refused", "note": "Node: a string pattern is a RegExp source; the subset stops loudly"}
+{"id": "string-pattern", "program": "result = 'a.b'.match('.');", "note": "a string pattern is a RegExp source"}
 {"id": "empty-match", "program": "result = 'abc'.match(/x*/);"}

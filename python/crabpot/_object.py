@@ -334,8 +334,6 @@ __all__ = [
     # J105-G1B (row 1): builtin statics and `Array.prototype` methods read as values.
     "_JS_OB_V_CREATE",
     "_JS_OB_V_GETOWNPROPERTYSYMBOLS",
-    "_JS_OB_ARRAY_METHODS",
-    "_JsObArrayMethod",
     "_JS_OB_ARRAY_METHOD_VALUES",
     "_js_ob_array_method",
 ]
@@ -3377,56 +3375,14 @@ _JS_OB_V_GETOWNPROPERTYSYMBOLS: _Final = _JsBuiltin(
     "getOwnPropertySymbols", 1, "_js_ob_get_own_property_symbols", 1, 1
 )
 
-# `Array.prototype.splice` / `[].slice` read as a value (`var splice = arrayProto.splice; splice.call(xs, i, 1)`):
-# name -> (its dictionary row's helper, Node's `length`, the most arguments the helper reads).
-_JS_OB_ARRAY_METHODS: _Final = {
-    "slice": ("_js_m_slice", 2, 2),
-    "splice": ("_js_m_splice", 2, None),
-    "push": ("_js_m_push", 1, None),
-}
-
-
-@_mypyc_attr(native_class=False)
-class _JsObArrayMethod:
-    """A method of `Array.prototype` as a value: one object per method (`===` holds), `typeof` "function",
-    Node's `name` and `length`; called with `this` an array (`.call` / `.apply`, `_JS_THIS_FNS`) it is that
-    method of the array. Any other `this` (a string, an array-like object, none) and `splice` with no
-    argument are loud stops: Node answers them by the generic algorithm, which the subset does not model."""
-
-    __slots__ = ("_js_key",)
-
-    def __init__(self, key):
-        self._js_key = key
-
-    def __hash__(self):
-        return id(self)
-
-    def __eq__(self, other):
-        return self is other
-
-    def __call__(self, *args, _js_this=_JS_UNDEFINED):
-        key = self._js_key
-        helper, _length, most = _JS_OB_ARRAY_METHODS[key]
-        if not isinstance(_js_this, list) or (key == "splice" and not args):
-            raise TypeError(
-                f"crabpot: calling Array.prototype.{key} with this receiver through its value is outside the subset"
-            )
-        if most is not None and len(args) > most:
-            args = args[:most]
-        return _js_helper(helper)(_js_this, *args)
-
-    def _js_face(self, key):
-        return self._js_key if key == "name" else _JS_OB_ARRAY_METHODS[self._js_key][1]
-
-
 _JS_OB_ARRAY_METHOD_VALUES: dict = {}
 
 
 def _js_ob_array_method(key):
-    """The value of `Array.prototype[key]` (one of `_JS_OB_ARRAY_METHODS`)."""
+    """The value of `Array.prototype[key]` (one of `_rare._JS_XP_ARRAY_METHODS`)."""
     value = _JS_OB_ARRAY_METHOD_VALUES.get(key)
     if value is None:
-        value = _JS_OB_ARRAY_METHOD_VALUES[key] = _JsObArrayMethod(key)
+        value = _JS_OB_ARRAY_METHOD_VALUES[key] = _js_helper("_JsXpArrayMethod")(key)
         _JS_THIS_FNS.add(value)
     return value
 
