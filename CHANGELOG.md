@@ -95,6 +95,11 @@ Packages, gate cases and the object model:
 - GF2: a pattern with its own `Symbol.split` family keeps no type claim; a class stored as `toString` throws as in Node (gf2).
 - GF3: any thrown value is caught as in Node; a missing `--out-dir` is made when the run shares a runtime (gf3).
 - OC1, OC3 (first part): functions in static and instance class fields, assignment in a concise callback, a class's own methods named like array methods, `globalThis.String` as a callback (oc1).
+- G1K: a class read out of an `any` value is not called without `new`; refusals that read as "other" have a class (g1in_units, corpus_classify).
+- GF4: a closure made inside a callback in a loop keeps its own iteration's binding (gf4).
+- OC2: the `Math` constants and more `Math` functions, `toSorted` and the other newer array methods, `toPrecision`, `Object.groupBy`, `Map.groupBy`, the `Set` operations, a `JSON.parse` reviver and `process.nextTick` (oc2).
+- OC4: the remaining `Math` functions to the last bit, every one of them as a value, `const { sqrt } = Math`, and the holder as `this` in a `JSON.stringify` replacer (oc2, dictionary_guards).
+- Licences: the notices of the code adapted from V8 and fdlibm, Node's `inspect.js` and simdutf are in every form the runtime is shipped in (shipped); the linked crates are listed in `docs/release/dependency-licences.md`.
 
 The dictionary move (job LM) and the lowering split:
 
