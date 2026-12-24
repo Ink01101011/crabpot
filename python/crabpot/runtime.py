@@ -4431,7 +4431,7 @@ class _JsObject:
                 return _js_ob_getattr(self, prop)
         # J105-CM1 (C05): a member the class lists in `_js_own` that no instance attribute or class
         # attribute answers is a member of the attribute bag not assigned yet: JS reads `undefined`.
-        if name in _js_class_names(type(self), "_js_own"):
+        if name == "cause" or name in _js_class_names(type(self), "_js_own"):
             if _js_b_hasattr(type(self), name) and name != "mro":
                 # J105-G6E: its getter raised AttributeError, which Python drops on the way here: run it
                 # again for the error itself (`type` has an `mro` of its own).
