@@ -69,6 +69,12 @@ fn a_cycle_in_json_stringify_is_nodes_type_error() {
     agree(&[fixture!("json_cycle")]);
 }
 
+/// J105-GF6: a builtin static handed over by name is called with every argument JS passes (`xs.map(Math.max)` is NaN).
+#[test]
+fn builtin_statics_as_callbacks_get_every_argument() {
+    agree(&[fixture!("builtin_callbacks")]);
+}
+
 /// J105-GF6: Node hands a reviver a third argument, the context. One that cannot see it answers as Node; one that can
 /// stops loudly and says so, never with an answer made from two.
 #[test]
