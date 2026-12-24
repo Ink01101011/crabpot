@@ -71,3 +71,9 @@ fn a_null_prototype_is_no_object_instance() {
 fn reflect_of_a_typed_array_and_a_builtin() {
     agree(&[fixture!("r5_reflect"), fixture!("r5_construct")]);
 }
+
+/// `JSON.parse` of a surrogate pair with one half a character and the other an escape is one character.
+#[test]
+fn json_parse_joins_a_half_written_as_an_escape() {
+    agree(&[fixture!("r6_json")]);
+}

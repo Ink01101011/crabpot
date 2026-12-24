@@ -81,6 +81,7 @@ from .runtime import (  # noqa: F401
     _js_b_property,
     _js_call_this,
     _js_helper,
+    _js_re,
     _js_class_names,
     _js_delete,
     _js_error_text_quiet,
@@ -142,6 +143,7 @@ from .runtime import (  # noqa: F401
     _js_builtin_kind,
     _js_instanceof,
     _js_outside,
+    _js_from_units,
 )
 
 __all__ = [
@@ -321,6 +323,7 @@ __all__ = [
     "_JsObStaticThis",
     "_js_ob_get_prototype_of",
     "_js_ob_constructor_of",
+    "_js_ob_json_halves",
     "_js_ob_chain_method",
     "_JS_OB_CJS_NS",
     "_js_ob_cjs_has_own",
@@ -3256,6 +3259,19 @@ def _js_ob_constructor_of(value):
         # constructor is the `Function` builtin value.
         return _JS_BUILTIN_VALUES["Function"]
     raise TypeError(f"crabpot: the constructor of a {type(value).__name__} is outside the subset")
+
+
+def _js_ob_json_halves(text):
+    """J105-G1RT2: a JSON text in which one half of a surrogate pair is a character and the other an escape, as the
+    decoder joins them: an escaped trail after a lead character is the character, a trail character after an
+    escaped lead the escape (an escape there reads as the character does, whatever stands before it)."""
+
+    def spell(match):
+        half = match[0]
+        return f"\\u{ord(half):x}" if len(half) == 1 else chr(int(half[2:], 16))
+
+    lead, trail = r"\\u[dD][89abAB][0-9a-fA-F]{2}", r"\\u[dD][c-fC-F][0-9a-fA-F]{2}"
+    return _js_from_units(_js_re.sub(f"(?<=[\ud800-\udbff]){trail}|(?<={lead})[\udc00-\udfff]", spell, text))
 
 
 def _js_ob_chain_method(receiver, name, args):
