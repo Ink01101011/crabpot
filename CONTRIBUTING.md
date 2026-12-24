@@ -10,7 +10,7 @@ Thanks for helping CrabPot cook. Contributions are welcome: bug reports, test ca
 
 ## Development setup
 
-Use Rust 1.100.1, Node 26.13.0, and Python 3.14 or 3.15 for compiler validation. The wider project tooling also requires npm.
+Use Rust 1.100.1, Node 26.13.0 (the parity reference), and Python 3.11 or later for compiler validation. The wider project tooling also requires npm.
 
 ```sh
 git clone https://github.com/Ink01101011/crabpot.git
