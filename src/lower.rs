@@ -35,6 +35,7 @@ mod calls;
 mod classes;
 mod control;
 mod destructure;
+mod early_reads;
 mod facts;
 mod fn_arguments;
 mod functions;

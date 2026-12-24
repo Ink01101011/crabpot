@@ -836,8 +836,7 @@ impl<'s> Lowerer<'s> {
                         for q in &params.items[i..] {
                             binding_names(&q.pattern, &mut later);
                         }
-                        let text = self.text(init.span());
-                        if later.iter().any(|n| reads_ident(text, n)) {
+                        if later.iter().any(|n| self.reads_early(params, i, init, n)) {
                             let construct = "parameter default that reads a later binding";
                             self.refuse(init.span(), construct);
                             continue;
@@ -955,8 +954,10 @@ impl<'s> Lowerer<'s> {
         let after: Vec<&String> = bound[at + 1..].iter().flatten().collect();
         if let Some(init) = &p.initializer {
             let own: Vec<&String> = bound[at].iter().chain(after.iter().copied()).collect();
-            if let Some(span) = check(init, own) {
-                return Some(span);
+            if own.iter().any(|n| self.reads_early(params, at, init, n))
+                || check(init, Vec::new()).is_some()
+            {
+                return Some(init.span());
             }
         }
         if let BindingPattern::ObjectPattern(o) = &p.pattern {

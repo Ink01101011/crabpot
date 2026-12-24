@@ -61,3 +61,35 @@ print(len(calls))
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(String::from_utf8_lossy(&out.stdout), "1\n", "{err}");
 }
+
+/// A default that only stores a function reads the function's names when it is called, so a later parameter is no
+/// early read.
+#[test]
+fn a_default_stores_a_function_that_reads_a_later_parameter() {
+    agree(&[fixture!("d04_stored_functions")]);
+}
+
+/// ... but not where the function may run before that parameter is bound: called or handed on in the default, or
+/// with code (a call, a getter, a conversion, a pattern) in a default between the two.
+#[test]
+fn a_function_that_may_run_before_the_parameter_is_bound_is_refused() {
+    for params in [
+        "o = { f: b }, b = 2",
+        "o = { b, f: () => b }, b = 2",
+        "o = { [b]: () => 1 }, b = 2",
+        "o = { f: (() => b)() }, b = 2",
+        "o = [1].map(() => b), b = 2",
+        "o = { ...{ get v() { return b; } } }, b = 2",
+        "o = { f: () => b }, c = o.f(), b = 2",
+        "o = { get v() { return b; } }, c = o.v, b = 2",
+        "o = { toString: () => b }, c = `${o}`, b = 2",
+        "o = { f: () => b }, b = o.f()",
+        "o = { get v() { return b; } }, { v } = o, b = 2",
+    ] {
+        let source = format!("export function probe({params}) {{ return o; }}");
+        b3_support::refused(
+            &[("src/main.mjs", &source)],
+            "parameter default that reads a later binding",
+        );
+    }
+}
