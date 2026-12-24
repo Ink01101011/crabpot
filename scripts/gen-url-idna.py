@@ -8,12 +8,12 @@ END lines in `python/crabpot/_url.py`) from Node v26.13.0's own answers (`script
 Node's host parser is Ada's domain to ASCII (UTS #46 nontransitional, CheckBidi and CheckJoiners on). Every code
 point is probed, so no code point is refused at run time:
 
-- `_JS_URL_IDNA` / `_JS_URL_IDNA_STRINGS`: each non-ASCII code point's mapping. Kinds: `v` valid, `k` valid but
-  never first in a label (Ada's combining-mark ranges), `i` ignored (mapped to nothing), `d<n>` one code point at
-  cp + n, `s<n>` the n-th string of `_JS_URL_IDNA_STRINGS` (split on U+001F). A code point not listed fails the URL
-  wherever it stands (disallowed, or mapped to text a host may not hold). Encoding (base 36, entries split by a
-  space): `gap,count,kind` (count 1: `gap,kind`), or `gap,count,k1/k2` for code points whose kinds alternate; `gap`
-  counts from the code point after the previous entry's last.
+- `_JS_URL_IDNA`: each non-ASCII code point's mapping. Kinds: `f` mapped to its NFKC case folding (`folded`), valid
+  where that is itself, `k` valid but never first in a label (Ada's combining-mark ranges), `i` ignored (mapped to
+  nothing), `d<n>` one code point at cp + n (`d0`: valid). `f` is written only where Python 3.11 and 3.15 both fold
+  the code point to Node's answer. A code point not listed fails the URL wherever it stands (disallowed, or mapped to
+  text a host may not hold). Encoding (base 36, entries split by a space): `gap,count,kind` (count 1: `gap,kind`);
+  `gap` counts from the code point after the previous entry's last.
 - `_JS_URL_BIDI`: the bidi group of each valid code point (ASCII included), as Ada's reading of RFC 5893 tells the
   groups apart: 1 R or AL, 2 AN, 3 EN, 4 ES, CS, ET, ON or BN, 5 NSM; 0 (not listed) L or any other (Ada fails a
   right-to-left label holding either). Runs `gap,count,group`, merged across code points that are not valid (no
@@ -25,11 +25,13 @@ point is probed, so no code point is refused at run time:
   `_JS_NFC_PAIRS_NODE` Ada neither composes nor decomposes. Both are read from Node's answers and checked against
   the classes and pairs the core knows.
 """
+import inspect
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "python"))
@@ -79,6 +81,24 @@ def group(bits):
     return 2 if not bits >> 6 & 1 else 1  # AN (not beside an EN), else R or AL
 
 
+def folded(cp):
+    """NFKC_Casefold of one code point but for the ignored ones: what `_js_url_kind` computes for kind `f`."""
+    text = unicodedata.normalize("NFKC", chr(cp).casefold())
+    return unicodedata.normalize("NFKC", text.casefold())
+
+
+def folded_everywhere():
+    """`folded` where the oldest and the newest Python the runtime supports (Unicode 14 and 17) agree. The Pythons
+    between them agree too: Unicode never changes the normalization or the case folding of an assigned code point."""
+    if sys.version_info[:2] != (3, 11):
+        sys.exit("gen-url-idna: run it with Python 3.11 (Unicode 14.0)")
+    code = "import json, unicodedata\n" + inspect.getsource(folded) + (
+        "print(json.dumps([[c, folded(c)] for c in range(0x110000) if not 0xD800 <= c <= 0xDFFF]))"
+    )
+    done = subprocess.run(["python3.15", "-I", "-c", code], capture_output=True, text=True, check=True)
+    return {cp: m for cp, m in json.loads(done.stdout) if folded(cp) == m}
+
+
 def kinds_table(mapping, probe):
     valid = {cp for cp, m in mapping.items() if m == chr(cp)}
     lead = {}
@@ -86,42 +106,26 @@ def kinds_table(mapping, probe):
         g = group(bits)
         # may lead a label: parses first where the bidi rule passes (an AN fails first anyway: no reading, `v`)
         lead[cp] = g == 2 or bool(bits >> (0 if g == 1 else 1) & 1)
-    kinds, strings, index = {}, [], {}
+    kinds, same = {}, folded_everywhere()
     for cp in sorted(mapping):
         m = mapping[cp]
         assert all(c.isascii() or ord(c) in valid for c in m), (hex(cp), m)
-        if m == chr(cp):
-            kinds[cp] = "v" if cp in (0x200C, 0x200D) or lead[cp] else "k"
-        elif m == "":
-            kinds[cp] = "i"
-        elif len(m) == 1:
-            kinds[cp] = "d" + b36(ord(m) - cp)
+        if m == chr(cp) and cp not in (0x200C, 0x200D) and not lead[cp]:
+            kinds[cp] = "k"
+        elif same.get(cp) == m:
+            kinds[cp] = "f"
         else:
-            if m not in index:
-                index[m] = len(strings)
-                strings.append(m)
-            kinds[cp] = "s" + b36(index[m])
-    runs, prev, cps, i = [], -1, sorted(kinds), 0
+            assert len(m) < 2, (hex(cp), m)  # no code point needs its text written out
+            kinds[cp] = "d" + b36(ord(m) - cp) if m else "i"
+    out, prev, cps, i = [], -1, sorted(kinds), 0
     while i < len(cps):
         c, j = cps[i], i
-        while j + 1 < len(cps) and cps[j + 1] == cps[j] + 1 and kinds[cps[j + 1]] == kinds[c] and kinds[c][0] != "s":
+        while j + 1 < len(cps) and cps[j + 1] == cps[j] + 1 and kinds[cps[j + 1]] == kinds[c]:
             j += 1
-        runs.append((c - prev - 1, j - i + 1, kinds[c]))
+        count = f"{b36(j - i + 1)}," if j > i else ""
+        out.append(f"{b36(c - prev - 1)},{count}{kinds[c]}")
         prev, i = cps[j], j + 1
-    out, i = [], 0
-    while i < len(runs):
-        g, n, k = runs[i]
-        if n == 1 and i + 1 < len(runs) and runs[i + 1][:2] == (0, 1) and "s" not in (k[0], runs[i + 1][2][0]):
-            k2, j, cnt = runs[i + 1][2], i + 2, 2
-            while j < len(runs) and runs[j][:2] == (0, 1) and runs[j][2] == (k if cnt % 2 == 0 else k2):
-                j, cnt = j + 1, cnt + 1
-            if cnt >= 4:
-                out.append(f"{b36(g)},{b36(cnt)},{k}/{k2}")
-                i = j
-                continue
-        out.append(f"{b36(g)},{b36(n)},{k}" if n > 1 else f"{b36(g)},{k}")
-        i += 1
-    return out, strings
+    return out
 
 
 def bidi_table(probe):
@@ -200,29 +204,11 @@ def block():
         mapping = {cp: m for cp, m in scan["map"]}
         probe = {cp: bits for cp, bits in scan["probe"]}
         class0, unpaired = ada_normalization(tmp, mapping)
-    entries, strings = kinds_table(mapping, probe)
+    entries = kinds_table(mapping, probe)
     bidi = bidi_table(probe)
-    text = ascii("\x1f".join(strings))[1:-1]
-    chunks = [text[k : k + 100] for k in range(0, len(text), 100)]
-    # never cut an escape: move a split `\x..`/`\u....`/`\U........` whole to the next chunk
-    fixed = []
-    carry = ""
-    for ch in chunks:
-        ch = carry + ch
-        cut = ch.rfind("\\")
-        carry = ""
-        if cut >= 0 and cut > len(ch) - 10:
-            tail = ch[cut:]
-            need = 4 if tail[1:2] == "x" else 6 if tail[1:2] == "u" else 10 if tail[1:2] == "U" else 2
-            if len(tail) < need:
-                ch, carry = ch[:cut], tail
-        fixed.append(ch)
-    if carry:
-        fixed.append(carry)
     joins = [[b36(cp) for cp, bits in sorted(probe.items()) if bits >> bit & 1] for bit in (7, 8, 9)]
-    out = BEGIN + f"# {len(entries)} entries, {len(strings)} strings, {len(bidi)} bidi runs\n"
+    out = BEGIN + f"# {len(entries)} entries, {len(bidi)} bidi runs\n"
     out += "_JS_URL_IDNA: _Final = (\n" + text_lines(entries) + ")\n"
-    out += "_JS_URL_IDNA_STRINGS: _Final = (\n" + "".join(f'    "{x}"\n' for x in fixed) + ")\n"
     out += "_JS_URL_BIDI: _Final = (\n" + text_lines(bidi) + ")\n"
     for name, cps in zip(("_JS_URL_VIRAMA", "_JS_URL_JOIN_LD", "_JS_URL_JOIN_RD"), joins):
         out += f"{name}: _Final = (\n" + text_lines(cps, ",") + ")\n"

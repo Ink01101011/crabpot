@@ -9,6 +9,7 @@ from .runtime import (  # noqa: F401
     _JS_BUILTIN_VALUES,
     _JsBuiltin,
     _Final,
+    _mypyc_attr,
     _JS_ARRAY_METHODS,
     _JS_ARRAY_PROPS,
     _JS_FN_PROPS,
@@ -21,6 +22,7 @@ from .runtime import (  # noqa: F401
     _JS_OBJECT_CLASS,
     _JS_OBJECT_PROTOTYPE,
     _JS_OBJECT_PROTO_NAMES,
+    _js_method_value,
     _JS_REGEXP_METHODS,
     _JS_SET_METHODS,
     _JS_STRING_METHODS,
@@ -149,6 +151,9 @@ __all__ = [
     "_js_member_symbol_own",
     "_js_member_symbol_put",
     "_js_member_object_tag",
+    "_js_member_array_method",
+    "_JS_XP_ARRAY_METHODS",
+    "_JsXpArrayMethod",
     "_js_member_stand_in",
     "_js_member_extra",
     "_js_member_null",
@@ -665,6 +670,59 @@ def _js_member_object_tag(value):
     return tag
 
 
+def _js_member_array_method(key):
+    """J105-G1RT4: `xs[key]`, `key` a name an array inherits: `Array.prototype`'s method, or `Object.prototype`'s member."""
+    if key == "constructor":
+        return _JS_BUILTIN_VALUES["Array"]
+    if key in _JS_OBJECT_PROTO_NAMES:
+        raise _js_method_value(key)
+    return _js_helper("_js_ob_array_method")(key)
+
+
+# `Array.prototype.splice` / `[].slice` read as a value (`var splice = arrayProto.splice; splice.call(xs, i, 1)`):
+# name -> (its dictionary row's helper, Node's `length`, the most arguments the helper reads).
+_JS_XP_ARRAY_METHODS: _Final = {
+    "slice": ("_js_m_slice", 2, 2),
+    "splice": ("_js_m_splice", 2, None),
+    "push": ("_js_m_push", 1, None),
+}
+
+
+@_mypyc_attr(native_class=False)
+class _JsXpArrayMethod:
+    """A method of `Array.prototype` as a value: one object per method (`===` holds), `typeof` "function",
+    Node's `name` and `length`; called with `this` an array (`.call` / `.apply`, `_JS_THIS_FNS`) it is that
+    method of the array. Any other `this` (a string, an array-like object, none) and `splice` with no
+    argument are loud stops: Node answers them by the generic algorithm, which the subset does not model."""
+
+    __slots__ = ("_js_key",)
+
+    def __init__(self, key):
+        self._js_key = key
+
+    def __hash__(self):
+        return id(self)
+
+    def __eq__(self, other):
+        return self is other
+
+    def __call__(self, *args, _js_this=_JS_UNDEFINED):
+        key = self._js_key
+        if isinstance(_js_this, _JsProxyBase):
+            return _js_helper("_js_px_apply")(_js_this, key, args)
+        helper, _length, most = _JS_XP_ARRAY_METHODS.get(key, (None, 0, 0))
+        if not helper or not isinstance(_js_this, list) or (key == "splice" and not args):
+            raise TypeError(
+                f"crabpot: calling Array.prototype.{key} with this receiver through its value is outside the subset"
+            )
+        if most is not None and len(args) > most:
+            args = args[:most]
+        return _js_helper(helper)(_js_this, *args)
+
+    def _js_face(self, key):
+        return self._js_key if key == "name" else _JS_XP_ARRAY_METHODS[self._js_key][1]
+
+
 def _js_member_stand_in(proto, key):
     """J105-G1X (G1R M1): `p.key` of a builtin's prototype stand-in (`Object.getPrototypeOf([])`,
     `=== Array.prototype`): `Array.prototype`'s methods that are values (`slice`, `splice`, `push`)
@@ -696,21 +754,24 @@ def _js_member_extra(receiver, key, text, count, most):
     return _js_call_member(receiver, key, text, count)
 
 
-def _js_member_null(obj, key):
-    """J105-G1RT4: V8's TypeError for `null[key]` or `undefined[key]`, `key` an object: named with none of its code run:
-    `#<Ctor>` where its `toString` is `Object.prototype`'s, else not at all."""
-    text = f"Cannot read properties of {_js_str(obj)}"
-    if isinstance(key, _JS_OBJECT_CLASS) and "toString" in _js_class_names(type(key), "_js_own"):
+def _js_member_null(obj, key, verb="read", doing="reading"):
+    """J105-G1RT4: V8's TypeError for `null[key]`, `undefined[key]` or a write to one, `key` an object: named with none of its
+    code run: `#<Ctor>` where its `toString` is `Object.prototype`'s, else not at all."""
+    text = f"Cannot {verb} properties of {_js_str(obj)}"
+    odd = isinstance(key, (_JsError, _JsProxyBase))
+    if not odd and isinstance(key, _JS_OBJECT_CLASS) and "toString" in _js_class_names(type(key), "_js_own"):
         return _JsTypeError(text)
-    if isinstance(key, list) or _js_member_user(key, "toString") is not None:
+    if not odd and (isinstance(key, list) or _js_member_user(key, "toString") is not None):
         return _JsTypeError(text)
-    if (
+    if not odd and (
         type(key) is dict or type(key) is _JsObj and key._js_proto is not None or isinstance(key, _JS_OBJECT_CLASS)
-    ) and not isinstance(key, _JsError) and _js_get(key, _JS_SYM_TO_STRING_TAG) is _JS_UNDEFINED:
+    ) and _js_get(key, _JS_SYM_TO_STRING_TAG) is _JS_UNDEFINED:
         key = _js_helper("_js_ob_ctor_text")(key)
+    elif not isinstance(key, _JsProxyBase) and (callable(key) or isinstance(key, _JsError)):
+        key = _js_str(key)
     else:
         raise TypeError(f"crabpot: the text of a {type(key).__name__} as a key is outside the subset")
-    return _JsTypeError(f"{text} (reading '{key}')")
+    return _JsTypeError(f"{text} ({doing} '{key}')")
 
 
 def _js_member_by(name, text, pattern, *more):
@@ -783,10 +844,7 @@ def _js_member_user(receiver, name):
         if _js_helper("_js_ob_own")(receiver, name) is None:
             return None
         fn = _js_get(receiver, name)
-    elif isinstance(receiver, _JsProxyBase) and not (
-        name in ("push", "pop") and isinstance(_js_helper("_js_px_base")(receiver), list)
-    ):
-        # A proxied array's `push` and `pop` are builtins (`_js_px_array_method`).
+    elif isinstance(receiver, _JsProxyBase) and not isinstance(_js_helper("_js_px_base")(receiver), list):
         fn = _js_get(receiver, name)
     else:
         return None
@@ -811,10 +869,10 @@ def _js_m_fill(receiver, value=_JS_UNDEFINED, start=_JS_UNDEFINED, end=_JS_UNDEF
     length = len(items)
     lo = _js_slice_bound(start, length, 0)
     hi = _js_slice_bound(end, length, length)
-    if type(items) is list and not (_JS_FROZEN and id(items) in _JS_FROZEN):
+    if type(items) is not _JS_HOLEY_CLASS and not (_JS_FROZEN and id(items) in _JS_FROZEN):
         if lo < hi:
             items[lo:hi] = [value] * (hi - lo)
-        return items
+        return receiver
     for index in range(lo, hi):
         _js_put(items, index, value)
     return items
@@ -880,6 +938,8 @@ def _js_m_concat(receiver, *items):
             if type(item) is _JS_HOLEY_CLASS and item._js_holes:
                 return _js_concat_holey(receiver, items)
             out.extend(item)
+        elif type(item) is not int and type(item) is not str and isinstance(item, _JsProxyBase) and item._px_is_array():
+            out.extend(_js_helper("_JsPxView")(item, ""))
         else:
             out.append(item)
     return out

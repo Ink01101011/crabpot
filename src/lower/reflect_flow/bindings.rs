@@ -28,39 +28,53 @@ impl<'a> Walk<'a> {
                 to
             }
             BindingPattern::ObjectPattern(o) => {
+                let whole = self.taken_apart(source);
                 let mut flags = 0;
                 for property in &o.properties {
                     flags |= self.pattern_key(&property.key, property.computed);
-                    let other = self.make(Some(Made::Other), Use::SAFE);
-                    self.bind(&property.value, var, Some(other));
+                    self.bind_part(&property.value, var, whole);
                 }
                 if let Some(rest) = &o.rest {
-                    let other = self.make(Some(Made::Other), Use::SAFE);
-                    self.bind(&rest.argument, var, Some(other));
+                    self.bind_part(&rest.argument, var, whole);
                     flags |= READ;
                 }
-                self.taken(flags, source)
+                self.taken(flags, source, whole)
             }
             BindingPattern::ArrayPattern(a) => {
+                let whole = self.taken_apart(source);
                 for element in a.elements.iter().flatten() {
-                    let other = self.make(Some(Made::Other), Use::SAFE);
-                    self.bind(element, var, Some(other));
+                    self.bind_part(element, var, whole);
                 }
                 if let Some(rest) = &a.rest {
-                    let other = self.make(Some(Made::Other), Use::SAFE);
-                    self.bind(&rest.argument, var, Some(other));
+                    self.bind_part(&rest.argument, var, whole);
                 }
-                self.taken(ITER, source)
+                self.taken(ITER, source, whole)
             }
         }
     }
 
+    /// J105-G1K: the node of what a pattern takes apart (`Walk::whole`).
+    fn taken_apart(&mut self, source: Option<usize>) -> Option<usize> {
+        let whole = self.typed.then(|| self.make(None, Use::SAFE))?;
+        if let Some(s) = source {
+            self.edge(s, whole);
+        }
+        Some(whole)
+    }
+
+    /// `p`, in a pattern, binds something unknown out of `whole`.
+    fn bind_part(&mut self, p: &'a BindingPattern<'a>, var: bool, whole: Option<usize>) {
+        let other = self.make(Some(Made::Other), Use::SAFE);
+        self.parts.extend(whole.map(|w| (w, other)));
+        self.bind(p, var, Some(other));
+    }
+
     /// A pattern took its value apart, with these uses.
-    pub(super) fn taken(&mut self, flags: u16, source: Option<usize>) -> Use {
+    fn taken(&mut self, flags: u16, source: Option<usize>, node: Option<usize>) -> Use {
         if let Some(s) = source {
             self.nodes[s].flags |= flags;
         }
-        Use::flag(flags)
+        Use { flags, node }
     }
 
     /// The key of an object pattern: what reading it is to the object.
@@ -252,12 +266,13 @@ impl<'a> Walk<'a> {
             AssignmentTarget::TSNonNullExpression(e) => self.cast_target(&e.expression, hook),
             AssignmentTarget::TSTypeAssertion(e) => self.cast_target(&e.expression, hook),
             AssignmentTarget::ObjectAssignmentTarget(o) => {
+                let node = self.taken_apart(None);
                 let mut flags = 0;
                 for property in &o.properties {
                     match property {
                         AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
                             let to = self.write_name(p.binding.name.as_str());
-                            self.value(Made::Other, to);
+                            self.part(node, to);
                             if let Some(init) = &p.init {
                                 self.expr(init, to);
                             }
@@ -265,26 +280,27 @@ impl<'a> Walk<'a> {
                         }
                         AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
                             flags |= self.pattern_key(&p.name, p.computed);
-                            self.target_default(&p.binding);
+                            self.target_default(&p.binding, node);
                         }
                     }
                 }
                 if let Some(rest) = &o.rest {
                     let to = self.target(&rest.target, true, None);
-                    self.value(Made::Other, to);
+                    self.part(node, to);
                     flags |= READ;
                 }
-                Use::flag(flags)
+                Use { flags, node }
             }
             AssignmentTarget::ArrayAssignmentTarget(a) => {
+                let node = self.taken_apart(None);
                 for element in a.elements.iter().flatten() {
-                    self.target_default(element);
+                    self.target_default(element, node);
                 }
                 if let Some(rest) = &a.rest {
                     let to = self.target(&rest.target, true, None);
-                    self.value(Made::Other, to);
+                    self.part(node, to);
                 }
-                Use::flag(ITER)
+                Use { flags: ITER, node }
             }
             _ => {
                 self.opaque = true;
@@ -309,7 +325,7 @@ impl<'a> Walk<'a> {
         }
     }
 
-    pub(super) fn target_default(&mut self, t: &'a AssignmentTargetMaybeDefault<'a>) {
+    fn target_default(&mut self, t: &'a AssignmentTargetMaybeDefault<'a>, whole: Option<usize>) {
         let (target, init) = match t {
             AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(d) => {
                 (&d.binding, Some(&d.init))
@@ -323,7 +339,7 @@ impl<'a> Walk<'a> {
             },
         };
         let to = self.target(target, true, None);
-        self.value(Made::Other, to);
+        self.part(whole, to);
         if let Some(init) = init {
             self.expr(init, to);
         }

@@ -30,6 +30,7 @@ impl<'a> Walk<'a> {
                     } else if hook && is_hook(key_name(&p.key)) {
                         self.nodes[site].flags |= HOOK;
                     }
+                    let values = self.put(site, values);
                     self.expr(&p.value, values);
                 }
             }
@@ -82,22 +83,30 @@ impl<'a> Walk<'a> {
                 self.value(Made::Other, to);
             }
             Expression::ArrayExpression(a) => {
+                let empty = a.elements.is_empty();
+                let made = if empty {
+                    Made::List(a.span.start)
+                } else {
+                    Made::Array
+                };
+                let site = (empty || to.node.is_some()).then(|| self.make(Some(made), to));
                 for element in &a.elements {
                     match element {
                         ArrayExpressionElement::SpreadElement(s) => {
-                            self.expr(&s.argument, Use::flag(ITER));
+                            let to = Use::flag(ITER);
+                            let to = site.map_or(to, |site| self.put(site, to));
+                            self.expr(&s.argument, to);
                         }
                         ArrayExpressionElement::Elision(_) => {}
                         element => match element.as_expression() {
-                            Some(e) => self.expr(e, Use::flag(ESC | to.flags & UNTYPED)),
+                            Some(e) => {
+                                let to = Use::flag(ESC | to.flags & UNTYPED);
+                                let to = site.map_or(to, |site| self.put(site, to));
+                                self.expr(e, to);
+                            }
                             None => self.opaque = true,
                         },
                     }
-                }
-                if a.elements.is_empty() {
-                    self.make(Some(Made::List(a.span.start)), to);
-                } else {
-                    self.value(Made::Array, to);
                 }
             }
             Expression::ArrowFunctionExpression(f) => self.arrow(f, to),
@@ -174,7 +183,9 @@ impl<'a> Walk<'a> {
                     self.construct(n);
                 }
                 self.args(&n.arguments, Use::flag(ESC));
-                self.value(made, to);
+                // `new Map<string, any>()`: what is read out of it has no type (J105-G1K).
+                let flags = to.flags | self.untyped_args(n.type_arguments.as_deref());
+                self.value(made, Use { flags, ..to });
             }
             Expression::ChainExpression(c) => match &c.expression {
                 ChainElement::CallExpression(call) => {
@@ -324,9 +335,11 @@ impl<'a> Walk<'a> {
                     self.static_read(&c.object, key, c.span, to, flags);
                     return;
                 }
-                self.expr(&c.object, Use::flag(flags | READ | direct(&c.object)));
+                let node = self.whole(to);
+                let flags = flags | READ | direct(&c.object);
+                self.expr(&c.object, Use { flags, node });
                 self.expr(&c.expression, Use::flag(COERCE));
-                self.value(Made::Other, to);
+                self.part(node, to);
             }
             MemberExpression::PrivateFieldExpression(p) => {
                 self.expr(&p.object, Use::flag(flags));
@@ -351,9 +364,12 @@ impl<'a> Walk<'a> {
             }
             None => false,
         };
+        let mut node = None;
         if !host {
             let read = if READING.contains(&name) { 0 } else { READ };
-            self.expr(object, Use::flag(flags | read | direct(object)));
+            node = self.whole(to);
+            let flags = flags | read | direct(object);
+            self.expr(object, Use { flags, node });
         }
         if name == "constructor" {
             let n = self.make(Some(Made::Class), to);
@@ -376,7 +392,7 @@ impl<'a> Walk<'a> {
             }
             None if name == "apply" => self.value(Made::Apply, to),
             None if name == "length" => self.value(Made::Length, to),
-            None => self.value(Made::Other, to),
+            None => self.part(node, to),
         }
     }
 }

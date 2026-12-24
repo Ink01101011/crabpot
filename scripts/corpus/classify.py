@@ -153,7 +153,7 @@ NAMED = [
     ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
      "instanceof, extends)", r"^Array\.prototype\.[A-Za-z]+ read as a value",
      "`Array.prototype.m` (or `arrayProto.m`, a module alias only read through) read as a value where `m` is not "
-     "slice, splice or push (`_JS_OB_ARRAY_METHODS`): the stand-in would answer nothing, so it is refused by name"),
+     "slice, splice or push (`_JS_XP_ARRAY_METHODS`): the stand-in would answer nothing, so it is refused by name"),
     # J105-FM2b: probe p48, named from the start.
     ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
      r"^function declaration used before a binding it reads is initialized",
@@ -202,6 +202,17 @@ NAMED = [
      r"^assignment to a catch binding from a nested function",
      "a function made in a catch block assigns the catch binding: the local that holds what was caught is not the "
      "function's to rebind"),
+    # J105-G1K: five refusals no corpus line has, which read as C14.
+    ("C04 private #fields, TS declare namespace, other class syntax", r"^(enum: |declaration: (namespace|module) )",
+     "an `enum`, or a `namespace` that holds code: TypeScript-only declarations that emit code"),
+    ("C07 operator & expression semantics (==, unary +, void, compound/chained/in-expression assignment, ++ as value)",
+     r"^tagged template: ",
+     "a tagged template (`String.raw`, `tag`): a call with the array of the strings, the same one each time, which is "
+     "not modelled"),
+    ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
+     r"^(yield: |return with a value in a generator function)",
+     "a `yield` read as a value (`next(v)`), or a `return v` in a generator: the generator is a Python iterator, which "
+     "hands neither value over"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

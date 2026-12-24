@@ -349,6 +349,8 @@ struct Walk<'a> {
     keyed: Vec<KeyedWrite>,
     /// J105-G1CXe: the module is TypeScript; the nodes of its names declared `any`.
     anys: HashSet<usize>,
+    /// J105-G1K: a value and what was read out of it or, of a literal, what was put in and it (`untyped.rs`).
+    parts: Vec<(usize, usize)>,
     /// The `Object.create(null)` sites, by span start.
     tables: HashSet<u32>,
     /// The host globals whose meaning the walk used: none may be declared in the module.
@@ -502,11 +504,22 @@ impl<'a> Walk<'a> {
 
     /// J105-G1F: per node, whether it can hold a class of another compile unit: a value the walk does not
     /// know, in TypeScript only one no written type says is a function (`any`, `unknown`, a cast).
+    /// What is read out of such a value is one too (J105-G1K).
     fn foreign(&self) -> Vec<bool> {
         if !self.typed {
             return self.holding(Made::Other);
         }
-        self.reached(self.nodes.iter().map(|n| n.flags & UNTYPED != 0).collect())
+        let mut out = self.reached(self.nodes.iter().map(|n| n.flags & UNTYPED != 0).collect());
+        loop {
+            let mut more = false;
+            for &(whole, part) in &self.parts {
+                more |= out[whole] && !std::mem::replace(&mut out[part], true);
+            }
+            if !more {
+                return out;
+            }
+            out = self.reached(out);
+        }
     }
 
     /// The nodes the values of `out` reach.

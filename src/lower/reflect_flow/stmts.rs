@@ -69,7 +69,8 @@ impl<'a> Walk<'a> {
     }
 
     /// The head of a for-in or for-of: each round binds a value of kind `made`.
-    pub(super) fn head(&mut self, left: &'a ForStatementLeft<'a>, made: Made) {
+    /// Answers its node.
+    pub(super) fn head(&mut self, left: &'a ForStatementLeft<'a>, made: Made) -> usize {
         let source = self.make(Some(made), Use::SAFE);
         match left {
             ForStatementLeft::VariableDeclaration(v) => {
@@ -92,6 +93,7 @@ impl<'a> Walk<'a> {
                 None => self.opaque = true,
             },
         }
+        source
     }
 
     pub(super) fn stmt(&mut self, s: &'a Statement<'a>) {
@@ -120,8 +122,10 @@ impl<'a> Walk<'a> {
             }
             Statement::ForOfStatement(f) => {
                 let before = self.open(false);
-                self.head(&f.left, Made::Other);
-                self.expr(&f.right, Use::flag(ITER));
+                let each = self.head(&f.left, Made::Other);
+                let node = self.whole(Use::node(each));
+                self.parts.extend(node.map(|whole| (whole, each)));
+                self.expr(&f.right, Use { flags: ITER, node });
                 self.block(std::slice::from_ref(&f.body));
                 self.scope = before;
             }

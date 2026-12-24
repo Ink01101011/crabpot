@@ -178,7 +178,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.match.jsonl"
 status  = "verified"
-why     = "String.prototype.match with a regex: a first-match array with groups, null on a miss, every match for a g flag; a string pattern is refused loudly (Node makes a RegExp of it)."
+why     = "String.prototype.match with a regex: a first-match array with groups, null on a miss, every match for a g flag; a string pattern is the source of a RegExp."
 
 [[meaning]]
 id      = "method.charCodeAt"
