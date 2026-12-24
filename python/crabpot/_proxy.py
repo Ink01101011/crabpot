@@ -316,22 +316,18 @@ class _JsPxObject(_JsProxyBase):
                     f"'defineProperty' on proxy: trap returned truish for adding property '{text}' "
                     " to the non-extensible proxy target"
                 )
-            if config_false:
-                raise _JsTypeError(
-                    f"'defineProperty' on proxy: trap returned truish for defining non-configurable property '{text}'"
-                    " which is either non-existent or configurable in the proxy target"
-                )
-            return True
-        if not _js_px_compatible(extensible, desc, current, key):
+        elif not _js_px_compatible(extensible, desc, current, key):
             raise _JsTypeError(
                 f"'defineProperty' on proxy: trap returned truish for adding property '{text}' "
                 " that is incompatible with the existing property in the proxy target"
             )
-        if config_false and current.configurable:
+        if config_false and (current is None or current.configurable):
             raise _JsTypeError(
                 f"'defineProperty' on proxy: trap returned truish for defining non-configurable property '{text}'"
                 " which is either non-existent or configurable in the proxy target"
             )
+        if current is None:
+            return True
         if not current.accessor and not current.configurable and current.writable and desc.writable is False:
             raise _JsTypeError(
                 f"'defineProperty' on proxy: trap returned truish for defining non-configurable property '{text}'"
