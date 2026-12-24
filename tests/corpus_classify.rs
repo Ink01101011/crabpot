@@ -284,6 +284,15 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
             "global module (an import of b from the CommonJS module ./m.cjs: TypeScript's __exportStar(require(...), exports) is a re-export form the subset does not port, and the name may come from it): b",
             "C01",
         ),
+        // J105-G1K: five refusals without a corpus line.
+        ("enum: enum A { X }", "C04"),
+        ("declaration: namespace N { export const a = 1; }", "C04"),
+        ("tagged template: String.raw`a`", "C07"),
+        ("yield: yield 1", "C10"),
+        (
+            "return with a value in a generator function: return 2;",
+            "C10",
+        ),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -307,6 +316,7 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     // research rules.
     assert_eq!(research[23..40], ["C14"; 17]);
     assert_eq!(research[40], "C01");
+    assert_eq!(research[41..], ["C14"; 5]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its

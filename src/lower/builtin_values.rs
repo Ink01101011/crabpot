@@ -10,7 +10,7 @@
 //!   each `X.name` is read as `Array.prototype.name` is;
 //! - `Array.prototype.name`, `X.name` and `[].name` read as a value is `_js_ob_array_method(name)` (`_object.py`):
 //!   one object per method, `typeof` "function", Node's `name` and `length`, and called with `this` an array
-//!   (`.call` / `.apply`) that array's method (the dictionary row's helper). A method `_JS_OB_ARRAY_METHODS`
+//!   (`.call` / `.apply`) that array's method (the dictionary row's helper). A method `_JS_XP_ARRAY_METHODS`
 //!   does not list is refused by name (through `[]`, the ordinary read); any other `this` stops loudly at run time;
 //! - `[].slice.call(arguments)` / `Array.prototype.slice.call(arguments)` in a function that owns its
 //!   `arguments` is a new list of them, as `Array.from(arguments)` is.
@@ -21,7 +21,7 @@ use oxc_span::GetSpan;
 use super::{Lowerer, Py, ident_refs, strip};
 use crate::pyfmt::py_str;
 
-/// The methods `_js_ob_array_method` answers (`_JS_OB_ARRAY_METHODS` in `_object.py`).
+/// The methods `_js_ob_array_method` answers (`_JS_XP_ARRAY_METHODS` in `_rare.py`).
 const METHODS: &[&str] = &["slice", "splice", "push"];
 
 /// The methods of `Array.prototype` (Node v26.13.0's own keys that are functions, but `constructor`): a

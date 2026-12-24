@@ -124,3 +124,32 @@ export function h(x: any): boolean { return x.delete("k") === false; }
         body("h")
     );
 }
+
+/// J105-SZ2: `_JS_URL_IDNA` names only the code points Node does not map to their NFKC case folding, which the running
+/// Python computes. Every code point's kind, as a digest: the one the whole table (52 KB, every mapping written out)
+/// gave on Python 3.11 and 3.12, whatever Unicode version `CRABPOT_PYTHON` has.
+#[test]
+fn every_host_code_point_is_mapped_as_node_does() {
+    let check = r#"
+import hashlib, sys
+sys.path.insert(0, sys.argv[1])
+from crabpot import _url
+tables, digest = _url._js_url_host_tables(), hashlib.md5()
+for cp in range(0x80, 0x110000):
+    if not 0xD800 <= cp < 0xE000:
+        digest.update(f"{cp}:{_url._js_url_kind(cp, tables)!a}\n".encode())
+print(digest.hexdigest())
+"#;
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("python");
+    let out = Command::new(python())
+        .args(["-I", "-B", "-c", check])
+        .arg(source)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "6f6f2045bb7626f62e96c5aca80ca6d5\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
