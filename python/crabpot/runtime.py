@@ -952,7 +952,9 @@ def _js_get(obj, key):
         # J105-RF2 (7.1): a proxy's [[Get]], its receiver the proxy.
         return obj._px_get(key, obj)
     if obj is None or obj is _JS_UNDEFINED:
-        raise _js_helper("_js_member_null")(obj, key)
+        if type(key) is not str and not _js_is_primitive(key):
+            raise _js_helper("_js_member_null")(obj, key)
+        raise _JsTypeError(f"Cannot read properties of {_js_str(obj)} (reading '{_js_str(key)}')")
     if isinstance(obj, _JsRegExp):
         return _js_regexp_get(obj, key)
     if isinstance(obj, _JsLiveIter):
@@ -2014,6 +2016,8 @@ def _js_m_split(receiver, separator):
     if isinstance(receiver, str):
         # J105-TF1: any other separator (null, a boolean, a number, a BigInt, an object) is its
         # ToString (an object's through ToPrimitive with the string hint; a Symbol throws).
+        if type(separator) is int or _js_is_primitive(separator):
+            return _js_m_split(receiver, _js_to_string(separator))
         return _js_helper("_js_member_by")("split", receiver, separator, _JS_UNDEFINED)
     return _js_other_receiver(receiver, "split", (separator,))
 
@@ -2037,11 +2041,14 @@ def _js_split_limit(receiver, separator, limit):
     regex, counts as one), which is where the spec's loop stops."""
     if not isinstance(receiver, str):
         return _js_other_receiver(receiver, "split", (separator, limit))
-    if not isinstance(separator, (str, _JsRegExp)) and separator is not _JS_UNDEFINED:
+    kind = type(separator)
+    if kind is not str and kind is not int and kind is not _JsRegExp and not _js_is_primitive(separator):
         return _js_helper("_js_member_by")("split", receiver, separator, limit)
     lim = 4294967295 if limit is _JS_UNDEFINED else _js_to_uint32(limit)
     if isinstance(separator, _JsRegExp):
         return [] if lim == 0 else _js_regexp_split(receiver, separator)[:lim]
+    if separator is not _JS_UNDEFINED and not isinstance(separator, str):
+        separator = _js_to_string(separator)
     if lim == 0:
         return []
     if (
@@ -3022,9 +3029,9 @@ def _js_m_replace(receiver, pattern, replacement):
     text = _js_string_receiver("replace", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_replace(pattern, text, replacement)
-    if not isinstance(pattern, str):
+    if type(pattern) is not str and type(pattern) is not int and not _js_is_primitive(pattern):
         return _js_helper("_js_member_by")("replace", text, pattern, replacement)
-    needle = _js_code_units(pattern)
+    needle = _js_code_units(_js_str(pattern))
     plan = _js_replacement_plan(replacement, 0, False)
     units = _js_code_units(text)
     at = units.find(needle)
@@ -4824,7 +4831,7 @@ def _js_call_member(receiver, key, text, count=-1, read=_js_get):
     declaring another number gets `undefined` padding and extras dropped, as in JS; `read` is
     `getattr` for `this.f` of a bag or shadowing member (its attribute: the method until shadowed)."""
     if receiver is None or receiver is _JS_UNDEFINED:
-        raise _js_helper("_js_member_null")(receiver, key)
+        return _js_get(receiver, key)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a DataView's `getInt8` and the like, called where they are read (`_binary`).
         return receiver._js_method(key)
@@ -8283,9 +8290,9 @@ def _js_m_replaceAll(receiver, pattern, replacement):
         raise _JsTypeError("String.prototype.replaceAll called with a non-global RegExp argument")
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_replace(pattern, text, replacement)
-    if not isinstance(pattern, str):
+    if type(pattern) is not str and type(pattern) is not int and not _js_is_primitive(pattern):
         return _js_helper("_js_member_by")("replaceAll", text, pattern, replacement)
-    needle = _js_code_units(pattern)
+    needle = _js_code_units(_js_str(pattern))
     plan = _js_replacement_plan(replacement, 0, False)
     units = _js_code_units(text)
     if plan[0] == "lit":
