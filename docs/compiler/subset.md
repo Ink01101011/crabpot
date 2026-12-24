@@ -2486,9 +2486,8 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | reading `message` of a RegExp `SyntaxError` whose reason is not in table M | `crabpot: the message of this RegExp SyntaxError is outside the subset` |
 | a regex literal that oxc accepted and the runtime parser rejects (a disagreement the agreement tests keep empty) | `crabpot: regex literal /<source>/<flags> rejected at load` |
 | a class as a replacement function | `crabpot: a class as a replacement function is outside the subset` |
-| `s.search(x)` with an `x` that is neither a regex nor a primitive | `crabpot: .search() of anything but a regex or a primitive is outside the subset` |
-| `s.match(x)` with an `x` that is not a regex | `crabpot: .match() of anything but a regex is outside the subset` |
-| `s.matchAll(x)` with an unsupported `x` | `crabpot: .matchAll() of this kind of argument is outside the subset` |
+| `s.split(x)`, `match`, `matchAll`, `replace`, `replaceAll`, `search` with an `x` whose symbol method (`Symbol.split`, ...) is no function | `crabpot: a Symbol.<name> that is no function is outside the subset` |
+| `s.matchAll(x)`, `s.replaceAll(x, y)` with an object `x` whose `Symbol.match` is truthy | `crabpot: an object with Symbol.match as a pattern is outside the subset` |
 | a J86 template substitution that is not an integer in 0..65535 | `crabpot: a RegExp repeat count that is not an integer in 0..65535 is outside the subset` |
 | `String(f)` and the other conversions of *Function to string* when the sidecar does not identify the function | `crabpot: String() of a function whose source text is not known is outside the subset` |
 

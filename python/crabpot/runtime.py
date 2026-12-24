@@ -1958,11 +1958,10 @@ def _js_m_search(receiver, pattern):
     text = _js_string_receiver("search", receiver)
     if isinstance(pattern, _JsRegExp):
         r = pattern
-    elif pattern is None or pattern is _JS_UNDEFINED or isinstance(pattern, (str, bool, int, float)):
-        _js_submodule("_regex")
-        r = _js_regexp_new(pattern)
+    elif isinstance(pattern, str) or pattern is _JS_UNDEFINED:
+        r = _js_helper("_js_regexp_new")(pattern)
     else:
-        raise TypeError("crabpot: .search() of anything but a regex or a primitive is outside the subset")
+        return _js_helper("_js_member_by")("search", text, pattern)
     previous = r.last_index
     r.last_index = 0
     try:
@@ -2014,7 +2013,7 @@ def _js_m_split(receiver, separator):
     if isinstance(receiver, str):
         # J105-TF1: any other separator (null, a boolean, a number, a BigInt, an object) is its
         # ToString (an object's through ToPrimitive with the string hint; a Symbol throws).
-        return _js_m_split(receiver, _js_to_string(separator))
+        return _js_helper("_js_member_by")("split", receiver, separator, _JS_UNDEFINED)
     return _js_other_receiver(receiver, "split", (separator,))
 
 
@@ -2037,11 +2036,11 @@ def _js_split_limit(receiver, separator, limit):
     regex, counts as one), which is where the spec's loop stops."""
     if not isinstance(receiver, str):
         return _js_other_receiver(receiver, "split", (separator, limit))
+    if not isinstance(separator, (str, _JsRegExp)) and separator is not _JS_UNDEFINED:
+        return _js_helper("_js_member_by")("split", receiver, separator, limit)
     lim = 4294967295 if limit is _JS_UNDEFINED else _js_to_uint32(limit)
     if isinstance(separator, _JsRegExp):
         return [] if lim == 0 else _js_regexp_split(receiver, separator)[:lim]
-    if separator is not _JS_UNDEFINED and not isinstance(separator, str):
-        separator = _js_to_string(separator)
     if lim == 0:
         return []
     if (
@@ -3022,7 +3021,9 @@ def _js_m_replace(receiver, pattern, replacement):
     text = _js_string_receiver("replace", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_replace(pattern, text, replacement)
-    needle = _js_code_units(_js_str(pattern))
+    if not isinstance(pattern, str):
+        return _js_helper("_js_member_by")("replace", text, pattern, replacement)
+    needle = _js_code_units(pattern)
     plan = _js_replacement_plan(replacement, 0, False)
     units = _js_code_units(text)
     at = units.find(needle)
@@ -8261,11 +8262,10 @@ def _js_m_matchAll(receiver, pattern):
     text = _js_string_receiver("matchAll", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_each(pattern, text)
-    if pattern is None or _js_is_primitive(pattern):
+    if isinstance(pattern, str) or pattern is _JS_UNDEFINED:
         # DR-TX1F1: a string (or any primitive) is made a `g` RegExp, `new RegExp(x, "g")`.
-        _js_submodule("_regex")
-        return _js_regexp_each(_js_regexp_new(pattern, "g"), text)
-    raise TypeError("crabpot: .matchAll() of this kind of argument is outside the subset")
+        return _js_helper("_js_regexp_each")(_js_regexp_new(pattern, "g"), text)
+    return _js_helper("_js_member_by")("matchAll", text, pattern)
 
 
 def _js_m_replaceAll(receiver, pattern, replacement):
@@ -8278,7 +8278,9 @@ def _js_m_replaceAll(receiver, pattern, replacement):
         raise _JsTypeError("String.prototype.replaceAll called with a non-global RegExp argument")
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_replace(pattern, text, replacement)
-    needle = _js_code_units(_js_str(pattern))
+    if not isinstance(pattern, str):
+        return _js_helper("_js_member_by")("replaceAll", text, pattern, replacement)
+    needle = _js_code_units(pattern)
     plan = _js_replacement_plan(replacement, 0, False)
     units = _js_code_units(text)
     if plan[0] == "lit":
@@ -9035,7 +9037,9 @@ def _js_m_match(receiver, pattern):
     text = _js_string_receiver("match", receiver)
     if isinstance(pattern, _JsRegExp):
         return _js_regexp_matches(pattern, text)
-    raise TypeError("crabpot: .match() of anything but a regex is outside the subset")
+    if isinstance(pattern, str) or pattern is _JS_UNDEFINED:
+        return _js_helper("_js_regexp_matches")(_js_regexp_new(pattern), text)
+    return _js_helper("_js_member_by")("match", text, pattern)
 
 
 # Wide enough for every double times 10**100 exactly (a double's decimal expansion has at most 767

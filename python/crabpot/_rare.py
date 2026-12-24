@@ -24,6 +24,7 @@ from .runtime import (  # noqa: F401
     _JS_SET_METHODS,
     _JS_STRING_METHODS,
     _JS_SYM_ITERATOR,
+    _JS_SYM_MATCH,
     _JS_SYM_TO_STRING_TAG,
     _JS_UNDEFINED,
     _JS_PROXY_KINDS,
@@ -144,6 +145,7 @@ __all__ = [
     "_js_member_object_tag",
     "_js_member_stand_in",
     "_js_member_extra",
+    "_js_member_by",
     "_js_member_arity",
     "_js_member_missing",
     "_js_member_user",
@@ -677,6 +679,23 @@ def _js_member_extra(receiver, key, text, count, most):
         method = _js_helper("_js_m_" + key)
         return lambda *args: method(receiver, *args[:most])
     return _js_call_member(receiver, key, text, count)
+
+
+def _js_member_by(name, text, pattern, *more):
+    """J105-G1RT4: `text.<name>(pattern, ...)` (`split`, `match`, `matchAll`, `replace`, `replaceAll`, `search`) for a
+    `pattern` that is no string, RegExp or `undefined`: an object's own or inherited symbol method (`Symbol.split`, ...)
+    called with `this` = `pattern` and the string, else the method with ToString(pattern). `matchAll` and `replaceAll`
+    read IsRegExp first."""
+    if not _js_is_primitive(pattern) and type(pattern) is not _JsSymbol:
+        if name[-3:] == "All" and _js_truthy(_js_get(pattern, _JS_SYM_MATCH)):
+            raise TypeError("crabpot: an object with Symbol.match as a pattern is outside the subset")
+        symbol = "replace" if name == "replaceAll" else name
+        fn = _js_get(pattern, _js_helper("_JS_OB_WELL_KNOWN")[symbol])
+        if fn is not None and fn is not _JS_UNDEFINED:
+            if not callable(fn) or isinstance(fn, type):
+                raise TypeError(f"crabpot: a Symbol.{symbol} that is no function is outside the subset")
+            return _js_call_this(fn, pattern, (text, *more))
+    return _js_helper("_js_split_limit" if name == "split" else "_js_m_" + name)(text, _js_to_string(pattern), *more)
 
 
 def _js_member_arity(builtin):
