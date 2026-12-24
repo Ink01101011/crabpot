@@ -2050,6 +2050,8 @@ impl<'s> Lowerer<'s> {
         }
         // J105-GF4: the loops around the function, for a write a callback makes (`callback_writes`).
         let around: Vec<(u32, u32)> = self.loops.iter().map(|l| l.span).collect();
+        // J105-GF5: a write in an earlier part of the statement runs after the `def` has bound its copy.
+        let before = (self.pre_from.min(span.start), span.start);
         // ADLC B3 (#27) X6: a binding the function only writes is as shared as one it reads.
         for name in frame.reads.union(&frame.assigns) {
             // J105-MA2 (CPR F1): the declaration the function's reads reach (they all reach the
@@ -2106,8 +2108,9 @@ impl<'s> Lowerer<'s> {
                 });
                 match in_body {
                     Some(at) => {
-                        let inner: Vec<(u32, u32)> =
+                        let mut inner: Vec<(u32, u32)> =
                             self.loops[at + 1..].iter().map(|l| l.span).collect();
+                        inner.push(before);
                         self.loops[at]
                             .head_captures
                             .push((name.clone(), decl.end, span, inner));
@@ -2129,9 +2132,10 @@ impl<'s> Lowerer<'s> {
                     .get(name.as_str())
                     .is_some_and(|d| d.iter().any(|d| d.end == decl.end))
                 {
-                    let inner = around.iter().filter(|(s, _)| decl.end <= *s).copied();
-                    l.captures
-                        .push((name.clone(), decl.end, span, inner.collect()));
+                    let mut inner = around.clone();
+                    inner.retain(|(s, _)| decl.end <= *s);
+                    inner.push(before);
+                    l.captures.push((name.clone(), decl.end, span, inner));
                 }
             }
             let py = self.local_py(name);

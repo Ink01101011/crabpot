@@ -247,6 +247,26 @@ impl<'s> Lowerer<'s> {
                         }
                         out.push(Py::atom(format!("_js_callback({})", value.code)));
                     }
+                    // J105-GF6: any other builtin static whose function has a value row (`xs.map(Math.max)`,
+                    // `xs.reduce(Math.hypot)`, `xs.map(Number.parseFloat)`): the same value object.
+                    Expression::StaticMemberExpression(m)
+                        if !m.optional
+                            && matches!(strip(&m.object), Expression::Identifier(o)
+                            if self.names_global(o.name.as_str())
+                                && dictionary::active()
+                                    .rows_of(&format!("{}.{}", o.name, m.property.name))
+                                    .any(|row| {
+                                        row.returns == Some(dictionary::Returns::Function)
+                                            && row.guard.position()
+                                                == Some(dictionary::Position::Value)
+                                    })) =>
+                    {
+                        let value = self.expr(e);
+                        if value.code == "None" {
+                            return None;
+                        }
+                        out.push(Py::atom(format!("_js_callback({})", value.code)));
+                    }
                     // J105-FM3: a call's answer (`xs.map(f.bind(t))`), checked as a function value.
                     Expression::CallExpression(_) => {
                         let value = self.expr(e);

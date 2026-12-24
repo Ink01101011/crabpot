@@ -16,6 +16,7 @@
   "p05_cli",
   "p07_pipeline",
   "p08_bank",
+  "p13_state",
   "p17_scheduler",
   "p19_tmpl",
   "p20_store"

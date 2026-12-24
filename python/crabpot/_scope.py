@@ -13,17 +13,12 @@ from .runtime import (  # noqa: F401
     _JS_SYM_TO_STRING_TAG,
     _JS_UNDEFINED,
     _JsBigInt,
-    _JsError,
-    _JsEvalError,
     _JsMap,
     _JsModuleNs,
     _JsObj,
-    _JsRangeError,
     _JsSet,
     _JsSymbol,
-    _JsSyntaxError,
     _JsTypeError,
-    _JsUriError,
     _js_b_next,
     _js_b_property,
     _js_dec,
@@ -62,11 +57,6 @@ __all__ = [
     "_js_private_static_method",
     "_js_private_accessor",
     "_js_function_return_this",
-    "_js_make_error",
-    "_js_make_type_error",
-    "_js_make_range_error",
-    "_js_make_syntax_error",
-    "_js_make_eval_error",
     "_JsTdzMark",
     "_JS_TDZ_MARK",
     "_js_tdz_read",
@@ -76,7 +66,6 @@ __all__ = [
     "_JS_TDZ",
     "_JS_CJS_GLOBAL_LIKE",
     "_js_esm_scope",
-    "_js_make_uri_error",
 ]
 
 
@@ -299,32 +288,6 @@ def _js_function_return_this(_source):
     return anonymous
 
 
-def _js_make_error(message=_JS_UNDEFINED):
-    """`Error(message)` and `new Error(message)`: the message is ToString of the argument, none
-    when it is `undefined`."""
-    return _JsError(message)
-
-
-def _js_make_type_error(message=_JS_UNDEFINED):
-    """`TypeError(message)` and `new TypeError(message)`, as `_js_make_error`."""
-    return _JsTypeError(message)
-
-
-def _js_make_range_error(message=_JS_UNDEFINED):
-    """`RangeError(message)` and `new RangeError(message)`, as `_js_make_error`."""
-    return _JsRangeError(message)
-
-
-def _js_make_syntax_error(message=_JS_UNDEFINED):
-    """`SyntaxError(message)` and `new SyntaxError(message)`, as `_js_make_error`."""
-    return _JsSyntaxError(message)
-
-
-def _js_make_eval_error(message=_JS_UNDEFINED):
-    """`EvalError(message)` and `new EvalError(message)`, as `_js_make_error`."""
-    return _JsEvalError(message)
-
-
 class _JsTdzMark:
     """J105-SCX: what a shadowing local holds before its declaration has run, when a function
     made before it may read it (`_js_tdz_read`)."""
@@ -392,8 +355,3 @@ def _js_esm_scope(error):
         message += ", you can use import instead"
     _js_put(error, "message", message)
     error.args = (message,)
-
-
-def _js_make_uri_error(message=_JS_UNDEFINED):
-    """`URIError(message)` and `new URIError(message)`, as `_js_make_error`."""
-    return _JsUriError(message)
