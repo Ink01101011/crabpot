@@ -1094,7 +1094,7 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
   one opaque value (`_JS_GLOBAL_THIS`); the harness canonicalisers (`scripts/corpus/node_driver.mjs` and `py_driver.py`) both print it `<globalThis>`. A call of the phrase in one expression
   (`Function('return this')()`) is a call of its value (`_js_call_value`, J105-FM3; it was refused as a call of a computed callee), not a row of its own.
 - **Error constructors.** `global.<Name>.call` for the seven, `global.<Name>.new` for `SyntaxError`, `EvalError`, `ReferenceError`, `URIError` (`new Error`, `new TypeError`, `new RangeError` are the
-  lowering's own, so no row of the `new` position would ever be selected; their `new` form is proven inside the call rows' programs). Helpers `_js_make_*`.
+  lowering's own, so no row of the `new` position would ever be selected; their `new` form is proven inside the call rows' programs). J105-OC5: the rows name the classes (`_JsError`, ...).
 - **console.** `console.log`, `.info`, `.error`, `.warn`. The proof harness compares answers, and these answer `undefined`; what they print is pinned by `tests/vr2_console.rs` against Node's
   recorded stdout and stderr (`tests/fixtures/vr2/`).
 - **atob / btoa.** `global.atob`, `global.btoa`; the error is `_JsInvalidCharacterError` (`constructor.name` `DOMException`, `name` `InvalidCharacterError`, `code` 5).

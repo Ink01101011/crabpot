@@ -283,10 +283,10 @@ fn p17_shadow_external_call() {
     );
 }
 
-/// Row 3: a method read as a value stays refused at run time.
+/// Row 3: a method read as a value (refused at run time until J105-OC5).
 #[test]
 fn p22_string_mention() {
-    loud("p22_string_mention", "reading the method");
+    answers_as_node("p22_string_mention");
 }
 
 /// Row 3: hasOwnProperty of a shadowing member (J105-RF2: row method.hasOwnProperty; it was

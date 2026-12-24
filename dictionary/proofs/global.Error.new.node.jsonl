@@ -19,7 +19,11 @@
 {"id": "caught-twice-same-object", "canon": "true"}
 {"id": "error-is-not-a-string", "canon": "[\"object\",true,false]"}
 {"id": "stack-read", "canon": "\"string\""}
-{"id": "cause-argument", "canon": "\"s\""}
+{"id": "cause-argument", "canon": "[\"s\",true,true,true,[],\"{}\"]"}
+{"id": "cause-undefined", "canon": "[true,true,true]"}
+{"id": "options-without-cause", "canon": "[[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"]]"}
+{"id": "cause-order", "canon": "[[\"message\",\"cause\"],\"m\",1]"}
+{"id": "cause-write", "canon": "[2,[],3,[\"cause\"]]"}
 {"id": "message-write", "canon": "\"Error: t\""}
 {"id": "instanceof-itself-and-siblings", "canon": "[true,true,false,false,true]"}
 {"id": "off-other-form", "canon": "[\"Error\",\"m\",\"Error: m\",true]"}
@@ -43,4 +47,20 @@
 {"id": "gen.arg0.13", "canon": "Error(\"Error\",\"[object Map]\")"}
 {"id": "gen.arg0.14", "canon": "Error(\"Error\",\"\")"}
 {"id": "gen.arg0.15", "canon": "Error(\"Error\",\"null\")"}
+{"id": "gen.arg1.0", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.1", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.2", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.3", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.4", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.5", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.6", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.7", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.8", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.9", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.10", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.11", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.12", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.13", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.14", "canon": "Error(\"Error\",\"1\")"}
+{"id": "gen.arg1.15", "canon": "Error(\"Error\",\"1\")"}
 {"id": "gen.min-arity", "canon": "Error(\"Error\",\"\")"}

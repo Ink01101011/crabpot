@@ -61,8 +61,7 @@ the core (`_js_then_of`, `_JsBigIntPrototype`, `_JsBigIntFunction`, `_js_bigint_
 `_object` or `_proxy` loads nothing new; only `_node` imports `_console` (its `console` object), which is why `_console`
 comes before `_node` in the index (inlined, the bodies run in index order). Each index entry's prefixes name only names
 of its own file (exact names where a shorter prefix would also match a core name). What raises `_JsReferenceError` stays in the core
-(`_js_tdz`, `_js_tdz_put`, `_js_cycle_get`, `_js_cycle_getattr`, `_JsPendingModule`, `_js_not_defined`,
-`_js_make_reference_error`): it is a `NameError` whose `name` is `"ReferenceError"`, and from 3.14 an uncaught one's
+(`_js_tdz`, `_js_tdz_put`, `_js_cycle_get`, `_js_cycle_getattr`, `_JsPendingModule`, `_js_not_defined`): it is a `NameError` whose `name` is `"ReferenceError"`, and from 3.14 an uncaught one's
 last line gains "Did you mean: '_JsReferenceError'?" when the raising frame's module has fewer than 750 names (the
 core has more; `names.txt` pins each raise site in a submodule as a `nameerror` line: only `_node`'s, which predates
 the split).
