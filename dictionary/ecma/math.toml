@@ -244,3 +244,108 @@ node    = "26.13.0"
 proof   = "proofs/math.pow.value.jsonl"
 status  = "verified"
 why     = "the Math.pow row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+# J105-OC2: the Math constants, each the shortest text of its double (the same in both languages).
+[[meaning]]
+id      = "math.E.value"
+js      = "Math.E"
+when    = { position = "value" }
+emit    = "value"
+py      = "2.718281828459045"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.E.value.jsonl"
+status  = "verified"
+why     = "Euler's number, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "math.LN2.value"
+js      = "Math.LN2"
+when    = { position = "value" }
+emit    = "value"
+py      = "0.6931471805599453"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.LN2.value.jsonl"
+status  = "verified"
+why     = "the natural logarithm of 2, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "math.LN10.value"
+js      = "Math.LN10"
+when    = { position = "value" }
+emit    = "value"
+py      = "2.302585092994046"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.LN10.value.jsonl"
+status  = "verified"
+why     = "the natural logarithm of 10, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "math.LOG2E.value"
+js      = "Math.LOG2E"
+when    = { position = "value" }
+emit    = "value"
+py      = "1.4426950408889634"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.LOG2E.value.jsonl"
+status  = "verified"
+why     = "the base-2 logarithm of e, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "math.LOG10E.value"
+js      = "Math.LOG10E"
+when    = { position = "value" }
+emit    = "value"
+py      = "0.4342944819032518"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.LOG10E.value.jsonl"
+status  = "verified"
+why     = "the base-10 logarithm of e, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "math.PI.value"
+js      = "Math.PI"
+when    = { position = "value" }
+emit    = "value"
+py      = "3.141592653589793"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.PI.value.jsonl"
+status  = "verified"
+why     = "the ratio of a circle to its diameter, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "math.SQRT1_2.value"
+js      = "Math.SQRT1_2"
+when    = { position = "value" }
+emit    = "value"
+py      = "0.7071067811865476"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.SQRT1_2.value.jsonl"
+status  = "verified"
+why     = "the square root of 1/2, the shortest text of the double in both languages"
+
+[[meaning]]
+id      = "math.SQRT2.value"
+js      = "Math.SQRT2"
+when    = { position = "value" }
+emit    = "value"
+py      = "1.4142135623730951"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/math.SQRT2.value.jsonl"
+status  = "verified"
+why     = "the square root of 2, the shortest text of the double in both languages"

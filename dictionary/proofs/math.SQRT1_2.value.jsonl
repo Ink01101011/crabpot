@@ -1,0 +1,10 @@
+{"id": "typeof", "program": "result = typeof Math.SQRT1_2;"}
+{"id": "text", "program": "result = [String(Math.SQRT1_2), `${Math.SQRT1_2}`, (Math.SQRT1_2).toString()];"}
+{"id": "arithmetic", "program": "result = [Math.SQRT1_2 + 1, Math.SQRT1_2 - 1, Math.SQRT1_2 * 2, Math.SQRT1_2 / 2, -Math.SQRT1_2];"}
+{"id": "square", "program": "result = Math.SQRT1_2 ** 2;"}
+{"id": "compare", "program": "const x: any = Math.SQRT1_2; result = [x === Math.SQRT1_2, x > 0, x < 0, Number.isInteger(x), Number.isSafeInteger(x), Number.isFinite(x), Object.is(x, Math.SQRT1_2)];"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (let i = 0; i < 3; i++) out.push(Math.SQRT1_2 - i); result = out;"}
+{"id": "json", "program": "result = JSON.stringify({ v: Math.SQRT1_2 });"}
+{"id": "off-shadowed-name", "program": "const Math: any = { SQRT1_2: 'mine' }; result = Math.SQRT1_2;", "guard": false}
+{"id": "use", "program": "const f = (r: number) => Math.SQRT1_2 * r ** 2; result = [f(2), f(0.5), Math.floor(Math.SQRT1_2 * 100) / 100, (Math.SQRT1_2).toFixed(4), Math.SQRT1_2 > 1 ? 'big' : 'small'];"}
+{"id": "off-shadowed-parameter", "program": "const g = (Math: any) => Math.SQRT1_2; result = g({ SQRT1_2: 'mine' });", "guard": false}
