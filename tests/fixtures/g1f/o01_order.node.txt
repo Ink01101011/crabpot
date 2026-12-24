@@ -1,0 +1,13 @@
+argset=!TypeError: Class constructor C cannot be invoked without 'new'
+swap=!TypeError: Class constructor C cannot be invoked without 'new'
+two=!TypeError: Class constructor C cannot be invoked without 'new'
+undef=!TypeError: Class constructor C cannot be invoked without 'new'
+good=1
+param=!TypeError: Class constructor C cannot be invoked without 'new'
+loop=["Class constructor C cannot be invoked without 'new'","7","Class constructor C cannot be invoked without 'new'"]
+rec=!TypeError: Class constructor C cannot be invoked without 'new'
+nested=!TypeError: Class constructor C cannot be invoked without 'new'
+argthrow=!RangeError: arg
+spread=!TypeError: Class constructor C cannot be invoked without 'new'
+caught=[1,true,null]
+alias=["Class constructor C cannot be invoked without 'new'",true,1]

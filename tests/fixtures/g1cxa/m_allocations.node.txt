@@ -1,0 +1,1 @@
+[[["x"],1],[["1","2","x"],2],2,[["m"],1],[[],1],["__proto__","k"],true,[],1,"TypeError: Iterator value 1 is not an entry object","TypeError: undefined is not iterable",true,"TypeError: Cannot add property z, object is not extensible"]

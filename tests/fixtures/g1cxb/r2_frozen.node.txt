@@ -1,0 +1,1 @@
+["TypeError: Cannot assign to read only property 'tag' of object '[object Array]'","TypeError: Cannot add property zz, object is not extensible","TypeError: Cannot add property tag, object is not extensible",1,true,{"value":1,"writable":false,"enumerable":true,"configurable":false},["0","tag"],false,1]

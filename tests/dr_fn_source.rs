@@ -244,6 +244,10 @@ fn strip_as_node() {
 /// `generate_code_hashes` (both sides' lines together).
 /// Merge of main 81d873d (AS #93) into feat/type-facts-2 (J105-TF2, driver): regenerated with
 /// `generate_code_hashes` (both sides' lines together).
+/// J105-G1CXd row 2 moved `s01_strip` (`C28`, `C37`) and `t14e_rest_params_edges` (`Box`, `Plain`):
+/// each class is read as a value or constructed with a spread, so a missing constructor argument
+/// reads `undefined`: its `__init__` parameters are `=_JS_UNDEFINED`, and its `_js_length` is
+/// written beside them. Regenerated with `generate_code_hashes`.
 /// J105-LM8 (`own_method`) moved 3: `dr/tt1_template.ts` (a condition reads the answer of `includes` on an unproven
 /// receiver through `_js_truthy(...)`), `b3/t22_structured_clone_dag.ts` and `b3/x6_live_for_of.ts` (`keys()` and
 /// `values()` of one are walked through `_js_spread_list` / `_js_for_of`); regenerated with `generate_code_hashes`.
@@ -254,6 +258,7 @@ fn strip_as_node() {
 /// J105-LMF5 moved 4 (`x01_real`, `t14e_rest_params_edges`, `t14f_rest_params_closures`, `t26_inline_bounded`): a
 /// receiver nothing proves defined is tested before an argument that acts; regenerated with `generate_code_hashes`.
 /// Merge of J105-LM8b and J105-LMF5b (driver): regenerated with `generate_code_hashes`.
+/// Merge of feat/g1 `6637879d` into feat/lm-owner (J105-P1M): regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

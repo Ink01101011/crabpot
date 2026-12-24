@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_regex` (J105-HP3): the JavaScript RegExp engine. The core (`runtime.py`)
+
 # imports it on first use, so a program without a regex never loads it; docs/compiler/architecture.md,
 # "The runtime's submodules". Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
@@ -846,10 +847,12 @@ _JS_RE_FLAG_ORDER: _Final = "dgimsuvy"
 _JS_RE_MAX_DEPTH: _Final = 256
 
 
-_JS_RE_MAX_CAPTURES: _Final = 32767  # V8 refuses the 32768th capture group
+# V8 refuses the 32768th capture group
+_JS_RE_MAX_CAPTURES: _Final = 32767
 
 
-_JS_RE_INFINITY: _Final = 2147483647  # V8's `RegExpTree::kInfinity`: a quantifier bound saturates
+# V8's `RegExpTree::kInfinity`: a quantifier bound saturates
+_JS_RE_INFINITY: _Final = 2147483647
 
 
 _JS_RE_OTHER_ID_START: _Final = frozenset({0x1885, 0x1886, 0x2118, 0x212E, 0x309B, 0x309C})
@@ -1084,7 +1087,8 @@ class _JsReFrame:
     )
 
     def __init__(self, kind, disj, caps_before):
-        self.kind = kind  # "root" "cap" "nc" "look" "mods"
+        # "root" "cap" "nc" "look" "mods"
+        self.kind = kind
         self.alts = []
         self.terms = []
         self.disj = disj
@@ -1096,7 +1100,8 @@ class _JsReFrame:
         self.add = ""
         self.remove = ""
         self.caps_before = caps_before
-        self.dup = False  # a named capture whose name a group that can match with it already has
+        # a named capture whose name a group that can match with it already has
+        self.dup = False
 
 
 def _js_re_id_start(cp):
@@ -2383,8 +2388,10 @@ class _JsReSet:
         self.ranges = ranges
         self.escapes = escapes
         self.memo = {}
-        self.fold = fold  # 0: exact, 1: `i` (Canonicalize by upper case), 2: `iu` (simple case folding)
-        self.wordx = wordx  # `\w` also holds U+017F and U+212A (`iu`)
+        # 0: exact, 1: `i` (Canonicalize by upper case), 2: `iu` (simple case folding)
+        self.fold = fold
+        # `\w` also holds U+017F and U+212A (`iu`)
+        self.wordx = wordx
 
 
 def _js_re_is_word(c):
@@ -2406,7 +2413,8 @@ def _js_re_is_word_x(c):
 # the categories of a group name's characters, are Unicode 17.0's (Node 26.13's) on every Python:
 # `scripts/gen-unidata.py` writes them below under Python 3.15.2 (tests/dr_unidata.rs checks them
 # against its `unicodedata` for every code point), and the engine decodes a table on first use only.
-_JS_RE_FOLD_FIX: dict = {0x1FD3: 0x390, 0x1FE3: 0x3B0, 0xFB05: 0xFB06}  # simple folds `casefold` and `lower` miss
+# simple folds `casefold` and `lower` miss
+_JS_RE_FOLD_FIX: dict = {0x1FD3: 0x390, 0x1FE3: 0x3B0, 0xFB05: 0xFB06}
 
 
 _JS_RE_CANON_N: dict = {}
@@ -2599,7 +2607,8 @@ def _js_re_step(kind, arg, data, pos, n, unicode):
                     c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00)
                     w = 2
         elif 0xDC00 <= c <= 0xDFFF and pos > 0 and 0xD800 <= data[pos - 1] <= 0xDBFF:
-            return -1  # inside a pair: V8 tries such a position, and no character starts there
+            # inside a pair: V8 tries such a position, and no character starts there
+            return -1
     if kind == 8:
         return pos + w if _js_re_canon(c, unicode) == arg else -1
     if kind == 5:
@@ -2644,7 +2653,8 @@ def _js_re_step_back(kind, arg, data, pos, n, unicode):
                     c = 0x10000 + ((d - 0xD800) << 10) + (c - 0xDC00)
                     w = 2
         elif 0xD800 <= c <= 0xDBFF and pos < n and 0xDC00 <= data[pos] <= 0xDFFF:
-            return -1  # inside a pair
+            # inside a pair
+            return -1
     if kind == 8:
         return pos - w if _js_re_canon(c, unicode) == arg else -1
     if kind == 5:
@@ -3260,18 +3270,21 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
     while True:
         ins = prog[pc]
         op = ins[0]
-        if op == 1:  # CHAR
+        # CHAR
+        if op == 1:
             if pos < n and data[pos] == ins[1]:
                 pos += 1
                 pc += 1
                 continue
-        elif op == 2:  # ATOM
+        # ATOM
+        elif op == 2:
             q = _js_re_step(ins[1], ins[2], data, pos, n, unicode)
             if q >= 0:
                 pos = q
                 pc += 1
                 continue
-        elif op == 8:  # REPEAT1
+        # REPEAT1
+        elif op == 8:
             kind = ins[1]
             arg = ins[2]
             mn = ins[3]
@@ -3346,13 +3359,15 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                     pos = p
                     pc += 1
                     continue
-        elif op == 3:  # SPLIT
+        # SPLIT
+        elif op == 3:
             if len(stack) + len(undo) > limit:
                 _js_re_refuse("a RegExp that backtracks this deep")
             stack.extend((pos, len(undo), ins[1] << 2))
             pc += 1
             continue
-        elif op == 10:  # LOOP
+        # LOOP
+        elif op == 10:
             k = mem[ins[1]]
             if ins[3] >= 0 and k >= ins[3]:
                 pc = ins[5]
@@ -3372,7 +3387,8 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                     stack.extend((pos, len(undo), pc + 1 << 2))
                     pc = ins[5]
             continue
-        elif op == 11:  # ITER
+        # ITER
+        elif op == 11:
             slot = ins[1]
             if slot >= 0:
                 undo.append(slot)
@@ -3385,7 +3401,8 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                     mem[idx] = -1
             pc += 1
             continue
-        elif op == 12:  # ENDITER
+        # ENDITER
+        elif op == 12:
             k = ins[1]
             if ins[2] >= 0 and pos == mem[ins[2]]:
                 # an empty iteration fails once the minimum is met; before that, a body that can
@@ -3403,7 +3420,8 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                     mem[k] += 1
                 pc = ins[4]
                 continue
-        elif op == 20:  # MEMO
+        # MEMO
+        elif op == 20:
             if pops <= thr:
                 pc += 1
                 continue
@@ -3420,14 +3438,16 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                     limit += 3
                 pc += 1
                 continue
-        elif op == 5:  # OPEN
+        # OPEN
+        elif op == 5:
             slot = ins[1]
             undo.append(slot)
             undo.append(mem[slot])
             mem[slot] = pos
             pc += 1
             continue
-        elif op == 6:  # CLOSE
+        # CLOSE
+        elif op == 6:
             k2 = 2 * ins[1]
             undo.append(k2)
             undo.append(mem[k2])
@@ -3437,10 +3457,12 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
             mem[k2 + 1] = pos
             pc += 1
             continue
-        elif op == 4:  # JMP
+        # JMP
+        elif op == 4:
             pc = ins[1]
             continue
-        elif op == 7:  # ASSERT
+        # ASSERT
+        elif op == 7:
             which = ins[1]
             if which == 0:
                 ok = pos == 0
@@ -3461,14 +3483,16 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
             if ok:
                 pc += 1
                 continue
-        elif op == 9:  # INIT
+        # INIT
+        elif op == 9:
             slot = ins[1]
             undo.append(slot)
             undo.append(mem[slot])
             mem[slot] = 0
             pc += 1
             continue
-        elif op == 13:  # LOOK
+        # LOOK
+        elif op == 13:
             mark = len(undo)
             try:
                 found = _js_re_vm(prog, data, n, pos, pc + 1, unicode, flat, mem, undo, None)
@@ -3484,18 +3508,21 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
             elif found >= 0:
                 pc = ins[2]
                 continue
-        elif op == 15:  # CHARB
+        # CHARB
+        elif op == 15:
             if pos > 0 and data[pos - 1] == ins[1]:
                 pos -= 1
                 pc += 1
                 continue
-        elif op == 16:  # ATOMB
+        # ATOMB
+        elif op == 16:
             q = _js_re_step_back(ins[1], ins[2], data, pos, n, unicode)
             if q >= 0:
                 pos = q
                 pc += 1
                 continue
-        elif op == 18:  # CLOSEB: a group closed leftwards ends at the position it opened at
+        # CLOSEB: a group closed leftwards ends at the position it opened at
+        elif op == 18:
             k2 = 2 * ins[1]
             undo.append(k2)
             undo.append(mem[k2])
@@ -3505,7 +3532,8 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
             mem[k2 + 1] = mem[ins[2]]
             pc += 1
             continue
-        elif op == 19:  # BACKREF
+        # BACKREF
+        elif op == 19:
             # Under `u` V8 fails a backreference that starts or ends inside a surrogate pair,
             # an empty one too.
             if unicode and 0 < pos < n and 0xD800 <= data[pos - 1] <= 0xDBFF and 0xDC00 <= data[pos] <= 0xDFFF:
@@ -3538,7 +3566,8 @@ def _js_re_vm(prog, data, n, pos, pc, unicode, flat, mem, undo, recorded):
                     pos = to
                     pc += 1
                     continue
-        else:  # MATCH or LOOKEND
+        # MATCH or LOOKEND
+        else:
             return pos
         # the instruction failed: take the latest choice
         while True:

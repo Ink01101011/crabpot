@@ -1,0 +1,2 @@
+const show = (a) => [a.length, Object.keys(a).join(), JSON.stringify(a), 2 in a, a[2] === undefined, [...a].length];
+export function probe() { const r = []; const a = [1, , 3]; const b = a; b[6] = 7; r.push(show(a), a === b); a[2] = 0; a[4] = "x"; r.push(show(a)); const c = new Array(2); c[5] = 1; c.push(2); c["9"] = 3; r.push(show(c)); c.length = 3; r.push(show(c)); for (let i = 0; i < 3; i++) c[i] = i; r.push(c.map((x) => x + 1), show(c)); c[4] = 4; r.push(show(c), Object.hasOwn(c, 3), Object.entries(c)); return JSON.stringify(r); }

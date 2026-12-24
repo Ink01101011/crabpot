@@ -1529,7 +1529,7 @@ fn m_dict_verify_checks_what_the_helper_hands_on() {
     std::fs::create_dir_all(&dir).unwrap();
     for end in ["jsonl", "node.jsonl"] {
         std::fs::copy(
-            core.join(format!("method.toString.{end}")),
+            core.join(format!("method.set.{end}")),
             dir.join(format!("p.{end}")),
         )
         .unwrap();
@@ -1537,16 +1537,18 @@ fn m_dict_verify_checks_what_the_helper_hands_on() {
     for (key, ok) in [
         ("", true),
         ("own_args = []\n", true),
-        ("own_args = [0, 0]\n", true),
-        ("own_args = [0, 1]\n", false),
+        ("own_args = [2, 2]\n", true),
+        ("own_args = [1, 2]\n", false),
     ] {
         let row = format!(
-            "[[meaning]]\nid = \"method.toString\"\noverride = true\njs = \".toString\"\npy = \"_js_m_toString\"\nproof = \"p.jsonl\"\nwhy = \"w\"\nreturns = \"any\"\nnode = \"26.13.0\"\nstatus = \"verified\"\narity = [0, 3]\n{key}"
+            "[[meaning]]\nid = \"method.set\"\noverride = true\njs = \".set\"\npy = \"_js_m_set\"\nproof = \"p.jsonl\"\nwhy = \"w\"\nreturns = \"any\"\nnode = \"26.13.0\"\nstatus = \"verified\"\narity = [1, 2]\n{key}"
         );
         std::fs::write(dir.join("crabpot.toml"), row).unwrap();
         let outcome = verify_all(&dir).remove(0).1;
         let said = outcome.failures.iter().any(|f| {
-            f.reason.starts_with("own_args: _js_m_toString does not hand a plain object's own .toString its arguments")
+            f.reason.starts_with(
+                "own_args: _js_m_set does not hand a plain object's own .set its arguments",
+            )
         });
         assert_eq!(
             (outcome.ok(), said),

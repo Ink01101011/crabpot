@@ -460,3 +460,37 @@ fn a_test_a_dict_decides_asks_a_host_row_of_each_of_its_parts() {
         }
     }
 }
+
+/// Merge of feat/g1 (J105-P1M): an object that a symbol key or `defineProperty` meets is made a `_JsObj` where it is
+/// allocated (rule P), and for these three the core's own answer is what is wrapped or re-written: a host's stays its own.
+#[test]
+fn a_promoted_allocation_leaves_a_host_rows_answer() {
+    for (made, core, id) in [
+        (
+            "Object.fromEntries(x)",
+            "_JsObj(_js_object_from_entries(x))",
+            "object.fromEntries",
+        ),
+        (
+            "new Object()",
+            "_JsObj(_js_ob_object())",
+            "global.Object.new",
+        ),
+        ("Object.create(x)", "_js_ob_create(x, {})", "object.create"),
+        (
+            "Object.create(null)",
+            "_js_ob_null_proto()",
+            "object.create",
+        ),
+    ] {
+        let body = format!(
+            "const o: any = {made}; Object.defineProperty(o, 'h', {{ value: 1 }}); return o;"
+        );
+        let written = compile(&body, crabpot::Host::default()).unwrap().code;
+        assert!(written.contains(core), "{made}: {written}");
+        let text = compile(&body, in_place_of(id, true)).err().unwrap();
+        assert!(text.contains("the host's words"), "{made}: {text}");
+        let code = compile(&body, in_place_of(id, false)).unwrap().code;
+        assert!(code.contains(&format!("o = {HELPER}(")), "{made}: {code}");
+    }
+}

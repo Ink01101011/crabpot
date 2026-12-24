@@ -1,0 +1,11 @@
+c01 "TE undefined is not a constructor"
+c02 "TE undefined is not a constructor"
+c03 ["TE null is not a constructor","TE 5 is not a constructor","TE x is not a constructor","TE #<Object> is not a constructor","TE [object Array] is not a constructor"]
+c04 [1,1,1,true]
+c05 "TE undefined is not a constructor"
+c07 "TE undefined is not a constructor"
+c08 "TE 5 is not a constructor"
+c09 "TE undefined is not a constructor"
+c10 1
+c13 "TE undefined is not a constructor"
+c14 "TE undefined is not a constructor"

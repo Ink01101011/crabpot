@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_inspect` (J105-NG1, C12c `console`): Node 26.13's `util.inspect` and `util.format` for
+
 # the values of the subset, ported from Node's `lib/internal/util/inspect.js` (`formatValue`, `formatRaw`,
 # `formatList`, `groupArrayElements`, `reduceToSingleString`, `strEscape`, `formatWithOptionsInternal`) with its
 # default options (depth 2, breakLength 80, compact 3, maxArrayLength 100, maxStringLength 10000). A value whose text
@@ -10,7 +11,9 @@
 # core (`__all__`).
 from .runtime import (  # noqa: F401
     _JS_ERROR_CLASS,
+    _JS_ARRAY_PROPS,
     _JS_HOLEY_CLASS,
+    _js_helper,
     _JS_MATCH_ARRAY_CLASS,
     _JS_OBJECT_CLASS,
     _JS_UNDEFINED,
@@ -83,7 +86,6 @@ __all__ = [
     "_js_insp_group",
     "_js_insp_below",
     "_js_insp_reduce",
-    "_js_insp_inspect",
     "_js_insp_builtin_to_string",
     "_js_insp_circular",
     "_js_insp_format",
@@ -242,7 +244,8 @@ def _js_insp_regexp_colors(text):
     r = _js_code_units(text)
     n = len(r)
     out = []
-    st = [0, 0]  # i, depth
+    # i, depth
+    st = [0, 0]
 
     def write(piece):
         depth = st[1]
@@ -475,6 +478,8 @@ def _js_insp_raw(ctx, value, recurse):
             keys = ["index", "input", "groups"]
             if getattr(value, "indices", _JS_UNDEFINED) is not _JS_UNDEFINED:
                 keys.append("indices")
+        elif _JS_ARRAY_PROPS:
+            keys = list(_js_helper("_js_xp_props")(value))
         if not value and not keys:
             return "[]"
         open_, close = "[", "]"
@@ -595,7 +600,8 @@ def _js_insp_array(ctx, value, recurse):
     output = []
     holey = type(value) is _JS_HOLEY_CLASS and value._js_holes
     i = 0
-    while i < shown:  # `shown` may be a fraction (J105-NGX M2): Node's `for (let i = 0; i < len; i++)`
+    # `shown` may be a fraction (J105-NGX M2): Node's `for (let i = 0; i < len; i++)`
+    while i < shown:
         if holey and _js_is_hole(value, i):
             return _js_insp_holes(ctx, value, recurse, shown, output, i)
         ctx.indent += 2
@@ -796,11 +802,6 @@ def _js_insp_reduce(ctx, output, base, open_, close, array, recurse, value):
                 return f"{head}{open_} {joined} {close}"
     indentation = "\n" + " " * ctx.indent
     return f"{head}{open_}{indentation}  " + f",{indentation}  ".join(output) + f"{indentation}{close}"
-
-
-def _js_insp_inspect(value, ctx=None):
-    """`util.inspect(value)` with `ctx`'s options (the defaults when none)."""
-    return _js_insp_value(ctx or _JsInspCtx(), value, 0)
 
 
 def _js_insp_builtin_to_string(value):

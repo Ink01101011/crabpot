@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_node` (J105-NG1, C12c): the Node host globals. Values that describe the host (the
+
 # environment, the platform, a terminal, the process id) are read from the running Python process, as Node reads its
 # own; values that name Node itself are the pinned Node v26.13.0's (owner ruling Q-P6-4). Each object answers through
 # `_JsHostObject`'s protocol (`_js_read`, `_js_write`, `_js_method`, `_js_text`, `_js_keys`, `_js_json_text`), so

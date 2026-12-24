@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_async` (J105-AS1, C11; docs/compiler/async-model.md): the JS promise model of package
+
 # mode. A JS promise is a `_JsPromise` (public name `JsPromise`), settled through this thread's own job queue in
 # ECMA-262 order (27.2 Promise Objects, 27.7.5.3 Await); no asyncio is involved. An async function's body is a Python
 # generator (`await x` is `yield x`) stepped by `_js_async`, which answers the function's promise. A Python caller
@@ -22,7 +23,6 @@ from .runtime import (  # noqa: F401
     _js_b_next,
     _js_b_RecursionError,
     _js_b_StopIteration,
-    _js_b_tuple,
     _js_call_member,
     _js_catch,
     _js_iterable,
@@ -39,6 +39,7 @@ from .runtime import (  # noqa: F401
     _JsAggregateError,
     _JsError,
     _JsNullProto,
+    _JsProxyBase,
     _JsSymbol,
     _JsThrownValue,
     _JsTypeError,
@@ -55,7 +56,6 @@ __all__ = [
     "_JS_P_NEVER",
     "_JS_P_FOREIGN",
     "_JS_P_THREAD",
-    "_JS_P_NON_ERROR",
     "_JsAsyncAgent",
     "_JS_P_AGENT",
     "JsRejected",
@@ -116,7 +116,6 @@ __all__ = [
     "_js_p_checkpoint",
     "_js_p_drive",
     "run_loop",
-    "_js_p_enqueue",
     "_js_p_microtask_job",
     "_js_p_tick_queue",
     "_js_p_next_tick",
@@ -223,7 +222,6 @@ _JS_P_FOREIGN: _Final = (
     "hand it a JsPromise"
 )
 _JS_P_THREAD: _Final = "crabpot: a JsPromise used from a thread other than the one that made it is outside the subset"
-_JS_P_NON_ERROR: _Final = "crabpot: throwing a value that is not an Error is outside the subset"
 
 
 class _JsAsyncAgent(_js_p_threading.local):
@@ -825,7 +823,8 @@ class _JsAsyncElement:
             state.values[self.index] = (
                 {"status": "rejected", "reason": x} if self.rejects else {"status": "fulfilled", "value": x}
             )
-        else:  # all: the values; any: the reasons
+        # all: the values; any: the reasons
+        else:
             state.values[self.index] = x
         state.remaining -= 1
         if state.remaining == 0:
@@ -934,6 +933,8 @@ def _js_p_is(value):
     """`value instanceof Promise`: exactly a `_JsPromise` (no subclass exists in the subset)."""
     if type(value) is _JsPromise:
         return True
+    if isinstance(value, _JsProxyBase):
+        return value._px_instance(_js_p_is, "Promise")
     _js_p_foreign(value)
     return False
 
@@ -1109,11 +1110,6 @@ def run_loop():
     agent = _JS_P_AGENT
     while _js_p_iteration(agent):
         pass
-
-
-def _js_p_enqueue(callback):
-    """A microtask that calls `callback()` (a test's; JS's `queueMicrotask` is `_js_p_queue_microtask`)."""
-    _JS_P_AGENT.jobs.append((_js_p_microtask_job, callback, None))
 
 
 def _js_p_microtask_job(callback, _unused):
@@ -1923,8 +1919,7 @@ class _JsAsyncSyncProtocol:
         if method is None or method is _JS_UNDEFINED:
             return
         result = _js_with_this(method, self.it)()
-        if not _js_p_is_object(result):
-            raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
+        _js_p_fa_closed(result)
 
 
 def _js_p_fa_next(rec):

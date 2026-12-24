@@ -64,7 +64,11 @@ pub fn sidecar(
     // Per top-level statement, the parsed form of its AST, made only when a record lies in it.
     let mut trees: HashMap<usize, Option<Tree>> = HashMap::new();
     for record in records {
-        let Some((qualname, line)) = resolve(record, records, &tokens) else {
+        // J105-G1F: a function a class extends is looked for harder: the runtime reads its `name`.
+        let heritage = code.contains(&format!("_js_cls_heritage({}, ", record.leaf));
+        let found = resolve(record, records, &tokens)
+            .or_else(|| resolve_in(record, records, &tokens).filter(|_| heritage));
+        let Some((qualname, line)) = found else {
             continue;
         };
         let Some(index) = program
@@ -375,6 +379,38 @@ fn resolve(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(Str
         .collect();
     match inner.as_slice() {
         [t] => Some((t.qualname.clone(), t.line)),
+        _ => None,
+    }
+}
+
+/// J105-G1F: a nested record whose name other functions share: the one header of that name written
+/// directly inside the `def` of the innermost recorded function around it, when that one is certain
+/// and holds no other record of the name directly.
+fn resolve_in(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(String, usize)> {
+    let around = |r: &FnRecord| {
+        all.iter()
+            .filter(|o| {
+                o.span != r.span && o.span.start <= r.span.start && r.span.end <= o.span.end
+            })
+            .min_by_key(|o| o.span.end - o.span.start)
+            .map(|o| o.span)
+    };
+    if record.module_level || tokens.iter().any(|t| t.leaf == record.leaf && !t.header) {
+        return None;
+    }
+    let outer = around(record)?;
+    if all
+        .iter()
+        .any(|o| o.leaf == record.leaf && o.span != record.span && around(o) == Some(outer))
+    {
+        return None;
+    }
+    let outer = all.iter().find(|o| o.span == outer)?;
+    let (scope, _) = resolve(outer, all, tokens).or_else(|| resolve_in(outer, all, tokens))?;
+    let qualname = format!("{scope}.<locals>.{}", record.leaf);
+    let mut found = tokens.iter().filter(|t| t.qualname == qualname);
+    match (found.next(), found.next()) {
+        (Some(t), None) => Some((qualname, t.line)),
         _ => None,
     }
 }

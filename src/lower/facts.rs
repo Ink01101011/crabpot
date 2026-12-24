@@ -390,6 +390,7 @@ impl<'s> Lowerer<'s> {
             shadow_sites: Vec::new(),
             collect_catches: Vec::new(),
             collect_outer: HashSet::new(),
+            collect_defaults: String::new(),
             collect_fn: None,
             tdz_cells: HashSet::new(),
             tdz_read: false,

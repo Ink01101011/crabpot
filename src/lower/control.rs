@@ -6,8 +6,6 @@ impl<'s> Lowerer<'s> {
     // ---------------------------------------------------------------- statements
 
     pub(super) fn block(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {
-        // J105-MS1: a function's `var`s are `undefined` from its body's start (JS hoists them).
-        let vars = self.scope_vars.last_mut().map(std::mem::take);
         // J105-MA2: the block declarations with their own Python local, in force inside. A block
         // is known by where its first statement starts (`collect_block`), which a lowering that
         // drops a trailing `break` (`case_body`) keeps.
@@ -16,20 +14,8 @@ impl<'s> Lowerer<'s> {
             .and_then(|first| self.block_renames.get(&first.span().start))
             .cloned()
             .unwrap_or_default();
-        for (_, py) in &renamed {
-            if self.tdz_cells.contains(py) {
-                out.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
-            }
-        }
-        let undo = self.enter_renames(renamed);
+        let undo = self.open_block(renamed, indent, out);
         let (early, top) = (self.enter_early_block(stmts), out.len());
-        // J105-SCX (SCR m2): after the body's renames, so a `var` of a module-level name is
-        // its own local.
-        for name in vars.unwrap_or_default() {
-            let py = self.local_py(&name);
-            self.bind(&name, Fact::default());
-            out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
-        }
         // J105-FM2 (FM1 spec 8.1): the body's function declarations, before its first statement
         // (callable before their line, reading the enclosing bindings live through the closure).
         for s in stmts {
@@ -46,6 +32,31 @@ impl<'s> Lowerer<'s> {
             out.splice(top..top, marks);
         }
         self.exit_renames(undo);
+    }
+
+    /// The bindings of a block come in force: its renames, and, once, the function's `var`s.
+    pub(super) fn open_block(
+        &mut self,
+        renamed: Vec<(String, String)>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> RenameUndo {
+        // J105-MS1: a function's `var`s are `undefined` from its body's start (JS hoists them).
+        let vars = self.scope_vars.last_mut().map(std::mem::take);
+        for (_, py) in &renamed {
+            if self.tdz_cells.contains(py) {
+                out.push(format!("{}{py} = _JS_TDZ_MARK", pad(indent)));
+            }
+        }
+        let undo = self.enter_renames(renamed);
+        // J105-SCX (SCR m2): after the body's renames, so a `var` of a module-level name is
+        // its own local.
+        for name in vars.unwrap_or_default() {
+            let py = self.local_py(&name);
+            self.bind(&name, Fact::default());
+            out.push(format!("{}{py} = _JS_UNDEFINED", pad(indent)));
+        }
+        undo
     }
 
     fn block_scoped(&mut self, stmts: &[Statement<'_>], indent: usize, out: &mut Vec<String>) {

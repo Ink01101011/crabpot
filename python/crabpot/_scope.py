@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_scope` (J105-RTS): bindings few programs need: the temporal dead zone of `let`/`const`, module cycles and
+
 # ESM scope errors, the `new Error(...)` makers, private members (`#x`), and sloppy-mode writes.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
 # this file only when one of these helpers runs. Every name here is also a name of the core (`__all__`).

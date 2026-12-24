@@ -351,18 +351,16 @@ fn q16_this_constructor() {
     answers_as_node("q16_this_constructor");
 }
 
-/// J105-SY2 (refused): super pm parent. J105-FMX (merge of SY #87 into FM): since FM3 the
+/// J105-SY2 (refused; J105-G1CXb: match): super pm parent. J105-FMX (merge of SY #87 into FM): since FM3 the
 /// function's `this` compiles; the prototype model (C06b) is what stays refused. J105-PMX (merge
 /// of PM): `Animal.prototype.speak = ...` compiles since J105-PM1; a class that extends a function
 /// constructor stays refused, now at the method it inherits from it. J105-SY3: a heritage known only
 /// at run time reads an undeclared member through the chain, so the refusal is the heritage's own,
-/// when the class statement runs (`_js_cls_heritage`).
+/// when the class statement runs (`_js_cls_heritage`). J105-G1CXb: a constructor function is a heritage, so it
+/// answers as Node.
 #[test]
 fn q18_super_pm_parent() {
-    loud(
-        "q18_super_pm_parent",
-        "class extends Animal (not a compiled class) is outside the subset",
-    );
+    answers_as_node("q18_super_pm_parent");
 }
 
 /// J105-SY2 (match): extends expr once.

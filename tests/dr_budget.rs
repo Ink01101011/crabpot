@@ -194,12 +194,13 @@ fn huge_counts_cost_nothing() {
     // the empty string (`(?:){4294967295}`, `(){2147483648}`, `(?=a){99999999999}`, `\b{...}`),
     // answers at once, as Node does (the empty-check of the spec, not four billion iterations); one
     // over a body that runs out of subject answers as soon as it does. Each case runs planned and on
-    // the engine, with 30 seconds for the whole corpus (the three refused cases of `counts_node_cannot_run_are_refused` run in it too).
+    // the engine, with 300 seconds for the whole corpus (seconds on a quiet machine, a minute at
+    // load 70; one count really iterated takes many minutes) (the three refused cases of `counts_node_cannot_run_are_refused` run in it too).
     let start = std::time::Instant::now();
     assert!(check_tag("zero") >= 90);
     assert!(check_tag("long") >= 60);
     assert!(
-        start.elapsed().as_secs() < 30,
+        start.elapsed().as_secs() < 300,
         "huge counts took {:?}",
         start.elapsed()
     );
@@ -222,9 +223,9 @@ fn duplicate_names_are_linear() {
 import time
 def parse(count):
     pattern = "|".join(["(?<a>x)"] * count)
-    start = time.perf_counter()
+    start = time.process_time()
     r = rt._js_regexp_new(pattern, "u")
-    return time.perf_counter() - start, r
+    return time.process_time() - start, r
 small, _ = parse(5000)
 big, r = parse(20000)
 print(big < 5.0, big < 12 * max(small, 0.005), len(r.program.names["a"]))
@@ -260,10 +261,10 @@ fn unanchored_scans_are_not_quadratic() {
     let out = rt(r#"
 import time
 def run(pattern, flags, subject):
-    start = time.perf_counter()
+    start = time.process_time()
     r = rt._js_regexp_new(pattern, flags)
     answer = rt._js_regexp_exec(r, subject)
-    return time.perf_counter() - start, answer
+    return time.process_time() - start, answer
 fast = True
 for flags in ["u", "iu", "s", ""]:
     # no `y` at all, a `y` only at the front, a run with an `x` in it, a match at the very end

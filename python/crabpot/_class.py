@@ -1,6 +1,8 @@
 # crabpot runtime submodule `_class` (J105-SY2, C06 class heritage): what a class that extends a compiled class
+
 # needs beyond Python's own inheritance. `super.x` in an instance member is [[Get]] of `x` from the base's
-# prototype on, with `this` as the receiver. J105-G1C row 2: `Symbol.prototype`, an object built from `_object`'s
+# prototype on, with `this` as the receiver. J105-G1CXb: a class that extends a constructor function.
+# J105-G1C row 2: `Symbol.prototype`, an object built from `_object`'s
 # pieces as an accessor literal's is (`_object.py` is at its size limit, and a submodule of its own needs the
 # core's index). A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
@@ -15,6 +17,7 @@ from .runtime import (  # noqa: F401
     _JS_SYM_TO_PRIMITIVE,
     _JS_SYM_TO_STRING_TAG,
     _JsObj,
+    _JsPyArgsError,
     _JsSymbol,
     _js_symbol_text,
     _js_this_fn,
@@ -24,8 +27,14 @@ from .runtime import (  # noqa: F401
     _js_b_issubclass,
     _js_b_property,
     _js_b_staticmethod,
+    _js_class_in,
     _js_get,
     _js_num_str,
+    _js_getter_only,
+    _js_own_keys,
+    _js_py_args_late,
+    _js_shadowable,
+    _js_static_accessor,
     _js_submodule,
     _js_typeof,
     _JsTypeError,
@@ -38,6 +47,19 @@ __all__ = [
     "_js_cls_ctor_return",
     "_JsClsAnswer",
     "_JsClsNew",
+    "_JsClsFnNew",
+    "_JsClsMember",
+    "_js_cls_fn_accessor",
+    "_js_cls_called_on",
+    "_js_cls_fields",
+    "_JsClsErrorAccessor",
+    "_js_cls_error_accessor",
+    "_js_cls_keys",
+    "_js_cls_for_in",
+    "_js_cls_invoke",
+    "_JS_CLS_PROTOCOL",
+    "_JS_CLS_FN_BASES",
+    "_js_cls_fn_base",
     "_js_cls_answers_through",
     "_js_cls_rebound",
     "_JsClsGet",
@@ -59,6 +81,8 @@ def _js_cls_super_get(cls, obj, key):
     for klass in cls.__mro__[1:]:
         if klass is _JS_OBJECT_CLASS or klass is _JS_ERROR_CLASS:
             break
+        if "_js_fn_base" in klass.__dict__:
+            return _js_cls_called_on(_js_submodule.__globals__["_js_ob_get"](klass._js_proto, key, obj), obj)
         own = klass.__dict__.get("_js_own")
         if own is None or key not in own or key not in klass.__dict__:
             continue
@@ -87,10 +111,13 @@ def _js_cls_super_get(cls, obj, key):
 def _js_cls_heritage(value, text):
     """`class C extends <value>` where the compiler does not know `value` as a class: a compiled class
     is the base; any other value V8's TypeError, naming it as V8 does (a primitive as its string, a
-    plain object `#<Object>`, an instance `#<Class>`, an Error `name: message`, an array `[object Array]`). A function or a
-    builtin that is not a compiled class is outside the subset."""
+    plain object `#<Object>`, an instance `#<Class>`, an Error `name: message`, an array `[object Array]`). A constructor
+    function's is `_js_cls_fn_base`'s; any other function or builtin is outside the subset."""
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS) and "_js_own" in value.__dict__:
         return value
+    _js_submodule("_object")
+    if _js_submodule.__globals__["_js_ob_is_ctor"](value):
+        return _js_cls_fn_base(value)
     if value is _JS_UNDEFINED or isinstance(value, (str, bool)):
         shown = "undefined" if value is _JS_UNDEFINED else ("true" if value is True else "false" if value is False else value)
     elif isinstance(value, (int, float)):
@@ -118,6 +145,8 @@ def _js_cls_super_static(cls, key):
         if klass is _JS_OBJECT_CLASS or klass is _JS_ERROR_CLASS:
             break
         names = klass.__dict__
+        if "_js_fn_base" in names:
+            return _js_cls_called_on(type(klass)._js_read(cls, key), cls)
         slot = "_js_s_" + key
         if slot in names:
             member = names[slot]
@@ -164,6 +193,240 @@ class _JsClsNew(type):
             return type.__call__(cls, *args, **kwargs)
         except _JsClsAnswer as answer:
             return answer.value
+
+
+class _JsClsFnNew(_JsClsNew):
+    """J105-G1CXb: the metaclass of a class that extends a constructor function `F` (`_js_cls_fn_base`), whose
+    [[Prototype]] `F` is: a property the class chain does not declare is `F`'s, read live, a getter run on the class.
+    What `F` has as an accessor or read-only is not written through the class, loudly."""
+
+    def _js_read(cls, key):
+        core = _js_submodule.__globals__
+        prop = core["_js_ob_own"](cls._js_fn_base, key)
+        if prop is not None:
+            if not prop.accessor:
+                return prop.value
+            return _JS_UNDEFINED if prop.get is _JS_UNDEFINED else core["_js_call_this"](prop.get, cls, ())
+        if cls._js_has(key):
+            raise TypeError(f"crabpot: reading {key!r} of a class that extends a function is outside the subset")
+        return _JS_UNDEFINED
+
+    def _js_has(cls, key):
+        return _js_submodule.__globals__["_js_ob_fn_in"](key, cls._js_fn_base)
+
+    def __setattr__(cls, name, value):
+        if name[:6] == "_js_s_":
+            prop = _js_submodule.__globals__["_js_ob_own"](cls._js_fn_base, name[6:])
+            if prop is not None and (prop.accessor or not prop.writable):
+                raise TypeError(f"crabpot: assigning {name[6:]!r}, which the function a class extends has, is outside the subset")
+        type.__setattr__(cls, name, value)
+
+
+class _JsClsMember:
+    """J105-G1CXb: a data property of a function's prototype chain, on the class made for it: read as it is
+    (Python would bind a function to the instance; a JS call passes `this` itself), but for a method the runtime
+    itself looks for and calls (`_JS_CLS_PROTOCOL`), which is bound."""
+
+    __slots__ = ("value", "bound")
+
+    def __init__(self, value, bound):
+        self.value = value
+        self.bound = bound
+
+    def __get__(self, obj, _owner=None):
+        return _js_with_this(self.value, obj) if self.bound and obj is not None else self.value
+
+
+def _js_cls_fn_accessor(prop):
+    """An accessor of a function's prototype chain as a Python property, each half run on the instance."""
+    call = _js_submodule.__globals__["_js_call_this"]
+    get, set_ = prop.get, prop.set
+    return _js_b_property(
+        None if get is _JS_UNDEFINED else lambda obj: call(get, obj, ()),
+        None if set_ is _JS_UNDEFINED else lambda obj, value: call(set_, obj, (value,)),
+    )
+
+
+def _js_cls_called_on(value, this):
+    """`super.m`, `m` found past a function base: a function as called with `this`, else the value."""
+    return value if isinstance(value, type) or _js_typeof(value) != "function" else _js_with_this(value, this)
+
+
+def _js_cls_fields(cls):
+    """J105-G6E: the names of `cls`'s own `_js_own` that are fields: a method or an accessor is in the class's dict
+    under its name (a static method may share a field's)."""
+    own = cls.__dict__
+    return {k for k in own.get("_js_own", ()) if k not in own or type(own[k]) is _js_b_staticmethod}
+
+
+class _JsClsErrorAccessor(_js_shadowable):
+    """J105-G6E: an accessor `message`, `stack` or `cause` of an Error subclass. V8's Error constructor DEFINES an own
+    data property of the name on the instance (`message` when one is passed, `cause` when the options have one,
+    `stack` always), so a read finds that first and a write goes to it; the getter and setter answer only without
+    it. The text of a `stack` and the value of a `cause` the constructor made are not modelled: a loud stop."""
+
+    def _js_is_own(self, obj):
+        own = obj.__dict__
+        key = self._js_key
+        if key in own or key == "stack":
+            return True
+        if key == "cause":
+            return "_js_cause_own" in own
+        if isinstance(obj, _JsPyArgsError) and obj.args:
+            # J103-UX3 (B2): made at its first read
+            own[key] = _js_py_args_late(obj.args[0])
+            return True
+        return False
+
+    def __get__(self, obj, owner=None):
+        if obj is None:
+            return self
+        if self._js_is_own(obj):
+            own = obj.__dict__
+            if self._js_key in own:
+                return own[self._js_key]
+            raise TypeError(f"crabpot: reading an Error's {self._js_key!r} is outside the subset")
+        return _JS_UNDEFINED if self.fget is None else self.fget(obj)
+
+    def __set__(self, obj, value):
+        if self._js_is_own(obj):
+            obj.__dict__[self._js_key] = value
+        elif self.fset is None:
+            raise _js_getter_only(obj, self._js_key)
+        else:
+            self.fset(obj, value)
+
+
+def _js_cls_error_accessor(cls, key):
+    """The accessor `key` of the Error subclass `cls`, made to give way to the instance's own property."""
+    setattr(cls, key, _JsClsErrorAccessor(cls.__dict__[key], key))
+
+
+def _js_cls_keys(cls):
+    """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos (an accessor and a method
+    are not enumerable). J105-G6E: in JS's order: array indices, a static field named `length` or `name` (a class has
+    both from the start), then the others as they were defined."""
+    names = [k[6:] for k, v in cls.__dict__.items() if k[:6] == "_js_s_" and type(v) is not _js_static_accessor]
+    return _js_own_keys([k for k in ("length", "name") if k in names] + [k for k in names if k not in ("length", "name")])
+
+
+def _js_cls_for_in(value):
+    """`for (k in value)` of an instance of a class that extends a function: its own keys, then the enumerable
+    ones of the function's prototype chain; of the class itself (its statics, then the function's), a loud stop.
+    J105-G6E: of any other compiled class: its enumerable statics, then each base's that no nearer class hides (a
+    static method or accessor hides one too, and a class's own `name`, `length` and `prototype` always do)."""
+    if not isinstance(value, type):
+        return _js_submodule.__globals__["_js_ob_for_in"](value)
+    if _js_b_hasattr(value, "_js_fn_base"):
+        raise TypeError("crabpot: for-in over a class that extends a function is outside the subset")
+    if _js_b_issubclass(value, _JS_ERROR_CLASS):
+        # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
+        raise TypeError("crabpot: for-in over an Error class is outside the subset")
+    seen: set = set()
+    keys = []
+    for klass in value.__mro__:
+        if klass is _JS_OBJECT_CLASS:
+            break
+        own = klass.__dict__
+        if "_js_own" not in own and any(
+            k[:1] != "_" and not callable(v) and not _js_b_hasattr(type(v), "__get__") for k, v in own.items()
+        ):
+            raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
+        keys += [k for k in _js_cls_keys(klass) if k not in seen]
+        seen.update(k[6:] for k in own if k[:6] == "_js_s_")
+        seen.update(k for k, v in own.items() if type(v) is _js_b_staticmethod)
+        seen.update(("length", "name", "prototype"))
+    return (k for k in keys if _js_class_in(value, k))
+
+
+def _js_cls_invoke(receiver, name, args):
+    """`receiver.name(...args)`, `name` also a method of another compiled class, on an instance of a class that
+    extends a function (or on that class): the function `[[Get]]` finds, called with `this` = `receiver`."""
+    core = _js_submodule.__globals__
+    fn = _js_get(receiver, name)
+    if isinstance(fn, type) or _js_typeof(fn) != "function":
+        raise core["_js_outside"](name, receiver)
+    return core["_js_call_this"](fn, receiver, args)
+
+
+# The methods a conversion or `await` finds on an instance through its class's `_js_own_methods`.
+_JS_CLS_PROTOCOL: frozenset = frozenset({"toString", "valueOf", "toJSON", "then"})
+# A constructor function a class extended -> (its `prototype` then, the class made for it).
+_JS_CLS_FN_BASES: dict = {}
+
+
+def _js_cls_fn_base(fn):
+    """J105-G1CXb (object-model.md 6.6): `class C extends F`, `F` a constructor function: the Python class `C` is
+    made on, one for each `F` and `F.prototype`. Its constructor (`super(...)`) runs `F` with `this` the instance
+    and `new.target` its class; the properties along `F.prototype`'s chain are its members, and the objects of that
+    chain take no change from here on (`_JsObClassSide`: a loud stop), so the members stay what JS would find.
+    `F` returning another object, its own `Symbol.hasInstance`, a symbol key, a read-only property, a conversion method that is none, and a chain through anything but objects
+    made by the program stop loudly."""
+    core = _js_submodule.__globals__
+    proto = _js_get(fn, "prototype")
+    made = _JS_CLS_FN_BASES.get(fn)
+    if made is not None and made[0] is proto:
+        return made[1]
+    if proto is not None and not core["_js_ob_is_object"](proto):
+        raise _JsTypeError(f"Class extends value does not have valid prototype property {core['_js_str'](proto)}")
+    name = _js_get(fn, "name")
+    if core["_js_ob_own"](fn, core["_JS_SYM_HAS_INSTANCE"]) is not None:
+        raise TypeError(f"crabpot: class extends {name}, which has a Symbol.hasInstance of its own, is outside the subset")
+    members = {}
+    levels = []
+    walk = proto
+    while walk is not core["_JS_OBJECT_PROTOTYPE"]:
+        if type(walk) is not _JsObj or core["_js_ob_class_of"](walk) is not None:
+            raise TypeError(f"crabpot: class extends {name}, whose prototype chain is not plain objects, is outside the subset")
+        levels.append(walk)
+        for key in core["_js_ob_own_keys"](walk):
+            prop = core["_js_ob_own"](walk, key)
+            bound = key in _JS_CLS_PROTOCOL
+            if (
+                type(key) is _JsSymbol
+                or key[:2] == "__"
+                or key[:4] == "_js_"
+                or not (prop.accessor or prop.writable)
+                or bound and (prop.accessor or _js_typeof(prop.value) != "function")
+            ):
+                raise TypeError(f"crabpot: class extends {name}, whose prototype has a member the subset does not carry over, is outside the subset")
+            if key != "constructor" and key not in members:
+                members[key] = _js_cls_fn_accessor(prop) if prop.accessor else _JsClsMember(prop.value, bound)
+        walk = walk._js_proto
+    code = fn.__code__
+
+    def init(self, *args):
+        passed = {}
+        if core["_js_takes_this"](fn):
+            passed["_js_this"] = self
+        if code in core["_JS_OB_NT_FNS"]:
+            passed["_js_new_target"] = type(self)
+        result = fn(*args, **passed)
+        if result is not self and core["_js_ob_is_object"](result):
+            raise TypeError("crabpot: a function a class extends returning another object is outside the subset")
+
+    def missing(self, key):
+        # A property no level has: `undefined` (`this.x` is a Python attribute read).
+        if key[:2] == "__" or key[:4] == "_js_":
+            return _JS_OBJECT_CLASS.__getattr__(self, key)
+        side = self._js_side
+        prop = None if side is None else side.props.get(key)
+        return _JS_UNDEFINED if prop is None else core["_js_ob_getattr"](self, prop)
+
+    own = frozenset(members)
+    members.update(
+        _js_fn_base=fn, _js_proto=proto, _js_name=name, _js_own=own, _js_own_methods=own & _JS_CLS_PROTOCOL, __init__=init, __getattr__=missing
+    )
+    base = _JsClsFnNew(name, (_JS_OBJECT_CLASS,), members)
+    for level in levels:
+        side = core["_js_ob_side"](level)
+        level._js_side = locked = core["_JsObClassSide"](side.order)
+        locked.props = side.props
+        locked.extensible = side.extensible
+        core["_JS_OB_CLASS_OF"][id(level)] = type(name, (), {"_js_name": name})
+    core["_JS_OB_CLASS_PROTOS"][base] = proto
+    _JS_CLS_FN_BASES[fn] = (proto, base)
+    return base
 
 
 def _js_cls_answers_through(klass, cls):

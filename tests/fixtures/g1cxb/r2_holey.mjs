@@ -1,0 +1,1 @@
+export function probe() { const a = [1, , 3]; a.tag = "t"; a[5] = 1; const b = new Array(2); b.k = 1; const ks = []; for (const k in a) ks.push(k); return JSON.stringify([ks, Object.keys(a), Object.keys(b), a.tag, "tag" in a, Object.getOwnPropertyNames(b), a.concat([4]).tag === undefined]); }

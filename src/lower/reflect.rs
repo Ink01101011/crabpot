@@ -33,17 +33,28 @@ impl<'s> Lowerer<'s> {
             AssignmentTarget::StaticMemberExpression(m) => {
                 self.note_object_name(m.property.name.as_str());
             }
-            AssignmentTarget::ComputedMemberExpression(m) => self.note_computed_write(m),
+            AssignmentTarget::ComputedMemberExpression(m) => {
+                self.note_computed_write(m);
+                self.note_keyed_write(m, a.span, true);
+            }
             _ => {}
         }
-        // A symbol-keyed write `o[sym] = v` is a reflective write (rule P.2).
-        if let AssignmentTarget::ComputedMemberExpression(m) = &a.left
-            && self.is_symbol_expr(&m.expression)
-        {
+    }
+
+    /// A computed-key write: `o[k] = v`, `o[k]++`, a destructuring target (J105-G1F); `span` is the
+    /// one `reflect_flow.rs` files it under, `assigned` whether it is the first form. A symbol-keyed one
+    /// is a reflective write (rule P.2).
+    pub(super) fn note_keyed_write(
+        &mut self,
+        m: &ComputedMemberExpression<'_>,
+        span: Span,
+        assigned: bool,
+    ) {
+        if self.is_symbol_expr(&m.expression) {
             let recv = self.reflect_recv(&m.object);
-            self.note_site(recv, a.span);
-        } else if let AssignmentTarget::ComputedMemberExpression(m) = &a.left {
-            self.note_maybe_symbol_key(m, a.span); // J105-G1C (row 5, `reflect_values.rs`)
+            self.note_site(recv, span);
+        } else {
+            self.note_maybe_symbol_key(m, span, assigned); // J105-G1C (row 5, `reflect_values.rs`)
         }
     }
 
@@ -60,13 +71,48 @@ impl<'s> Lowerer<'s> {
                         if o.name == "Object" && self.is_host_global("Object")))
     }
 
-    fn note_bind(&mut self, name: &str, init: Option<&Expression<'_>>) {
-        match init.map(strip) {
-            Some(Expression::ObjectExpression(o)) => self.reflect_binds.literal(name, o.span.start),
-            // J105-RF2: `Object.create(null)` is an allocation site like a literal.
-            Some(Expression::CallExpression(c)) if self.is_object_create_null(c) => {
-                self.reflect_binds.literal(name, c.span.start)
+    /// An expression that makes a plain object rule P may promote (an allocation site), by span
+    /// start: a literal, `Object.create(null)` (J105-RF2), and J105-G1CXa (M3) `new Object()` and
+    /// `Object.fromEntries(...)`.
+    fn allocation(&self, e: &Expression<'_>) -> Option<u32> {
+        match strip(e) {
+            Expression::ObjectExpression(o) => Some(o.span.start),
+            Expression::CallExpression(c) => {
+                let entries = matches!(strip(&c.callee), Expression::StaticMemberExpression(m)
+                    if m.property.name == "fromEntries"
+                        && matches!(strip(&m.object), Expression::Identifier(o)
+                            if o.name == "Object" && self.is_host_global("Object")));
+                (entries || self.is_object_create_null(c)).then_some(c.span.start)
             }
+            Expression::NewExpression(n) => {
+                let object = matches!(strip(&n.callee), Expression::Identifier(o)
+                    if o.name == "Object" && self.is_host_global("Object"));
+                (object && n.arguments.is_empty()).then_some(n.span.start)
+            }
+            _ => None,
+        }
+    }
+
+    /// J105-G1CXa (M3): the plain `dict` a runtime helper made at the allocation site `at`, as the
+    /// `_JsObj` rule P asks for. A host row's own word stays as the row writes it: only the core's helpers are known
+    /// to answer a new `dict`.
+    pub(super) fn allocated(&mut self, at: u32, py: Py) -> Py {
+        let fresh = ["_js_object_from_entries(", "_js_ob_object("];
+        if fresh.iter().any(|helper| py.code.starts_with(helper))
+            && self.ctx.reflect.promotes(&self.ctx.path, at)
+        {
+            Py::atom(format!("_JsObj({})", py.code))
+        } else {
+            py
+        }
+    }
+
+    fn note_bind(&mut self, name: &str, init: Option<&Expression<'_>>) {
+        if let Some(at) = init.and_then(|e| self.allocation(e)) {
+            self.reflect_binds.literal(name, at);
+            return;
+        }
+        match init.map(strip) {
             // A compiled class instance gets its side record at run time. J105-TF2X row 4: it, a
             // function, an arrow and a class are never an object literal of the unit.
             Some(
@@ -109,12 +155,11 @@ impl<'s> Lowerer<'s> {
     /// J105-RF1 (`reflect.rs`): what a reflective write's receiver is.
     pub(super) fn reflect_recv(&self, e: &Expression<'_>) -> crate::reflect::Recv {
         use crate::reflect::Recv;
+        if let Some(at) = self.allocation(e) {
+            return Recv::Literal(at);
+        }
         match strip(e) {
             Expression::ThisExpression(_) if self.class_ctx.is_some() => Recv::Instance,
-            Expression::ObjectExpression(o) => Recv::Literal(o.span.start),
-            Expression::CallExpression(c) if self.is_object_create_null(c) => {
-                Recv::Literal(c.span.start)
-            }
             Expression::NewExpression(_)
             | Expression::FunctionExpression(_)
             | Expression::ArrowFunctionExpression(_)
@@ -138,6 +183,7 @@ impl<'s> Lowerer<'s> {
         let (line, col) = crate::line_col(self.src, span.start);
         self.reflect_sites.push(crate::reflect::Site {
             recv,
+            span,
             at: format!("{line}:{col}"),
         });
     }

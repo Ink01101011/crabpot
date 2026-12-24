@@ -1,0 +1,1 @@
+["TypeError: Class extends value does not have valid prototype property 1","TypeError: Class extends value does not have valid prototype property undefined","TypeError: Class extends value 3 is not a constructor or null"]

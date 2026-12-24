@@ -260,6 +260,25 @@ impl<'s> Lowerer<'s> {
     /// J87: a direct call of a module function: its typed body when every guarded parameter's
     /// argument is proven, else its guarded entry (which the call makes it need). The result
     /// carries what the body (or both bodies) proved of its returns.
+    /// J105-G1CXe: the callee of `name(...)`, `name` a value: where it may be a class, a function that
+    /// throws Node's TypeError in its place (once the arguments are evaluated, as in JS): a class
+    /// is a Python callable that would construct.
+    fn callable(&self, name: &str, callee: Py, c: &CallExpression<'_>) -> String {
+        let calls = self.ctx.class_calls.get(&self.ctx.path);
+        if self.adapter_fns.contains(name) && !self.is_scoped(name)
+            || !calls.is_some_and(|calls| calls.contains(&c.span.start))
+        {
+            return callee.code;
+        }
+        let f = callee.at(ATOM);
+        // A builtin error is a Python class too, and `Error('m')` needs no `new`: of those only
+        // `Error` declares `_js_own_methods` itself, as every compiled class does.
+        let builtin = format!("{f} is _JS_ERROR_CLASS or \"_js_own_methods\" not in {f}.__dict__");
+        // The class is bound before the arguments run: one of them may write the name.
+        let throws = format!("lambda *_, _js_c={f}: _js_ob_reflect_apply(_js_c, None, [])");
+        format!("({f} if not isinstance({f}, type) or {builtin} else {throws})")
+    }
+
     fn module_call(&mut self, name: &str, sig: &Sig, c: &CallExpression<'_>) -> Py {
         self.spread_call = true;
         let Some(args) = self.args_py(&c.arguments, None, false) else {
@@ -967,8 +986,17 @@ impl<'s> Lowerer<'s> {
                 let Some(lowered) = self.args_py(&c.arguments, None, false) else {
                     return Py::atom("None");
                 };
-                let args: Vec<String> = lowered.iter().map(|a| a.code.clone()).collect();
-                let called = Py::atom(format!("{}({})", callee.code, args.join(", ")));
+                let mut args: Vec<String> = lowered.iter().map(|a| a.code.clone()).collect();
+                // J105-G1CXd: `objectCreate(proto)`, a promoted allocation site (rule P).
+                let site = (self.ctx.path.clone(), c.span.start);
+                if self.ctx.reflect.creates.contains(&site) {
+                    args.push("{}".to_string());
+                }
+                let called = Py::atom(format!(
+                    "{}({})",
+                    self.callable(name, callee, c),
+                    args.join(", ")
+                ));
                 // J91-3 (#341): an adapter whose row promises a `str` (`Contract::Str`): its answer.
                 if self.str_fns.contains(name) && !self.is_scoped(name) {
                     return Py {
@@ -1300,6 +1328,15 @@ impl<'s> Lowerer<'s> {
                         ];
                         all.extend(args);
                         return Py::atom(format!("_js_call_value({})", all.join(", ")));
+                    }
+                    if self.extends_function(object.name.as_str()) {
+                        return Py::atom(format!(
+                            "_js_call_member({py}, {}, {}, {})({})",
+                            py_str(method),
+                            py_str(&format!("{}.{method}", object.name)),
+                            arg_count(&c.arguments),
+                            args.join(", ")
+                        ));
                     }
                     return Py::atom(format!("{py}.{method}({})", args.join(", ")));
                 }
@@ -2442,7 +2479,11 @@ impl<'s> Lowerer<'s> {
                     .any(|row| row.guard.position() == Some(Position::New))
                 && let Some(py) = self.pick_new(name, n)
             {
-                return py;
+                // J105-G1CXa (M3): `new Object()` is an allocation site (rule P).
+                return match name == "Object" && n.arguments.is_empty() {
+                    true => self.allocated(n.span.start, py),
+                    false => py,
+                };
             }
             // J105-FM4 (FM1 spec 7.1): `new Object(v)` and `new Array(a, b, ...)` (or a `const`
             // alias): the builtin value's own `new` (`_js_new`).

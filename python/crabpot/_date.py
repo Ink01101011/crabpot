@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_date` (J105-DT1, C12c `Date`): the Date value as Node 26.13 answers it. A Date is one
+
 # time value (`_JsDate._t`: whole milliseconds since the epoch within TimeClip's range, or the float NaN); every
 # field is computed when it is read. Local time follows ECMA-262 21.4.1.25-26 as V8 does (a gap moves forward, an
 # overlap takes the earlier instant) through `zoneinfo`'s `fold=0`, in the zone `TZ` names: `UTC` (no `zoneinfo`) or
@@ -18,7 +19,6 @@ from .runtime import (  # noqa: F401
     _js_date_to_iso,
     _js_date_utc,
     _js_importlib,
-    _js_is_number,
     _js_math,
     _js_now,
     _js_re,
@@ -47,6 +47,7 @@ __all__ = [
     "_js_dt_make",
     "_js_dt_fields",
     "_js_dt_outside",
+    "_js_dt_unproven",
     "_js_dt_zone",
     "_js_dt_local",
     "_js_dt_local_utc",
@@ -192,7 +193,8 @@ def _js_dt_make(year, month, day, hours, minutes, seconds, ms):
         if f != f or f in (_js_math.inf, -_js_math.inf):
             return _js_math.nan
     if not (-1e6 <= year <= 1e6 and -1e7 <= month <= 1e7):
-        return _js_math.nan  # V8's MakeDay limits, on the numbers as given (probed: 1000000.9 is NaN)
+        # V8's MakeDay limits, on the numbers as given (probed: 1000000.9 is NaN)
+        return _js_math.nan
     y, m, d, h, mi, s, milli = (int(f) for f in fields)
     first = _js_dt_day(y + m // 12, m % 12 + 1, 1) - 1
     hh, mm, ss = h * 3_600_000, mi * 60_000, s * 1000
@@ -235,6 +237,10 @@ def _js_dt_outside(what):
     return TypeError(f"crabpot: {what} is outside the subset")
 
 
+def _js_dt_unproven(zone):
+    return _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+
+
 def _js_dt_zone():
     """The zone of local time, from `TZ`: None for UTC, else the cached `zoneinfo.ZoneInfo` of a proven zone
     (imported here, the first time it is needed). Any other zone, `TZ` unset (Node takes the machine's) or empty is
@@ -259,7 +265,7 @@ def _js_dt_local(t):
     if zone is None:
         return 0, False
     if not _JS_DT_FIRST <= t < _JS_DT_LAST:
-        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+        raise _js_dt_unproven(zone)
     moment = _js_importlib.import_module("datetime").datetime.fromtimestamp(t // 1000, zone)
     return int(moment.utcoffset().total_seconds()) * 1000, bool(moment.dst())
 
@@ -275,13 +281,13 @@ def _js_dt_local_utc(local):
     days, rest = divmod(local, _JS_DT_DAY)
     year, month, day = _js_civil(days)
     if not 1970 <= year <= 2037:
-        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+        raise _js_dt_unproven(zone)
     wall = _js_importlib.import_module("datetime").datetime(
         year, month, day, rest // 3_600_000, rest // 60_000 % 60, rest // 1000 % 60, tzinfo=zone, fold=0
     )
     t = local - int(wall.utcoffset().total_seconds()) * 1000
     if not _JS_DT_FIRST <= t < _JS_DT_LAST:
-        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+        raise _js_dt_unproven(zone)
     return t
 
 

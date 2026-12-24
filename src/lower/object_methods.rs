@@ -75,7 +75,8 @@ fn declares(owner: Owner, first: &str, object: &str, method: &str, dispatched: b
 
 /// `_js_dispatch(receiver, method, helper, args)` where the receiver may be an object without a prototype, whose
 /// TypeError names the callee (`text`, `null_proto_text_arg`): the builtin is given the text, which `_js_dispatch` cannot
-/// pass on.
+/// pass on. The helper reads it for these two kinds and no other: any other receiver's own method is `_js_dispatch`'s to
+/// find (J105-G6E: a plain object's too).
 pub(super) fn dispatch_with_text(
     receiver: &str,
     method: &str,
@@ -85,7 +86,7 @@ pub(super) fn dispatch_with_text(
 ) -> String {
     let name = py_str(method);
     format!(
-        "(lambda _js_o: (lambda *_js_a: _js_dispatch(_js_o, {name}, {helper}, *_js_a)) if {name} in _js_class_names(type(_js_o), \"_js_own_methods\") else lambda *_js_a: {helper}(_js_o, *_js_a, {text}))({receiver})({})",
+        "(lambda _js_o: (lambda *_js_a: {helper}(_js_o, *_js_a, {text})) if type(_js_o) in (_JsObj, _JsNullProto) else lambda *_js_a: _js_dispatch(_js_o, {name}, {helper}, *_js_a))({receiver})({})",
         args.join(", ")
     )
 }

@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_binary` (J105-VR3, C12a core): binary data as Node 26.13 answers it. An `ArrayBuffer`
+
 # is a fixed-length `bytearray`; a `Uint8Array` or `Uint32Array` is a view over one (a byte offset and an element
 # count, read and written through a `memoryview`, native byte order as V8's); every element write converts the value
 # as JS does (ToNumber, then ToUint8 or ToUint32). The core reaches these values only through `_JsViewBase`'s
@@ -23,7 +24,6 @@ from .runtime import (  # noqa: F401
     _js_len,
     _js_loosen,
     _js_num_str,
-    _js_outside,
     _js_re,
     _js_slice_bound,
     _js_str,
@@ -36,7 +36,6 @@ from .runtime import (  # noqa: F401
     _JsRangeError,
     _JsSyntaxError,
     _JsSet,
-    _JsSymbol,
     _JsTypedBase,
     _JsTypeError,
     _JsViewBase,
@@ -317,7 +316,8 @@ class _JsBinTyped(_JsTypedBase):
         if key == "BYTES_PER_ELEMENT":
             return self._js_size
         if key == "toBase64":
-            return _JS_UNDEFINED  # J105-BY1: only a Uint8Array (and a Buffer) has it
+            # J105-BY1: only a Uint8Array (and a Buffer) has it
+            return _JS_UNDEFINED
         raise TypeError(f"crabpot: reading {_js_str(key)!r} of a {self._js_kind} is outside the subset")
 
     def _js_write(self, key, value):
@@ -489,7 +489,8 @@ def _js_bin_typed_new(cls, args):
     if isinstance(first, _JsBinTyped):
         items = list(first._js_view)
     elif isinstance(first, _JS_BYTES):
-        items = list(first)  # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
+        # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
+        items = list(first)
     elif isinstance(first, (list, dict, _JsSet)):
         items = _js_bin_typed_items(first)
     elif first is None or first is _JS_UNDEFINED or isinstance(first, (bool, int, float, str, _JsBigInt)):
@@ -498,11 +499,7 @@ def _js_bin_typed_new(cls, args):
         return cls(_js_bin_buffer(count * cls._js_size), 0, count)
     else:
         raise TypeError(f"crabpot: a typed array made from a {type(first).__name__} is outside the subset")
-    out = cls(_js_bin_buffer(len(items) * cls._js_size), 0, len(items))
-    view = out._js_view
-    for index, value in enumerate(items):
-        view[index] = out._js_convert(value)
-    return out
+    return _js_bin_typed_of(cls, items)
 
 
 def _js_bin_typed_view(cls, buffer, offset, length):
@@ -1331,7 +1328,8 @@ def _js_bin_range_to_string(source, encoding, rest):
     source, bound as the method itself so a Buffer pays no extra call."""
     try:
         data = source._js_view
-    except AttributeError:  # a host's bytes: the core's host branch, with a range only
+    # a host's bytes: the core's host branch, with a range only
+    except AttributeError:
         data = source
     size = len(data)
     start = rest[0] if len(rest) > 0 else _JS_UNDEFINED
@@ -1648,7 +1646,8 @@ def _js_bin_base64_one_pass(data, pad, alphabet, handling):
         if pad or handling != "stop-before-partial":
             raise _JsSyntaxError(_JS_BIN_B64_ERR_SINGLE)
         return out
-    full = 2 if rest == 2 else 1  # the padding that fills the chunk
+    # the padding that fills the chunk
+    full = 2 if rest == 2 else 1
     if pad != full:
         if pad and (handling == "loose" or pad > full):
             raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)

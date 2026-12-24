@@ -1,0 +1,1 @@
+export function probe() { const all = []; for (let i = 0; i < 3; i++) { const x = new Array(i); const y = { x }; y.x[i + 2] = i; all.push(x); } return JSON.stringify([all, all.map((x) => Object.keys(x).length), all.map((x) => x.length), all.map((x) => x.join("-")), structuredClone(all[2]).length, Object.keys(structuredClone(all[2]))]); }
