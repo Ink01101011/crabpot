@@ -440,6 +440,9 @@ impl Lowerer<'_> {
         if let Place::Name(id) = place {
             let name = id.name.as_str();
             let target = self.local_target(name, id.span);
+            if let Some(check) = self.early_check(name, id.span.start) {
+                out.push(format!("{p}{check}"));
+            }
             let LogicalRight { value: right, by } = self.logical_right(a, &target, false);
             if let Some(by) = by {
                 // The name takes the helper's answer: its own value where it is kept.

@@ -583,8 +583,9 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
     does not hold and `method.push.array` writes the site. The guarded store of a loop (`hot_stmt`) does the
     same. An item that holds a name in its dead zone (`z`, `[z]`, `{ z }`, `z + 1`, `z.length`) is so bound first, and
     throws there: a name the same function reads before its declaration is written as the throw (`_js_tdz("z")`),
-    wherever it stands; a module's is its `NameError` (`_JS_TDZ_NAMES`). A closure's early read of a local is
-    Python's `NameError`, which no `catch` of the program sees: loud, not yet Node's error.
+    wherever it stands; a module's is its `NameError` (`_JS_TDZ_NAMES`). A local that a function may read or
+    write before its declaration has run starts as the TDZ mark, and that function asks for it (`_js_tdz_read`;
+    J105-LMX2). A parameter is in its dead zone until its own default has run.
   - `{0} in {x}` is written where both operands are quiet or one of them is fixed.
 
   A new template that writes an operand twice, or in another order than JS, needs the same test, and a hand
@@ -967,7 +968,8 @@ neither whose elements an array holds nor whether it is new, so a row that says 
 answer was one of the receiver's before the call; with `fresh`, the answer is not the receiver, nor a part of it,
 nor what the same call answers again). Node must answer `true` or throw (a throw claims nothing), Python the same
 or refuse, and at least one must be `true` on both sides. A callback gets answers that are no element of a receiver, so
-`.map` is told from `.sort`. A row with `narrows` gets `gen.narrow.<k>`: the predicate of every hard value of every
+`.map` is told from `.sort`. J105-LMX2: `returns = "match"` is asked for the `index` a match has and the list of a `/g`
+regex has not; an operator's row without a guard that says a number is asked of two BigInts nothing proves. A row with `narrows` gets `gen.narrow.<k>`: the predicate of every hard value of every
 type, a function, a Uint8Array, a Set. Where Node answers `true` (of `op:typeof`, a word), the value's own class must be the
 declared one; hand cases with `args` are held to it too, and some case must show it. A row with `own_method` must have a
 program that ends in the phrase on an object whose own method answers another type; without the key that case fails

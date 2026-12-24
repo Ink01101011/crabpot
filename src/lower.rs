@@ -14,7 +14,7 @@ use oxc_span::{GetSpan, SourceType, Span};
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
 use crate::dictionary;
 use crate::pyfmt::{
-    is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
+    class_py_name, is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
 };
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
@@ -74,9 +74,7 @@ pub use asyncs::{
 use builtins::*;
 use calls::*;
 use classes::*;
-pub use classes::{
-    TopMethod, class_keys, class_py_name, generator_methods, is_builtin_method, top_methods,
-};
+pub use classes::{TopMethod, class_keys, generator_methods, is_builtin_method, top_methods};
 use control::*;
 use facts::*;
 use functions::*;
@@ -93,8 +91,8 @@ use inline::*;
 use literals::*;
 use loops::*;
 use members::*;
-pub use module::module_lets;
 use module::*;
+pub use module::{import_lines, module_lets};
 use operators::*;
 use order::*;
 pub use regex::translate_regex;
@@ -919,6 +917,9 @@ pub struct Lowerer<'s> {
     module_builtin_inits: HashMap<String, String>,
     /// J105-LMF4: which code may run before each module-level name is bound (`dead_zone.rs`).
     run_times: dead_zone::RunTimes,
+    /// J105-LMX2: the blocks and the parameter lists being lowered whose names a function may read early.
+    early_blocks: Vec<dead_zone::EarlyBlock>,
+    early_params: Vec<dead_zone::EarlyParams>,
     /// J105-LMF4: the module-level `const` and class names some site reads there (for `_JS_TDZ_NAMES`).
     early_reads: BTreeSet<String>,
     /// J105-G1B (row 1): module-level names bound to `Array.prototype` and only read through

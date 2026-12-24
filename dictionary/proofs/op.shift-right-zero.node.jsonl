@@ -48,3 +48,4 @@
 {"id": "gen.arg1.13", "canon": "1"}
 {"id": "gen.arg1.14", "canon": "1"}
 {"id": "gen.arg1.15", "canon": "1"}
+{"id": "gen.claim.0", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}

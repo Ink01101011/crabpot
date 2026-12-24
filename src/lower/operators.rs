@@ -42,11 +42,26 @@ impl<'s> Lowerer<'s> {
         // `std::pow`), proven on 1.8M pairs by bits (docs/compiler/bigint.md); two BigInts exactly,
         // JS's mixing TypeError. Two integer literals with an exact answer still fold (J87-3).
         let operands = [(&left, Some(&b.left)), (&right, Some(&b.right))];
-        let row = match self.pick_op("**", &operands, b.span) {
-            rows::OpPick::None => return self.refuse_operator(b),
+        match self.pick_op("**", &operands, b.span) {
+            rows::OpPick::None => self.refuse_operator(b),
+            pick => self.write_power(pick, folded, left, right, b.span),
+        }
+    }
+
+    /// The site of `**`, or (J105-LMX2) of `**=`, as the row picked says it (`folded`: the answer for two literals).
+    fn write_power(
+        &mut self,
+        pick: rows::OpPick,
+        folded: Option<Py>,
+        left: Py,
+        right: Py,
+        span: Span,
+    ) -> Py {
+        let row = match pick {
+            rows::OpPick::None => return self.refuse(span, "operator **"),
             rows::OpPick::Base(row) if row.helper() == "_js_pow" => row,
             rows::OpPick::Base(row) | rows::OpPick::Row(row) => {
-                return self.write_op(row, vec![left, right], b.span);
+                return self.write_op(row, vec![left, right], span);
             }
         };
         if let Some(value) = folded {
@@ -60,8 +75,7 @@ impl<'s> Lowerer<'s> {
     }
 
     /// J105-LM5e: the value `target op= right` writes, `current` the target's value, read before `right` is evaluated:
-    /// the row the site of `target op right` chooses, in that site's spelling. (What `n **= m`
-    /// writes is not told to be a BigInt, as before the rows: `power_by`.)
+    /// the row the site of `target op right` chooses, in that site's spelling, with the facts it gives there.
     pub(super) fn compound(
         &mut self,
         op: BinaryOperator,
@@ -85,17 +99,15 @@ impl<'s> Lowerer<'s> {
             rows::OpPick::None => {
                 return self.refuse(a.span, format!("operator {}", op.as_str()));
             }
-            pick if !arithmetic && op != Op::Exponential => {
+            pick if op == Op::Exponential => {
+                return self.write_power(pick, None, current, right, a.span);
+            }
+            pick if !arithmetic => {
                 return self.write_bits(op, pick, None, current, right, a.span);
             }
             rows::OpPick::Base(row) | rows::OpPick::Row(row) => row,
         };
-        let value = if arithmetic {
-            arith_by(dictionary::active(), row, &current, &right)
-        } else {
-            power_by(row, &current, &right)
-        };
-        match value {
+        match arith_by(dictionary::active(), row, &current, &right) {
             Some(value) => {
                 self.warn_of(row, a.span);
                 value
@@ -308,7 +320,7 @@ impl<'s> Lowerer<'s> {
             return self.write_op(row, vec![left, right], span);
         }
         // J103-U6 (B4): one operand proven a BigInt: the BigInt operator, or its TypeError, so the row of two BigInts
-        // writes it. An optimistic operand is taken for one, but not by a shift (it keeps its J88-2 lowering and fact).
+        // writes it. An optimistic operand is taken for one, but not by a shift (it keeps its J88-2 lowering).
         let optimistic = left.top || right.top;
         let big = if optimistic {
             !matches!(op, Op::ShiftLeft | Op::ShiftRight)
@@ -330,6 +342,10 @@ impl<'s> Lowerer<'s> {
             is_int: whole,
             ..returned(Ret::Num, code)
         };
+        // J105-LMX2: as `power_by`'s: what a shift of an optimistic operand answers is not told yet.
+        if optimistic && !whole && !row.index {
+            return value.with_fact(None);
+        }
         if row.index { len_idx(value) } else { value }
     }
 

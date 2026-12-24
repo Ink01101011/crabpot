@@ -2638,22 +2638,6 @@ enum StaticInit<'b, 'a> {
     Block(&'b StaticBlock<'a>),
 }
 
-/// J105-NKX (NKR B2): a class binding whose Python name, as Python reads it (`py_key`), is a name of
-/// Python's `builtins` in 3.10 to 3.15 (`pyfmt::is_py_builtin`, the list J105-MSX's dead-zone
-/// refusal reads): an exported or default class (it keeps its spelling) or a class imported under
-/// another name (`import { Box as len }`, which keeps the class spelling too). It would shadow the
-/// builtin in its module, where the generated code calls `len(...)`, `format(...)`, ...
-pub(super) const CLASS_BUILTIN_REFUSAL: &str = "class name that shadows a Python builtin";
-
-/// A class's Python name: as written when exported, `_` + name otherwise (J86).
-pub fn class_py_name(name: &str, exported: bool) -> String {
-    if exported {
-        name.to_string()
-    } else {
-        format!("_{name}")
-    }
-}
-
 /// J103-UX2 (row d): a `[[python_args]]` constructor body after `super(...)` that only writes
 /// `this.k = new.target.name` or `this.k = '<string>'`: each (key, Python value), `new.target.name`
 /// being the compiled class's own JS name (`_js_n`, read from `_JS_PY_ARGS_NAMES`; the fast path
