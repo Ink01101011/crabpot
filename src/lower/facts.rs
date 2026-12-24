@@ -358,6 +358,8 @@ impl<'s> Lowerer<'s> {
             length_ok: false,
             typed_arrays: HashSet::new(),
             fresh_arrays: HashSet::new(),
+            open_blocks: Vec::new(),
+            own_arrays: HashSet::new(),
             fast: None,
             fast_init_done: false,
             fast_carry_failed: false,

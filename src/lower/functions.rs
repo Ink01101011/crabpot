@@ -834,8 +834,8 @@ impl<'s> Lowerer<'s> {
         for (i, p) in params.items.iter().enumerate() {
             match &p.pattern {
                 BindingPattern::BindingIdentifier(id) => {
-                    self.bind_early_param(id.name.as_str(), indent, out);
                     let Some(init) = &p.initializer else {
+                        self.bind_early_param(id.name.as_str(), indent, out);
                         continue;
                     };
                     // ADLC B3 (#27), R2.13: beside a pattern parameter, a default is held to the
@@ -853,7 +853,9 @@ impl<'s> Lowerer<'s> {
                         );
                         continue;
                     }
-                    let name = self.local_py(id.name.as_str());
+                    // J105-LMX3: one that holds the mark holds it until its own default has run.
+                    let held = self.held_param(id.name.as_str());
+                    let name = held.unwrap_or_else(|| self.local_py(id.name.as_str()));
                     let (value, defs) = self.default_value(init, indent + 1);
                     let (before, under) = self.mark_early_params(id.name.as_str(), indent);
                     out.extend(before);
@@ -861,6 +863,7 @@ impl<'s> Lowerer<'s> {
                     out.extend(under);
                     out.extend(defs);
                     out.push(format!("{}{name} = {}", pad(indent + 1), value.code));
+                    self.bind_early_param(id.name.as_str(), indent, out);
                 }
                 pattern => {
                     // ADLC B3 (#27), R2.13: params bind left to right, each default evaluated at
@@ -942,7 +945,7 @@ impl<'s> Lowerer<'s> {
     /// ADLC B3 (#27), R2.13: the span of a default of pattern parameter `at` that JS reads in
     /// parameter scope but Python would read as another local: a binding a later parameter (or a
     /// later property of the same pattern) makes (a ReferenceError in JS), or a body local (the
-    /// outer name in JS).
+    /// outer name in JS). A name `EarlyParams` watches is none.
     fn param_default_hazard(&self, params: &FormalParameters<'_>, at: usize) -> Option<Span> {
         let mut bound: Vec<Vec<String>> = Vec::new();
         for p in &params.items {
@@ -965,8 +968,9 @@ impl<'s> Lowerer<'s> {
         let check = |default: &Expression<'_>, later: Vec<&String>| -> Option<Span> {
             let text = self.text(default.span());
             let reads = |n: &String| reads_ident(text, n);
-            (later.into_iter().any(reads) || body_only.iter().copied().any(reads))
-                .then(|| default.span())
+            // J105-LMX3: a later parameter with a name of its own holds the mark until it is bound (`EarlyParams`).
+            let mut later = later.into_iter().filter(|n| !self.early_param(n, params));
+            (later.any(reads) || body_only.iter().copied().any(reads)).then(|| default.span())
         };
         let after: Vec<&String> = bound[at + 1..].iter().flatten().collect();
         if let Some(init) = &p.initializer {
@@ -1232,7 +1236,7 @@ impl<'s> Lowerer<'s> {
                 (&c.callee, &c.arguments),
                 method,
                 &receiver,
-                None,
+                (None, false),
                 &args,
                 |object, args| {
                     let mut all = vec![object.to_string(), py_str(&text)];

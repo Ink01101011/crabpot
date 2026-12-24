@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::process::Command;
 
-use crabpot::pyfmt::{py_key, py_key_unicode};
+use crabpot::pyfmt::{py_key, py_key_unicode, py_nfkc};
 
 /// The Python 3.15 that checks the table: `CRABPOT_B3_PYTHON`, else `python3.15` on `PATH`.
 fn python_315() -> Option<std::ffi::OsString> {
@@ -65,14 +65,15 @@ fn hex(s: &str) -> String {
         .join(" ")
 }
 
-/// Every code point whose key is not itself, then base + mark + mark sequences: `<string>\t<key>`.
+/// Every code point whose key is not itself, then base + mark + mark sequences: `<string>\t<key>\t<NFKC>` (`py_nfkc`,
+/// J105-LMX3).
 fn keys() -> String {
     let mut out = String::new();
     for cp in (0..0x11_0000u32).filter(|cp| !(0xD800..0xE000).contains(cp)) {
         let c = char::from_u32(cp).unwrap().to_string();
-        let key = py_key(&c);
-        if key != c {
-            writeln!(out, "{}\t{}", hex(&c), hex(&key)).unwrap();
+        let (key, name) = (py_key(&c), py_nfkc(&c));
+        if key != c || name != c {
+            writeln!(out, "{}\t{}\t{}", hex(&c), hex(&key), hex(&name)).unwrap();
         }
     }
     // Marks of many combining classes (230, 220, 202, 216, 1, 240, Hebrew 10..26, Thai 103, 8, 9,
@@ -92,7 +93,14 @@ fn keys() -> String {
                     char::from_u32(m1).unwrap(),
                     char::from_u32(m2).unwrap()
                 );
-                writeln!(out, "{}\t{}", hex(&s), hex(&py_key(&s))).unwrap();
+                writeln!(
+                    out,
+                    "{}\t{}\t{}",
+                    hex(&s),
+                    hex(&py_key(&s)),
+                    hex(&py_nfkc(&s))
+                )
+                .unwrap();
             }
         }
     }
@@ -103,8 +111,14 @@ fn keys() -> String {
         "\u{d7a3}",
         "\u{ac00}\u{11a8}",
         "\u{1100}\u{1161}",
+        "\u{1100}\u{1161}\u{11a8}",
+        "\u{1100}\u{1161}\u{11a7}",
+        "\u{ac01}\u{11a8}",
+        "\u{9c7}\u{9be}",
+        "\u{9c7}\u{300}\u{9be}",
+        "\u{1100}\u{300}\u{1161}",
     ] {
-        writeln!(out, "{}\t{}", hex(s), hex(&py_key(s))).unwrap();
+        writeln!(out, "{}\t{}\t{}", hex(s), hex(&py_key(s)), hex(&py_nfkc(s))).unwrap();
     }
     out
 }
@@ -114,13 +128,14 @@ import sys, unicodedata
 listed = {}
 sequences = []
 for line in open(sys.argv[1], encoding="ascii"):
-    src, key = line.rstrip("\n").split("\t")
+    src, key, name = line.rstrip("\n").split("\t")
     s = "".join(chr(int(t, 16)) for t in src.split())
     k = "".join(chr(int(t, 16)) for t in key.split())
+    c = "".join(chr(int(t, 16)) for t in name.split())
     if len(s) == 1:
-        listed[s] = k
+        listed[s] = (k, c)
     else:
-        sequences.append((s, k))
+        sequences.append((s, k, c))
 assigned = lambda s: all(unicodedata.category(c) != "Cn" for c in s)
 bad = []
 n = 0
@@ -129,14 +144,14 @@ for cp in range(0x110000):
     if 0xD800 <= cp < 0xE000 or not assigned(c):
         continue
     n += 1
-    if listed.get(c, c) != unicodedata.normalize("NFKD", c):
+    if listed.get(c, (c, c)) != (unicodedata.normalize("NFKD", c), unicodedata.normalize("NFKC", c)):
         bad.append(hex(cp))
 m = 0
-for s, k in sequences:
+for s, k, c in sequences:
     if not assigned(s):
         continue
     m += 1
-    if k != unicodedata.normalize("NFKD", s):
+    if (k, c) != (unicodedata.normalize("NFKD", s), unicodedata.normalize("NFKC", s)):
         bad.append(s.encode("unicode_escape").decode())
 print(len(bad), bad[:20], n > 100000, m > 5000)
 "#;

@@ -40,7 +40,9 @@ impl<'s> Lowerer<'s> {
                 self.nested_fn_decl(f, indent, out);
             }
         }
+        self.open_blocks.push(own_arrays::OpenBlock::of(stmts));
         self.block_scoped(stmts, indent, out);
+        self.open_blocks.pop();
         if early {
             let marks = self.leave_early_block(indent);
             out.splice(top..top, marks);

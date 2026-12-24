@@ -52,6 +52,24 @@ fn a_parameter_is_in_its_dead_zone_until_its_default_has_run() {
     );
 }
 
+/// J105-LMX3: so it is beside a pattern parameter, and in a function its own default calls.
+#[test]
+fn a_parameter_beside_a_pattern_is_in_its_dead_zone_too() {
+    answers_as_node(
+        "lm_dead_zone_beside_pattern",
+        include_str!("fixtures/lm_dead_zone/beside_pattern.ts"),
+        include_str!("fixtures/lm_dead_zone/beside_pattern.node.txt"),
+    );
+    // A name a pattern binds has no mark.
+    b3_support::refused(
+        &[(
+            "src/t.ts",
+            "export function f(o: any = { f: () => p }, { p = 1 }: any = {}): any { return [o, p]; }",
+        )],
+        "unsupported parameter default that reads a later binding or a body local",
+    );
+}
+
 /// J105-LMX2: only a local (a parameter) that a function may meet early has a mark, and only that function's read asks.
 #[test]
 fn only_a_local_a_function_may_meet_early_is_marked() {

@@ -1927,7 +1927,7 @@ impl<'s> Lowerer<'s> {
                     (&c.callee, &c.arguments),
                     method,
                     &receiver,
-                    row.own_args,
+                    (row.own_args, row.own_partly()),
                     &args,
                     |object, args| {
                         let mut all = vec![object.to_string()];

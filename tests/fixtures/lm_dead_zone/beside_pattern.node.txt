@@ -1,0 +1,14 @@
+[2,2,1]
+[5,5,6]
+[2,2,7]
+[3,3,1]
+[10,10,4]
+"Cannot access 'b' before initialization"
+[1,2,3]
+[2,4,2]
+[8,1,8]
+"Cannot access 'b' before initialization"
+[3,3,1]
+[4,4,1]
+["Cannot access 'b' before initialization","Cannot access 'b' before initialization"]
+[2,[1,[0,0],1,1],2,2]
