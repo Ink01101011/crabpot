@@ -85,6 +85,7 @@ fn member_rows_explain_each_line_and_honour_the_hash_seed() {
     assert!(out.status.success(), "{log}");
     assert!(log.contains("G6 selftest OK"), "{log}");
     assert!(log.contains("G7 seed selftest OK"), "{log}");
+    assert!(log.contains("parse selftest OK"), "{log}");
 }
 
 /// Red proof of J105-CGR M4: the documented `run.py` command (docs/corpus/README.md) runs to completion in its default mode. The
