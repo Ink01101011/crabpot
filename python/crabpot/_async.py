@@ -25,6 +25,7 @@ from .runtime import (  # noqa: F401
     _js_b_StopIteration,
     _js_call_member,
     _js_catch,
+    _js_throw,
     _js_iterable,
     _js_loosen,
     _js_str,
@@ -82,7 +83,6 @@ __all__ = [
     "_JS_P_PASS_REJECT",
     "_js_p_reaction_job",
     "_js_p_perform_then",
-    "_js_p_raisable",
     "_js_p_callable",
     "_js_p_do_then",
     "_js_p_do_finally",
@@ -93,7 +93,6 @@ __all__ = [
     "_js_p_catch",
     "_js_p_finally",
     "_js_p_new",
-    "_js_p_throw",
     "_js_p_no_new",
     "_js_p_resolve",
     "_js_p_reject",
@@ -294,7 +293,10 @@ class JsUnhandledRejection(Exception):
 
 
 def _js_p_error_line(error):
-    """The `<name>: <message>` line Node prints under an uncaught Error's source excerpt."""
+    """The `<name>: <message>` line Node prints under an uncaught Error's source excerpt; for a thrown
+    value that is no Error, the value's own line."""
+    if type(error) is _JsThrownValue:
+        return str(error)
     if isinstance(error, _JsError):
         return _js_str(error.toString())
     return f"{type(error).__name__}: {error}"
@@ -614,14 +616,6 @@ def _js_p_perform_then(p, on_fulfilled, on_rejected, derived):
     p.handled = True
 
 
-def _js_p_raisable(reason):
-    """`reason` as a Python exception to raise: an Error is itself, any other value travels in a
-    `_JsThrownValue` (a `catch` refuses it loudly: the subset throws Errors only)."""
-    if isinstance(reason, BaseException):
-        return reason
-    return _JsThrownValue(reason)
-
-
 def _js_p_callable(handler):
     """IsCallable for a `then` handler: a function, else `None` (dropped)."""
     if handler is _JS_UNDEFINED or handler is None or not callable(handler):
@@ -673,7 +667,7 @@ class _JsAsyncValueThunk:
 
     def __call__(self, *_args):
         if self.throws:
-            raise _js_p_raisable(self.value)
+            raise _js_throw(self.value)
         return self.value
 
 
@@ -731,15 +725,6 @@ def _js_p_new(executor=_JS_UNDEFINED, *_args):
             record.done = True
             _js_p_do_reject(p, reason)
     return p
-
-
-def _js_p_throw(value):
-    """`throw value` in an async body: an Error is raised as itself; any other value travels as a
-    `_JsThrownValue`, which rejects the body's promise with the value exactly (a `catch` that would
-    take it is the `throw` refusal, `_js_catch`)."""
-    if isinstance(value, BaseException):
-        return value
-    return _JsThrownValue(value)
 
 
 def _js_p_no_new(*_args):
@@ -990,7 +975,7 @@ def _js_p_step(r, throw, argument, resumed=False):
     while True:
         try:
             if throw:
-                awaited = gen.throw(_js_p_raisable(argument))
+                awaited = gen.throw(_js_throw(argument))
             else:
                 awaited = gen.send(argument)
         except _js_b_StopIteration as stop:
@@ -1633,16 +1618,11 @@ def _js_p_fatal(error):
         raise SystemExit(1) from None
     if type(error) is _JsAsyncTlaFailed:
         # J105-ASX: the module's evaluation rejected: its reason, uncaught.
-        error = _js_p_raisable(error.reason)
+        error = _js_throw(error.reason)
         _js_p_traceback.print_exception(error)
     else:
         _js_p_traceback.print_exc()
-    line = (
-        _js_p_error_line(error)
-        if isinstance(error, _JsError)
-        else f"Uncaught {_js_p_nsts(error.value)}"
-    )
-    _js_sys.stderr.write(f"\n{line}\n")
+    _js_sys.stderr.write(f"\n{_js_p_error_line(error)}\n")
     _js_sys.stderr.flush()
     raise SystemExit(1) from None
 
@@ -1719,7 +1699,7 @@ def _js_p_tla_start(body, record, name):
             pass
     except _JsAsyncTlaReady:
         if p.state == _JS_P_REJECTED:
-            raise _js_p_raisable(p.value) from None
+            raise _js_throw(p.value) from None
         return p
     except (JsUnhandledRejection, _JsError, _JsThrownValue) as error:
         if program:
@@ -1740,7 +1720,7 @@ def _js_p_adopt_erased(p):
     if p.state == _JS_P_FULFILLED:
         return p.value
     if p.state == _JS_P_REJECTED:
-        raise _js_p_raisable(p.value)
+        raise _js_throw(p.value)
     raise JsNeverSettles(_JS_P_NEVER)
 
 
@@ -1977,7 +1957,7 @@ class _JsAsyncSyncCloser:
 
     def __call__(self, reason=_JS_UNDEFINED):
         _js_p_sync_close(self.rec, True)
-        raise _js_p_raisable(reason)
+        raise _js_throw(reason)
 
 
 def _js_p_sync_close(rec, quiet):
@@ -2267,7 +2247,7 @@ def _js_p_ag_step(g, mode, argument, resumed):
             if mode == 0:
                 out = gen.send(argument)
             elif mode == 1:
-                out = gen.throw(_js_p_raisable(argument))
+                out = gen.throw(_js_throw(argument))
             else:
                 out = gen.throw(_JsAsyncReturn(argument))
         except _js_b_StopIteration as stop:
@@ -2447,7 +2427,7 @@ def _js_p_exit_note():
                 f"frames; limit {_js_sys.getrecursionlimit()}); Node would go far deeper\n"
             )
             _js_sys.stderr.flush()
-        elif isinstance(error, _JsError):
+        elif isinstance(error, (_JsError, _JsThrownValue)):
             # Node's `<name>: <message>` line after Python's traceback, as `_js_p_main` writes it.
             _js_sys.stderr.write(f"\n{_js_p_error_line(error)}\n")
             _js_sys.stderr.flush()

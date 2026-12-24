@@ -1,13 +1,11 @@
 //! J105-GF1. Item 1: `throw new C()` (`Lowerer::is_error_construction`). A class whose bases end at the global `Error` is raised
-//! as itself; any other value is the subset's loud stop, never Python's own "must derive from BaseException".
+//! as itself; any other value goes through `_js_throw` (J105-GF3), never Python's own "must derive from BaseException".
 //!
 //! Item 2: the modules of an `--out-dir` run that import each other share one runtime (`cli.rs`, `shared_runtime`).
 mod b3_support;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-
-const STOP: &str = "crabpot: throwing a value that is not an Error is outside the subset";
 
 /// `main` (its declarations, `throws` inside a `try`) beside the module `b.ts`.
 fn sources(pre: &str, throws: &str, read: &str, b: &str) -> Vec<(String, String)> {
@@ -31,7 +29,7 @@ fn run(name: &str, sources: &[(String, String)]) -> Result<String, String> {
 const PLAIN: &str = "export class B { v = 7; }\nexport default class D { v = 7; }\n";
 
 #[test]
-fn a_class_that_is_no_error_stops_loudly() {
+fn a_class_that_is_no_error_is_caught() {
     let user_error = "export class Error { v = 7; }\nexport class E extends Error { w = 1; }\n";
     let fn_error = "export function Error(this: any) { this.v = 7; }\n// @ts-ignore\nexport class E extends Error { w = 1; }\n";
     for (name, pre, throws, b) in [
@@ -100,8 +98,12 @@ fn a_class_that_is_no_error_stops_loudly() {
             "",
         ),
     ] {
-        let err = run(name, &sources(pre, throws, "e.v", b)).expect_err(name);
-        assert!(err.contains(STOP), "{name}: {err}");
+        let node = match name {
+            "regexp" | "map" => "cundefined",
+            _ => "c7",
+        };
+        let got = run(name, &sources(pre, throws, "e.v", b));
+        assert_eq!(got.as_deref().map(str::trim), Ok(node), "{name}");
     }
 }
 
@@ -164,7 +166,7 @@ fn an_error_class_is_raised_as_itself() {
 fn an_async_body_rejects_with_the_value() {
     let src = "class C { v = 7; }\nexport async function f(): Promise<number> { throw new C(); }\n";
     let code = crabpot::compile(src, "src/main.ts", &b3_support::options()).unwrap();
-    assert!(code.contains("raise _js_p_throw("), "{code}");
+    assert!(code.contains("raise _js_throw("), "{code}");
 }
 
 // ---- item 2: one runtime for the modules of an `--out-dir` run that import each other
