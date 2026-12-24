@@ -71,3 +71,10 @@ fn a_null_prototype_is_no_object_instance() {
 fn reflect_of_a_typed_array_and_a_builtin() {
     agree(&[fixture!("r5_reflect"), fixture!("r5_construct")]);
 }
+
+/// A builtin method called on `null` or `undefined`, caught by the program: Node's TypeError and its text, and no argument
+/// ran (J105-LMF5b's test before the arguments).
+#[test]
+fn a_method_of_null_is_nodes_type_error() {
+    agree(&[fixture!("null_receiver")]);
+}

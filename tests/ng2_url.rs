@@ -8,21 +8,13 @@
 //! are the J105-NG2R findings: a `sort()` / `delete()` result on a URLSearchParams (B1), record keys
 //! equal after USVString conversion (B2), `set` by arity and Node's init algorithm (M1), every host
 //! code point, right-to-left labels, joiners and Ada's normalization (M2, m4), `sort(compare)` (m2).
-//! The Node answers the subset refuses (`REFUSED`: a builtin method called on the `undefined` a
-//! `sort()` answers, `p54`) must be refused with the subset's sentence, never answered differently.
 //! J105-RFX (merge of RF1, object model 3.3): `JSON.stringify` of a URL error (`p01b`) reads its
-//! own enumerable keys and answers as Node does, so it left `REFUSED`.
+//! own enumerable keys. J105-P1M: a method called on the `undefined` a `sort()` answers (`p54`) is Node's TypeError.
 use std::process::Command;
 
 fn python() -> String {
     std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
 }
-
-/// The probes the subset refuses at run time, and the sentence each raises.
-const REFUSED: [(&str, &str); 1] = [(
-    "p54",
-    "crabpot: .join() on _JsUndefined is outside the subset",
-)];
 
 /// The Python side of `record.mjs`: each function's answer through the runtime's own
 /// `JSON.stringify`, or the error it raised.
@@ -81,19 +73,13 @@ fn url_and_url_search_params_answer_as_node_does() {
     assert_eq!(got.lines().count(), node.lines().count(), "{got}");
     let mut wrong = Vec::new();
     for (n, p) in node.lines().zip(got.lines()) {
-        let name = n.split(" => ").next().unwrap();
-        let refused = REFUSED.iter().find(|(r, _)| *r == name);
-        let ok = match refused {
-            Some((_, why)) => p == format!("{name} => throw TypeError: {why}"),
-            None => n == p,
-        };
-        if !ok {
+        if n != p {
             wrong.push(format!("node   {n}\npython {p}"));
         }
     }
     assert!(
         wrong.is_empty(),
-        "URL / URLSearchParams answer as Node does (or are refused):\n{}",
+        "URL / URLSearchParams answer as Node does:\n{}",
         wrong.join("\n")
     );
 }

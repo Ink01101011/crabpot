@@ -1747,6 +1747,8 @@ class _JsWeakRef:
 
 
 def _js_outside(method, receiver):
+    if receiver is None or receiver is _JS_UNDEFINED:
+        return _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{method}')")
     return TypeError(f"crabpot: .{method}() on {type(receiver).__name__} is outside the subset")
 
 
@@ -4062,9 +4064,7 @@ def _js_m_toString(receiver, *args, _js_text=None):
             return _js_int_to_radix(value, int(base))
         return _js_double_to_radix(float(value), int(base))
     # J105-BY1: only a number or a BigInt reads its radix; any other receiver ignores the arguments, as JS does.
-    if isinstance(receiver, (str, bool, list)) or receiver is None or isinstance(receiver, dict):
-        if receiver is None:
-            raise TypeError("Cannot read properties of null (reading 'toString')")
+    if isinstance(receiver, (str, bool, list, dict)):
         return _js_str(receiver)
     raise _js_outside("toString", receiver)
 
@@ -4765,8 +4765,6 @@ def _js_invoke(receiver, name, *args):
         return _js_call_loose(method, args)
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_method(name)(*args)
-    if receiver is None or receiver is _JS_UNDEFINED:
-        raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
     if _js_b_hasattr(receiver, "_js_fn_base"):
         return _js_cls_invoke(receiver, name, args)
     raise _js_outside(name, receiver)
@@ -8446,7 +8444,7 @@ def _js_constructor_name(value):
     hand-written caller passed its Python class name); an own `constructor` property is read for
     its `name`."""
     if value is None or value is _JS_UNDEFINED:
-        raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
+        raise _js_outside("constructor", value)
     if type(value) is dict and "constructor" in value:
         return _js_get(value["constructor"], "name")
     if type(value) is _JsObj and (value._js_proto is not _JS_OBJECT_PROTOTYPE or _js_object_has_own(value, "constructor")):

@@ -126,8 +126,6 @@ def _js_invoke_kept(receiver, name, *args):
         if asyncio.iscoroutine(answer):
             return answer
         return _js_kept_value(answer)
-    if receiver is None or receiver is _JS_UNDEFINED:
-        raise TypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
     raise _js_outside(name, receiver)
 
 

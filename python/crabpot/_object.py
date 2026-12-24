@@ -3233,7 +3233,7 @@ def _js_ob_constructor_of(value):
     class of an instance of one. Any other (a built-in's constructor is a function crabpot never
     hands out) is outside the subset; `.constructor.name` is `_js_constructor_name`."""
     if value is None or value is _JS_UNDEFINED:
-        raise TypeError(f"Cannot read properties of {_js_str(value)} (reading 'constructor')")
+        raise _js_outside("constructor", value)
     if type(value) is dict and "constructor" in value:
         return value["constructor"]
     if type(value) is _JsObj and (value._js_proto is not _JS_OBJECT_PROTOTYPE or _js_object_has_own(value, "constructor")):
