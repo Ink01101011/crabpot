@@ -66,6 +66,7 @@ mod reflect_values;
 mod regex;
 mod rows;
 mod scope;
+mod static_methods;
 mod temps;
 mod text;
 use answers::*;
@@ -531,6 +532,10 @@ pub struct ModuleCtx {
     /// J103-U5 (rows 3 and 5): every class of the call's compiled modules and of the modules its
     /// class adapter rows name, by key (`<module>#<Class>`).
     pub class_infos: BTreeMap<String, ClassInfo>,
+    /// J105-OC3: by class key, the static methods kept apart from an instance member of the name, and
+    /// every name an instance of some class has (`static_methods.rs`).
+    pub apart_statics: BTreeMap<String, BTreeSet<String>>,
+    pub instance_names: BTreeSet<String>,
     /// J103-U5 (row 5): (class name, method) where some class of those, extending that name
     /// directly or not (by name), declares the method async: an instance typed by that class may
     /// be one whose method answers a Promise.
@@ -1398,6 +1403,8 @@ pub struct Lowerer<'s> {
     /// method takes any value there (`args_py`), and the code of the value it was given (`calls.rs`).
     slot_class: bool,
     slot_raw: Option<String>,
+    /// J105-OC3: the function-local class being lowered, and its static methods kept apart.
+    local_apart: Option<(String, BTreeSet<String>)>,
     /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).
     wants_def: bool,
     /// J105-OC1: in a class field's initializer, every place that spells a name the constructor binds too, and

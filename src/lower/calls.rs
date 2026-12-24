@@ -1,6 +1,7 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
 use super::object_methods::{SlotCall, dispatch_with_text, function_literal};
+use super::static_methods::StaticCallee;
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
 
@@ -1104,10 +1105,25 @@ impl<'s> Lowerer<'s> {
                     && let Some((class, _)) = self.static_method_super.clone()
                 {
                     let known = self.base_static_method(method);
+                    // J105-OC3: one the base keeps apart, of any module's class.
+                    let base = self.cur_class.as_ref();
+                    let apart = match base.and_then(|key| self.class_base_key(key)) {
+                        Some(base) => match self.static_callee_of(&base, method) {
+                            StaticCallee::Method(def) if def != *method => Some(def),
+                            _ => None,
+                        },
+                        None => None,
+                    };
                     self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
+                    if let Some(def) = apart {
+                        return Py::atom(format!(
+                            "super({class}, {class}).{def}({})",
+                            args.join(", ")
+                        ));
+                    }
                     if known {
                         return Py::atom(format!(
                             "super({class}, {class}).{method}({})",
@@ -1372,7 +1388,15 @@ impl<'s> Lowerer<'s> {
                         return Py::atom("None");
                     };
                     // J105-LMF6 (M2): an accessor's or a field's value is read, then called with `C` its `this`.
-                    if self.static_value(object.name.as_str(), method) {
+                    // J105-OC3: so is a name no class of the chain has (`C.nope(1)`).
+                    let callee = self.static_callee(object.name.as_str(), method);
+                    let def = match &callee {
+                        StaticCallee::Method(def) => def.as_str(),
+                        _ => method,
+                    };
+                    if self.static_value(object.name.as_str(), method)
+                        || matches!(callee, StaticCallee::Value)
+                    {
                         return Py::atom(format!(
                             "_js_call_member({py}, {}, {}, {})({})",
                             py_str(method),
@@ -1385,7 +1409,7 @@ impl<'s> Lowerer<'s> {
                     // checker's arity check: called as JS calls it (`_js_call_value`).
                     if is_cast(&c.callee) {
                         let mut all = vec![
-                            format!("{py}.{method}"),
+                            format!("{py}.{def}"),
                             py_str(&format!("{}.{method}", object.name)),
                         ];
                         all.extend(args);
@@ -1400,14 +1424,13 @@ impl<'s> Lowerer<'s> {
                             args.join(", ")
                         ));
                     }
-                    return Py::atom(format!("{py}.{method}({})", args.join(", ")));
+                    return Py::atom(format!("{py}.{def}({})", args.join(", ")));
                 }
                 // J105-G1A (row 1): `C.m(...)`, a static method of a function-local class `C`.
                 if let Expression::Identifier(object) = strip(&m.object)
                     && !is_cast(&c.callee)
-                    && self
-                        .local_static(object.name.as_str(), object.span.start, method)
-                        .is_some()
+                    && let Some(def) =
+                        self.local_static(object.name.as_str(), object.span.start, method)
                 {
                     // J105-G1X (G1R B1): read as an identifier is (`local_ctor`'s note).
                     let py = self.resolve(object.name.as_str(), object.span).code;
@@ -1415,7 +1438,7 @@ impl<'s> Lowerer<'s> {
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
-                    return Py::atom(format!("{py}.{method}({})", args.join(", ")));
+                    return Py::atom(format!("{py}.{def}({})", args.join(", ")));
                 }
                 // J105-PM1 (object model 6.7): `f.k(...)` of a module function is its expando
                 // `k` (`picomatch.test = ...`), never a builtin row of the same name; the
@@ -1494,7 +1517,9 @@ impl<'s> Lowerer<'s> {
                         };
                         let kept =
                             self.kept_by_private_name(method) && self.is_kept_callee(&c.callee);
-                        if !kept && !self.known_class_method(method) {
+                        if !kept
+                            && (!self.known_class_method(method) || self.apart_static_name(method))
+                        {
                             let callee = self.later_class_callee(c, method, &receiver);
                             return Py::atom(format!("{callee}({})", args.join(", ")));
                         }

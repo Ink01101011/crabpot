@@ -2,6 +2,7 @@
 
 use super::field_names::{bound_inside, without_strings};
 use super::object_names::Owner;
+use super::static_methods::{apart_def, apart_lines, apart_setter};
 use super::*;
 
 /// J105-CM1 (C05): whether a member the class assigns but never declares may be an attribute of
@@ -618,6 +619,39 @@ impl<'s> Lowerer<'s> {
             .filter(|m| m.kind == MethodDefinitionKind::Method)
             .filter_map(|m| property_key_name(&m.key))
             .collect();
+        // J105-OC3: but for one an instance member of the chain shares its name with.
+        let mut instance: BTreeSet<String> = own.union(&own_methods).cloned().collect();
+        instance.extend(declared.iter().cloned());
+        instance.extend(setters.iter().filter_map(|m| property_key_name(&m.key)));
+        let apart = self.apart_methods(
+            id.name.as_str(),
+            &static_names,
+            &instance,
+            c.heritage.is_some(),
+        );
+        if apart
+            .iter()
+            .any(|n| matches!(n.as_str(), "toString" | "valueOf"))
+        {
+            // `String(C)` would call it.
+            self.refuse(c.span, "duplicate class member");
+        }
+        let static_names: BTreeSet<String> = static_names.difference(&apart).cloned().collect();
+        // A field is no attribute of the Python class: it hides none.
+        let mut attributes: BTreeSet<String> = own_methods.union(&own_getters).cloned().collect();
+        attributes.extend(setters.iter().filter_map(|m| property_key_name(&m.key)));
+        if self.local_class.is_some()
+            && let Some(h) = &c.heritage
+            && let Expression::Identifier(b) = strip(&h.expression)
+            && self.hides_static(b.name.as_str(), &attributes)
+        {
+            self.refuse(c.span, "duplicate class member");
+        }
+        let outer_apart = std::mem::replace(
+            &mut self.local_apart,
+            self.local_class
+                .map(|_| (id.name.to_string(), apart.clone())),
+        );
         let mut ctx = ClassCtx::default();
         ctx.members.extend(own.iter().cloned());
         ctx.methods.extend(own_methods.iter().cloned());
@@ -627,7 +661,10 @@ impl<'s> Lowerer<'s> {
         self.note_own_names(Owner::Instance, own_getters.iter().chain(&may_hold));
         let may_hold =
             self.fields_of_functions(id.name.as_str(), true, &static_fields, &static_names);
-        self.note_own_names(Owner::Class, static_accessors.iter().chain(&may_hold));
+        self.note_own_names(
+            Owner::Class,
+            static_accessors.iter().chain(&may_hold).chain(&apart),
+        );
         ctx.getters.extend(own_getters.iter().cloned());
         if is_error {
             for member in ["message", "name", "toString"] {
@@ -802,7 +839,8 @@ impl<'s> Lowerer<'s> {
             && let Some(base_known) = self.class_statics.get(b.name.as_str())
         {
             for k in base_known {
-                if !static_accessors.contains(k) && !static_names.contains(k) {
+                if !static_accessors.contains(k) && !static_names.contains(k) && !apart.contains(k)
+                {
                     known_statics.insert(k.clone());
                 }
             }
@@ -818,11 +856,15 @@ impl<'s> Lowerer<'s> {
             && let Some(base_methods) = self.class_static_methods.get(b.name.as_str())
         {
             for k in base_methods {
-                if !static_accessors.contains(k) && !static_fields.contains(k) {
+                if !static_accessors.contains(k) && !static_fields.contains(k) && !apart.contains(k)
+                {
                     static_methods.insert(k.clone());
                 }
             }
         }
+        // J105-OC3: one kept apart under the name of its `def` (`local_static`).
+        static_methods.retain(|k| !k.starts_with("_js_sm_"));
+        static_methods.extend(apart.iter().map(|k| apart_def(k)));
         self.class_static_methods
             .insert(id.name.to_string(), static_methods);
         // J103-UX (F1): the held fields, so a read the compiler cannot see (a computed key, a
@@ -1448,6 +1490,7 @@ impl<'s> Lowerer<'s> {
             let def = match m.kind {
                 MethodDefinitionKind::Get => format!("_js_sg_{key}"),
                 MethodDefinitionKind::Set => format!("_js_ss_{key}"),
+                MethodDefinitionKind::Method if apart.contains(&key) => apart_def(&key),
                 _ => key.clone(),
             };
             // J105-FMX (B1): a static method takes JS's arity (`*_js_extra`).
@@ -1491,6 +1534,9 @@ impl<'s> Lowerer<'s> {
             self.rets.pop();
             self.pop_scope();
         }
+        for key in &apart {
+            out.extend(apart_setter(key));
+        }
         self.static_super = saved_static_super;
         self.static_method_super = saved_method_super;
         // J105-SY1 (row 2): the static fields and blocks, in source order, once the class exists
@@ -1510,6 +1556,11 @@ impl<'s> Lowerer<'s> {
         };
         self.static_super = base_py;
         let mut lines = Vec::new();
+        for key in &apart {
+            let (named, accessor) = apart_lines(&name, key);
+            lines.push(named);
+            lines.push(static_slot_write(&name, key, &accessor));
+        }
         for key in &static_accessors {
             let half = |kind: MethodDefinitionKind, prefix: &str| {
                 if static_kinds.get(key).is_some_and(|k| k.contains(&kind)) {
@@ -1553,6 +1604,7 @@ impl<'s> Lowerer<'s> {
         }
         self.static_this = saved_static;
         self.static_lines = lines;
+        self.local_apart = outer_apart;
         self.static_super = outer_super;
         self.instance_super = outer_instance_super;
         self.privates.pop();
@@ -1673,17 +1725,7 @@ impl<'s> Lowerer<'s> {
 
     /// J105-SYX (B3): the base of compiled class `key`, resolved in its module.
     pub(super) fn class_base_key(&self, key: &str) -> Option<String> {
-        let info = self.ctx.class_infos.get(key)?;
-        let base = info.base.as_deref().filter(|b| !b.is_empty())?;
-        let (module, _) = key.rsplit_once('#')?;
-        self.ctx
-            .modules
-            .get(module)
-            .and_then(|m| m.class_keys.get(base).cloned())
-            .or_else(|| {
-                let local = format!("{module}#{base}");
-                self.ctx.class_infos.contains_key(&local).then_some(local)
-            })
+        self.ctx.base_key(key)
     }
 
     /// J105-SY2: a static method `name` some class on the chain above the class being lowered
@@ -1773,16 +1815,7 @@ impl<'s> Lowerer<'s> {
 
     /// J105-SYX (B3): the classes on the prototype chain of `key`, itself first.
     fn class_chain(&self, key: &str) -> Vec<String> {
-        let mut chain = vec![key.to_string()];
-        while chain.len() < 64
-            && let Some(base) = self.class_base_key(chain.last().unwrap())
-        {
-            if chain.contains(&base) {
-                break;
-            }
-            chain.push(base);
-        }
-        chain
+        self.ctx.chain(key)
     }
 
     /// J105-G1F: `name`, a class of this module, extends a function of the module (or a value that

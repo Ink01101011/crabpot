@@ -383,6 +383,7 @@ impl<'s> Lowerer<'s> {
             module_init: false,
             slot_class: false,
             slot_raw: None,
+            local_apart: None,
             wants_def: false,
             field_tokens: Vec::new(),
             name_facts: HashMap::new(),
