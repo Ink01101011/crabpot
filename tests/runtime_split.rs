@@ -580,9 +580,17 @@ const PROBE_DIRS: &[&str] = &[
 /// J105-RTS (brief step 3): every probe fixture runs in the SHIPPED split layout (the core and each
 /// submodule as `--emit-runtime` writes them, stripped) and answers there exactly as in
 /// `runtime_single()`, its error included. The whole suite runs in that layout too with
-/// `CRABPOT_TEST_LAYOUT=split` (`tests/b3_support`, `tests/dr_support`).
+/// `CRABPOT_TEST_LAYOUT=split` (`tests/b3_support`, `tests/dr_support`): each fixture's own test then compares
+/// the split layout with Node, so this test has nothing left to show there and does not run (J105-TST).
+///
+/// J105-TST: a fixture that answers what Node answered is done after its split run (its own test holds the
+/// single layout to the same text); only another answer, or an error, needs the single run beside it.
 #[test]
 fn fixtures_answer_alike_in_both_layouts() {
+    if std::env::var("CRABPOT_TEST_LAYOUT").is_ok_and(|v| v == "split") {
+        eprintln!("skipped: every fixture's own test runs split here");
+        return;
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut probes = Vec::new();
     for dir in PROBE_DIRS {
@@ -629,10 +637,18 @@ fn fixtures_answer_alike_in_both_layouts() {
                         {
                             continue;
                         }
-                        let single =
-                            b3_support::try_run_single(&name, &[("src/main.ts", &source)], "main");
                         let split =
                             b3_support::try_run_split(&name, &[("src/main.ts", &source)], "main");
+                        let node =
+                            std::fs::read_to_string(path.with_extension("node.txt")).unwrap();
+                        if split
+                            .as_ref()
+                            .is_ok_and(|s| s.trim_end() == node.trim_end())
+                        {
+                            continue;
+                        }
+                        let single =
+                            b3_support::try_run_single(&name, &[("src/main.ts", &source)], "main");
                         let same = match (&single, &split) {
                             (Ok(a), Ok(b)) => a == b,
                             (Err(a), Err(b)) => last_line(a) == last_line(b),
