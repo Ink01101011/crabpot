@@ -178,6 +178,7 @@ __all__ = [
     "_js_fdiv",
     "_js_xp_grow",
     "_js_xp_in",
+    "_js_xp_parsed",
     "_JS_XP_RESERVED",
     "_js_xp_props",
     "_js_xp_put",
@@ -1115,6 +1116,11 @@ def _js_xp_in(key, obj):
     if type(obj) not in (list, _JS_HOLEY_CLASS):
         raise TypeError(f"crabpot: {key!r} in an array is outside the subset")
     return key in _js_xp_props(obj)
+
+
+def _js_xp_parsed(value):
+    """J105-EV3: a `JSON.parse` answer that meets a reflective write: a plain object as a `_JsObj`."""
+    return _JsObj(value) if type(value) is dict else value
 
 
 # J105-G1CXb (row 2): names an array's own property does not take: the runtime reads them itself, or a method call

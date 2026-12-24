@@ -1372,7 +1372,11 @@ impl<'s> Lowerer<'s> {
                 return self.allocated(c.span.start, py);
             }
         }
-        self.static_row_call(object, method, c)
+        let py = self.static_row_call(object, method, c);
+        if object == "JSON" && method == "parse" && self.is_host_global(object) {
+            return self.parsed(c.span.start, py);
+        }
+        py
     }
 
     /// `static_call` once rule P has seen the call.

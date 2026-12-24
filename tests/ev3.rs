@@ -26,6 +26,12 @@ fn an_underscore_key_on_an_instance() {
     agrees("underscore_key");
 }
 
+/// A `JSON.parse` answer whose name reaches a reflective write is an allocation site (rule P.2).
+#[test]
+fn a_parsed_object_given_a_descriptor() {
+    agrees("json_parse_reflective");
+}
+
 /// The premise of `_js_ob_hidden`: the runtime's own attributes of an instance are named `_js_...` or like Python's
 /// own (`__x__`), so any other `_` key is the program's.
 #[test]
