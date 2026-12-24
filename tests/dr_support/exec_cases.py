@@ -1,10 +1,11 @@
 # DR (#48): runs a corpus (the cases of tests/fixtures/dr/pin.mjs) against the runtime and prints one
 # JSON line per case, in the shape pin.mjs prints for Node:
-#   python -I exec_cases.py <runtime dir> <cases.json> [engine] [--memo <mode>] [--scope]
+#   python -I exec_cases.py <runtime dir> <cases.json> [engine] [--memo <mode>] [--scope] [--cpu <seconds>]
 # With `engine` every case runs on the ECMAScript engine (`force_engine`), whatever the fast path says.
 # `--memo <mode>` sets `_JS_RE_MEMO_MODE` (DR19: 0 off, 1 auto, 2 always) before any pattern compiles;
 # `--scope` prints, in place of the answers, one line per case: 1 when the pattern is in memoization
-# scope on the engine, 0 when it is not, - when it does not compile.
+# scope on the engine, 0 when it is not, - when it does not compile. `--cpu <seconds>` ends the run, as a
+# failure, once it has used that much CPU time (not wall-clock time: a loaded machine changes nothing).
 # Beside Node's shapes it prints {"refused": true} for a case the runtime refuses (a
 # `TypeError("crabpot: ...")`), and "message": null when the SyntaxError's message is refused (a
 # reason outside table M).
@@ -20,6 +21,23 @@ if "--memo" in ARGS:
 SCOPE = "--scope" in ARGS
 if SCOPE:
     ARGS.remove("--scope")
+
+if "--cpu" in ARGS:
+    at = ARGS.index("--cpu")
+    CPU = int(ARGS[at + 1])
+    del ARGS[at : at + 2]
+    try:
+        import resource
+        import signal
+    except ImportError:
+        pass  # no CPU limit on Windows
+    else:
+
+        def over(_signal, _frame):
+            sys.exit(f"over {CPU} s of CPU time")
+
+        signal.signal(signal.SIGXCPU, over)
+        resource.setrlimit(resource.RLIMIT_CPU, (CPU, resource.getrlimit(resource.RLIMIT_CPU)[1]))
 
 sys.path.insert(0, ARGS[1])
 import _crabpot_runtime as rt  # noqa: E402
