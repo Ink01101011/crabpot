@@ -2322,7 +2322,7 @@ def _js_m_flatMap(receiver, callback):
             value = callback(items[index], index, receiver)
             if type(value) is list:
                 out.extend(value)
-            elif type(value) not in _JS_JSON_PLAIN and isinstance(value, (list, _JsProxyBase)):
+            elif type(value) not in _JS_FLAT_PLAIN and isinstance(value, (list, _JsProxyBase)):
                 # An array with holes, a proxy (J105-GF8).
                 out += _js_m_flat([value])
             else:
@@ -2374,12 +2374,12 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
         values, level = stack[-1]
         for value in values:
             if level > 0 and (
-                type(value) is list
-                or type(value) not in _JS_JSON_PLAIN
+                (kind := type(value)) is list
+                or kind not in _JS_FLAT_PLAIN
                 # J105-GF8: a proxied array spreads through its traps.
                 and isinstance(value := _js_array(None, value) if isinstance(value, _JsProxyBase) else value, list)
             ):
-                if type(value) is _JS_HOLEY_CLASS:
+                if kind is _JS_HOLEY_CLASS:
                     _js_no_holes(".flat()", value)
                 if id(value) in open_ids:
                     raise TypeError("crabpot: flat() of a cyclic array is outside the subset")
@@ -2662,6 +2662,7 @@ def _js_to_json_of(value):
 
 
 _JS_JSON_PLAIN: _Final = frozenset({str, bool, type(None), int, list})
+_JS_FLAT_PLAIN: _Final = _JS_JSON_PLAIN | {dict, float}
 
 
 def _js_json_plain(values):

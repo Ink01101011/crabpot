@@ -666,12 +666,9 @@ class _JsPxView(list):
             if self._px_name is not None or self._px._px_has(str(index)):
                 yield self[index]
 
-    def __reversed__(self):
-        return map(self.__getitem__, range(self._px_n - 1, -1, -1))
-
     def __getitem__(self, key):
         if type(key) is slice:
-            return [self[index] for index in range(key.start, key.stop)]
+            return [self[index] for index in range(self._px_n)[key]]
         proxy = self._px
         if (
             self._px_n is not None

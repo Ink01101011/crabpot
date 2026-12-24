@@ -77,7 +77,7 @@ def _js_m_toSorted(items, compare=_JS_UNDEFINED):
 
 @_js_md_of("toReversed")
 def _js_m_toReversed(items):
-    return list(reversed(items))
+    return items[::-1]
 
 
 @_js_md_of("toSpliced")
@@ -97,6 +97,10 @@ def _js_m_with(items, index, value):
     at = _js_to_integer(index)
     if not -size <= at < size:
         raise _JsRangeError(f"Invalid index : {_js_str(at)}")
+    if type(items) is list:
+        items = items[:]
+        items[at] = value
+        return items
     at %= size
     return [*items[0:at], value, *items[at + 1 : size]]
 
