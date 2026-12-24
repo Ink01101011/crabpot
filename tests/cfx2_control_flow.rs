@@ -48,10 +48,10 @@ node_probe!(
 #[test]
 fn destructuring_passes_the_bare_initializer_text() {
     let c = code(
-        "function mk(): any {\n  return [1, 2];\n}\nexport function f(n: any, o: any): number {\n  const [a, b] = n;\n  const [c, d] = mk();\n  const [e] = o.v;\n  const [g] = (n);\n  let h: any;\n  let i: any;\n  [h, i] = n;\n  return a + b + c + d + e + g + h + i;\n}\n",
+        "function mk(x: any): any {\n  return x;\n}\nexport function f(n: any, o: any): number {\n  const [a, b] = n;\n  const [c, d] = mk(n);\n  const [e] = o.v;\n  const [g] = (n);\n  let h: any;\n  let i: any;\n  [h, i] = n;\n  return a + b + c + d + e + g + h + i;\n}\n",
     );
     has_line(&c, "    a, b = _js_destructure(n, 2, \"n\")");
-    has_line(&c, "    c, d = _js_destructure(_mk(), 2, \"mk\", True)");
+    has_line(&c, "    c, d = _js_destructure(_mk(n), 2, \"mk\", True)");
     has_line(&c, "    [e] = _js_destructure(_js_get(o, \"v\"), 1)");
     has_line(&c, "    [g] = _js_destructure(n, 1)");
     has_line(&c, "    h, i = _js_destructure(n, 2)");

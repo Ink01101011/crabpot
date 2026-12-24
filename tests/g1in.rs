@@ -73,22 +73,22 @@ fn a_default_stores_a_function_that_reads_a_later_parameter() {
 /// conversion in a default between the two) throws Node's ReferenceError when it runs (J105-LMX2's mark).
 #[test]
 fn a_function_that_runs_before_the_parameter_is_bound_throws() {
-    agree(&[fixture!("d05_early_functions")]);
+    agree(&[
+        fixture!("d05_early_functions"),
+        fixture!("d06_called_arrow_in_a_default"),
+    ]);
 }
 
-/// Two forms stay refused: a function called where it is written, and a default beside a name a pattern binds (no mark).
+/// A default beside a name a pattern binds has no mark, so it stays refused. One called where it is written answers
+/// as Node does (J105-EV2, fixture d06).
 #[test]
 fn an_early_function_without_a_mark_is_refused() {
-    for (params, words) in [
-        ("o = { f: (() => b)() }, b = 2", "call of a computed callee"),
-        (
-            "o = { get v() { return b; } }, { v } = o, b = 2",
-            "parameter default that reads a later binding",
-        ),
-    ] {
-        let source = format!("export function probe({params}) {{ return o; }}");
-        b3_support::refused(&[("src/main.mjs", &source)], words);
-    }
+    let source =
+        "export function probe(o = { get v() { return b; } }, { v } = o, b = 2) { return o; }";
+    b3_support::refused(
+        &[("src/main.mjs", source)],
+        "parameter default that reads a later binding",
+    );
 }
 
 /// `Reflect.apply` of a builtin error class makes the error, as a call without `new` does; of a compiled class it
