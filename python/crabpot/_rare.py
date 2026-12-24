@@ -55,6 +55,7 @@ from .runtime import (  # noqa: F401
     _JsWeakSet,
     _js_array,
     _js_b_bytearray,
+    _js_b_property,
     _js_b_sum,
     _js_base64,
     _js_builtin_kind,
@@ -195,6 +196,7 @@ __all__ = [
     "_js_error_static",
     "_js_error_is",
     "_js_error_capture",
+    "_js_error_side",
     "_js_gen_obj",
     "_js_gen_loop",
     "_js_ns_absent",
@@ -557,7 +559,9 @@ def _js_typeof_get(obj, key):
         if isinstance(obj, _JS_OBJECT_CLASS):
             own = obj.__dict__
             if not (key in own and (key[:1] != "_" or key in _js_class_names(type(obj), "_js_own"))):
-                if key in _js_class_names(type(obj), "_js_own_methods"):
+                if key in _js_class_names(type(obj), "_js_own_methods") and not isinstance(
+                    getattr(type(obj), key), _js_b_property
+                ):
                     return "function"
         elif type(obj) is dict:
             if key not in obj and key in _JS_OBJECT_PROTO_NAMES:
@@ -1241,6 +1245,22 @@ def _js_error_capture(target=_JS_UNDEFINED, *_rest):
     ):
         raise TypeError("crabpot: Error.captureStackTrace of this value is outside the subset")
     return _JS_UNDEFINED
+
+
+def _js_error_side(obj, side, open_):
+    """J105-RFX (RFR B2): an Error's own `stack` and `message` stay non-enumerable once it has a side
+    record (V8 lists `stack` first), unless a subclass declares a field of that name."""
+    hidden = {"message", "stack"}
+    for cls in type(obj).__mro__:
+        if cls is _JsError:
+            break
+        hidden -= _js_helper("_js_cls_fields")(cls)
+    for key in ("message", "stack"):
+        if key in hidden and (key == "stack" or key in obj.__dict__):
+            if key == "stack":
+                side.order.insert(0, key)
+            kind = _js_helper("_JsObStackProp" if key == "stack" else "_JsObProp")
+            side.props[key] = kind(False, _JS_UNDEFINED, None, None, open_, False, open_)
 
 
 class _js_gen_obj(_JsLiveIter):

@@ -4727,7 +4727,7 @@ def _js_object_get(obj, key):
         if key in type(obj)._js_held:
             raise _js_held_read(obj, key)
         return own[key]
-    if key in _js_class_names(type(obj), "_js_own_methods"):
+    if key in _js_class_names(type(obj), "_js_own_methods") and not isinstance(getattr(type(obj), key), _js_b_property):
         raise _js_method_value(key)
     if key in _js_class_names(type(obj), "_js_own"):
         return getattr(obj, key)
@@ -7081,25 +7081,12 @@ def _js_has_own(obj, key):
     """J105-TF1: `Object.prototype.hasOwnProperty.call(obj, key)` for a key not proven a string or
     a number. The key is converted first (ToPropertyKey: an object through ToPrimitive with the
     string hint, so its `toString` runs before a nullish receiver throws), then the receiver
-    (ToObject: `null` / `undefined` is Node's TypeError), then the own-property test. No value of
-    the subset holds a symbol key, so a symbol is never an own key of an object (a nullish
-    receiver still throws)."""
+    (ToObject: `null` / `undefined` is Node's TypeError), then the own-property test."""
     if type(key) is not str:
         if type(key) is not _JsSymbol and not _js_is_primitive(key):
             key = _js_to_primitive(key, "string")
-        if type(key) is _JsSymbol:
-            if obj is None or obj is _JS_UNDEFINED:
-                raise _JsTypeError("Cannot convert undefined or null to object")
-            if isinstance(obj, _JsProxyBase) or (
-                (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None
-            ):
-                # J105-RFX (merge of FM #91): J105-RF1's symbol-keyed own properties.
-                return _js_object_has_own(obj, key)
-            if isinstance(obj, (dict, list)):
-                return False
-            # J105-G1CXc: `_rare`'s
-            return key in _js_helper("_js_member_symbol_own")(obj)
-        key = _js_str(key)
+        if type(key) is not _JsSymbol:
+            key = _js_str(key)
     return _js_object_has_own(obj, key)
 
 

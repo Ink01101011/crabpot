@@ -50,6 +50,31 @@ fn a_list_in_a_property_written_past_its_end() {
     agrees("list_index_given");
 }
 
+/// An accessor defined on the prototype of a compiled class: instances read it, an own property shadows it, and
+/// conversions ask it.
+#[test]
+fn an_accessor_defined_on_a_class_prototype() {
+    agrees("prototype_accessor");
+}
+
+/// What the Python class cannot carry stops loudly: a field of the name in the class or one made later.
+#[test]
+fn a_field_under_a_prototype_accessor_is_loud() {
+    let run = |body: &str| {
+        let main = format!(
+            "class A {{ x = 1; }}\nexport function probe(): string {{ const p = A.prototype; {body} }}\n"
+        );
+        b3_support::try_run("ev3-loud", &[("src/main.ts", &main)], "main")
+    };
+    for body in [
+        "Object.defineProperty(p, 'x', { get() { return 9; } }); return String(new A().x);",
+        "Object.defineProperty(p, 'y', { get() { return 9; } }); Object.defineProperty(p, 'q', { get() { return 8; } }); class D extends A { y = 4; } return String(new D().y);",
+    ] {
+        let error = run(body).unwrap_err();
+        assert!(error.contains("is outside the subset"), "{error}");
+    }
+}
+
 /// The premise of `_js_ob_hidden`: the runtime's own attributes of an instance are named `_js_...` or like Python's
 /// own (`__x__`), so any other `_` key is the program's.
 #[test]

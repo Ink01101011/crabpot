@@ -152,7 +152,6 @@ __all__ = [
     "_JsObClassSide",
     "_js_ob_locked",
     "_js_ob_side",
-    "_js_ob_error_side",
     "_JsObStackProp",
     "_JS_OB_RULE_R",
     "_JS_OB_COUNT_RULE_R",
@@ -409,25 +408,9 @@ def _js_ob_side(obj):
                     side.props[key] = _JsObProp(False, _JS_UNDEFINED, None, None, False, True, False)
                 side.extensible = False
             if isinstance(obj, _JS_ERROR_CLASS):
-                _js_ob_error_side(obj, side, frozen is not True)
+                _js_helper("_js_error_side")(obj, side, frozen is not True)
             object.__setattr__(obj, "_js_frozen", side)
     return side
-
-
-def _js_ob_error_side(obj, side, open_):
-    """J105-RFX (RFR B2): an Error's own `stack` and `message` stay non-enumerable once it has a side
-    record (V8 lists `stack` first), unless a subclass declares a field of that name."""
-    hidden = {"message", "stack"}
-    for cls in type(obj).__mro__:
-        if cls is _JsError:
-            break
-        hidden -= _js_helper("_js_cls_fields")(cls)
-    for key in ("message", "stack"):
-        if key in hidden and (key == "stack" or key in obj.__dict__):
-            if key == "stack":
-                side.order.insert(0, key)
-            kind = _JsObStackProp if key == "stack" else _JsObProp
-            side.props[key] = kind(False, _JS_UNDEFINED, None, None, open_, False, open_)
 
 
 class _JsObStackProp(_JsObProp):
@@ -1215,6 +1198,8 @@ def _js_ob_define(obj, key, desc, throw):
     and 3.7 (J105-RF2: and a proxy, whose invariant TypeErrors throw either way); any other stops
     loudly."""
     if type(obj) is _JsObj and (type(obj._js_side) is _JsObClassSide or _JS_ARGUMENTS_OBJECTS.get(id(obj)) is obj):
+        if _js_helper("_js_cls_proto_accessor")(obj, key, desc):
+            return True
         _js_ob_locked(obj)
     kind = type(obj)
     if isinstance(obj, _JsProxyBase):
@@ -1343,12 +1328,13 @@ def _js_ob_define_instance(obj, key, desc):
     if result is current:
         return True
     hidden = _js_ob_hidden(obj, key)
-    if hidden is None:
+    if hidden is None or type(key) is str and type(getattr(type(obj), key, None)) is _js_b_property:
+        # An accessor of the class would hide the instance's own property from Python's lookup.
         raise TypeError(f"crabpot: defining {key!r} on an instance is outside the subset")
     if side is None and type(key) is str and _js_ob_plain(result) and not hidden and not (
         key in ("message", "stack") and isinstance(obj, _JS_ERROR_CLASS)
     ):
-        object.__setattr__(obj, key, result.value)
+        obj.__dict__[key] = result.value
         return True
     side = _js_ob_side(obj)
     if current is None:
@@ -1359,7 +1345,7 @@ def _js_ob_define_instance(obj, key, desc):
         side.props[key] = result
         return True
     if type(key) is str:
-        object.__setattr__(obj, key, result.value)
+        obj.__dict__[key] = result.value
         if _js_ob_plain(result) and not hidden and not isinstance(obj, _JS_ERROR_CLASS):
             side.props.pop(key, None)
             return True

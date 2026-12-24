@@ -28,6 +28,7 @@ from .runtime import (  # noqa: F401
     _js_b_property,
     _js_b_staticmethod,
     _js_class_in,
+    _js_class_names,
     _js_get,
     _js_num_str,
     _js_getter_only,
@@ -50,6 +51,7 @@ __all__ = [
     "_JsClsFnNew",
     "_JsClsMember",
     "_js_cls_fn_accessor",
+    "_js_cls_proto_accessor",
     "_js_cls_called_on",
     "_js_cls_fields",
     "_JsClsErrorAccessor",
@@ -246,6 +248,46 @@ def _js_cls_fn_accessor(prop):
         None if get is _JS_UNDEFINED else lambda obj: call(get, obj, ()),
         None if set_ is _JS_UNDEFINED else lambda obj, value: call(set_, obj, (value,)),
     )
+
+
+def _js_cls_proto_accessor(proto, key, desc):
+    """J105-EV3: a new accessor, not enumerable, on the prototype object of a compiled class that nothing extends yet:
+    one of the Python class, which an own property shadows. False (a loud stop) for anything else."""
+    core = _js_submodule.__globals__
+    klass = core["_JS_OB_CLASS_OF"].get(id(proto))
+    side = proto._js_side
+    if (
+        klass is None
+        or not _js_b_issubclass(klass, _JS_OBJECT_CLASS)
+        or core.get(klass.__name__) is klass
+        or klass.__subclasses__()
+        or not (side.extensible and desc.is_accessor())
+        or type(key) is not str
+        or key[:1] == "_"
+        or key in ("constructor", "name", "message", "stack", "cause")
+        or key in side.props
+        or key in _js_class_names(klass, "_js_own") - _js_class_names(klass, "_js_own_methods")
+    ):
+        return False
+    prop = core["_js_ob_validate_and_apply"](None, desc, True, key)
+    if prop.enumerable:
+        return False
+    side.order.append(key)
+    side.props[key] = prop
+    setattr(klass, key, _js_shadowable(_js_cls_fn_accessor(prop), key))
+
+    def extended(cls, **rest):
+        super(klass, cls).__init_subclass__(**rest)
+        if _js_cls_fields(cls) & cls._js_late:
+            raise TypeError("crabpot: a field over an accessor defined on a prototype is outside the subset")
+
+    klass._js_late = getattr(klass, "_js_late", frozenset()) | {key}
+    klass.__init_subclass__ = _js_b_classmethod(extended)
+    klass._js_own |= {key}
+    if key in _JS_CLS_PROTOCOL:
+        klass._js_own_methods |= {key}
+    core["_JS_CLASS_NAMES"].clear()
+    return True
 
 
 def _js_cls_called_on(value, this):
