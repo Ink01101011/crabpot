@@ -113,6 +113,7 @@ impl<'s> Lowerer<'s> {
                 match strip(e) {
                     Expression::ArrowFunctionExpression(a) => {
                         self.sync_slot = self.slot_sync;
+                        self.kept_slot = slot_class;
                         let value = self.callback(a);
                         self.sync_slot = false;
                         out.push(value);

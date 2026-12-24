@@ -198,8 +198,19 @@ impl<'s> Lowerer<'s> {
         // lambda's own scope). The lambda is tried first, so an arrow it can hold is written as before; the arrow
         // is lowered again as a `def` where the lambda stopped at one of those (`wants_def`).
         // So is one that holds a function only a `def` can be, which would stand outside the lambda.
-        if a.r#async || a.body.as_expression().is_none() || !self.def_may_stand() {
+        let kept = std::mem::take(&mut self.kept_slot);
+        if a.r#async || a.body.as_expression().is_none() {
             return self.callback_lambda(a);
+        }
+        if !self.def_may_stand() {
+            let (value, reads_loop) = self.kept_lambda(a, kept);
+            if reads_loop && !self.def_stands() {
+                return self.refuse(
+                    a.span,
+                    "arrow function a method may keep, inside a callback in a loop",
+                );
+            }
+            return value;
         }
         let marks = (
             self.refusals.len(),
@@ -210,9 +221,9 @@ impl<'s> Lowerer<'s> {
         );
         let (sync, reduce) = (self.sync_slot, self.reduce_cb);
         let outer = std::mem::replace(&mut self.wants_def, false);
-        let value = self.callback_lambda(a);
+        let (value, reads_loop) = self.kept_lambda(a, kept);
         let wants_def = std::mem::replace(&mut self.wants_def, outer);
-        if !wants_def || self.refusals.len() == marks.0 {
+        if !reads_loop && (!wants_def || self.refusals.len() == marks.0) {
             return value;
         }
         self.refusals.truncate(marks.0);
@@ -235,6 +246,19 @@ impl<'s> Lowerer<'s> {
     pub(super) fn def_stands(&mut self) -> bool {
         self.wants_def |= self.in_callback > self.chain_lambdas;
         self.def_may_stand()
+    }
+
+    /// J105-GF4: `callback_lambda`, and whether the lambda, one that may be `kept`, reads a binding of a loop: Python
+    /// would read the last iteration's.
+    fn kept_lambda(&mut self, a: &ArrowFunctionExpression<'_>, kept: bool) -> (Py, bool) {
+        if !kept {
+            return (self.callback_lambda(a), false);
+        }
+        let open = self.kept_open.replace(self.scopes.len());
+        let outer = std::mem::take(&mut self.kept_loop);
+        let value = self.callback_lambda(a);
+        self.kept_open = open;
+        (value, std::mem::replace(&mut self.kept_loop, outer))
     }
 
     fn callback_lambda(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {

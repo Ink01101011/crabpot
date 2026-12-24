@@ -1591,6 +1591,7 @@ impl<'s> Lowerer<'s> {
                     frame.catch_read = true;
                 }
             }
+            self.kept_loop |= self.kept_open.is_some();
             return Py::atom(self.catch_params[index].1.clone());
         }
         if let Some(at) = self.scope_of(name, span.start) {
@@ -1599,6 +1600,10 @@ impl<'s> Lowerer<'s> {
                     frame.reads.insert(name.to_string());
                 }
             }
+            self.kept_loop |= self.kept_open.is_some_and(|open| at < open)
+                && (self.scope_all_sites.get(at))
+                    .and_then(|sites| sites.get(name))
+                    .is_some_and(|sites| sites.iter().any(|site| site.in_loop));
             // J105-SC1: a shadowing binding read in its TDZ. J105-LMX1: any other.
             if self.shadow_tdz(name, at, span)
                 || self.dead_local(name, at, span.start)
