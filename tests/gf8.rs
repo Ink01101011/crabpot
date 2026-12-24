@@ -36,6 +36,13 @@ fn flat_and_flat_map_spread_a_proxied_array() {
         fixture!("flat_getonly"),
         fixture!("flat_revoked"),
         fixture!("flat_cycle"),
+        fixture!("grow_root"),
+        fixture!("grow_last"),
+        fixture!("grow_inner"),
+        fixture!("grow_later"),
+        fixture!("grow_shrink"),
+        fixture!("grow_length"),
+        fixture!("grow_map_cb"),
     ]);
 }
 

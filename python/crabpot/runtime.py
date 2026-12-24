@@ -2377,7 +2377,7 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
                 (kind := type(value)) is list
                 or kind not in _JS_FLAT_PLAIN
                 # J105-GF8: a proxied array spreads through its traps.
-                and isinstance(value := _js_array(None, value) if isinstance(value, _JsProxyBase) else value, list)
+                and isinstance(value := _js_array(stack, value) if isinstance(value, _JsProxyBase) else value, list)
             ):
                 if kind is _JS_HOLEY_CLASS:
                     _js_no_holes(".flat()", value)

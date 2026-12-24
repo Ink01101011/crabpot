@@ -727,9 +727,11 @@ class _JsPxView(list):
 
 def _js_px_view(proxy, name):
     """The receiver of the core's array method `name` called on `proxy`: the method is read first; one that a trap
-    replaced stops loudly. `None`: an element `flat` meets, itself when it is no array."""
-    if name is None:
-        return _JsPxView(proxy, name) if proxy._px_is_array() else proxy
+    replaced stops loudly. `flat`'s stack: an element it meets, itself when it is no array; the arrays
+    being walked stop at the length they have before a trap can run."""
+    if type(name) is list:
+        name[:] = [(map(next, [i] * i.__length_hint__()) if hasattr(i, "__length_hint__") else i, n) for i, n in name]
+        return _JsPxView(proxy, None) if proxy._px_is_array() else proxy
     if proxy._px_get(name, proxy) is not _js_ob_array_method(name):
         raise _js_outside(name, proxy)
     return _JsPxView(proxy, name)
