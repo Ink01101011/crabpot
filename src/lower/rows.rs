@@ -1164,7 +1164,7 @@ impl Lowerer<'_> {
         })
     }
 
-    fn pick_value(&mut self, phrase: Phrase<'_>, span: Span) -> Option<Py> {
+    pub(super) fn pick_value(&mut self, phrase: Phrase<'_>, span: Span) -> Option<Py> {
         let call = RowCall {
             phrase,
             position: Position::Value,

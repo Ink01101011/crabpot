@@ -936,46 +936,10 @@ impl<'s> Lowerer<'s> {
                         }
                     };
                 }
-                if self.names_global(name) {
-                    // J105-LM3 (M11): a phrase whose rows read type facts has its arguments lowered before a
-                    // row is chosen; a count no row of it takes is refused first (a spread counts as one).
-                    if self.no_row_takes(name, c.arguments.len()) {
-                        let construct = format!("argument count for {name}()");
-                        return self.refuse(c.span, construct);
-                    }
-                    if name == "BigInt"
-                        && let Some(fused) = self.bigint_trunc(c)
-                    {
-                        return fused;
-                    }
-                }
-                // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
-                let call = rows::RowCall {
-                    phrase: rows::Phrase::Global(name),
-                    position: self.call_position(c.span),
-                    receiver: None,
-                    args: &c.arguments,
-                    span: c.span,
-                    callee: None,
-                };
                 if self.names_global(name)
-                    && let Some(row) = match self.pick(&call) {
-                        rows::Pick::Done(py) => return py,
-                        rows::Pick::Base(row) => Some(row),
-                        rows::Pick::None => None,
-                    }
+                    && let Some(py) = self.global_call(name, c)
                 {
-                    let (helper, (min, max), ret) =
-                        (row.helper(), row.min_max(), ret_of(row.returns));
-                    if c.arguments.len() < min || c.arguments.len() > max {
-                        let construct = format!("argument count for {name}()");
-                        return self.refuse(c.span, construct);
-                    }
-                    let Some(args) = self.args_py(&c.arguments, None, false) else {
-                        return Py::atom("None");
-                    };
-                    let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
-                    return returned(ret, format!("{helper}({})", args.join(", ")));
+                    return py;
                 }
                 if self.classes.contains_key(name) && !self.scopes.iter().any(|s| s.contains(name))
                 {
@@ -1068,6 +1032,11 @@ impl<'s> Lowerer<'s> {
                     return self.refuse(m.span, "optional chaining");
                 }
                 let method = m.property.name.as_str();
+                if self.global_this_builtin(m)
+                    && let Some(py) = self.global_call(method, c)
+                {
+                    return py;
+                }
                 // J105-SY2: `super.m(...)` in an instance member of a derived class: a method of
                 // the base chain, called on `this` (Python's `super(C, self)` walks the same MRO
                 // JS walks from the base's prototype); any other member is read, then called.
@@ -2730,6 +2699,57 @@ impl<'s> Lowerer<'s> {
             "(lambda _js_o: (lambda *_js_a: _js_invoke(_js_o, {name}, *_js_a)) if {name} in _js_class_names(type(_js_o), \"_js_own_methods\") else {other})({})",
             receiver.code
         )
+    }
+
+    /// `c`, a call of the builtin global `name`, by its rows; `None`: they have no answer.
+    fn global_call(&mut self, name: &str, c: &CallExpression<'_>) -> Option<Py> {
+        // J105-LM3 (M11): a phrase whose rows read type facts has its arguments lowered before a
+        // row is chosen; a count no row of it takes is refused first (a spread counts as one).
+        if self.no_row_takes(name, c.arguments.len()) {
+            let construct = format!("argument count for {name}()");
+            return Some(self.refuse(c.span, construct));
+        }
+        if name == "BigInt"
+            && let Some(fused) = self.bigint_trunc(c)
+        {
+            return Some(fused);
+        }
+        // J105-GE1: the global's rows (`rows.rs`); its unguarded row is written below.
+        let call = rows::RowCall {
+            phrase: rows::Phrase::Global(name),
+            position: self.call_position(c.span),
+            receiver: None,
+            args: &c.arguments,
+            span: c.span,
+            callee: None,
+        };
+        let row = match self.pick(&call) {
+            rows::Pick::Done(py) => return Some(py),
+            rows::Pick::Base(row) => row,
+            rows::Pick::None => return None,
+        };
+        let (helper, (min, max), ret) = (row.helper(), row.min_max(), ret_of(row.returns));
+        if c.arguments.len() < min || c.arguments.len() > max {
+            let construct = format!("argument count for {name}()");
+            return Some(self.refuse(c.span, construct));
+        }
+        let Some(args) = self.args_py(&c.arguments, None, false) else {
+            return Some(Py::atom("None"));
+        };
+        let args: Vec<String> = args.into_iter().map(|a| a.code).collect();
+        Some(returned(ret, format!("{helper}({})", args.join(", "))))
+    }
+
+    /// J105-OC3: `globalThis.<name>`, a builtin function a callback slot may be handed (`String`, `parseInt`). The
+    /// program cannot have changed it, a write to `globalThis` stops loudly, and no binding of its own shadows it.
+    pub(super) fn global_this_builtin(&self, m: &StaticMemberExpression<'_>) -> bool {
+        !m.optional
+            && matches!(strip(&m.object), Expression::Identifier(o) if o.name == "globalThis")
+            && self.names_global("globalThis")
+            && dictionary::active()
+                .callback_row(m.property.name.as_str())
+                .is_some()
+            && self.builtin_value(m.property.name.as_str())
     }
 
     /// J105-FM3: whether `e` is a name proven a string.

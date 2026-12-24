@@ -165,3 +165,12 @@ fn a_local_class_of_another_module_has_its_own_method_called() {
         assert_eq!(answer.trim(), fixture(&format!("{name}.node.txt")).trim());
     }
 }
+
+/// J105-OC3 (item 3): `String`, `Number`, `Boolean`, `parseInt`, `parseFloat`, `isNaN` and `isFinite` read off the
+/// global object are the builtins, called or kept, whatever the program binds to their own names.
+#[test]
+fn a_builtin_function_read_off_the_global_object_is_the_builtin() {
+    for name in ["global_this", "global_this_calls", "global_this_each"] {
+        answers_as_node(name);
+    }
+}
