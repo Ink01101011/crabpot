@@ -63,6 +63,12 @@ fn a_json_replacer_reads_its_holder_and_class_instances_are_written() {
     agree(&[fixture!("json_this")]);
 }
 
+/// J105-GF6: a cycle is the TypeError JS throws, through a class instance, a record or an array, indented or not.
+#[test]
+fn a_cycle_in_json_stringify_is_nodes_type_error() {
+    agree(&[fixture!("json_cycle")]);
+}
+
 /// J105-GF6: Node hands a reviver a third argument, the context. One that cannot see it answers as Node; one that can
 /// stops loudly and says so, never with an answer made from two.
 #[test]
