@@ -2317,6 +2317,14 @@ fn runtime_names_cached() -> &'static [&'static str] {
     NAMES.get_or_init(runtime_names)
 }
 
+/// J105-LMF7: `name` is one of [`runtime_names`].
+pub(crate) fn is_runtime_name(name: &str) -> bool {
+    static NAMES: std::sync::OnceLock<HashSet<&'static str>> = std::sync::OnceLock::new();
+    NAMES
+        .get_or_init(|| runtime_names_cached().iter().copied().collect())
+        .contains(name)
+}
+
 /// J105-CPU: every whole identifier of `code`: its maximal runs of the characters [`uses`] counts
 /// as an identifier's. For a `name` made only of those characters, `uses(code, name)` is
 /// `identifiers(code).contains(name)`.

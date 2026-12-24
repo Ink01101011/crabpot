@@ -11,7 +11,8 @@
 //! that builtin in its module, where the generated code calls `len(xs)` for `xs.length`. At 61fa03a
 //! r40 and x07 answered `["full","full"]` and x06 `[3,"full","full"]` against Node's `empty` first,
 //! silently; x08 compiled; r16 and r39 (`ｌｅｎ`) were refused only by J105-MSX's dead-zone rule, a
-//! false positive (no dead-zone read is there), not as a class that shadows a builtin.
+//! false positive (no dead-zone read is there), not as a class that shadows a builtin. J105-LMF7 spells such
+//! a class `len_`.
 mod b3_support;
 
 macro_rules! fixture {
@@ -116,13 +117,12 @@ fn exported_self_crosses_modules() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// B2: a class binding that would shadow a Python builtin is refused, by name: an exported class
-/// `ｌｅｎ` (r16, r39) or `len` (r40), a default class (x07), a builtin no generated code calls
-/// (`sum`, x08: the list is J105-MSX's, every builtin of 3.10 to 3.15), and a class imported under
-/// a builtin's name (x06).
+/// B2: a class binding that would shadow a Python builtin: an exported class `ｌｅｎ` (r16, r39) or `len` (r40), a
+/// default class (x07), a builtin no generated code calls (`sum`, x08: the list is J105-MSX's, every builtin of 3.10
+/// to 3.15), and a class imported under a builtin's name (x06). J105-NKX refused them; J105-LMF7 spells them `len_`,
+/// `sum_`, as a function of that name is, and each answers as Node.
 #[test]
-fn class_that_shadows_a_builtin_is_refused() {
-    let shadow = "class name that shadows a Python builtin";
+fn class_named_like_a_builtin_answers_as_node() {
     let probes: [Probe; 6] = [
         (
             "r16_export_class_fw",
@@ -130,7 +130,7 @@ fn class_that_shadows_a_builtin_is_refused() {
                 fixture!("r16_export_class_fw/lib.ts"),
                 fixture!("r16_export_class_fw/main.ts"),
             ],
-            "ｌｅｎ",
+            include_str!("fixtures/nkx/r16_export_class_fw/node.txt"),
         ),
         (
             "r39_export_class_fw_len_truthy",
@@ -138,7 +138,7 @@ fn class_that_shadows_a_builtin_is_refused() {
                 fixture!("r39_export_class_fw_len_truthy/lib.ts"),
                 fixture!("r39_export_class_fw_len_truthy/main.ts"),
             ],
-            "ｌｅｎ",
+            include_str!("fixtures/nkx/r39_export_class_fw_len_truthy/node.txt"),
         ),
         (
             "r40_export_class_ascii_len_truthy",
@@ -146,7 +146,7 @@ fn class_that_shadows_a_builtin_is_refused() {
                 fixture!("r40_export_class_ascii_len_truthy/lib.ts"),
                 fixture!("r40_export_class_ascii_len_truthy/main.ts"),
             ],
-            "len",
+            include_str!("fixtures/nkx/r40_export_class_ascii_len_truthy/node.txt"),
         ),
         (
             "x06_import_class_as_len",
@@ -154,7 +154,7 @@ fn class_that_shadows_a_builtin_is_refused() {
                 fixture!("x06_import_class_as_len/lib.ts"),
                 fixture!("x06_import_class_as_len/main.ts"),
             ],
-            "Box as len",
+            include_str!("fixtures/nkx/x06_import_class_as_len/node.txt"),
         ),
         (
             "x07_default_class_len",
@@ -162,7 +162,7 @@ fn class_that_shadows_a_builtin_is_refused() {
                 fixture!("x07_default_class_len/lib.ts"),
                 fixture!("x07_default_class_len/main.ts"),
             ],
-            "len",
+            include_str!("fixtures/nkx/x07_default_class_len/node.txt"),
         ),
         (
             "x08_export_class_sum",
@@ -170,13 +170,19 @@ fn class_that_shadows_a_builtin_is_refused() {
                 fixture!("x08_export_class_sum/lib.ts"),
                 fixture!("x08_export_class_sum/main.ts"),
             ],
-            "sum",
+            include_str!("fixtures/nkx/x08_export_class_sum/node.txt"),
         ),
     ];
-    for (name, files, spelled) in probes {
+    let mut wrong = Vec::new();
+    for (name, files, node) in probes {
         let owned = sources(name, &files);
-        b3_support::refused(&as_refs(&owned), &format!("{shadow}: {spelled}"));
+        match b3_support::try_run(name, &as_refs(&owned), "main") {
+            Ok(got) if got == node => {}
+            Ok(got) => wrong.push(format!("{name}: {got:?} is not Node's {node:?}")),
+            Err(stderr) => wrong.push(format!("{name}: raised {stderr}")),
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// B2's pins: a private class `ｌｅｎ` or `len` is `_ｌｅｎ` / `_len` (r14, r15), and so is one an

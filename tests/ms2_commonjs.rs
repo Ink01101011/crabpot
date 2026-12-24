@@ -487,11 +487,16 @@ fn x15_a_dead_zone_const_that_spells_a_builtin_is_refused() {
     refused("x15_tdz_builtin_const", &builtin_tdz("sum"));
 }
 
-/// An exported class that spells a builtin (`Warning`), read in its dead zone.
+/// An exported class that spells a builtin (`Warning`), read in its dead zone: J105-LMF7 spells it `Warning_`, so the
+/// read finds no builtin. It stops loudly, as the read of any other class before its line does.
 #[test]
-fn x16_a_dead_zone_class_that_spells_a_builtin_is_refused() {
+fn x16_a_dead_zone_class_that_spells_a_builtin_stops_loudly() {
     assert_eq!(node("x16_tdz_builtin_class"), "ReferenceError,function\n");
-    refused("x16_tdz_builtin_class", &builtin_tdz("Warning"));
+    let got = run("x16_tdz_builtin_class");
+    assert!(
+        got.starts_with("THROW NameError: name 'Warning_' is not defined"),
+        "{got}"
+    );
 }
 
 /// A module-level statement that reads `open` before `export let open`.

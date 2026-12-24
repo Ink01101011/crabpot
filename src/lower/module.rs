@@ -182,15 +182,6 @@ impl<'s> Lowerer<'s> {
                         let default =
                             self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
                         let py = class_py_name(id.name.as_str(), exported || default);
-                        if is_py_keyword(&py) {
-                            self.refuse(id.span, "class name that is a Python keyword");
-                        }
-                        // J105-NKX (NKR B2): an exported (or default) class keeps its spelling, so
-                        // one Python reads as a builtin (`len`, `ｌｅｎ`, `sum`) would shadow it for
-                        // the whole module, the generated bodies' own `len(xs)` too.
-                        if is_py_builtin(&py) {
-                            self.refuse(id.span, CLASS_BUILTIN_REFUSAL);
-                        }
                         self.claim(id.name.as_str(), &py, id.span);
                         if exported {
                             self.exports.push(py.clone());

@@ -150,49 +150,6 @@ fn a_source_format_does_not_shadow_the_emitted_format() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Row 7 (MSX B3, loud): the dead-zone scan read a class line as a read of its own name. For a
-/// module-level binding whose Python name is a builtin, `tdz_names` adds the binding line to what
-/// the item reads, minus `<py> = `; a class line (`class ｌｅｎ(_JsObject):`) has no such prefix,
-/// so the class name itself counted as a read before the declaration, and r16 and r39 (an exported
-/// `class ｌｅｎ`) gave a second, misleading refusal line (`read before its declaration runs`) beside
-/// J105-NKX's `class name that shadows a Python builtin`. The NKX fixtures are reused as they are.
-#[test]
-fn a_class_line_is_not_a_read_of_its_own_name() {
-    let mut wrong = Vec::new();
-    for (dir, lib, main) in [
-        (
-            "r16",
-            include_str!("fixtures/nkx/r16_export_class_fw/lib.ts"),
-            include_str!("fixtures/nkx/r16_export_class_fw/main.ts"),
-        ),
-        (
-            "r39",
-            include_str!("fixtures/nkx/r39_export_class_fw_len_truthy/lib.ts"),
-            include_str!("fixtures/nkx/r39_export_class_fw_len_truthy/main.ts"),
-        ),
-        (
-            "r40",
-            include_str!("fixtures/nkx/r40_export_class_ascii_len_truthy/lib.ts"),
-            include_str!("fixtures/nkx/r40_export_class_ascii_len_truthy/main.ts"),
-        ),
-    ] {
-        let sources = [("src/lib.ts", lib), ("src/main.ts", main)];
-        match crabpot::compile_modules(&sources, &b3_support::options()) {
-            Ok(_) => wrong.push(format!("{dir}: compiled")),
-            Err(lines) => {
-                let shadow = lines
-                    .iter()
-                    .filter(|l| l.contains("class name that shadows a Python builtin"))
-                    .count();
-                if shadow != 1 || lines.len() != 1 {
-                    wrong.push(format!("{dir}: {lines:?}"));
-                }
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
 /// Row 3 (GEX's note): a negative float literal is a proven float, as its positive is. `unary`
 /// dropped `is_f64` for `-0.5`, so `n * -0.5` with `n` a proven number took the general
 /// `_js_mul(n, -0.5)` where `n * 0.5` took J89-3's native product. Its answers are Node's either

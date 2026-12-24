@@ -14,7 +14,7 @@ use oxc_span::{GetSpan, SourceType, Span};
 use crate::adapters::{AdapterKind, AdapterTable, Contract};
 use crate::dictionary;
 use crate::pyfmt::{
-    is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
+    class_py_name, is_py_builtin, is_py_keyword, py_key, py_name, py_number, py_str, py_str_utf16,
 };
 use crate::types::{self, Assume, ClassInfo, DeclTy, Fact, Key, MODULE, Observed, TypeDecls};
 
@@ -69,9 +69,7 @@ pub use asyncs::{
 use builtins::*;
 use calls::*;
 use classes::*;
-pub use classes::{
-    TopMethod, class_keys, class_py_name, generator_methods, is_builtin_method, top_methods,
-};
+pub use classes::{TopMethod, class_keys, generator_methods, is_builtin_method, top_methods};
 use control::*;
 use facts::*;
 use functions::*;
