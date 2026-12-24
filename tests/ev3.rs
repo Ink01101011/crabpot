@@ -38,6 +38,12 @@ fn a_symbol_property_of_a_function() {
     agrees("function_symbol");
 }
 
+/// `Error.captureStackTrace` of an error that already has properties of its own.
+#[test]
+fn a_stack_captured_on_an_error_with_a_descriptor() {
+    agrees("capture_side_record");
+}
+
 /// The premise of `_js_ob_hidden`: the runtime's own attributes of an instance are named `_js_...` or like Python's
 /// own (`__x__`), so any other `_` key is the program's.
 #[test]

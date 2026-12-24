@@ -1229,11 +1229,14 @@ def _js_error_capture(target=_JS_UNDEFINED, *_rest):
     """An Error's own `stack` is written; no program reads its text (loud). Any other target is loud."""
     if _js_is_primitive(target) or type(target) is _JsSymbol:
         raise _JsTypeError("invalid_argument")
+    side = getattr(target, "_js_side", None)
+    stack = None if side is None else side.props.get("stack")
     if (
         not isinstance(target, _JsError)
         or "stack" in target.__dict__
         or hasattr(type(target), "stack")
-        or getattr(target, "_js_side", None) is not None
+        or side is not None
+        and not (type(stack).__name__ == "_JsObStackProp" and side.extensible and stack.configurable and stack.writable)
         or id(target) in _JS_FROZEN
     ):
         raise TypeError("crabpot: Error.captureStackTrace of this value is outside the subset")
