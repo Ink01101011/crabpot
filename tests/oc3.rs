@@ -33,6 +33,7 @@ fn a_static_and_an_instance_method_share_a_name() {
         "static_and_assigned",
         "static_local",
         "static_local_receivers",
+        "static_getter_super_local",
     ] {
         answers_as_node(name);
     }

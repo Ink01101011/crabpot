@@ -169,6 +169,8 @@ def _js_cls_super_static(cls, key):
         slot = "_js_s_" + key
         if slot in names:
             member = names[slot]
+            if type(member) is _js_static_accessor:
+                return member.fget() if member.fget else _JS_UNDEFINED
             return member.__get__(None, cls) if _js_b_hasattr(member, "__get__") and not callable(member) else member
         if key in names and key not in names.get("_js_own", ()):
             member = names[key]
