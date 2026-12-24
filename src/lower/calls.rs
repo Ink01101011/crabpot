@@ -1101,15 +1101,17 @@ impl<'s> Lowerer<'s> {
                     if self.static_accessor {
                         return self.refuse(c.span, "super.m(...) in a static getter or setter");
                     }
-                    let known = self.base_static_method(method);
-                    // J105-OC3: one the base keeps apart, of any module's class.
+                    // J105-OC3: one the base keeps apart, of any module's class. J105-OC10: a field or an accessor
+                    // of a nearer class is read at run time.
                     let base = self.cur_class.as_ref();
-                    let apart = match base.and_then(|key| self.class_base_key(key)) {
-                        Some(base) => match self.static_callee_of(&base, method) {
-                            StaticCallee::Method(def) if def != *method => Some(def),
-                            _ => None,
-                        },
-                        None => None,
+                    let nearest = base
+                        .and_then(|key| self.class_base_key(key))
+                        .map(|base| self.static_callee_of(&base, method));
+                    let known = self.base_static_method(method)
+                        && !matches!(nearest, Some(StaticCallee::Value));
+                    let apart = match &nearest {
+                        Some(StaticCallee::Method(def)) if def != method => Some(def.clone()),
+                        _ => None,
                     };
                     self.spread_call = true;
                     let Some(args) = self.args(&c.arguments, None, false) else {
@@ -1134,7 +1136,16 @@ impl<'s> Lowerer<'s> {
                         };
                         return Py::atom(format!("{callee}({})", args.join(", ")));
                     }
-                    let mut read = format!("_js_cls_super_static({class}, {})", py_str(method));
+                    // J105-OC10: a field or an accessor is read of the base, as `super.x` is.
+                    let read_of = (self.static_super.as_ref()).filter(|_| {
+                        matches!(nearest, Some(StaticCallee::Value))
+                            && (self.cur_class.as_ref())
+                                .is_some_and(|key| self.base_static_value(key, method))
+                    });
+                    let mut read = match read_of {
+                        Some(base) => format!("_js_get({base}, {})", py_str(method)),
+                        None => format!("_js_cls_super_static({class}, {})", py_str(method)),
+                    };
                     // A function-local class: whether its base keeps the method apart is asked where it runs.
                     if self
                         .cur_class
