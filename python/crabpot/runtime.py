@@ -1261,18 +1261,10 @@ def _js_set_length(obj, value):
     twice in V8). A shorter length cuts the array in place (an alias sees it); the same length
     changes nothing; a longer one adds holes, which only an array made by `new Array(n)` can hold,
     so on any other array it is outside the subset."""
-    if isinstance(value, _JsBigInt):
-        raise _JsTypeError("Cannot convert a BigInt value to a number")
-    if not (
-        value is None
-        or value is _JS_UNDEFINED
-        or isinstance(value, (bool, int, float, str))
-    ):
+    if not (value is None or value is _JS_UNDEFINED or isinstance(value, (bool, int, float, str, _JsBigInt))):
         raise TypeError("crabpot: assigning an object to an array's length is outside the subset")
     number = _js_to_number(value)
-    if not (number == number and float(number).is_integer() and 0 <= number <= 4294967295):
-        raise _JsRangeError("Invalid array length")
-    n = int(number)
+    n = _js_array_length(number)
     size = len(obj)
     if n == size:
         return
@@ -1851,9 +1843,7 @@ def _js_m_includes(receiver, item):
         if isinstance(receiver, str):
             if isinstance(item, _JsRegExp):
                 # J105-TF1: IsRegExp(searchString) is Node's TypeError, not a search for its text.
-                raise _JsTypeError(
-                    "First argument to String.prototype.includes must not be a regular expression"
-                )
+                raise _js_regexp_search("includes")
             needle = _js_to_string(item)
             if needle.isascii():
                 return needle in receiver
@@ -1882,9 +1872,7 @@ def _js_includes_from(receiver, item, position):
         return _js_buffer_index_of(receiver, item, position) != -1
     if isinstance(receiver, str):
         if isinstance(item, _JsRegExp):
-            raise _JsTypeError(
-                "First argument to String.prototype.includes must not be a regular expression"
-            )
+            raise _js_regexp_search("includes")
         needle = _js_to_string(item)
         units = _js_code_units(receiver)
         start = _js_clamp_position(position, len(units))
@@ -1920,9 +1908,7 @@ def _js_m_startsWith(receiver, prefix, position=_JS_UNDEFINED):
     if isinstance(receiver, str):
         if isinstance(prefix, _JsRegExp):
             # J105-TF1: IsRegExp of the argument is Node's TypeError.
-            raise _JsTypeError(
-                "First argument to String.prototype.startsWith must not be a regular expression"
-            )
+            raise _js_regexp_search("startsWith")
         prefix = _js_to_string(prefix)
         if position is _JS_UNDEFINED:
             if prefix.isascii():
@@ -1935,13 +1921,16 @@ def _js_m_startsWith(receiver, prefix, position=_JS_UNDEFINED):
     raise _js_outside("startsWith", receiver)
 
 
+def _js_regexp_search(method):
+    """Node's TypeError for a RegExp given to `s.<method>(search)` (IsRegExp of the argument)."""
+    return _JsTypeError(f"First argument to String.prototype.{method} must not be a regular expression")
+
+
 def _js_clamp_position(position, length):
     """J103-U6: ToIntegerOrInfinity of a string position, clamped to [0, length] (the `start` of
     `startsWith` and the `end` of `endsWith`). ToNumber of a BigInt throws, as in JS."""
     if type(position) is int:
         return 0 if position < 0 else (length if position > length else position)
-    if isinstance(position, _JsBigInt):
-        raise _JsTypeError("Cannot convert a BigInt value to a number")
     n = _js_to_integer(position)
     return 0 if n < 0 else (length if n > length else int(n))
 
@@ -2431,11 +2420,7 @@ def _js_m_slice(receiver, start=_JS_UNDEFINED, end=_JS_UNDEFINED):
         return receiver[start:] if end is _JS_UNDEFINED else receiver[start:end]
     if isinstance(receiver, str):
         # J86: string positions are UTF-16 code units; a cut through a pair leaves a lone surrogate.
-        units = _js_code_units(receiver)
-        length = len(units)
-        return _js_from_units(
-            units[_js_slice_bound(start, length, 0) : _js_slice_bound(end, length, length)]
-        )
+        return _js_units_slice(_js_code_units(receiver), start, end)
     if isinstance(receiver, _JsViewBase):
         # J105-VR3: a typed array or an ArrayBuffer (`_binary`): a copy.
         return receiver._js_slice(start, end)
@@ -3784,9 +3769,7 @@ def _js_uri_encode(value, keep):
 
 def _js_uri_byte(text, i):
     """The byte `%XX` at `i` of `text` spells; anything else is `URIError: URI malformed`."""
-    if i + 2 >= len(text):
-        raise _JsUriError("URI malformed")
-    if text[i] != "%" or text[i + 1] not in _JS_URI_HEX or text[i + 2] not in _JS_URI_HEX:
+    if i + 2 >= len(text) or text[i] != "%" or text[i + 1] not in _JS_URI_HEX or text[i + 2] not in _JS_URI_HEX:
         raise _JsUriError("URI malformed")
     return int(text[i + 1 : i + 3], 16)
 
@@ -3824,8 +3807,6 @@ def _js_uri_decode(value, reserved):
             raise _JsUriError("URI malformed")
         octets = [lead]
         for _ in range(size - 1):
-            if i >= n or text[i] != "%":
-                raise _JsUriError("URI malformed")
             byte = _js_uri_byte(text, i)
             if byte & 0xC0 != 0x80:
                 raise _JsUriError("URI malformed")
@@ -5623,6 +5604,7 @@ def _js_frozen_array(method, receiver, args):
     n = len(receiver)
     read_only = lambda index: _js_frozen_error(receiver, index, True)  # noqa: E731
     length_error = lambda: read_only("length")  # noqa: E731
+    delete_error = lambda index: _JsTypeError(f"Cannot delete property '{index}' of [object Array]")  # noqa: E731
     if method == "push":
         if not args:
             raise length_error()
@@ -5635,7 +5617,7 @@ def _js_frozen_array(method, receiver, args):
     if method == "pop":
         if n == 0:
             raise length_error()
-        raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+        raise delete_error(n - 1)
     if method == "shift":
         # J105-TF1X (B2): ECMA-262 Array.prototype.shift step by step, the first failing step
         # deciding the error: each index k from 1 moves to k - 1 (a present k sets k - 1, read
@@ -5650,9 +5632,9 @@ def _js_frozen_array(method, receiver, args):
                     raise _js_frozen_error(receiver, k - 1, False)
                 raise read_only(k - 1)
             if not _js_is_hole(receiver, k - 1):
-                raise _JsTypeError(f"Cannot delete property '{k - 1}' of [object Array]")
+                raise delete_error(k - 1)
         if not _js_is_hole(receiver, n - 1):
-            raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+            raise delete_error(n - 1)
         raise length_error()
     if method == "reverse":
         if n < 2:
@@ -5689,7 +5671,7 @@ def _js_frozen_array(method, receiver, args):
         if added < count:
             if begin < n - count:
                 raise read_only(begin + added)
-            raise _JsTypeError(f"Cannot delete property '{n - 1}' of [object Array]")
+            raise delete_error(n - 1)
         if added > count:
             if n - count > begin:
                 raise _js_frozen_error(receiver, n - count + added - 1, False)
@@ -6934,27 +6916,10 @@ def _js_spread_list(value, text, call):
     operand V8 prints in a form the subset does not model) is a run-time refusal."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)):
         return list(value)
-    if type(value) is _JsObj and value._js_side is not None and _JS_SYM_ITERATOR in value._js_side.props:
-        # J105-RF1 (4.3): an own @@iterator method drives the iteration.
-        items = _js_ob_iterate(value)
-        if items is not None:
-            return list(items)
-    if isinstance(value, _JsProxyBase):
-        # J105-RFX (RFR B3): Node's trap sequence.
-        return list(_js_px_iterate(value))
-    if text is None or (
-        not isinstance(value, (bool, int, float, _JsBigInt, dict))
-        and value is not None
-        and value is not _JS_UNDEFINED
-        and not callable(value)
-    ):
-        raise TypeError("crabpot: spreading this value is outside the subset")
-    if call:
-        raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
-    raise _JsTypeError(f"{text} is not iterable")
+    return list(_js_for_of(value, text, call, "spreading"))
 
 
-def _js_for_of(value, text, call):
+def _js_for_of(value, text, call, what="for-of over"):
     """J105-CF1 (C10): what `for (x of value)` iterates: `value` itself when it iterates (an array,
     a string, a Map, a Set, an iterator), so the loop walks it live as JS does. What does not
     iterate is V8's TypeError, worded as `_js_spread_list` words it; `text` None (an operand V8
@@ -6976,7 +6941,7 @@ def _js_for_of(value, text, call):
         and value is not _JS_UNDEFINED
         and not callable(value)
     ):
-        raise TypeError("crabpot: for-of over this value is outside the subset")
+        raise TypeError(f"crabpot: {what} this value is outside the subset")
     if call:
         raise _JsTypeError(f"{text} is not a function or its return value is not iterable")
     raise _JsTypeError(f"{text} is not iterable")
@@ -7292,13 +7257,7 @@ def _js_destructure(value, count, text=None, call=False):
         # pattern names (a hole too), never for one it does not, and once the iterator is done a
         # later name reads `undefined` without another call. A Map or Set iterator (`m.keys()`)
         # is not closed here, so the next destructuring of it resumes where this one stopped.
-        items = []
-        walk = iter(value)
-        for _ in range(count):
-            try:
-                items.append(_js_b_next(walk))
-            except _js_b_StopIteration:
-                break
+        items = list(_js_itertools.islice(value, count))
     else:
         if type(value) is _JsObj and value._js_side is not None:
             # J105-RFX (RFR B1): an own @@iterator.
@@ -7326,14 +7285,10 @@ def _js_destructure_rest(value, count, text=None, call=False):
         items = value[:count]
         return list(items) + [_JS_UNDEFINED] * (count - len(items)) + [value[count:]]
     if isinstance(value, (str, _JsMap, _JsSet, _JS_ITER_TYPES)) or _js_rf_iterable(value):
-        items = []
         walk = iter(value if not _js_rf_iterable(value) else _js_iterable(value))
-        for _ in range(count):
-            try:
-                items.append(_js_b_next(walk))
-            except _js_b_StopIteration:
-                return items + [_JS_UNDEFINED] * (count - len(items)) + [[]]
-        return items + [list(walk)]
+        items = list(_js_itertools.islice(walk, count))
+        missing = count - len(items)
+        return items + [_JS_UNDEFINED] * missing + [[] if missing else list(walk)]
     return _js_destructure(value, count, text, call)
 
 
@@ -7805,9 +7760,7 @@ def _js_m_endsWith(receiver, suffix, end=_JS_UNDEFINED):
     if isinstance(receiver, str):
         if isinstance(suffix, _JsRegExp):
             # J105-TF1: IsRegExp of the argument is Node's TypeError.
-            raise _JsTypeError(
-                "First argument to String.prototype.endsWith must not be a regular expression"
-            )
+            raise _js_regexp_search("endsWith")
         suffix = _js_to_string(suffix)
         if end is not _JS_UNDEFINED:
             # J103-U6 (B1a): `s.endsWith(suffix, end)`: the end clamped as `startsWith`'s start.
@@ -8105,10 +8058,7 @@ def _js_m_copyWithin(receiver, target, start, end=_JS_UNDEFINED):
 
 
 def _js_to_int32(value):
-    number = _js_to_number(_js_to_primitive(value))
-    if number != number or number in (_js_math.inf, -_js_math.inf):
-        return 0
-    n = int(number) & 0xFFFFFFFF
+    n = _js_to_uint32(value)
     return n - 0x100000000 if n >= 0x80000000 else n
 
 
@@ -8167,10 +8117,7 @@ def _js_big_sar(left, right):
 
 def _js_number_arg(value):
     """ToNumber of an argument (ToPrimitive first); a BigInt throws, as in JS."""
-    value = _js_to_primitive(value)
-    if isinstance(value, _JsBigInt):
-        raise _JsTypeError("Cannot convert a BigInt value to a number")
-    return _js_to_number(value)
+    return _js_to_number(_js_to_primitive(value))
 
 
 def _js_array_from(items, map_fn=_JS_UNDEFINED):
@@ -8387,27 +8334,31 @@ def _js_date_method(value, method):
     )
 
 
+def _js_time_clip(value):
+    """The time value of `new Date(value)` as an int, toward zero (ToIntegerOrInfinity; -0 is +0), or
+    None for an invalid Date: a value that is not finite or past 8.64e15 in magnitude."""
+    if isinstance(value, bool) or value is None:
+        # ToNumber(true) is 1; false and null are 0
+        return 1 if value is True else 0
+    if value is _JS_UNDEFINED:
+        # ToNumber(undefined) is NaN
+        return None
+    if not isinstance(value, (int, float)):
+        # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
+        value = _js_module_getattr("_js_dt_new")(value)._js_time()
+    # A NaN fails the comparison, an infinity is past the limit.
+    return int(value) if abs(value) <= 8.64e15 else None
+
+
 def _js_date_to_iso(value):
     """`new Date(value).toISOString()` for a number (a boolean or `null` read through ToNumber,
     `undefined` as NaN; a string, which `Date.parse` would read, is outside the subset): TimeClip
     (a value that is not finite or past 8.64e15 in magnitude is the RangeError `Invalid time
     value`), the time truncated toward zero, then `YYYY-MM-DDTHH:mm:ss.sssZ`, a year outside
     0..9999 spelled `+YYYYYY` / `-YYYYYY`."""
-    if isinstance(value, bool) or value is None:
-        # ToNumber(true) is 1; false and null are 0
-        value = 1 if value is True else 0
-    elif value is _JS_UNDEFINED:
-        # ToNumber(undefined) is NaN
+    ms = _js_time_clip(value)
+    if ms is None:
         raise _JsRangeError("Invalid time value")
-    elif not isinstance(value, (int, float)):
-        # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
-        value = _js_module_getattr("_js_dt_new")(value)._js_time()
-    if isinstance(value, float) and (value != value or value in (_js_math.inf, -_js_math.inf)):
-        raise _JsRangeError("Invalid time value")
-    if abs(value) > 8.64e15:
-        raise _JsRangeError("Invalid time value")
-    # toward zero, as ToIntegerOrInfinity
-    ms = int(value)
     days, rest = divmod(ms, 86_400_000)
     year, month, day = _js_civil(days)
     hours, rest = divmod(rest, 3_600_000)
@@ -8429,21 +8380,9 @@ def _js_date_utc(value, part):
     Date, whose every getter answers NaN (no RangeError: only `toISOString` throws); else the time
     truncated toward zero and split on UTC days by floor division, so a time before 1970 counts
     back from midnight, and the day is the proleptic Gregorian date `_js_civil` gives."""
-    if isinstance(value, bool) or value is None:
-        # ToNumber(true) is 1; false and null are 0
-        value = 1 if value is True else 0
-    elif value is _JS_UNDEFINED:
-        # ToNumber(undefined) is NaN
+    ms = _js_time_clip(value)
+    if ms is None:
         return _JS_NAN
-    elif not isinstance(value, (int, float)):
-        # J105-DT1: a string, a Date or another object is `new Date(value)`'s (`_date`).
-        value = _js_module_getattr("_js_dt_new")(value)._js_time()
-    if isinstance(value, float) and (value != value or value in (_js_math.inf, -_js_math.inf)):
-        return _JS_NAN
-    if abs(value) > 8.64e15:
-        return _JS_NAN
-    # toward zero, as ToIntegerOrInfinity; -0 is +0, as TimeClip makes it
-    ms = int(value)
     days, rest = divmod(ms, 86_400_000)
     if part == "FullYear":
         return _js_civil(days)[0]
@@ -8835,14 +8774,19 @@ def _js_prop_update(obj, key, delta, prefix):
     return new if prefix else old
 
 
+def _js_array_length(number):
+    """An array length: a whole number in [0, 2**32 - 1], else Node's RangeError."""
+    if not (number == number and float(number).is_integer() and 0 <= number <= 4294967295):
+        raise _JsRangeError("Invalid array length")
+    return int(number)
+
+
 def _js_array_filled(length, value):
     """ADLC B3 (#27): `new Array(n).fill(v)`: a number `n` is an array length (a whole number in
     [0, 2**32 - 1], else Node's RangeError) and gives `n` copies of `v`; any other `n` is the
     one-element array `[n]`, filled: `[v]`."""
     if _js_is_number(length):
-        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
-            raise _JsRangeError("Invalid array length")
-        return [value] * int(length)
+        return [value] * _js_array_length(length)
     return [value]
 
 
@@ -8872,9 +8816,7 @@ def _js_array_holey(length):
     in [0, 2**32 - 1], else Node's RangeError) and gives `n` holes; any other `n` is the
     one-element array `[n]`."""
     if _js_is_number(length):
-        if not (length == length and float(length).is_integer() and 0 <= length <= 4294967295):
-            raise _JsRangeError("Invalid array length")
-        n = int(length)
+        n = _js_array_length(length)
         if n > _JS_HOLE_GROWTH_MAX:
             raise TypeError(
                 "crabpot: growing an array through its length past 2**24 elements is outside the subset"
@@ -9241,9 +9183,7 @@ def _js_f64_new(length):
     elements) is outside the subset."""
     original = length
     if not _js_is_number(length):
-        if isinstance(length, _JsBigInt):
-            raise _JsTypeError("Cannot convert a BigInt value to a number")
-        if not (length is None or length is _JS_UNDEFINED or isinstance(length, (bool, str))):
+        if not (length is None or length is _JS_UNDEFINED or isinstance(length, (bool, str, _JsBigInt))):
             raise TypeError(
                 "crabpot: new Float64Array of anything but a length is outside the subset"
             )
@@ -9301,10 +9241,7 @@ def _js_to_f64(value):
     a float."""
     if type(value) is float:
         return value
-    number = _js_to_numeric(value)
-    if isinstance(number, _JsBigInt):
-        raise _JsTypeError("Cannot convert a BigInt value to a number")
-    return float(_js_num(number))
+    return float(_js_math_arg(value))
 
 
 def _js_ta_put(array, key, value):
@@ -9802,9 +9739,7 @@ def _js_sort_keyed(items, key, descending, compare):
     difference being 0; so do two infinities of one sign, whose difference is NaN, read as 0).
     Otherwise, and when computing a key raises (JS may never have compared that item), the
     general sort with `compare`."""
-    if _JS_FROZEN and id(items) in _JS_FROZEN:
-        return _js_m_sort(items, compare)
-    if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items:
+    if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items and id(items) not in _JS_FROZEN:
         try:
             keys = list(_js_b_map(key, items))
         except Exception:  # noqa: BLE001 - the general sort below raises what JS would
@@ -9821,11 +9756,10 @@ def _js_sort_num(items, descending, compare):
     item its own key. A list of two or more plain ints a double holds exactly is sorted by value:
     `_js_sort_keyed`'s stable order by key, since items that tie are equal ints and no order of
     them differs from another. Anything else: `_js_sort_keyed`, as before."""
-    if _JS_FROZEN and id(items) in _JS_FROZEN:
-        return _js_m_sort(items, compare)
     if (
         type(items) is list
         and len(items) > 1
+        and id(items) not in _JS_FROZEN
         and set(_js_b_map(type, items)) == _JS_INT_ONLY
         and _JS_SAFE_MIN <= min(items)
         and max(items) <= _JS_SAFE_MAX
@@ -9864,9 +9798,7 @@ def _js_sort_lex(items, parts, compare):
     when its keys tie: two infinities of one sign; `cmpCodepoint` is `str` order), so every stable
     sort gives V8's order: stably by each key, the last first. Otherwise, and when computing a
     key raises, the general sort with `compare`."""
-    if _JS_FROZEN and id(items) in _JS_FROZEN:
-        return _js_m_sort(items, compare)
-    if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items:
+    if type(items) is list and len(items) > 1 and _JS_UNDEFINED not in items and id(items) not in _JS_FROZEN:
         try:
             cols = [list(_js_b_map(key, items)) for key, _, _ in parts]
         except Exception:  # noqa: BLE001 - the general sort below raises what JS would
@@ -9892,9 +9824,7 @@ def _js_sort_by_f64(items, keys, descending, compare):
     order: ascending by index, then stably by key. Otherwise (a NaN key makes the comparator
     inconsistent) V8's own sort runs with `compare` (`_js_m_sort`), so the order is still V8's.
     Anything but a list is the general `.sort`'s refusal."""
-    if _JS_FROZEN and id(items) in _JS_FROZEN:
-        return _js_m_sort(items, compare)
-    if type(items) is list:
+    if type(items) is list and id(items) not in _JS_FROZEN:
         if not items:
             return items
         ints = frozenset(_js_b_map(type, items)) == _JS_INT_KINDS

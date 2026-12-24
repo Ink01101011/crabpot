@@ -71,8 +71,6 @@ unguarded _js_split_limit _js_regexp_split _regex
 unguarded _js_spread _js_ob_spread _object
 unguarded _js_spread_args _js_ob_iterate _object
 unguarded _js_spread_args _js_px_iterate _proxy
-unguarded _js_spread_list _js_ob_iterate _object
-unguarded _js_spread_list _js_px_iterate _proxy
 unguarded _js_str _js_regexp_to_string _regex
 unguarded _js_structured_clone_fill _js_xp_props _rare
 unguarded _js_to_primitive _js_ob_to_primitive _object
