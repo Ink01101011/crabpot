@@ -62,6 +62,8 @@ fn single_module_probes_answer_as_node() {
         single!("n17_js_prefix"),
         single!("n18_builtin_keyword"),
         single!("n20_shorthand"),
+        // J105-LMF7: an exported class Python reads as `None` was refused; it is `Ｎｏｎｅ_` now.
+        single!("n24_class_keyword"),
     ];
     let mut wrong = Vec::new();
     for (name, src, node) in probes {
@@ -173,8 +175,7 @@ fn fixed_spellings_that_fold_are_refused() {
 }
 
 /// Where JS shows a non-ASCII name's spelling and Python would show its NFKC, the subset refuses:
-/// a class member key (n04, n05), destructuring by a non-ASCII key (n08), an exported class Python
-/// reads as `None` (n24; 3.15 raised ValueError at import at 369092b) at compile time; a
+/// a class member key (n04, n05), destructuring by a non-ASCII key (n08) at compile time; a
 /// function's `.name` (n07) at run time, uncatchably.
 #[test]
 fn visible_spellings_stay_refused() {
@@ -188,11 +189,6 @@ fn visible_spellings_stay_refused() {
             "n05_member_alone",
             include_str!("fixtures/nk1/n05_member_alone.ts"),
             "class member key: ﬁle",
-        ),
-        (
-            "n24_class_keyword",
-            include_str!("fixtures/nk1/n24_class_keyword.ts"),
-            "class name that is a Python keyword: Ｎｏｎｅ",
         ),
         (
             "n08_destructure",

@@ -1116,7 +1116,9 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   every read (`_jsm_<leaf>.<name>`, every fact kept); one its module has not initialized yet is
   missing there, and the module's `__getattr__` raises Node's `ReferenceError: Cannot access '<name>'
   before initialization`, naming the importer's own binding (a renamed import or a namespace member
-  reads through `_js_cycle_get`, which names it). A re-export of a module of the cycle is an
+  reads through `_js_cycle_get`, which names it). J105-LMF7: the object of an `index.ts` that is this
+  module's own package or one above it is `_jsm_ = __import__("", globals(), None, ["__name__"], n)`,
+  `n` its dots (`from . import  as _jsm_` did not parse). A re-export of a module of the cycle is an
   indirect binding served by `__getattr__` from the module it names, looked up among the loaded
   modules. So whichever module Python imports first, the cycle evaluates as Node's does with that
   module as the entry (fixtures: each module of a 2- and a 3-module cycle as the entry;
@@ -1198,14 +1200,21 @@ return type, a `promise = true` row and a cast keep the by-name rule.
 - A module-level **non-exported** name is `_` + `snake_case(name)`: `readNodes` -> `_read_nodes`.
 - J86: a class keeps its name (`PyScalar`), with `_` when it is not exported (`_Emitter`); its
   members keep their JS spelling (`self.bestWidth`, `def writeIndent(self)`), because a
-  reflective read looks them up by that spelling. J105-NKX (NKR B2): so an exported or default
-  class, or a class imported under another name, that Python reads as a builtin (`len`, `ｌｅｎ`,
-  `sum`) is refused, `class name that shadows a Python builtin`: it would shadow the builtin in
-  its module, silently (`xs.length ? ...` read the class, always truthy).
+  reflective read looks them up by that spelling. J105-LMF7: a class name Python cannot spell or
+  reads as something else is respelled as a function's is, below: `$Reg` -> `_jsx_24526567`, an
+  exported (or default, or imported-under-that-name) `None` -> `None_`, `self` -> `self_`, and any
+  name of Python's `builtins` (`len` -> `len_`, `TimeoutError` -> `TimeoutError_`). `$Reg` was a
+  Python SyntaxError with exit 0 (zod's `$ZodRegistry`), the others were refused (J105-NKX, B2).
+  What JS sees (`.name`, `String(C)`, `console.log`, a namespace's keys) stays the source's name
+  (`_js_name`). Fixtures `lw_py_names`, `nkx/r16`, `r39`, `r40`, `x06`-`x08`.
 - A local or parameter is `snake_case(name)`: `nodeId` -> `node_id`.
 - A name holding a `$` (a JavaScript identifier character, none in Python) is `_jsx_` and the hex of
   its UTF-8 bytes, whatever its place: `$0` -> `_jsx_2430`, `$` -> `_jsx_24` (J105-NGX, driver gate,
   semver's `($0, from, ...) =>`; until then `$a` was written as it stands, Python that does not parse).
+  J105-LMF7: so is a name holding any other character JavaScript takes and the floor Python (3.11,
+  Unicode 14.0) does not: U+200C and U+200D, `゛`, `・`, a letter of a newer Unicode, a letter Python
+  takes only after the first place (`ำ` first). The list is `src/pyfmt/idchars.txt`, written by
+  `scripts/gen-idchars.mjs` from Node and Python 3.11.
 - A parameter of a function in a JavaScript module (`.js`, `.mjs`, `.cjs`) defaults to `undefined`
   and extra arguments go to `*_js_extra` (J105-FM2 `param_defaulted` / `extra_params`): no type
   checker held its calls to the parameter count. Fixture `ngx/g1_js_missing_arguments` pins both
@@ -1219,7 +1228,8 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   `self`), the name every emitted method binds its instance to: a method's local or parameter
   `self` replaced the instance, silently, and a module-level `self` was hidden inside every method
   (fixtures `nkx/r25`-`r47`, `x01`, `x02`, `x11`, `x14`). An attribute or object key `self` keeps
-  its spelling (`nkx/x04`). No emitted code binds `cls` (a static method is a `@staticmethod`).
+  its spelling (`nkx/x04`). J105-LMF7: so do the runtime's public names (`run_loop`, `JsRejected`,
+  `JsNeverSettles`, `JsUnhandledRejection`), which a one-file output holds beside the source's (`lw_py_names/loop`). No emitted code binds `cls` (a static method is a `@staticmethod`).
   J105-FX1 row 6: `format` (a body spells `n.toString(16)` as `format(n, "x")`), `AttributeError`
   (the module `__getattr__`) and `ImportError` (package mode's import check) join that list
   (fixtures `fx1/r6_*`). J105-FX2: `format` leaves it again, and no name is added for a builtin
@@ -1248,7 +1258,7 @@ return type, a `promise = true` row and a cast keep the by-name rule.
   A name keeps its spelling otherwise: where JS shows it, Python reads the same string (an
   object key, a namespace key, an Error's `name`) or the subset refuses it (a non-ASCII class
   member key; a function's `.name`).
-- Identifiers starting `_js` (in any case: `_js`, `_Js`, `_JS`, ...) are reserved for the runtime support: a source name with that prefix is spelled `_jsv<snake_case>` (`_jsFoo` -> `_jsv_js_foo`), a spelling no other source name and no runtime or compiler name takes (J105-MA2; it was refused). A `{ ... }` block twin of a `let` is `_jsb<n>_<name>` (J105-MA2).
+- Identifiers starting `_js` (in any case: `_js`, `_Js`, `_JS`, ...) are reserved for the runtime support: a source name with that prefix is spelled `_jsv<snake_case>` (`_jsFoo` -> `_jsv_js_foo`), a spelling no other source name and no runtime or compiler name takes (J105-MA2; it was refused). J105-LMF7: `_jsv` also goes before a name that becomes one of the runtime's only by its `_` (a private `js_get`, `mypyc_attr`, `class JsObject`, `class ClassVar`: it replaced the runtime's name in its module), and before one with two leading underscores (`__x` -> `_jsv__x`, a private `class _Node` -> `_jsv__Node`, `__name__` -> `_jsv__name__`): inside a `class` body Python reads `__x` as `_C__x` (a NameError), and `__all__`, `__class__`, `__debug__` are its own. A `{ ... }` block twin of a `let` is `_jsb<n>_<name>` (J105-MA2).
 
 ## Output
 
@@ -2824,9 +2834,9 @@ on any C14 line.
 | `module-level let X imported from m, which that module assigns` | C03 | an import copies the binding once; a `let` its module assigns is a live binding (job MS). J105-MS1 reads it through the module object; the line remains only for a renamed re-export of one |
 | `name collision under Python's NFKC (A and B both lower to N)` (J105-NK1; no corpus line) | C09 | two source names Python reads as one (it reads identifiers in NFKC: `ﬁx` and `fix`, `ｘ` and `x`) where neither may be respelled: exported names, which another module imports by their spelling, and class names |
 | `var that redeclares a module-level name` (J105-MS1; no corpus line) | C09 | a module `var` of the name of a module function, class, `let` or `const`: a redeclared name, a SyntaxError in an ES module |
-| `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
+| `class name that shadows a Python builtin` (J105-NKX, NKR B2; no corpus line) | C09 | J105-LMF7 lowers it (*Names*: `len_`): no line remains, the row classifies an old line. It was: an exported or default class, or a class imported under another name (`import { Box as len }`), whose Python name, as Python reads it (NFKC), is a name of Python's `builtins` in 3.10 to 3.15 (`len`, `ｌｅｎ`, `sum`; `pyfmt::is_py_builtin`, the list J105-MSX's dead-zone refusal reads): the class keeps its spelling, so it would shadow the builtin in its module, where the generated code calls `len(...)` (fixtures `nkx/r16`, `r39`, `r40`, `x06`-`x08`). A private class is `_len` and compiles |
 | `var of a name a parameter or a block declaration binds` (J105-MS1; no corpus line) | C09 | a function `var` of a parameter's name or of a name a block declaration binds: one Python local per name per function, the two bindings would be one |
-| `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
+| `class name that is a Python keyword` (J105-FX1 row 8; no corpus line) | C09 | J105-LMF7 lowers it (*Names*: `None_`): no line remains, the row classifies an old line. It was: a class whose Python name, as Python reads it (NFKC), is a Python keyword (`lambda`, `None`): a class keeps its spelling, so it cannot take the trailing `_` a function or binding gets. It classified as C14 until J105-FX1 |
 | `assignment to a function's prototype (prototype model)` (J105-FM2) | C06b | a function expression assigned to `F.prototype.m` (events' `EventEmitter.prototype.emit = function ...`). J105-PM1 lowers it (*The prototype model*): no line remains; `classify.py` keeps the row for old lines |
 | `property assignment on a function (expando)` (J105-FM2) | C06b | a function expression assigned to a property of a name proven a function (`EventEmitter.init = function () ...`). J105-PM1 lowers it (a function's property table): no line remains; `classify.py` keeps the row for old lines |
 | `global arguments`, `arguments read as a value` (J105-FM2) | C06 | `arguments` outside a function, or read as anything but the strict forms FM2 compiles; `global arguments` classified as C13 until J105-FM2 |

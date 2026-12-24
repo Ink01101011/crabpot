@@ -137,6 +137,7 @@ python3 -I scripts/corpus/gate.py --crabpot target/release/crabpot --work "$SCRA
 | `diff` | `diff.py` | G1, G4 (silent mismatches), G5 (the eval-class and fixed-phrase case files) |
 | `g6` | `member_bantamkit.py` | bantamkit at the pin: 0 refusals, every generated module imports, every changed file explained |
 | `g7` | `member_exworkflow.py` | ex-workflow closure at the pin (G7) and Node parity (G7b: B3, DR-R16, the methodology driver) |
+| `parse` | `parse_row.py` | every output is Python the floor (3.11) compiles: each source under `tests/` alone, each fixture directory as a package, and what the rows above wrote; 0 failures, whatever the baseline says |
 
 The baseline records, per package and member, whether it compiles, the cases matched out of total, the refusal lines per
 class (as-is and the rename device), the runtime sizes and the state of each member row. The gate FAILS when a package or
@@ -154,7 +155,8 @@ CI job) fails instead. Known red items that are not rows (the 13 DR tests on Pyt
 bantamkit modules that read `.pattern`) are listed under `known` in the baseline.
 
 **Python.** The gate Python is 3.12.13 (imports in G6 and G7, the differential run, `dr-r16`). `scripts/adlc-b3-closure.py`
-insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`).
+insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`). The `parse` row
+needs the floor itself, `CRABPOT_FLOOR_PYTHON` (default `python3.11` on `PATH`): a later Python takes more syntax.
 
 **G7b reads ex-workflow at its own pins, not the member pin.** G7 compiles ex-workflow at the member pin (`96f2ac0`, in
 `members/ex-workflow.toml`). G7b's B3 part (`scripts/adlc-b3-closure.py`) reads ex-workflow at `1a3b711` (and ex-flow and

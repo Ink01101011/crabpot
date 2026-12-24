@@ -399,9 +399,6 @@ impl<'s> Lowerer<'s> {
                 Some(adapter) => {
                     let class =
                         !matches!(adapter.kind, AdapterKind::Function | AdapterKind::Constant);
-                    if class_alias_shadows_builtin(imported, local, class) {
-                        self.refuse(span, CLASS_BUILTIN_REFUSAL);
-                    }
                     let (py, entry) =
                         renamed_py(imported, local, adapter.py_name.to_string(), class);
                     self.claim(local, &py, span);
@@ -630,12 +627,7 @@ impl<'s> Lowerer<'s> {
                 let alias = kept_py_name(&py_name(local, true, false));
                 (alias.clone(), format!("{k} as {alias}"))
             }
-            (None, None) => {
-                if class_alias_shadows_builtin(declared, local, is_class) {
-                    self.refuse(span, CLASS_BUILTIN_REFUSAL);
-                }
-                renamed_py(declared, local, py, is_class)
-            }
+            (None, None) => renamed_py(declared, local, py, is_class),
         };
         // J105-MS1 (C03): a `let`/`var` its module assigns is read through the module object at
         // each read (`m.x`, the binding's current value), as an ES import is a live binding.
@@ -2602,12 +2594,6 @@ fn imported_locals(program: &Program<'_>) -> HashMap<String, (String, String)> {
     out
 }
 
-/// A class import bound under another name, `local`, takes `local` as its Python name (`renamed_py`):
-/// it would shadow a builtin there (`CLASS_BUILTIN_REFUSAL`).
-fn class_alias_shadows_builtin(imported: &str, local: &str, class: bool) -> bool {
-    class && imported != local && !is_py_keyword(local) && is_py_builtin(local)
-}
-
 /// J103-U6 (B5): the Python name a value import binds, and its `from ... import` entry: `py` itself
 /// when not renamed (`import { a }`), else `local` in Python spelling (a class keeps its own, as a
 /// class declaration does), imported `py as <that>`.
@@ -2615,7 +2601,7 @@ fn renamed_py(imported: &str, local: &str, py: String, class: bool) -> (String, 
     if imported == local {
         return (py.clone(), py);
     }
-    let alias = if class && !is_py_keyword(local) {
+    let alias = if class {
         class_py_name(local, true)
     } else {
         py_name(local, true, false)

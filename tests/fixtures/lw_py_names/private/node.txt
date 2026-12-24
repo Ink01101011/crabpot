@@ -1,0 +1,36 @@
+[
+  [ '$', 0 ],            [ '$Reg', 1 ],
+  [ 'None', 2 ],         [ 'match', 3 ],
+  [ 'type', 4 ],         [ 'len', 5 ],
+  [ 'TimeoutError', 6 ], [ 'self', 7 ],
+  [ 'JsObject', 8 ],     [ 'ClassVar', 9 ],
+  [ '_Node', 10 ],       [ '__x', 11 ],
+  [ '__all__', 12 ],     [ 'Abc', 13 ],
+  [ 'ﬁx', 14 ],          [ '゛x', 15 ],
+  [ 'x‍y', 16 ],          [ 'คำ', 17 ],
+  [ '𞓐', 18 ]
+]
+$ { v: 0 }
+$Reg { v: 1 }
+None { v: 2 }
+match { v: 3 }
+type { v: 4 }
+len { v: 5 }
+TimeoutError { v: 6 }
+self { v: 7 }
+JsObject { v: 8 }
+ClassVar { v: 9 }
+_Node { v: 10 }
+__x { v: 11 }
+__all__ { v: 12 }
+Abc { v: 13 }
+ﬁx { v: 14 }
+゛x { v: 15 }
+x‍y { v: 16 }
+คำ { v: 17 }
+𞓐 { v: 18 }
+$Err boom
+[ true, '$Err', '$Err: z' ]
+[ 9, 2, 3 ]
+class $Text { a() { return 1; } }
+class $Text { a() { return 1; } }

@@ -2,6 +2,30 @@
 
 use super::*;
 
+/// The lines that bind `entries` (`a`, `a as b`) of the Python module `module`. J105-LMF7: an entry with no
+/// name before its ` as ` is the module object of a package itself (`module_object`): this module's own
+/// package (`.`) or one above it (`..`), the `__init__` an `index.ts` compiles to. Python has no `from`
+/// form for it (`from . import  as _jsm_` was a SyntaxError): `__import__` answers it, as the statement
+/// `from . import __name__` calls it.
+pub fn import_lines(module: &str, entries: &[impl AsRef<str>]) -> Vec<String> {
+    let (packages, names): (Vec<&str>, Vec<&str>) = entries
+        .iter()
+        .map(AsRef::as_ref)
+        .partition(|e| e.starts_with(" as "));
+    let mut lines = Vec::new();
+    if !names.is_empty() {
+        lines.push(format!("from {module} import {}", names.join(", ")));
+    }
+    for alias in packages {
+        lines.push(format!(
+            "{} = __import__(\"\", globals(), None, [\"__name__\"], {})",
+            alias.trim_start_matches(" as "),
+            module.len()
+        ));
+    }
+    lines
+}
+
 impl<'s> Lowerer<'s> {
     /// J105-MS1: the live binding `name` of the compiled module `path` (through any chain of
     /// re-exports) is, if it is one: (the module object's alias, imported here, and the
@@ -182,15 +206,6 @@ impl<'s> Lowerer<'s> {
                         let default =
                             self.ctx.esm.default_name.as_deref() == Some(id.name.as_str());
                         let py = class_py_name(id.name.as_str(), exported || default);
-                        if is_py_keyword(&py) {
-                            self.refuse(id.span, "class name that is a Python keyword");
-                        }
-                        // J105-NKX (NKR B2): an exported (or default) class keeps its spelling, so
-                        // one Python reads as a builtin (`len`, `ｌｅｎ`, `sum`) would shadow it for
-                        // the whole module, the generated bodies' own `len(xs)` too.
-                        if is_py_builtin(&py) {
-                            self.refuse(id.span, CLASS_BUILTIN_REFUSAL);
-                        }
                         self.claim(id.name.as_str(), &py, id.span);
                         if exported {
                             self.exports.push(py.clone());
@@ -910,7 +925,7 @@ impl<'s> Lowerer<'s> {
         if let Some(modules) = self.inplace_imports.remove(&stmt.span().start) {
             for (module, entries) in modules {
                 let entries: Vec<String> = entries.into_iter().collect();
-                out.push(format!("from {module} import {}", entries.join(", ")));
+                out.extend(import_lines(&module, &entries));
             }
         }
         let cjs_statement = self.ctx.esm.cjs.as_ref().is_some_and(|c| c.dynamic)
