@@ -1097,6 +1097,10 @@ impl<'s> Lowerer<'s> {
                 if let Expression::Super(_) = &m.object
                     && let Some((class, takes_this)) = self.static_method_super.clone()
                 {
+                    // J105-OC8: a static accessor is given no `this`, so the base's method would get this class's.
+                    if self.static_accessor {
+                        return self.refuse(c.span, "super.m(...) in a static getter or setter");
+                    }
                     let known = self.base_static_method(method);
                     // J105-OC3: one the base keeps apart, of any module's class.
                     let base = self.cur_class.as_ref();
@@ -1500,6 +1504,10 @@ impl<'s> Lowerer<'s> {
                     ));
                 }
                 let class_method = self.class_method(method) || self.local_method(method);
+                // J105-OC8: an argument that writes a member of the called name: JS read the member before.
+                if let Some(py) = self.read_before(c, m, class_method) {
+                    return py;
+                }
                 // J105-GE1: the method's rows (`rows.rs`); its unguarded row is written below.
                 let call = rows::RowCall {
                     phrase: rows::Phrase::Method(method, class_method),

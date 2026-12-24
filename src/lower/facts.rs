@@ -277,6 +277,8 @@ impl<'s> Lowerer<'s> {
             static_super: None,
             instance_super: None,
             static_method_super: None,
+            static_accessor: false,
+            read_after: None,
             static_lines: Vec::new(),
             class_statics: HashMap::new(),
             class_static_methods: HashMap::new(),

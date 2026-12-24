@@ -36,7 +36,7 @@ pub(super) fn bag_name_ok(name: &str, is_error: bool) -> bool {
 }
 impl<'s> Lowerer<'s> {
     /// J105-PM2: a static method (not an accessor) whose body reads `this`. J105-OC3: a `super.m(...)` hands on the
-    /// `this` the method was called with; one with any other use of `super` reads none.
+    /// `this` the method was called with (J105-OC8: an async method's too, and one in a parameter's default).
     fn static_reads_this(&self, m: &MethodDefinition<'_>) -> bool {
         if !m.r#static || m.kind != MethodDefinitionKind::Method {
             return false;
@@ -48,22 +48,7 @@ impl<'s> Lowerer<'s> {
             .map(|b| self.code_text(b.span))
             .unwrap_or_default();
         // `this` outside string and template text (G6: a word in a string is no read).
-        let supers = word_count(&body, "super");
-        let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-        let calls = body
-            .match_indices("super.")
-            .filter(|(at, dot)| {
-                !body[..*at].ends_with(word)
-                    && body[at + dot.len()..]
-                        .trim_start_matches(word)
-                        .starts_with('(')
-            })
-            .count();
-        if supers == 0 {
-            names_this(&body)
-        } else {
-            calls == supers
-        }
+        names_this(&body) || word_count(&self.code_text(m.value.span), "super") > 0
     }
 
     /// J105-PM2 (object model 6.6): `class [Name] extends <expr> {}`, an empty body, as a value: the
@@ -1499,14 +1484,16 @@ impl<'s> Lowerer<'s> {
             if pm {
                 self.pm_used = true;
             }
+            // J105-PM2 (object model 6.5): a static method that reads `this` takes its receiver keyword-only, as a
+            // function does (FM3); `@_JsObStaticThis` hands `C.m(...)` the class `C` (a subclass, `new this(...)`
+            // builds that one). J105-OC8: of an async one (`pm`), the function that answers the promise is that.
+            let static_this = self.static_reads_this(m);
             out.push(String::new());
-            out.push(
-                if m.kind == MethodDefinitionKind::Method && !pm && self.static_reads_this(m) {
-                    "    @_JsObStaticThis".to_string()
-                } else {
-                    "    @staticmethod".to_string()
-                },
-            );
+            out.push(if static_this && !pm {
+                "    @_JsObStaticThis".to_string()
+            } else {
+                "    @staticmethod".to_string()
+            });
             // J105-SYX (M1): a static getter / setter is `_js_sg_<name>` / `_js_ss_<name>`, the
             // two halves of the `_js_static_accessor` set after the class (`static_lines`).
             let def = match m.kind {
@@ -1521,10 +1508,7 @@ impl<'s> Lowerer<'s> {
             } else {
                 names.clone()
             };
-            // J105-PM2 (object model 6.5): a static method that reads `this` (no `super`, not
-            // async) takes its receiver keyword-only, as a function does (FM3); `@_JsObStaticThis`
-            // hands `C.m(...)` the class `C` (a subclass, `new this(...)` builds that one).
-            let static_this = !pm && self.static_reads_this(m);
+            self.static_accessor = m.kind != MethodDefinitionKind::Method;
             if let Some((_, takes_this)) = &mut self.static_method_super {
                 *takes_this = static_this;
             }
@@ -1551,7 +1535,12 @@ impl<'s> Lowerer<'s> {
             if pm {
                 self.pm_check_lambdas(&out[def_at..], m.span);
                 let mut wrapper = pm_async_wrap(&mut out[def_at], &def, self.pm_yields > 0, true);
-                wrapper.insert(1, "    @staticmethod".to_string());
+                let kind = if static_this {
+                    "_JsObStaticThis"
+                } else {
+                    "staticmethod"
+                };
+                wrapper.insert(1, format!("    @{kind}"));
                 out.extend(wrapper);
             }
             self.pm_async = saved_pm;
@@ -1564,6 +1553,7 @@ impl<'s> Lowerer<'s> {
         }
         self.static_super = saved_static_super;
         self.static_method_super = saved_method_super;
+        self.static_accessor = false;
         // J105-SY1 (row 2): the static fields and blocks, in source order, once the class exists
         // (after its body, as JS runs them): `this` is the class. Written after the class
         // statement (`class_decl`).
