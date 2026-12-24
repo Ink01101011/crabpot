@@ -244,7 +244,7 @@ class _JsClsFnNew(_JsClsNew):
 class _JsClsMember:
     """J105-G1CXb: a data property of a function's prototype chain, on the class made for it: read as it is
     (Python would bind a function to the instance; a JS call passes `this` itself), but for a method the runtime
-    itself looks for and calls (`_JS_CLS_PROTOCOL`), which is bound."""
+    itself looks for and calls (`_JS_CLS_PROTOCOL`), which is bound. Read off the class it is itself."""
 
     __slots__ = ("value", "bound")
 
@@ -253,7 +253,7 @@ class _JsClsMember:
         self.bound = bound
 
     def __get__(self, obj, _owner=None):
-        return _js_with_this(self.value, obj) if self.bound and obj is not None else self.value
+        return self if obj is None else _js_with_this(self.value, obj) if self.bound else self.value
 
 
 def _js_cls_fn_accessor(prop):
@@ -495,9 +495,13 @@ def _js_cls_invoke(receiver, name, args):
     """`receiver.name(...args)`, `name` also a method of a compiled class the receiver is no instance of (J105-OC7: a
     plain object, ...): the function `[[Get]]` finds, called with `this` = `receiver`; anything else is a loud stop,
     and so is a call with arguments whose member a getter or a `get` trap answers: JS runs that before the arguments."""
+    # J105-PF3: a function of the prototype chain a class extends, which no own property hides.
+    fn = getattr(type(receiver), name, None)
+    if type(fn) is _JsClsMember and callable(fn.value) and receiver._js_side is None and name not in receiver.__dict__:
+        return _js_helper("_js_call_this")(fn.value, receiver, args)
     fn = _js_get(receiver, name)
     late = isinstance(fn, type) or _js_typeof(fn) != "function"
-    if args and not late:
+    if args and not late and type(receiver) is not dict:
         at = receiver
         while isinstance(at, _JsProxyBase):
             late = late or _js_in("get", at._px_handler)
