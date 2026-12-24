@@ -2335,7 +2335,7 @@ def _js_m_at(receiver, index=_JS_UNDEFINED):
     if isinstance(receiver, str):
         items = receiver if receiver.isascii() else _js_code_units(receiver)
     else:
-        items = _js_array("at", receiver)
+        items = receiver if type(receiver) is list else _js_array("at", receiver)
     k = _js_to_integer(index)
     if k < 0:
         k += len(items)
@@ -2855,7 +2855,8 @@ def _js_m_indexOf(receiver, search, position=_JS_UNDEFINED):
     if isinstance(receiver, _JS_BYTES):
         return _js_buffer_index_of(receiver, search, position)
     if not isinstance(receiver, str):
-        receiver = _js_array("indexOf", receiver)
+        if type(receiver) is not list:
+            receiver = _js_array("indexOf", receiver)
         length = len(receiver)
         start = _js_to_integer(position)
         if start == _js_math.inf:

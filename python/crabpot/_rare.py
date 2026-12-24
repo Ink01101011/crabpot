@@ -936,7 +936,7 @@ def _js_m_concat(receiver, *items):
             if type(item) is _JS_HOLEY_CLASS and item._js_holes:
                 return _js_concat_holey(receiver, items)
             out.extend(item)
-        elif isinstance(item, _JsProxyBase) and item._px_is_array():
+        elif type(item) is not int and type(item) is not str and isinstance(item, _JsProxyBase) and item._px_is_array():
             out.extend(_js_helper("_JsPxView")(item, ""))
         else:
             out.append(item)
