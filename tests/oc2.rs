@@ -133,6 +133,10 @@ fn a_program_without_next_tick_runs_no_loop() {
     let (code, out, _, _) = program("no-tick", "main.ts", "console.log('main');\n");
     assert_eq!(out, "main\n");
     assert!(!code.contains("_js_p_main") && !code.contains("_js_program_loop"));
+    // Nor does an inlined runtime, whose text names the tick queue, mark a program that does not use it.
+    let source = "Promise.resolve(1).then((v) => console.log(v));\n";
+    let inlined = crabpot::compile_modules(&[("main.ts", source)], &crabpot::Options::default());
+    assert!(!inlined.unwrap()[0].code.contains("_js_p_main(script=True)"));
     let (_, file, source, _) = tick!("tick_alone", "ts");
     assert!(
         program("tick", file, source)

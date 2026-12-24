@@ -1942,7 +1942,7 @@ pub fn compile_modules(
             .unwrap_or(options);
         let mut code = emit(source, display_path, own, depth, &lowerer, body, wrap);
         // J105-OC2: the ticks of a CommonJS entry run before its promise jobs, those of an ES module after them.
-        if uses(&code, "_js_node_defer")
+        if uses(body, "_js_node_defer")
             && display_path.ends_with(".ts")
             && cjs::typescript_runs_as_script(
                 display_path,
