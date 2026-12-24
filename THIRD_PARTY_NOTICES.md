@@ -94,7 +94,7 @@ simdutf (MIT):
 > CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 `python/crabpot/_url.py` ports parts of Ada (MIT), the URL parser of Node: its domain-to-ASCII, normalization and label
-checks. **The file does not carry this notice yet** (open decision: shipped bytes).
+checks. The file carries this notice, in every form it is shipped in.
 
 Ada (MIT):
 

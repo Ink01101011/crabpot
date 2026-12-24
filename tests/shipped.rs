@@ -74,6 +74,37 @@ fn shipped_support_modules_are_the_source_statement_for_statement() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// J105-SZ3: `_url`'s domain-to-ASCII is ported from Ada (MIT), whose notice stays in all copies: in the file
+/// `--emit-runtime` writes and in a module with the runtime inlined.
+#[test]
+fn adas_mit_notice_is_in_every_shipped_form() {
+    let words = |text: &str| {
+        text.split_whitespace()
+            .filter(|w| *w != "#")
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let files = crabpot::runtime_files("_rt", None, &crabpot::Host::default());
+    let emitted = &files.iter().find(|(name, _)| name == "_url.py").unwrap().1;
+    let options = crabpot::Options::default();
+    let source = "console.log(new URL('http://a.b/').host);\n";
+    let inlined = crabpot::compile_modules(&[("m.ts", source)], &options);
+    let inlined = &inlined.unwrap()[0].code;
+    for (form, text) in [("_url.py", emitted), ("inlined", inlined)] {
+        let text = words(text);
+        // The notice is 1,067 bytes: looked for in that much, so another file's MIT notice does not stand in for it.
+        let at = text
+            .find("Copyright 2023 Yagiz Nizipli and Daniel Lemire Permission is hereby granted");
+        let notice = &text[at.unwrap_or_else(|| panic!("{form}: no Ada notice"))..][..1_067];
+        for part in [
+            "The above copyright notice and this permission notice shall be included in all",
+            "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+        ] {
+            assert!(notice.contains(part), "{form}: no {part:?}");
+        }
+    }
+}
+
 /// The rule itself: a comment line goes, a comment-like line inside a string stays, a docstring
 /// goes only where the body goes on after it.
 #[test]
