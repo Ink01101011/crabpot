@@ -665,7 +665,7 @@ def _js_member_symbol_own(obj, listed=False):
         isinstance(obj, (dict, list, str, bool, int, float, _JsBigInt, _JsSymbol, _JS_OBJECT_CLASS, _JsTimeBase))
         or type(obj).__name__ in _js_member_tags
     ):
-        return ()
+        return []
     raise TypeError(f"crabpot: the own symbols of a {type(obj).__name__} are outside the subset")
 
 

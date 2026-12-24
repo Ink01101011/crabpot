@@ -125,3 +125,9 @@ fn a_generator_declaration_of_another_module() {
     let out = crabpot::compile(direct, "direct.ts", &crabpot::Options::default()).unwrap();
     assert!(!out.contains("def _js_ab_f("), "{out}");
 }
+
+/// `Object.getOwnPropertySymbols` of a value that holds none answers a new array, never the runtime's own value.
+#[test]
+fn no_symbols_is_an_array() {
+    agrees("no_symbols");
+}
