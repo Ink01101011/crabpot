@@ -927,11 +927,8 @@ impl<'s> Lowerer<'s> {
             return self.refuse(c.span, format!("Promise.{name}?.()"));
         }
         self.pm_used = true;
-        // `Promise.try`'s callback runs inside the promise's own job.
-        self.next_pm_handler = name == "try";
         let callback = (name == "try" && expr_arrow_first(&c.arguments)).then_some(0);
         let args = self.args(&c.arguments, callback, false);
-        self.next_pm_handler = false;
         let Some(args) = args else {
             return Py::atom("None");
         };
@@ -957,9 +954,7 @@ impl<'s> Lowerer<'s> {
         for arg in &c.arguments {
             match arg.as_expression().map(strip) {
                 Some(Expression::ArrowFunctionExpression(a)) if !a.r#async => {
-                    self.next_pm_handler = true;
                     args.push(self.handler(a).code);
-                    self.next_pm_handler = false;
                 }
                 Some(_) => {
                     let Some(mut one) = self.args(std::slice::from_ref(arg), None, false) else {

@@ -1310,14 +1310,9 @@ pub struct Lowerer<'s> {
     /// J105-ASX: the next nested `def` is an `async function*` (package mode): its body an async
     /// generator's (`pm_agen`), its name answering the generator object (`pm_agen_wrap`).
     next_pm_agen: bool,
-    /// J105-AS1: the next `nested_def_closure` is a promise job's own function (a `.then`
-    /// handler, an executor, `Promise.try`'s callback): its `throw` of any value rejects.
-    next_pm_handler: bool,
     /// J105-AS2: arrows handed to a timer global of package mode (`setTimeout(() => ..., d)`):
     /// each runs later, as a promise handler does (`handler`).
     timer_args: HashSet<Span>,
-    /// J105-AS1: the `rets` depth of the promise job function being lowered.
-    pm_throw_depth: Option<usize>,
     /// J105-FM3: `nested_def_closure` writes a non-arrow function (it pushes a `this_frames`
     /// entry) when set.
     next_this_fn: bool,

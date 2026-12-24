@@ -2389,10 +2389,8 @@ impl<'s> Lowerer<'s> {
             // J105-AS1: package mode: `new Promise(executor)` (`_js_p_new`).
             if self.ctx.promise_model {
                 self.pm_used = true;
-                self.next_pm_handler = true;
                 let callback = expr_arrow_first(&n.arguments).then_some(0);
                 let args = self.args(&n.arguments, callback, false);
-                self.next_pm_handler = false;
                 let Some(args) = args else {
                     return Py::atom("None");
                 };
