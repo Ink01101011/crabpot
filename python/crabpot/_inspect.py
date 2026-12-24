@@ -38,6 +38,7 @@ from .runtime import (  # noqa: F401
     _js_parse_int,
     _js_re,
     _js_str,
+    _js_typeof,
     _js_symbol_text,
     _js_to_number,
     _js_to_primitive,
@@ -89,6 +90,7 @@ __all__ = [
     "_js_insp_builtin_to_string",
     "_js_insp_circular",
     "_js_insp_format",
+    "_js_insp_thrown",
     "_js_insp_dir",
 ]
 
@@ -943,6 +945,13 @@ def _js_insp_format(args, colors):
 
 
 # `inspect`'s options `console.dir` may pass, with the values the port reproduces.
+def _js_insp_thrown(value):
+    """The line Node prints for a thrown `value`, no Error, that nothing caught (`_JsThrownValue`)."""
+    if value is None or _js_typeof(value) not in ("object", "function", "symbol"):
+        return _js_str(value)
+    return _js_insp_format([value], False)
+
+
 def _js_insp_dir(value, options, colors):
     """`console.dir(value, options)`: `util.inspect(value, { customInspect: false, colors, ...options })`. `depth`
     (a number, `null` or `Infinity`; `undefined` is no limit, as Node reads it), `breakLength`, `compact` (a number of

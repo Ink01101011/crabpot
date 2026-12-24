@@ -90,21 +90,32 @@ fn a_python_caller_reads_the_value() {
     let caller = "
 from pkg import main as m
 try:
+    from pkg import _crabpot_runtime as runtime
+except ImportError:
+    runtime = m
+try:
     m.f({'status': 404})
-except m._JsThrownValue as error:
+except runtime._JsThrownValue as error:
     print(error.value['status'] + 1, error)
 try:
     m.g('late').result()
-except m.JsRejected as error:
+except runtime.JsRejected as error:
     print(error.reason)
 ";
-    let out = python("caller", &[("main.ts", main)], &["-c", caller]);
-    assert_eq!(
-        text(&out.stdout),
-        "405 { status: 404 }\nlate\n",
-        "{}",
-        text(&out.stderr)
-    );
+    // Alone, the module holds the runtime; imported by another, the two share the split one.
+    let user = "import { f } from './main.js';\nexport const g = f;\n";
+    for files in [
+        vec![("main.ts", main)],
+        vec![("main.ts", main), ("user.ts", user)],
+    ] {
+        let out = python("caller", &files, &["-c", caller]);
+        assert_eq!(
+            text(&out.stdout),
+            "405 { status: 404 }\nlate\n",
+            "{}",
+            text(&out.stderr)
+        );
+    }
 }
 
 /// The output reads `None` as "nothing was caught": a caught `null` stops the program, no `catch` takes it. Uncaught

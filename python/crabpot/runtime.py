@@ -6192,10 +6192,7 @@ class _JsThrownValue(Exception):
         self.value = value
 
     def __str__(self):
-        value = self.value
-        if value is None or _js_typeof(value) not in ("object", "function", "symbol"):
-            return _js_str(value)
-        return _js_helper("_js_insp_format")([value], False)
+        return _js_helper("_js_insp_thrown")(self.value)
 
 
 def _js_throw(value):
