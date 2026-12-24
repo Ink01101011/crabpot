@@ -85,3 +85,38 @@ fn shipped_keeps_strings_and_lone_docstrings() {
     );
     assert_eq!(crabpot::shipped(source, NOTE), want);
 }
+
+/// J105-OC4: `_math` is adapted from V8's code, itself from fdlibm. Both licences ask that their notice stays with the
+/// code: in the file `--emit-runtime` writes, in a module with the runtime inlined, and in THIRD_PARTY_NOTICES.md.
+#[test]
+fn the_notices_of_adapted_code_are_in_every_shipped_form() {
+    let words = |text: &str| {
+        text.split_whitespace()
+            .filter(|w| !["#", ">", "*", "-"].contains(w))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let files = crabpot::runtime_files("_rt", None, &crabpot::Host::default());
+    let emitted = &files.iter().find(|(name, _)| name == "_math.py").unwrap().1;
+    let options = crabpot::Options::default();
+    let inlined = crabpot::compile_modules(&[("m.ts", "console.log(Math.sqrt(2));\n")], &options);
+    let inlined = &inlined.unwrap()[0].code;
+    for (form, text) in [
+        ("--emit-runtime", emitted.as_str()),
+        ("inlined", inlined.as_str()),
+        ("notices", include_str!("../THIRD_PARTY_NOTICES.md")),
+    ] {
+        let text = words(text);
+        for part in [
+            "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.",
+            "is freely granted, provided that this notice is preserved.",
+            "Copyright 2016 the V8 project authors. All rights reserved.",
+            "Redistributions of source code must retain the above copyright notice",
+            "Redistributions in binary form must reproduce the above copyright notice",
+            "Neither the name of Google Inc. nor the names of its contributors",
+            "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+        ] {
+            assert!(text.contains(part), "{form}: no {part:?}");
+        }
+    }
+}
