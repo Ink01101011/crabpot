@@ -154,6 +154,47 @@ impl Lowerer<'_> {
                 || self.is_namespace(name))
     }
 
+    /// `<object>?.[<key>]`, the object lowered to `receiver`: a nullish object ends the chain before JS runs
+    /// the key, so a key that can act or throw is evaluated behind the test, not as an argument.
+    pub(super) fn opt_get(&mut self, object: &Expression<'_>, receiver: &Py, key: &str) -> Py {
+        let v = &receiver.code;
+        if still_text(key) || self.solid(object, receiver) {
+            return Py::atom(format!("_js_opt_get({v}, {key})"));
+        }
+        let (first, v) = if is_name(v) {
+            (v.clone(), v.clone())
+        } else if self.no_walrus == 0 {
+            let t = self.fresh_receiver();
+            (format!("({t} := {v})"), t)
+        } else {
+            // Behind a lambda: what must stay in its own function is refused.
+            if [":=", "await ", "yield"]
+                .iter()
+                .any(|own| key.contains(own))
+            {
+                return self.refuse(
+                    object.span(),
+                    "optional chaining other than one member read",
+                );
+            }
+            let t = self.fresh_receiver();
+            return Py::atom(format!(
+                "_js_opt_then({v}, lambda {t}: _js_get({t}, {key}))"
+            ));
+        };
+        Py::new(
+            format!(
+                "_JS_UNDEFINED if {first} is None or {v} is _JS_UNDEFINED else _js_get({v}, {key})"
+            ),
+            TERNARY,
+        )
+    }
+
+    fn fresh_receiver(&mut self) -> String {
+        self.receiver_tmp += 1;
+        format!("_js_o{}", self.receiver_tmp)
+    }
+
     /// The receiver of `<object>.<name>(...)`, lowered to `receiver`, as the call's helper is given it
     /// after JS's own test of it. `args` are the codes of the arguments.
     pub(super) fn receiver_first<'c>(
@@ -171,8 +212,7 @@ impl Lowerer<'_> {
         } else if self.no_walrus == 0 {
             // Bound and read again with no code of the program in between, so any scope may hold it: a
             // lambda's own, a comprehension's function, the module's.
-            self.receiver_tmp += 1;
-            let t = format!("_js_o{}", self.receiver_tmp);
+            let t = self.fresh_receiver();
             let test =
                 tested(&t, &key).replacen(&format!("if {t} "), &format!("if ({t} := {v}) "), 1);
             (test, TERNARY)

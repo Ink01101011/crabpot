@@ -32,6 +32,11 @@ fn an_own_has_instance_does_not_prove_a_receiver() {
     as_in_node("instance", &["own"]);
 }
 
+#[test]
+fn a_nullish_object_ends_the_chain_before_its_key() {
+    as_in_node("chain_key", &[]);
+}
+
 /// A builtin constructor and a class of the module keep the proof: the call tests nothing.
 #[test]
 fn a_plain_constructor_proves_a_receiver() {
@@ -68,6 +73,22 @@ fn a_plain_constructor_proves_a_receiver() {
 }
 
 /// A key that neither runs code nor throws stays an argument.
+#[test]
+fn a_still_key_is_an_argument() {
+    let read = |key: &str| {
+        compile(&format!(
+            "export function f(v: any, k: any, g: any): any {{ return v?.[{key}]; }}"
+        ))
+    };
+    assert!(read("k").contains("_js_opt_get(v, k)"));
+    assert!(read("'a b'").contains("_js_opt_get(v, \"a b\")"));
+    let acts = read("g()");
+    assert!(
+        acts.contains("_JS_UNDEFINED if v is None or v is _JS_UNDEFINED else _js_get(v, "),
+        "{acts}"
+    );
+}
+
 /// LMR6 M1: the Set is filled, and then something else can reach it.
 /// LMR6 M2: a body whose typed copy differs in a temporary's number alone has no typed copy.
 /// LMR6 group 1: `BigInt(x)` is a BigInt or throws.
