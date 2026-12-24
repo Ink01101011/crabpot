@@ -1,0 +1,1 @@
+[[true,true,[true,"T"]],[false,false,[false,"F"]],[true,"true",[true,"T"]],[false,"yes",[false,"T"]],[false,"yes"],[true,"true"],["true",["true","yes"]],[false,"yes"],[true,"true"],[false,"yes"],[true,"true"],[false,"yes"],"true","yes",[true,false,[false,"F"]],"12!","bigint","7!","bigint","1!","bigint","9!","bigint","16!","bigint","TypeError","RangeError","SyntaxError","mine1"]

@@ -726,13 +726,13 @@ impl<'s> Lowerer<'s> {
         if !optional || has_optional(object) {
             return self.refuse(span, "optional chaining other than one member read");
         }
-        let object = self.member_object(object);
+        let receiver = self.member_object(object);
         let key = match (key, &c.expression) {
             (Some(e), _) => self.expr(e).code,
             (None, ChainElement::StaticMemberExpression(m)) => py_str(m.property.name.as_str()),
             (None, _) => unreachable!("a static member read"),
         };
-        Py::atom(format!("_js_opt_get({}, {key})", object.code))
+        self.opt_get(object, &receiver, &key)
     }
 
     /// ADLC B3 (#27): an optional chain `chain` does not lower as one optional member read: links

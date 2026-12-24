@@ -37,6 +37,9 @@ import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("corpus_member_lib", HERE / "member_lib.py")
 lib = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lib)
+_spec = importlib.util.spec_from_file_location("corpus_weak_claim", HERE / "weak_claim.py")
+weak_claim = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(weak_claim)
 
 ROOT = lib.ROOT
 ALLOW = ROOT / "tests" / "corpus" / "members" / "bantamkit-allow.toml"
@@ -133,7 +136,7 @@ def undo_import_order(ref_text, out_text):
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
          "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once",
-         "receiver-first", "own-method-asked")
+         "receiver-first", "own-method-asked", "weak-claim")
 PLACEHOLDER = "\u00a7"
 # J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
 # allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
@@ -189,7 +192,7 @@ def load_allow(path):
             item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
         elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "sort-rows", "swap-tuple",
                           "destructure-guard", "push-bound", "push-general", "isinteger-once", "receiver-first",
-                          "own-method-asked"):
+                          "own-method-asked", "weak-claim"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -1255,11 +1258,33 @@ def undo_asked(ref_text, out_text, rules):
 
 def undo_rewrites(ref_text, out_text, rules):
     """`undo_asked`, `undo_receiver` on what it leaves (the plain call of a question holds its receiver's check), then `undo_push`
-    (a receiver's check stands inside or before the push it belongs to)."""
+    (a receiver's check stands inside or before the push it belongs to), then `undo_weak_claim`."""
     text, asked, questions = undo_asked(ref_text, out_text, rules)
     text, first, receivers = undo_receiver(ref_text, text, rules)
     text, second, pushes = undo_push(ref_text, text, rules)
-    return text, [asked[first[no - 1] - 1] for no in second], {**questions, **receivers, **pushes}
+    text, third, weak = undo_weak_claim(ref_text, text, rules)
+    return text, [asked[first[second[no - 1] - 1] - 1] for no in third], {**questions, **receivers, **pushes, **weak}
+
+
+def undo_weak_claim(ref_text, out_text, rules):
+    """J105-LM8c, `weak-claim` (weak_claim.py): the careful text of the output goes back to the reference's. -> (text, the
+    output line number of each of its lines, {class: places undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "weak-claim"), None)
+    if cls is None:
+        return out_text, list(range(1, len(out_text.splitlines()) + 1)), {}
+    general = [r for r in rules if r.get("only_files") is None and r["kind"] != "pair"]
+    bases = set(re.findall(r"(?<![\w])_?(\w+?)__typed\b", ref_text + "\n" + out_text))
+    memo = {}
+
+    def normal(text):
+        if text not in memo:
+            memo[text] = normalise(text, general, bases)[0]
+        return memo[text]
+
+    seen_through = {name for r in general if r["kind"] == "unwrap" for name in r["names"]}
+    lines = weak_claim.Lines(normal, seen_through.__contains__)
+    text, numbers, undone = weak_claim.undo(ref_text, out_text, lines, def_blocks)
+    return (text, numbers, {cls: undone}) if undone else (out_text, list(range(1, len(out_text.splitlines()) + 1)), {})
 
 
 def undo_push(ref_text, out_text, rules):
@@ -1392,6 +1417,8 @@ def classify_text(ref_text, out_text, rules, order_class=None, name=None):
         counts[sort_class] = counts.get(sort_class, 0) + 1
     counts.update(pushes)
     unexplained = [(side, origin[no - 1] if side == "added" else no, text) for side, no, text in unexplained]
+    # J105-LM8c: a name whose import is gone (LMR6 m1).
+    unexplained += [("added", no, f"{own} is imported nowhere") for no, own in weak_claim.unbound(ref_text, produced)]
     return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
 
 
@@ -2444,7 +2471,30 @@ def selftest(allow, rules):
             + selftest_push(allow, rules) + selftest_receiver(allow, rules) + selftest_asked(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
-            + selftest_proven_receiver_direct(allow, rules))
+            + selftest_proven_receiver_direct(allow, rules) + selftest_weak_claim(allow, rules))
+
+
+def selftest_weak_claim(allow, rules):
+    """J105-LM8c: the cases of weak_claim_cases.py, red with the rule taken away, and the imports `receiver-first` lost (LMR6 m1)."""
+    spec = importlib.util.spec_from_file_location("corpus_weak_claim_cases", HERE / "weak_claim_cases.py")
+    cases = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cases)
+    order = next((r["class"] for r in rules if r["kind"] == "import-order"), None)
+    problems = cases.selftest(lambda ref, out: classify_text(ref, out, rules, order)[:2])
+    without = [r for r in rules if r["kind"] != "weak-claim"]
+    if not classify_text(cases.REF, cases.OUT, without, order)[1]:
+        problems.append("weak-claim: the careful output is explained without the class")
+    head = "from ._ts2py_runtime import (\n    _JS_UNDEFINED,\n    _js_get,\n    _js_m_slice,\n    _js_recv,\n)\n\n\ndef f(v, o, u):\n"
+    ref = head.replace("    _JS_UNDEFINED,\n    _js_get,\n", "").replace("    _js_recv,\n", "") + "    return _js_m_slice(v, read(u))\n"
+    ref += '\n\ndef g(o):\n    return _js_m_slice(o["l"], read(o))\n'
+    out = head + '    return _js_m_slice(v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "slice"), read(u))\n'
+    out += '\n\ndef g(o):\n    return _js_m_slice(_js_recv(o["l"], "slice"), read(o))\n'
+    if classify_text(ref, out, rules, order)[1]:
+        problems.append(f"receiver-first with its imports is not explained: {classify_text(ref, out, rules, order)[1]}")
+    for name in ("_js_get", "_JS_UNDEFINED", "_js_recv"):
+        if not classify_text(ref, out.replace(f"    {name},\n", "", 1), rules, order)[1]:
+            problems.append(f"receiver-first: the dropped import of {name} is hidden")
+    return problems
 
 
 def f_is_sidecar(entry):

@@ -60,6 +60,7 @@ pub(super) fn fill_fact(method: &str, args: &[Py], spread: bool) -> Option<Fact>
                 _ => None,
             };
             Some(Fact {
+                set: true,
                 own: true,
                 elem,
                 ..Fact::default()
