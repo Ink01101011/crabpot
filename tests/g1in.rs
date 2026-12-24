@@ -69,29 +69,11 @@ fn a_default_stores_a_function_that_reads_a_later_parameter() {
     agree(&[fixture!("d04_stored_functions")]);
 }
 
-/// ... but not where the function may run before that parameter is bound: called or handed on in the default, or
-/// with code (a call, a getter, a conversion, a pattern) in a default between the two.
+/// ... and one that runs before that parameter is bound (called or handed on in the default, or by a call, a getter or a
+/// conversion in a default between the two) throws Node's ReferenceError when it runs (J105-LMX2's mark).
 #[test]
-fn a_function_that_may_run_before_the_parameter_is_bound_is_refused() {
-    for params in [
-        "o = { f: b }, b = 2",
-        "o = { b, f: () => b }, b = 2",
-        "o = { [b]: () => 1 }, b = 2",
-        "o = { f: (() => b)() }, b = 2",
-        "o = [1].map(() => b), b = 2",
-        "o = { ...{ get v() { return b; } } }, b = 2",
-        "o = { f: () => b }, c = o.f(), b = 2",
-        "o = { get v() { return b; } }, c = o.v, b = 2",
-        "o = { toString: () => b }, c = `${o}`, b = 2",
-        "o = { f: () => b }, b = o.f()",
-        "o = { get v() { return b; } }, { v } = o, b = 2",
-    ] {
-        let source = format!("export function probe({params}) {{ return o; }}");
-        b3_support::refused(
-            &[("src/main.mjs", &source)],
-            "parameter default that reads a later binding",
-        );
-    }
+fn a_function_that_runs_before_the_parameter_is_bound_throws() {
+    agree(&[fixture!("d05_early_functions")]);
 }
 
 /// `Reflect.apply` of a builtin error class makes the error, as a call without `new` does; of a compiled class it

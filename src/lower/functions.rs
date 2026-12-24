@@ -971,7 +971,9 @@ impl<'s> Lowerer<'s> {
         let after: Vec<&String> = bound[at + 1..].iter().flatten().collect();
         if let Some(init) = &p.initializer {
             let own: Vec<&String> = bound[at].iter().chain(after.iter().copied()).collect();
-            if own.iter().any(|n| self.reads_early(params, at, init, n))
+            // J105-LMX3: one that holds the mark throws Node's ReferenceError at run time.
+            let mut unmarked = own.iter().filter(|n| !self.early_param(n, params));
+            if unmarked.any(|n| self.reads_early(params, at, init, n))
                 || check(init, Vec::new()).is_some()
             {
                 return Some(init.span());

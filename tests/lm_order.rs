@@ -52,7 +52,7 @@ fn body(stmt: &str) -> String {
 
 fn compiled(stmt: &str, host: crabpot::Host) -> Result<String, String> {
     let src = format!(
-        "export function f(r: any, g: any): unknown {{\n  const xs = [`${{r}}`];\n  let ys = [`${{r}}`];\n  const s = `${{r}}!`;\n  {stmt}\n  return [xs, ys, s, () => {{ ys = xs; }}];\n}}\n"
+        "export function g(x?: any): any {{ return x; }}\nexport function f(r: any): unknown {{\n  const xs = [`${{r}}`];\n  let ys = [`${{r}}`];\n  const s = `${{r}}!`;\n  {stmt}\n  return [xs, ys, s, () => {{ ys = xs; }}];\n}}\n"
     );
     crabpot::compile_modules(&[("src/a.ts", &src)], &lm_support::options(host, &[]))
         .map(|modules| modules[0].code.clone())

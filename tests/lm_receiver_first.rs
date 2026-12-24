@@ -45,7 +45,9 @@ fn every_kind_of_method_name_tests_its_receiver_first() {
 }
 
 fn compiled(stmt: &str, host: crabpot::Host) -> Result<String, String> {
-    let src = format!("export function f(r: any, g: any): unknown {{\n  {stmt}\n}}\n");
+    let src = format!(
+        "export function g(x?: any): any {{ return x; }}\nexport function f(r: any): unknown {{\n  {stmt}\n}}\n"
+    );
     crabpot::compile_modules(&[("src/a.ts", &src)], &lm_support::options(host, &[]))
         .map(|modules| modules[0].code.clone())
         .map_err(|lines| lines.join("\n"))

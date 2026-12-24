@@ -87,7 +87,7 @@ fn the_question_reads_its_receiver_once_and_first() {
 /// The question's words: a plain object is asked for its keys, and nothing is made to call a receiver that is no name.
 #[test]
 fn the_question_costs_no_read_and_no_function() {
-    let src = "export function put(o: any, k: any, v: any): void { o[k] = v; }\nexport function f(o: any, g: any): any { return [o.hasOwnProperty('a'), o.b.hasOwnProperty('a'), o.b.toString(g(16)), o.f.call(null, 1)]; }\n";
+    let src = "export function put(o: any, k: any, v: any): void { o[k] = v; }\nfunction g(x: any): any { return x; }\nexport function f(o: any): any { return [o.hasOwnProperty('a'), o.b.hasOwnProperty('a'), o.b.toString(g(16)), o.f.call(null, 1)]; }\n";
     let code = crabpot::compile(src, "src/main.ts", &b3_support::options()).unwrap();
     for words in [
         "(\"hasOwnProperty\" in o if type(o) is dict else isinstance(o, dict)) else _js_m_hasOwnProperty(o, \"a\")",
