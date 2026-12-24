@@ -48,7 +48,11 @@ fn flat_and_flat_map_spread_a_proxied_array() {
 
 #[test]
 fn what_is_no_proxied_array_stays_as_it_was() {
-    agree(&[fixture!("flat_notarray"), fixture!("flat_plain")]);
+    agree(&[
+        fixture!("flat_notarray"),
+        fixture!("flat_plain"),
+        fixture!("plain_levels"),
+    ]);
 }
 
 #[test]

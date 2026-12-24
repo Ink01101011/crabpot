@@ -2315,19 +2315,16 @@ def _js_m_flatMap(receiver, callback):
     items = _js_array("flatMap", receiver)
     callback = _js_loosen(callback, 3)
     out = []
-    length = len(items)
-    index = 0
-    while index < length:
+    for index in range(len(items)):
         if index < len(items):
             value = callback(items[index], index, receiver)
-            if type(value) is list:
+            if (kind := type(value)) is list:
                 out.extend(value)
-            elif type(value) not in _JS_FLAT_PLAIN and isinstance(value, (list, _JsProxyBase)):
+            elif kind not in _JS_FLAT_PLAIN and isinstance(value, (list, _JsProxyBase)):
                 # An array with holes, a proxy (J105-GF8).
                 out += _js_m_flat([value])
             else:
                 out.append(value)
-        index += 1
     return out
 
 
@@ -2372,20 +2369,26 @@ def _js_m_flat(receiver, depth=_JS_UNDEFINED):
     holders = [items]
     while stack:
         values, level = stack[-1]
+        if level <= 0:
+            # J105-PF2: nothing here is spread; the loop below finds `values` at its end.
+            out.extend(values)
         for value in values:
-            if level > 0 and (
-                (kind := type(value)) is list
-                or kind not in _JS_FLAT_PLAIN
+            if (kind := type(value)) not in _JS_FLAT_PLAIN and (
+                kind is list
                 # J105-GF8: a proxied array spreads through its traps.
-                and isinstance(value := _js_array(stack, value) if isinstance(value, _JsProxyBase) else value, list)
+                or isinstance(value := _js_array(stack, value) if isinstance(value, _JsProxyBase) else value, list)
             ):
                 if kind is _JS_HOLEY_CLASS:
                     _js_no_holes(".flat()", value)
-                if id(value) in open_ids:
+                if (key := id(value)) in open_ids:
                     raise TypeError("crabpot: flat() of a cyclic array is outside the subset")
                 if len(stack) >= 1000:
                     raise TypeError("crabpot: flat() deeper than 1000 levels is outside the subset")
-                open_ids.add(id(value))
+                if level <= 1 and kind is list:
+                    # J105-PF2: its elements stay as they are.
+                    out += value
+                    continue
+                open_ids.add(key)
                 holders.append(value)
                 stack.append((iter(value), level - 1))
                 break
@@ -2662,7 +2665,7 @@ def _js_to_json_of(value):
 
 
 _JS_JSON_PLAIN: _Final = frozenset({str, bool, type(None), int, list})
-_JS_FLAT_PLAIN: _Final = _JS_JSON_PLAIN | {dict, float}
+_JS_FLAT_PLAIN: _Final = frozenset({str, bool, type(None), int, dict, float})
 
 
 def _js_json_plain(values):
