@@ -85,6 +85,30 @@ fn a_field_under_a_prototype_accessor_is_loud() {
     }
 }
 
+/// The text of an Error's own `stack` is not modelled: a read stops, with a side record too (`cause` makes one, so does
+/// a descriptor), where it once answered `undefined`; a `stack` the program wrote is read.
+#[test]
+fn the_stack_of_an_error_with_a_side_record_is_loud() {
+    let run = |body: &str| {
+        let main = format!("export function probe(): string {{ {body} }}\n");
+        b3_support::try_run("ev3-stack", &[("src/main.ts", &main)], "main")
+    };
+    for body in [
+        "const e: any = new Error('x', { cause: 1 }); return String(e.stack ?? 'none');",
+        "const e: any = new Error('x'); Object.defineProperty(e, 'zz', { value: 1 }); return typeof e.stack;",
+        "class A extends Error { constructor(m: string) { super(m, { cause: 1 }); Error.captureStackTrace(this, A); } } const e: any = new A('x'); return typeof e.stack;",
+        "const e: any = new Error('x', { cause: 1 }); const { stack } = e; return typeof stack;",
+    ] {
+        let error = run(body).unwrap_err();
+        assert!(
+            error.contains("reading an Error's 'stack' is outside the subset"),
+            "{error}"
+        );
+    }
+    let own = "const e: any = new Error('x', { cause: 1 }); e.stack = 'mine'; return e.stack + ' ' + e.cause;";
+    assert_eq!(run(own).unwrap(), "mine 1\n");
+}
+
 /// The premise of `_js_ob_hidden`: the runtime's own attributes of an instance are named `_js_...` or like Python's
 /// own (`__x__`), so any other `_` key is the program's.
 #[test]

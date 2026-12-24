@@ -832,6 +832,8 @@ def _js_ob_get(obj, key, receiver):
                     return _JS_UNDEFINED if prop.get is _JS_UNDEFINED else _js_ob_call(prop.get, receiver, ())
                 if kind is _JsObj or type(key) is _JsSymbol:
                     return prop.value
+                if key == "stack" and key not in obj.__dict__:
+                    return prop.value  # an Error's own `stack`: the loud stop
                 return obj.__dict__.get(key, _JS_UNDEFINED)
         if kind is _JsObj:
             proto = obj._js_proto
