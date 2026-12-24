@@ -452,6 +452,11 @@ impl Lowerer<'_> {
                 Phrase::Method(name, class_method) => self.object_slot(name) || class_method,
                 _ => false,
             };
+        self.slot_kept = callback.is_some()
+            && match call.phrase {
+                Phrase::Method(name, class_method) => self.own_may_keep(name, class_method),
+                _ => false,
+            };
         let args = self.args_py(call.args, callback, false)?;
         Some((receiver, args))
     }

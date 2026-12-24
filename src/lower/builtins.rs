@@ -238,6 +238,7 @@ impl<'s> Lowerer<'s> {
     }
 
     fn callback_lambda(&mut self, a: &ArrowFunctionExpression<'_>) -> Py {
+        let kept = std::mem::take(&mut self.slot_kept);
         if a.r#async {
             // J103-UM2: a kept function's async arrow handed to a combinator's `.map` or as a
             // promise handler.
@@ -346,7 +347,8 @@ impl<'s> Lowerer<'s> {
         // J105-FMX (m2): a parameter a slot may not pass reads `undefined` (JS's arity rule): every
         // callback slot of the subset passes at least the element and its index (a comparator its
         // two elements); any parameter after those takes the default.
-        for param in params.iter_mut().skip(2) {
+        // J105-OC3: a method of the program may pass none.
+        for param in params.iter_mut().skip(if kept { 0 } else { 2 }) {
             param.push_str("=_JS_UNDEFINED");
         }
         let callback_params: Vec<String> = scope.iter().cloned().collect();
@@ -422,7 +424,7 @@ impl<'s> Lowerer<'s> {
         // parameter name, so `lambda _, i, *_:` would not even import.
         if rest.is_some() {
             params.push("*_js_rest".to_string());
-        } else if params.iter().any(|p| p == "_") || self.is_local("_") {
+        } else if params.iter().any(|p| p == "_" || p == "_=_JS_UNDEFINED") || self.is_local("_") {
             // J105-SCX (EXR B2): or a source binding spelled `_` the body may read.
             params.push("*_js_extra".to_string());
         } else {

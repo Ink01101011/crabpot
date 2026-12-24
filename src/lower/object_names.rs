@@ -15,7 +15,6 @@ use oxc_ast::ast::{
     ComputedMemberExpression, Expression, VariableDeclaration, VariableDeclarationKind,
 };
 
-use super::object_methods::stops_at_objects;
 use super::{Lowerer, ModuleCtx, is_method_row, strip};
 use crate::dictverify::Json;
 use crate::types::Key;
@@ -25,8 +24,8 @@ use crate::types::Key;
 pub enum Owner {
     /// A plain object: its own property, a function or an accessor.
     Object,
-    /// J105-OC3: a plain object given a function under the name where the text shows it (`{ test: (s) => ... }`),
-    /// asked for where the builtin's helper stops at any object (`object_methods::stops_at_objects`).
+    /// J105-OC3: a plain object given a function under the name where the text shows it (`{ test: (s) => ... }`): asked
+    /// for where the builtin's helper stops at any object (`object_methods::stops_at_objects`), and it may keep a callback.
     Held,
     /// J105-LMX3: anything else that holds properties of its own (a class's instance), given one later: by
     /// any of the ways an object is, or by `this[k] = f`.
@@ -62,10 +61,7 @@ impl ModuleCtx {
         let late = object || plain && (noted(Owner::Late, name) || noted(Owner::Late, ANY));
         [
             (Owner::Object, object),
-            (
-                Owner::Held,
-                !object && stops_at_objects(name) && noted(Owner::Held, name),
-            ),
+            (Owner::Held, !object && noted(Owner::Held, name)),
             (Owner::Late, late),
             (Owner::Local, noted(Owner::Local, name)),
             (Owner::Instance, noted(Owner::Instance, name)),
@@ -101,8 +97,8 @@ impl Lowerer<'_> {
             }
             _ => false,
         };
-        if function && stops_at_objects(name) {
-            self.object_names.insert((Owner::Held, name.to_string()));
+        if function {
+            self.note_own_name(Owner::Held, name);
         }
     }
 

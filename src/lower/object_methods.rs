@@ -259,7 +259,16 @@ impl Lowerer<'_> {
         let owners = self.ctx.owners_of(method, false);
         self.object_asks
             .insert((method.to_string(), false), owners.len());
-        owners.contains(&Owner::Held)
+        owners.contains(&Owner::Held) && stops_at_objects(method)
+    }
+
+    /// J105-OC3: an object or a class of the compile has its own `method`, which may keep a callback and call it with
+    /// any arguments, none too: an arrow handed to it takes `undefined` for each it is not given.
+    pub(super) fn own_may_keep(&mut self, method: &str, class_method: bool) -> bool {
+        let owners = self.ctx.owners_of(method, false);
+        self.object_asks
+            .insert((method.to_string(), false), owners.len());
+        class_method || !owners.is_empty()
     }
 
     /// J105-OC3: a class declared in a function of any module has a method `method`: its instance may be the receiver.
@@ -314,7 +323,9 @@ impl Lowerer<'_> {
         }
         // Where a class declares the name, the dispatch asks for an object's own function.
         let dispatched = builtin(&receiver.code, &[]).starts_with("_js_dispatch(");
-        owners.retain(|o| *o != Owner::Local && !(dispatched && *o == Owner::Held));
+        owners.retain(|o| {
+            *o != Owner::Local && (*o != Owner::Held || !dispatched && stops_at_objects(method))
+        });
         if owners.is_empty() {
             return None;
         }

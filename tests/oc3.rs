@@ -174,3 +174,10 @@ fn a_builtin_function_read_off_the_global_object_is_the_builtin() {
         answers_as_node(name);
     }
 }
+
+/// J105-OC3 (item 2c, J105-GF4): a method of the program under a callback method's name may keep the arrow it is given
+/// and call it with fewer arguments than any builtin does, none too.
+#[test]
+fn an_arrow_a_method_of_the_program_keeps_may_be_called_with_none() {
+    answers_as_node("own_kept_arrow");
+}

@@ -1403,6 +1403,9 @@ pub struct Lowerer<'s> {
     /// method takes any value there (`args_py`), and the code of the value it was given (`calls.rs`).
     slot_class: bool,
     slot_raw: Option<String>,
+    /// J105-OC3: the callback being lowered may be kept by a method of the program and called with no argument
+    /// (`Lowerer::own_may_keep`); taken by `args_py`, then by the arrow.
+    slot_kept: bool,
     /// J105-OC3: the function-local class being lowered, and its static methods kept apart.
     local_apart: Option<(String, BTreeSet<String>)>,
     /// J105-OC1: something refused in a callback's lambda that the `def` of the same arrow can hold (`callback`).

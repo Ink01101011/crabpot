@@ -185,6 +185,11 @@ reason = "J105-G1IN item 2 (speed accepted by the owner on 2026-12-24): a call o
 files = 1
 
 [[class]]
+name = "kept-arrow-defaults"
+reason = "J105-OC3 item 2c: an arrow in the callback slot of a call whose name a class of the compile declares too (`_js_dispatch(x, \"find\", _js_m_find, lambda o, *_: ...)`) may be kept by that method and called with no argument, so its parameter is spelled `o=_JS_UNDEFINED`, as `arrow-param-defaults` spells an arrow's `def`. The builtin passes the element as before. Only the first parameter of such a lambda, in the file named; every other change on the line stays unexplained."
+files = 1
+
+[[class]]
 name = "builtin-alias"
 reason = "J105-FX2 row 1: `n.toString(16)` on an index is `_js_b_format(n, \"x\")`, the runtime's alias of Python's `format`, where it was `format(n, \"x\")`, so a source `format` (an export, a parameter) keeps its name and shadows nothing (skillfile 1 line). The same value; only the name read differs."
 files = 1
@@ -545,6 +550,13 @@ class = "class-call-check"
 kind = "rewrite"
 only_files = ["shiftworkcore.py"]
 pattern = '\(([A-Za-z_]\w*) if not isinstance\(\1, type\) or \1 is _JS_ERROR_CLASS or "_js_own_methods" not in \1\.__dict__ else lambda \*_, _js_c=\1: _js_ob_reflect_apply\(_js_c, None, \[\]\)\)(?=\()'
+repl = '\1'
+
+[[rule]]
+class = "kept-arrow-defaults"
+kind = "rewrite"
+only_files = ["docread.py"]
+pattern = '(\b_js_dispatch\(.*, "(\w+)", _js_m_\2, lambda \w+)=_JS_UNDEFINED(?=, \*_: )'
 repl = '\1'
 
 [[rule]]

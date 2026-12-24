@@ -40,6 +40,7 @@ impl<'s> Lowerer<'s> {
         let exit_from = self.exit_args.take();
         let walrus = std::mem::take(&mut self.exit_walrus_args);
         let slot_class = std::mem::take(&mut self.slot_class);
+        let slot_kept = std::mem::take(&mut self.slot_kept);
         let mut slot_raw = None;
         let mut out = Vec::new();
         for (i, arg) in args.iter().enumerate() {
@@ -114,7 +115,9 @@ impl<'s> Lowerer<'s> {
                 match strip(e) {
                     Expression::ArrowFunctionExpression(a) => {
                         self.sync_slot = self.slot_sync;
+                        self.slot_kept = slot_kept;
                         let value = self.callback(a);
+                        self.slot_kept = false;
                         self.sync_slot = false;
                         out.push(value);
                     }
@@ -1557,7 +1560,7 @@ impl<'s> Lowerer<'s> {
                 let fused = if c.arguments.len() == 1
                     && callback == Some(0)
                     && row.is_cores_own()
-                    && !(self.object_slot(method) && !self.never_object(&m.object))
+                    && !(self.own_may_keep(method, false) && !self.never_object(&m.object))
                 {
                     row.id.as_str()
                 } else {
@@ -1848,6 +1851,9 @@ impl<'s> Lowerer<'s> {
                 self.slot_sync = !class_method;
                 let object_slot = callback.is_some() && self.object_slot(method);
                 self.slot_class = class_method || object_slot;
+                self.slot_kept = callback.is_some()
+                    && self.own_may_keep(method, class_method)
+                    && !rows::never_instance(&receiver.fact());
                 self.callback_sort = matches!(method, "sort" | "toSorted");
                 let mut this_code = None;
                 if let Some(t) = this_arg {

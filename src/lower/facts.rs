@@ -382,6 +382,7 @@ impl<'s> Lowerer<'s> {
             stmt_spans: Vec::new(),
             module_init: false,
             slot_class: false,
+            slot_kept: false,
             slot_raw: None,
             local_apart: None,
             wants_def: false,
