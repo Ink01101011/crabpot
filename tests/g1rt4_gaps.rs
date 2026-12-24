@@ -84,3 +84,9 @@ fn a_set_trap_that_keeps_the_length_stops() {
         }
     }
 }
+
+/// J105-SZ2: a write `null[k] = v`, `k` an object, is worded as the read is, and runs none of the key's code.
+#[test]
+fn a_write_to_null_names_an_object_key() {
+    agree(&[fixture!("null_writes")]);
+}

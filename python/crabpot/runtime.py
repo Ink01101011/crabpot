@@ -1201,6 +1201,8 @@ def _js_put(obj, key, value):
         return
     if not isinstance(key, str):
         if type(key) is not int and type(key) is not float:
+            if (obj is None or obj is _JS_UNDEFINED) and not _js_is_primitive(key):
+                raise _js_helper("_js_member_null")(obj, key, "set", "setting")
             return _js_put(obj, _js_helper("_js_ob_key")(key), value)
         key = _js_str(key)
     if isinstance(obj, _JS_OBJECT_CLASS):
