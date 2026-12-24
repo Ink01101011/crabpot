@@ -47,6 +47,7 @@ __all__ = [
     "_js_dt_make",
     "_js_dt_fields",
     "_js_dt_outside",
+    "_js_dt_unproven",
     "_js_dt_zone",
     "_js_dt_local",
     "_js_dt_local_utc",
@@ -236,6 +237,10 @@ def _js_dt_outside(what):
     return TypeError(f"crabpot: {what} is outside the subset")
 
 
+def _js_dt_unproven(zone):
+    return _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+
+
 def _js_dt_zone():
     """The zone of local time, from `TZ`: None for UTC, else the cached `zoneinfo.ZoneInfo` of a proven zone
     (imported here, the first time it is needed). Any other zone, `TZ` unset (Node takes the machine's) or empty is
@@ -260,7 +265,7 @@ def _js_dt_local(t):
     if zone is None:
         return 0, False
     if not _JS_DT_FIRST <= t < _JS_DT_LAST:
-        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+        raise _js_dt_unproven(zone)
     moment = _js_importlib.import_module("datetime").datetime.fromtimestamp(t // 1000, zone)
     return int(moment.utcoffset().total_seconds()) * 1000, bool(moment.dst())
 
@@ -276,13 +281,13 @@ def _js_dt_local_utc(local):
     days, rest = divmod(local, _JS_DT_DAY)
     year, month, day = _js_civil(days)
     if not 1970 <= year <= 2037:
-        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+        raise _js_dt_unproven(zone)
     wall = _js_importlib.import_module("datetime").datetime(
         year, month, day, rest // 3_600_000, rest // 60_000 % 60, rest // 1000 % 60, tzinfo=zone, fold=0
     )
     t = local - int(wall.utcoffset().total_seconds()) * 1000
     if not _JS_DT_FIRST <= t < _JS_DT_LAST:
-        raise _js_dt_outside(f"local time in {zone.key} before 1970 or after 2037 (not proven)")
+        raise _js_dt_unproven(zone)
     return t
 
 

@@ -116,7 +116,6 @@ __all__ = [
     "_js_p_checkpoint",
     "_js_p_drive",
     "run_loop",
-    "_js_p_enqueue",
     "_js_p_microtask_job",
     "_js_p_tick_queue",
     "_js_p_next_tick",
@@ -1113,11 +1112,6 @@ def run_loop():
         pass
 
 
-def _js_p_enqueue(callback):
-    """A microtask that calls `callback()` (a test's; JS's `queueMicrotask` is `_js_p_queue_microtask`)."""
-    _JS_P_AGENT.jobs.append((_js_p_microtask_job, callback, None))
-
-
 def _js_p_microtask_job(callback, _unused):
     callback()
 
@@ -1925,8 +1919,7 @@ class _JsAsyncSyncProtocol:
         if method is None or method is _JS_UNDEFINED:
             return
         result = _js_with_this(method, self.it)()
-        if not _js_p_is_object(result):
-            raise _JsTypeError(f"Iterator result {_js_p_nsts(result)} is not an object")
+        _js_p_fa_closed(result)
 
 
 def _js_p_fa_next(rec):
