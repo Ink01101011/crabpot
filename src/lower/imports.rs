@@ -1245,11 +1245,24 @@ impl<'s> Lowerer<'s> {
     /// it exports itself, not an ambiguous one) is imported from `m` and exported, as
     /// `export { a, b } from './m'` would be. `export * as ns`, an import attribute, a source
     /// that is no compiled module of the call, and a kept async function are refused.
-    pub(super) fn export_star(&mut self, e: &ExportAllDeclaration<'_>) {
+    pub(super) fn export_star(&mut self, e: &ExportAllDeclaration<'_>, out: &mut Vec<String>) {
         // J105-MO1 (C02): `export * as ns` of a compiled module is rewritten into the namespace
         // import it exports (`esm::desugar`); what is left here is refused, saying why.
         if let Some(exported) = &e.exported {
             let name = exported.name();
+            // J105-EV2: of a module not in the call: a stand-in every use of which stops loudly.
+            if self.ctx.esm.ns_exported.contains(name.as_str()) {
+                let spec = e.source.value.as_str().unwrap_or_default();
+                let py = crate::pyfmt::py_name(name.as_str(), true, false);
+                self.claim(name.as_str(), &py, e.span);
+                out.push(format!("{py} = _js_ns_absent({})", py_str(spec)));
+                self.exports.push(py);
+                self.rows.warnings.push((
+                    e.span,
+                    format!("{spec} is not compiled in the same call: its code does not run, and a use of {name} stops at run time"),
+                ));
+                return;
+            }
             let construct = if self.ctx.esm.ns_spelled.contains(name.as_str()) {
                 format!(
                     "export * as a namespace, {name}, which the module also spells as a name (export * as binds no local name)"

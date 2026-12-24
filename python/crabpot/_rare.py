@@ -37,6 +37,7 @@ from .runtime import (  # noqa: F401
     _JsBound,
     _JsError,
     _JsHoleyArray,
+    _JsLiveIter,
     _JsMap,
     _JsModuleNs,
     _JsNullProto,
@@ -186,6 +187,14 @@ __all__ = [
     "_js_code_ctor",
     "_JS_CODE_FUNCTION",
     "_JS_CODE_EVAL",
+    "_JS_FILE",
+    "_js_error_file",
+    "_js_error_static",
+    "_js_error_is",
+    "_js_error_capture",
+    "_js_gen_obj",
+    "_js_gen_loop",
+    "_js_ns_absent",
 ]
 
 
@@ -1153,12 +1162,16 @@ def _js_xp_own_names(obj):
 # J105-EV: `Function` and `eval` as values.
 def _js_code_fn(*args):
     for arg in args:
+        if type(arg) is _JsSymbol:
+            raise _JsTypeError("Cannot convert a Symbol value to a string")
         _js_str(arg)
     _js_code_generation_disallowed()
 
 
 def _js_code_ctor(fn):
-    kind = _js_is_async_fn(fn) or ("GeneratorFunction" if getattr(getattr(fn, "__code__", None), "co_flags", 0) & 32 else "Function")
+    code = getattr(fn, "__code__", None)
+    gen = getattr(code, "co_flags", 0) & 32 or "_js_gen_obj" in getattr(code, "co_names", ())
+    kind = _js_is_async_fn(fn) or ("GeneratorFunction" if gen else "Function")
     if kind not in _JS_BUILTIN_VALUES:
         _JS_BUILTIN_VALUES[kind] = _JsBuiltin(kind, 1, "_js_code_fn", 0, 1 << 30, "_js_code_fn")
     return _JS_BUILTIN_VALUES[kind]
@@ -1166,3 +1179,79 @@ def _js_code_ctor(fn):
 
 _JS_CODE_FUNCTION: _Final = _JS_BUILTIN_VALUES["Function"]
 _JS_CODE_EVAL: _Final = _JsBuiltin("eval", 1, "_js_code_generation_disallowed", 0, 1)
+
+
+# J105-EV2: `File`: no program can make one
+_JS_FILE: _Final = _JsBuiltin("File", 2, "_js_error_file", 0, 0)
+
+
+def _js_error_file():
+    raise _JsTypeError("Class constructor File cannot be invoked without 'new'")
+
+
+def _js_error_static(key, *new):
+    """J105-EV2: `Error.<key>` read as a value, or written."""
+    if new:
+        _JS_BUILTIN_VALUES[key] = new[0]
+    elif key not in _JS_BUILTIN_VALUES:
+        call = {"captureStackTrace": "_js_error_capture", "isError": "_js_error_is"}.get(key, "")
+        name = key if call else "ErrorPrepareStackTrace"
+        _JS_BUILTIN_VALUES[key] = _JsBuiltin(name, 1 + (key != "isError"), call, 1, 1)
+    return _JS_BUILTIN_VALUES.get(key)
+
+
+def _js_error_is(value):
+    return isinstance(value, _JsError)
+
+
+def _js_error_capture(target=_JS_UNDEFINED, *_rest):
+    """An Error's own `stack` is written; no program reads its text (loud). Any other target is loud."""
+    if _js_is_primitive(target) or type(target) is _JsSymbol:
+        raise _JsTypeError("invalid_argument")
+    if (
+        not isinstance(target, _JsError)
+        or "stack" in target.__dict__
+        or hasattr(type(target), "stack")
+        or getattr(target, "_js_side", None) is not None
+        or id(target) in _JS_FROZEN
+    ):
+        raise TypeError("crabpot: Error.captureStackTrace of this value is outside the subset")
+    return _JS_UNDEFINED
+
+
+class _js_gen_obj(_JsLiveIter):
+    """J105-EV2: what a `function*` expression's call answers; a loop left early ends it."""
+
+    __slots__ = ()
+
+    def __iter__(self):
+        walk = _js_gen_loop(self._walk)
+        next(walk)
+        return walk
+
+    def _js_next(self, *_ignored):
+        if self._walk.gi_running:
+            raise _JsTypeError("Generator is already running")
+        return _JsLiveIter._js_next(self)
+
+
+def _js_gen_loop(walk):
+    try:
+        yield
+        yield from walk
+    finally:
+        walk.close()
+
+
+class _js_ns_absent(_JsViewBase):
+    """J105-EV2: `export * as ns` of a module the call does not compile: every use is loud."""
+
+    __slots__ = ("_js_kind",)
+
+    def __init__(self, spec):
+        self._js_kind = f"namespace of {spec} (not compiled in the same call)"
+
+    def _js_read(self, *_args):
+        raise TypeError(f"crabpot: a use of the {self._js_kind} is outside the subset")
+
+    _js_write = _js_method = _js_keys = _js_text = _js_json_text = _js_read

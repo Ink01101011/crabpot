@@ -281,6 +281,7 @@ impl<'s> Lowerer<'s> {
             class_static_methods: HashMap::new(),
             privates: Vec::new(),
             generator_call_ok: false,
+            next_gen: false,
             async_fns: HashSet::new(),
             async_locals: HashSet::new(),
             awaited_call: None,

@@ -107,7 +107,7 @@ fn member_values_inside_a_callback_take_the_thunk_helpers() {
         "function g(): any {\n  return {};\n}\nexport function f(xs: string[], o: any): any[] {\n  const a = xs.map((x) => (g()[x] += 1));\n  const b = xs.map((x) => (o[x] ??= x));\n  return [a, b];\n}\n",
     );
     assert!(
-        c.contains("_js_update_with(g(), x, lambda _js_c")
+        c.contains("_js_update_with(_g(), x, lambda _js_c")
             && c.contains("_js_logical_with(o, x, \"??\", lambda: x)"),
         "{c}"
     );

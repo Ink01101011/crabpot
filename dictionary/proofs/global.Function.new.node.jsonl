@@ -13,6 +13,9 @@
 {"id": "catch-class", "canon": "[true,\"EvalError\",\"Code generation from strings disallowed for this context\",\"EvalError: Code generation from strings disallowed for this context\"]"}
 {"id": "off-call-form", "canon": "\"EvalError: Code generation from strings disallowed for this context\""}
 {"id": "off-spread", "canon": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
+{"id": "to-string-runs", "canon": "[\"p\",\"q\",\"body\",\"EvalError\"]"}
+{"id": "to-string-throws", "canon": "[\"RangeError\",\"mine\"]"}
+{"id": "symbol", "canon": "[\"TypeError\",\"Cannot convert a Symbol value to a string\"]"}
 {"id": "gen.arg0.0", "canon": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"EvalError\",\"Code generation from strings disallowed for this context\")"}

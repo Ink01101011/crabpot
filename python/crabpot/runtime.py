@@ -529,7 +529,7 @@ def _js_function_source(f):
     face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _js_types.FunctionType else None
     if face is not None:
         return f"function {face[0]}() {{ [native code] }}"
-    if type(f) is _JsBuiltin:
+    if type(f) is _JsBuiltin and f._js_label != "File":
         # J105-FM4: V8's text for a builtin function.
         return f"function {f._js_label}() {{ [native code] }}"
     if f is _JS_FUNCTION_PROTOTYPE:
@@ -978,13 +978,13 @@ def _js_get(obj, key):
     if isinstance(obj, _JsViewBase):
         # J105-VR3: an ArrayBuffer, a typed array, a DataView or `crypto` (`_binary`) answers itself.
         return obj._js_read(key)
-    if obj is _JS_GLOBAL_THIS and key in _JS_GLOBAL_THIS_KEYS:
-        # J105-VR3: `globalThis.crypto`, `_binary`'s Crypto object (the submodule loads here). J105-NGX (NGR m4):
-        # `global.process`, `.console`, `.navigator` are the very objects the globals name (`_node` loads here);
-        # `global` and `globalThis` are the global object; `self` is not a property in Node (`undefined`).
-        name = _JS_GLOBAL_THIS_KEYS[key]
+    if obj is _JS_GLOBAL_THIS and (key in _JS_GLOBAL_THIS_KEYS or _js_global_own(obj, key)):
+        # J105-VR3, J105-NGX (NGR m4): the very objects the globals name (a submodule loads here).
+        name = _JS_GLOBAL_THIS_KEYS.get(key)
         if name is None:
             return _JS_UNDEFINED
+        if type(name) is tuple:
+            return name[0]
         return _JS_GLOBAL_THIS if name == "_JS_GLOBAL_THIS" else _js_helper(name)
     if isinstance(obj, BaseException) and not isinstance(obj, _JS_OBJECT_CLASS):
         # J88-2: a Python exception a `catch` holds (an adapter's OSError, the runtime's JS-worded
@@ -1235,6 +1235,9 @@ def _js_put(obj, key, value):
                 _js_class_put(obj, key, value)
             else:
                 setattr(obj, slot, value)
+            return
+        if _js_global_own(obj, key):
+            _JS_GLOBAL_THIS_KEYS[key] = (value,)
             return
         error = _js_put_error(obj, key)
         if error is not None:
@@ -4685,7 +4688,7 @@ def _js_class_put(cls, key, value):
         own = klass.__dict__
         if slot in own:
             member = own[slot]
-            if type(member) is _js_static_accessor:
+            if type(member) is _js_static_accessor and (klass is not _JsError or cls is klass):
                 if member.fset is None:
                     raise _JsTypeError(
                         f"Cannot set property {key} of {_js_function_source(cls)}"
@@ -5276,7 +5279,7 @@ class _JsBuiltin:
         )
 
 
-_JS_BUILTIN_PROTO_LABELS: _Final = frozenset("Object Number String Boolean Array Date RegExp Map Set".split())
+_JS_BUILTIN_PROTO_LABELS: _Final = frozenset("Object Number String Boolean Array Date RegExp Map Set File".split())
 
 
 def _js_helper(name):
@@ -5991,12 +5994,14 @@ class _JsAggregateError(_JsError):
         raise _JsTypeError(f"{shown} is not iterable (cannot read property Symbol(Symbol.iterator))")
 
 
-# J105-FM4: the builtin Error constructors read as values (their value rows) are their classes.
-# J105-FMX (merge of SY #87): a builtin Error constructor read as a value answers V8's `length`
-# (`_js_class_get` reads an own `_js_length`; the lowered `__init__` is not JS's signature).
+# J105-FM4, J105-EV2: a builtin Error constructor as a value is its class, with V8's `length` and statics.
 for _js_c, _js_n in ((_JsError, 1), (_JsTypeError, 1), (_JsRangeError, 1), (_JsSyntaxError, 1),
                      (_JsEvalError, 1), (_JsReferenceError, 1), (_JsUriError, 1), (_JsAggregateError, 2)):
     _js_c._js_length = _js_n
+_JsError._js_s_stackTraceLimit = 10
+for _js_c in ("captureStackTrace", "isError", "prepareStackTrace"):
+    _js_n = lambda *v, k=_js_c: _js_helper("_js_error_static")(k, *v)
+    setattr(_JsError, "_js_s_" + _js_c, _js_static_accessor(_js_n, _js_n))
 del _js_c, _js_n
 _JS_V_ERROR: _Final = _JsError
 _JS_V_TYPEERROR: _Final = _JsTypeError
@@ -6023,18 +6028,16 @@ def _js_code_generation_disallowed(*_args):
 
 @_mypyc_attr(native_class=False)
 class _JsGlobalThis:
-    """J105-VR2: `globalThis` (and what `Function('return this')()` answers) in the subset: one
-    opaque object. It can be passed around, compared by identity and asked its `typeof`
-    (`"object"`); a property read, `String()` of it and any other use is a loud refusal (the
-    Python-object refusal of `_js_get`, `_js_str`): the real global object's attributes are what the
-    host defines, which the subset does not model."""
+    """J105-VR2: `globalThis` (and what `Function('return this')()` answers): one object, compared by
+    identity; it answers `_JS_GLOBAL_THIS_KEYS` and a program's own `__name`s. Any other use is a loud
+    refusal (`_js_get`, `_js_str`): the subset does not model what the host defines."""
 
     __slots__ = ()
 
 
 _JS_GLOBAL_THIS: _Final = _JsGlobalThis()
 # The properties of the global object the subset answers (`_js_get`): the runtime name of each value, None for
-# `undefined`.
+# `undefined` (Node has no `self`), a tuple of the value of one the program wrote.
 _JS_GLOBAL_THIS_KEYS: _Final = {
     "crypto": "_JS_BIN_CRYPTO",
     "process": "_JS_NODE_PROCESS",
@@ -6057,9 +6060,12 @@ _JS_GLOBAL_THIS_KEYS: _Final = {
     "DataView": "_JS_V_DATAVIEW",
     "Uint8Array": "_JS_BIN_UINT8ARRAY",
     "Buffer": "_JS_BIN_BUFFER",
-    # core-js's shared store: not a property of Node's global object.
-    "__core-js_shared__": None,
 }
+
+
+def _js_global_own(obj, key):
+    """J105-EV2: no `__name` is a property of Node's global object: a program's own."""
+    return obj is _JS_GLOBAL_THIS and str(key)[:2] == "__" and key not in _JS_OBJECT_PROTO_NAMES
 
 
 def _js_make_reference_error(message=_JS_UNDEFINED):
@@ -10204,6 +10210,7 @@ _JS_SUBMODULES: _Final = {
         "_JS_BASE64_",
         "_JS_CODE_",
         "_JS_COLLECTION_",
+        "_JS_FILE",
         "_JsInvalidCharacterError",
         "_js_arguments_at",
         "_js_atob",
@@ -10216,8 +10223,10 @@ _JS_SUBMODULES: _Final = {
         "_js_code_fn",
         "_js_concat_",
         "_js_fdiv",
+        "_js_error_",
         "_js_fn_apply",
         "_js_fn_bind",
+        "_js_gen_",
         "_js_instanceof_",
         "_js_list_from_",
         "_js_logical_",
@@ -10227,6 +10236,7 @@ _JS_SUBMODULES: _Final = {
         "_js_m_set1",
         "_js_m_shift",
         "_js_m_substr",
+        "_js_ns_absent",
         "_js_m_toExponential",
         "_js_m_trimEnd",
         "_js_m_trimStart",
