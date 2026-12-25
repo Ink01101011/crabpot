@@ -12,138 +12,27 @@
 # program loads this file only when a row's helper here runs or a value made here meets a core helper. Every name
 # here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
-    _js_json,
-    _js_json_quote,
-    _js_module_getattr,
-    _js_weak_key,
-    _Final,
-    _JS_ARGUMENTS_OBJECTS,
-    _JS_THIS_FNS,
-    _JS_ERROR_CLASS,
-    _JS_FN_PROPS,
-    _JS_ARRAY_PROPS,
-    _JS_FROZEN,
-    _JS_FUNCTION_PROTOTYPE,
-    _JS_GENERATOR_TYPE,
-    _JS_GLOBAL_THIS,
-    _JS_HOLEY_CLASS,
-    _JS_ITER_TYPES,
-    _JS_MATCH_ARRAY_CLASS,
-    _JS_NUMBER_METHODS,
-    _JS_METHOD_VALUES,
-    _JS_OBJECT_CLASS,
-    _JS_OBJECT_PROTOTYPE,
-    _JS_OBJECT_PROTO_FACES,
-    _JS_OBJECT_PROTO_NAMES,
-    _JS_STRING_METHODS,
-    _JS_SYMBOL_REGISTRY,
-    _JS_SYM_ASYNC_DISPOSE,
-    _JS_SYM_ASYNC_ITERATOR,
-    _JS_SYM_DISPOSE,
-    _JS_SYM_HAS_INSTANCE,
-    _JS_SYM_IS_CONCAT_SPREADABLE,
-    _JS_SYM_ITERATOR,
-    _JS_SYM_MATCH,
-    _JS_SYM_MATCH_ALL,
-    _JS_SYM_REPLACE,
-    _JS_SYM_SEARCH,
-    _JS_SYM_SPECIES,
-    _JS_SYM_SPLIT,
-    _JS_SYM_TO_PRIMITIVE,
-    _JS_SYM_TO_STRING_TAG,
-    _JS_SYM_UNSCOPABLES,
-    _JS_UNDEFINED,
-    _JsBigInt,
-    _JsBound,
-    _JsError,
-    _JsLiveIter,
-    _JsMap,
-    _JsMethodValue,
-    _JsNullProto,
-    _JsObj,
-    _JsPrototype,
-    _JsProxyBase,
-    _JsRegExp,
-    _JsSet,
-    _JsSymbol,
-    _JsTimeBase,
-    _JsTypeError,
-    _JsViewBase,
-    _JsWeakMap,
-    _JsWeakRef,
-    _JsWeakSet,
-    _js_b_issubclass,
-    _js_b_bytearray,
-    _JsBuiltin,
-    _JS_BUILTIN_PROTO_LABELS,
-    _js_call_member,
-    _js_arguments_callee,
-    _js_b_property,
-    _js_call_this,
-    _js_helper,
-    _js_re,
-    _js_class_names,
-    _js_delete,
-    _js_error_text_quiet,
-    _js_function_source,
-    _js_function_face,
-    _js_get,
-    _js_get_prototype_of,
-    _js_has_own_member,
-    _js_importlib,
-    _js_in,
-    _js_index_key,
-    _js_itertools,
-    _js_inherited,
-    _js_is_hole,
-    _js_is_primitive,
-    _js_iterable,
-    _js_len,
-    _js_map_entry,
-    _js_method_value,
-    _js_not_iterable,
-    _js_object_get,
-    _js_object_has_own,
-    _js_object_is,
-    _js_object_proto_has_own_property,
-    _js_object_proto_property_is_enumerable,
-    _js_object_proto_tostring,
-    _js_own_callable,
-    _js_own_keys,
-    _js_own_property_names,
-    _js_put,
-    _js_python_object,
-    _js_str,
-    _js_symbol,
-    _js_symbol_for,
-    _js_symbol_text,
-    _js_sys,
-    _js_takes_this,
-    _js_this_fn,
-    _js_to_integer,
-    _js_to_primitive,
-    _js_truthy,
-    _js_typeof,
-    _js_weakref,
-    _js_types,
-    _JsModuleNs,
-    _mypyc_attr,
-    _js_function_entry,
-    _js_functools,
-    _JS_BIGINT_FN,
-    _JS_BUILTIN_TABLE,
-    _JS_BUILTIN_VALUES,
-    _JS_PROTOTYPES,
-    _JS_REGEXP_PROPS,
-    _js_builtin_prototype,
-    _JS_VIEW_KINDS,
-    _JS_V_OBJECT,
-    _JsBigIntPrototype,
-    _js_b_hasattr,
-    _js_builtin_kind,
-    _js_instanceof,
-    _js_outside,
-    _js_from_units,
+    _js_json, _js_json_quote, _js_module_getattr, _js_weak_key, _Final, _JS_ARGUMENTS_OBJECTS, _JS_THIS_FNS,
+    _JS_ERROR_CLASS, _JS_FN, _JS_FN_PROPS, _JS_ARRAY_PROPS, _JS_FROZEN, _JS_FUNCTION_PROTOTYPE, _JS_GENERATOR_TYPES,
+    _JS_GLOBAL_THIS, _JS_HOLEY_CLASS, _JS_ITER_TYPES, _JS_MATCH_ARRAY_CLASS, _JS_NUMBER_METHODS, _JS_METHOD_VALUES,
+    _JS_OBJECT_CLASS, _JS_OBJECT_PROTOTYPE, _JS_OBJECT_PROTO_FACES, _JS_OBJECT_PROTO_NAMES, _JS_STRING_METHODS,
+    _JS_SYMBOL_REGISTRY, _JS_SYM_ASYNC_DISPOSE, _JS_SYM_ASYNC_ITERATOR, _JS_SYM_DISPOSE, _JS_SYM_HAS_INSTANCE,
+    _JS_SYM_IS_CONCAT_SPREADABLE, _JS_SYM_ITERATOR, _JS_SYM_MATCH, _JS_SYM_MATCH_ALL, _JS_SYM_REPLACE, _JS_SYM_SEARCH,
+    _JS_SYM_SPECIES, _JS_SYM_SPLIT, _JS_SYM_TO_PRIMITIVE, _JS_SYM_TO_STRING_TAG, _JS_SYM_UNSCOPABLES, _JS_UNDEFINED,
+    _JsBigInt, _JsBound, _JsError, _JsLiveIter, _JsMap, _JsMethodValue, _JsNullProto, _JsObj, _JsPrototype,
+    _JsProxyBase, _JsRegExp, _JsSet, _JsSymbol, _JsTimeBase, _JsTypeError, _JsViewBase, _JsWeakMap, _JsWeakRef,
+    _JsWeakSet, _js_b_issubclass, _js_b_bytearray, _JsBuiltin, _JS_BUILTIN_PROTO_LABELS, _js_call_member,
+    _js_arguments_callee, _js_b_property, _js_call_this, _js_helper, _js_re, _js_class_names, _js_delete,
+    _js_error_text_quiet, _js_function_source, _js_function_face, _js_get, _js_get_prototype_of, _js_has_own_member,
+    _js_importlib, _js_in, _js_index_key, _js_itertools, _js_inherited, _js_is_hole, _js_is_primitive, _js_iterable,
+    _js_len, _js_map_entry, _js_method_value, _js_not_iterable, _js_object_get, _js_object_has_own, _js_object_is,
+    _js_object_proto_has_own_property, _js_object_proto_property_is_enumerable, _js_object_proto_tostring,
+    _js_own_callable, _js_own_keys, _js_own_property_names, _js_put, _js_python_object, _js_str, _js_symbol,
+    _js_symbol_for, _js_symbol_text, _js_sys, _js_takes_this, _js_this_fn, _js_to_integer, _js_to_primitive,
+    _js_truthy, _js_typeof, _js_weakref, _js_fn_key, _js_is_fn, _JsModuleNs, _mypyc_attr, _js_function_entry,
+    _js_functools, _JS_BIGINT_FN, _JS_BUILTIN_TABLE, _JS_BUILTIN_VALUES, _JS_PROTOTYPES, _JS_REGEXP_PROPS,
+    _js_builtin_prototype, _JS_VIEW_KINDS, _JS_V_OBJECT, _JsBigIntPrototype, _js_b_hasattr, _js_builtin_kind,
+    _js_instanceof, _js_outside, _js_from_units,
 )
 
 __all__ = [
@@ -589,7 +478,8 @@ def _js_ob_own(obj, key):
         return None
     if isinstance(obj, (_JsMap, _JsSet)):
         return None
-    if kind is _js_types.FunctionType and (key == "name" or key == "length"):
+    function = _js_is_fn(obj)
+    if function and (key == "name" or key == "length"):
         # J105-PM2 (o48): one defined on the function, else its face's (not writable, not
         # enumerable, configurable).
         holder = _JS_FN_PROPS.get(obj)
@@ -597,7 +487,7 @@ def _js_ob_own(obj, key):
         if prop is not None:
             return prop
         return _JsObProp(False, _js_function_face(obj, key), None, None, False, False, True)
-    if kind is _js_types.FunctionType:
+    if function:
         # J105-PM1 (object model 6.7): an own property of a function's table.
         if key == "prototype" and _js_ob_is_ctor(obj):
             _js_ob_fn_prototype(obj)
@@ -654,7 +544,7 @@ def _js_ob_own_keys(obj, strings=True, symbols=True, enumerable_only=False):
     if not strings:
         return [] if isinstance(obj, _JsRegExp) else _js_helper("_js_member_symbol_own")(obj, enumerable_only)
     if enumerable_only:
-        own = symbols and kind in (_js_types.FunctionType, _JsBound)
+        own = symbols and (kind is _JsBound or _js_is_fn(obj))
         return _js_own_property_names(obj) + (_js_ob_own_keys(obj, False, True, True) if own else [])
     if isinstance(obj, _JS_OBJECT_CLASS):
         if isinstance(obj, _JS_ERROR_CLASS):
@@ -1258,7 +1148,7 @@ def _js_ob_define(obj, key, desc, throw):
             # string value; any other redefinition of a class property stays outside the subset.
             obj._js_name = desc.value
             return True
-        if kind is _js_types.FunctionType:
+        if _js_is_fn(obj):
             # J105-PM1 (object model 6.7): a function's property table; its face keeps `name` and
             # `length` (redefining those stays outside the subset).
             if key == "name" or key == "length":
@@ -1713,7 +1603,7 @@ def _js_ob_destructure(obj, count):
         # J105-RFX: a generator method's generator, one step per name; IteratorClose is its
         # `return()` (a generator's `finally` runs) unless it is done.
         items = list(_js_itertools.islice(iterator, count))
-        if len(items) == count and isinstance(iterator, _JS_GENERATOR_TYPE):
+        if len(items) == count and isinstance(iterator, _JS_GENERATOR_TYPES):
             iterator.close()
         return items + [_JS_UNDEFINED] * (count - len(items))
     step = _js_get(iterator, "next")
@@ -2324,7 +2214,7 @@ def _js_ob_in_symbol(key, obj):
         if isinstance(obj, _JS_OBJECT_CLASS) and key is _JS_SYM_ITERATOR:
             return any("__iter__" in k.__dict__ for k in type(obj).__mro__)
         return False
-    if callable(obj) and obj in _JS_FN_PROPS and _js_ob_own(_JS_FN_PROPS[obj], key) is not None:
+    if callable(obj) and obj in _JS_FN_PROPS and _js_ob_own(_JS_FN_PROPS.get(obj), key) is not None:
         return True
     found = _js_ob_builtin_symbol(obj._js_value if type(obj) is _JsObWrapper else obj, key)
     if found is not None:
@@ -2391,7 +2281,7 @@ def _js_ob_get_symbol(obj, key):
         if key is _JS_SYM_ITERATOR and any("__iter__" in k.__dict__ for k in type(obj).__mro__):
             raise _js_method_value("[Symbol.iterator]")
         return _JS_UNDEFINED
-    if isinstance(obj, (_JS_GENERATOR_TYPE, _JsLiveIter)):
+    if isinstance(obj, (_JS_GENERATOR_TYPES, _JsLiveIter)):
         # a sync iterator (a generator, a Map or Set iterator):
         # %IteratorPrototype%[@@iterator] is `return this`; it has no @@asyncIterator (`for await`
         # then takes its @@iterator).
@@ -2794,7 +2684,7 @@ def _js_ob_class_proto(klass):
             set_ = _JS_UNDEFINED if member.fset is None else _js_ob_method_value(klass, name, member.fset)
             side.order.append(name)
             side.props[name] = _JsObProp(True, _JS_UNDEFINED, get, set_, False, False, True)
-        elif name in methods and isinstance(member, _js_types.FunctionType):
+        elif name in methods and _js_is_fn(member):
             side.order.append(name)
             value = _js_ob_method_value(klass, name, member)
             side.props[name] = _JsObProp(False, value, None, None, True, False, True)
@@ -2829,7 +2719,7 @@ def _js_ob_fn_holder(fn, create, key=None):
     about to be stored, is no well-known one but the two whose reader looks at a function's own."""
     if type(key) is _JsSymbol and key not in _JS_OB_FN_SYMBOLS and str(key.description)[:7] == "Symbol.":
         raise TypeError(f"crabpot: {key} as a property of a function is outside the subset")
-    plain = type(fn) is _js_types.FunctionType or type(fn) is _JsBound  # J105-G1C row 4
+    plain = _js_is_fn(fn) or type(fn) is _JsBound  # J105-G1C row 4
     holder = _JS_FN_PROPS.get(fn) if plain else None
     if holder is None and create:
         if not plain:
@@ -2935,7 +2825,7 @@ def _js_ob_construct(ctor, text, *args):
     object unless the function returns an object; a bound function constructs its target with its
     partial arguments first; a value that is not a function is V8's `<text> is not a
     constructor`; any other function stops loudly rather than guess."""
-    if type(ctor) is _js_types.FunctionType and ctor.__code__ in _JS_OB_CTOR_FNS:
+    if type(ctor) is _JS_FN and ctor.__code__ in _JS_OB_CTOR_FNS:
         # J105-PM2: the common case, a registered constructor: its own `prototype` read from its
         # table directly (the general path below reads it through `_js_get`).
         holder = _JS_FN_PROPS.get(ctor)
@@ -3015,7 +2905,7 @@ def _js_ob_instance_of(value, ctor):
         if _js_ob_issubclass(ctor):
             return _js_instanceof(value, ctor)
         raise TypeError(f"crabpot: instanceof {ctor.__name__} as a value is outside the subset")
-    if type(ctor) is _js_types.FunctionType and ctor.__code__ in _JS_OB_CTOR_FNS:
+    if type(ctor) is _JS_FN and ctor.__code__ in _JS_OB_CTOR_FNS:
         # J105-PM2: the common case, a registered constructor with no own `@@hasInstance`: its
         # own `prototype` read from its table directly, then the chain walk.
         holder = _JS_FN_PROPS.get(ctor)
@@ -3033,7 +2923,7 @@ def _js_ob_instance_of(value, ctor):
     # J105-PM2 (InstanceofOperator step 2): an own `@@hasInstance` decides, its answer ToBoolean'd,
     # before the callable and prototype checks (a function's own table, or an object's).
     handler = _JS_UNDEFINED
-    if type(ctor) is _js_types.FunctionType:
+    if _js_is_fn(ctor):
         holder = _JS_FN_PROPS.get(ctor)
         if holder is not None and _js_ob_own(holder, _JS_SYM_HAS_INSTANCE) is not None:
             handler = _js_ob_get(holder, _JS_SYM_HAS_INSTANCE, ctor)
@@ -3054,7 +2944,7 @@ def _js_ob_instance_of(value, ctor):
         # J105-G1C: a builtin constructor read through a value (lodash's `Ctor instanceof Ctor`): its
         # `prototype` on `value`'s chain.
         return _js_ob_on_chain(value, _js_get(ctor, "prototype"))
-    if not (_js_ob_is_ctor(ctor) or (type(ctor) is _js_types.FunctionType and ctor in _JS_FN_PROPS)):
+    if not (_js_ob_is_ctor(ctor) or (_js_is_fn(ctor) and ctor in _JS_FN_PROPS)):
         if _js_ob_ctor_state(ctor) is False:
             if "*" in _js_function_entry(ctor)[1].split("(")[0]:
                 return _js_helper("_js_gen_instance")(value, ctor)
@@ -3131,14 +3021,13 @@ _JS_OB_NT_FNS: set = set()
 
 def _js_ob_new_target_fn(function):
     """Records that the compiled `function` reads `new.target` (`_js_new_target`)."""
-    _JS_OB_NT_FNS.add(function.__code__)
+    _JS_OB_NT_FNS.add(_js_fn_key(function))
 
 
 def _js_ob_construct_call(ctor, obj, args):
     """The body of the function constructor `ctor` run by `new` with `obj` as `this` and `ctor`
     as `new.target`, each passed only when the body reads it."""
-    code = getattr(ctor, "__code__", None)
-    if code in _JS_OB_NT_FNS:
+    if _js_fn_key(ctor) in _JS_OB_NT_FNS:
         if _js_takes_this(ctor):
             return ctor(*args, _js_this=obj, _js_new_target=ctor)
         return ctor(*args, _js_new_target=ctor)
@@ -3156,8 +3045,7 @@ _JS_OB_NOT_CTOR_FNS: set = set()
 
 def _js_ob_ctor_fn(function):
     """Records that the compiled `function` is a constructor (`new F`, `F.prototype`)."""
-    code = getattr(function, "__code__", None)
-    _JS_OB_CTOR_FNS.add(function if code is None else code)
+    _JS_OB_CTOR_FNS.add(_js_fn_key(function))
 
 
 def _js_ob_is_ctor(function):
@@ -3171,17 +3059,15 @@ def _js_ob_ctor_state(function):
     source says is none (an arrow, a method, an async or generator function), `None` when crabpot
     cannot tell. A function the compiler did not register (`_js_ob_ctor_fn`: one imported from
     another module, say) is read from its sidecar source text."""
-    code = getattr(function, "__code__", None)
-    if code is None:
-        try:
-            return True if function in _JS_OB_CTOR_FNS else None
-        except TypeError:
-            return None
-    if code in _JS_OB_CTOR_FNS:
-        return True
+    code = _js_fn_key(function)
+    try:
+        if code in _JS_OB_CTOR_FNS:
+            return True
+    except TypeError:
+        return None
     if code in _JS_OB_NOT_CTOR_FNS:
         return False
-    if type(function) is not _js_types.FunctionType:
+    if not _js_is_fn(function):
         return None
     entry = _js_function_entry(function)
     if entry is None or type(entry[1]) is not str:
@@ -3202,7 +3088,7 @@ class _JsObStaticThis(staticmethod):
 
     def __init__(self, fn):
         super().__init__(fn)
-        _JS_THIS_FNS.add(fn.__code__)
+        _JS_THIS_FNS.add(_js_fn_key(fn))
 
     def __get__(self, obj, owner=None):
         return _js_functools.partial(self.__func__, _js_this=owner if obj is None else type(obj))
@@ -3323,7 +3209,7 @@ def _js_ob_chain_method(receiver, name, args):
     function found on it or along its prototype chain, called with `this` = `receiver`, as JS's
     lookup would; anything else stops loudly as the row did. J105-G1A (row 2): a function's own
     property too (`picomatch.test(s)`, an expando the row's name shares)."""
-    if type(receiver) is _js_types.FunctionType and receiver in _JS_FN_PROPS:
+    if _js_is_fn(receiver) and receiver in _JS_FN_PROPS:
         fn = _js_ob_fn_get(receiver, name)
         if fn is not _JS_OB_MISSING and callable(fn) and not isinstance(fn, type):
             return _js_call_this(fn, receiver, args)
@@ -3350,7 +3236,7 @@ _JS_OB_CJS_NS: dict = {}
 def _js_ob_cjs_has_own(exports, name):
     """HasOwnProperty(`exports`, `name`): a function's own properties too (its `name`, `length`, a
     constructor's `prototype` and its expandos), which `Object.hasOwn` does not model."""
-    if type(exports) is _js_types.FunctionType:
+    if _js_is_fn(exports):
         return name in ("name", "length") or _js_ob_fn_get(exports, name) is not _JS_OB_MISSING
     return _js_object_has_own(exports, name)
 

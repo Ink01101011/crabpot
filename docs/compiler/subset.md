@@ -1315,7 +1315,7 @@ J103's.
 
 | TypeScript (package mode) | Python | Node's answer, kept |
 |---|---|---|
-| `async function f(...)` (module level, nested declaration, instance or static method) | the body is a generator `_js_ab_f` (`await e` is `(yield e)`); `f(...)` is a `def` of the same parameters answering `_js_async(_js_ab_f(...))`, or `_js_async_sync(_js_ab_f, ...)` for a body with no `await`; a method's body is read through its own class (`__class__._js_ab_m`) | the body runs at the call up to its first `await`; the rest runs from crabpot's job queue (ECMA-262 order: a02-a06, a30, a31, a41) |
+| `async function f(...)` (module level, nested declaration, instance or static method) | the body is a generator `_js_ab_f` (`await e` is `(yield e)`); `f(...)` is a `def` of the same parameters answering `_js_async(_js_ab_f(...))`, or `_js_async_sync(_js_ab_f, ...)` for a body with no `await`; a method's body is read through its own class (`C._js_ab_m`; `__class__._js_ab_m` for a class made in a function or where a parameter is named `C`) | the body runs at the call up to its first `await`; the rest runs from crabpot's job queue (ECMA-262 order: a02-a06, a30, a31, a41) |
 | `await e` | `(yield e)`; `_js_step` resumes one job after a promise or a non-thenable settles (the fast path) and two after a thenable (NewPromiseResolveThenableJob) | a02, a03, a04 |
 | `await` on the right of `&&` / `\|\|` / `??`, in a ternary, an array, an object, a template, an argument | inline (the walrus path), never a lambda; an `await` the lowering would have to write inside a lambda is refused (`await inside an expression the lowering writes as a lambda`) | b03, b22 |
 | `try { ... await ... } finally { ... }` in an async body | the `finally` runs behind a guard (`_js_finN`): a body Python drops while suspended does not run its JS `finally`, as JS never does | b02 |
@@ -2454,7 +2454,7 @@ memoized and runs in linear time; the answer does not change.
 - **Object-literal method shorthand** (`{ m() {} }`) gets no entry: Node's text starts at the key, which the compiler's
   span does not include. `String(o.m)` compiles and refuses at run time.
 - **Run-time refusals** (uncatchable, `_js_catch` re-raises them): `crabpot: String() of a function whose source text is
-  not known is outside the subset`. It is raised for: a nested function or lambda in a mypyc build (no `__qualname__`);
+  not known is outside the subset`. It is raised for: a nested function or lambda in a mypyc build whose module has no `.py` beside it, or that mypyc names as another one that takes other parameters (J105-MYC1);
   a wrapper or runtime helper; a missing, stale or edited sidecar or `.py` (including a hand edit that moves a line); a
   qualname seen twice; a function whose TypeScript is outside the corpus; a bound method; a class with a static
   `toString` or `valueOf` (JS would call it, which is a separate feature); an object whose module has no sidecar.

@@ -727,9 +727,9 @@ impl<'s> Lowerer<'s> {
             };
             self.pm_check_lambdas(&out[head_at..at], span);
             let wrapper = if agen {
-                pm_agen_wrap(&mut out[head_at], name, false)
+                pm_agen_wrap(&mut out[head_at], name, None)
             } else {
-                pm_async_wrap(&mut out[head_at], name, yields, false)
+                pm_async_wrap(&mut out[head_at], name, yields, None)
             };
             out.splice(at..at, wrapper);
         }
@@ -1106,13 +1106,13 @@ impl<'s> Lowerer<'s> {
             };
             names.push((id.name.to_string(), spelled));
         }
-        // ADLC B3 (#27), R2.14: `...name` is Python's `*name`; the body's first line makes it a
+        // ADLC B3 (#27), R2.14: `...name` is Python's `*_js_rest`; the body's first line makes it a
         // list (`rest_param_line`). Any other rest form (`...[a, b]`) stays refused.
         if let Some(rest) = &params.rest {
             match &rest.rest.argument {
                 BindingPattern::BindingIdentifier(id) => {
-                    let py = self.claim_local(id.name.as_str(), id.span);
-                    names.push((id.name.to_string(), format!("*{py}")));
+                    self.claim_local(id.name.as_str(), id.span);
+                    names.push((id.name.to_string(), "*_js_rest".to_string()));
                 }
                 _ => {
                     self.refuse(rest.span, "rest parameter that is a destructuring pattern");
@@ -1122,8 +1122,9 @@ impl<'s> Lowerer<'s> {
         names
     }
 
-    /// ADLC B3 (#27), R2.14: `name = list(name)`, the first line of a body whose last parameter is
+    /// ADLC B3 (#27), R2.14: `name = list(_js_rest)`, the first line of a body whose last parameter is
     /// `...name`: Python hands the extra arguments over as a tuple, JS as a fresh mutable array.
+    /// J105-MYC1: under another name, as mypyc holds a rest parameter to its tuple type.
     pub(super) fn rest_param_line(
         &self,
         params: &FormalParameters<'_>,
@@ -1134,7 +1135,7 @@ impl<'s> Lowerer<'s> {
             && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
         {
             let py = self.local_py(id.name.as_str());
-            out.push(format!("{}{py} = list({py})", pad(indent)));
+            out.push(format!("{}{py} = list(_js_rest)", pad(indent)));
         }
     }
 
@@ -2011,9 +2012,9 @@ impl<'s> Lowerer<'s> {
         if pm {
             self.pm_check_lambdas(&out[def_at..], a.span);
             let wrapper = if agen {
-                pm_agen_wrap(&mut out[def_at], name, false)
+                pm_agen_wrap(&mut out[def_at], name, None)
             } else {
-                pm_async_wrap(&mut out[def_at], name, pm_yields > 0, false)
+                pm_async_wrap(&mut out[def_at], name, pm_yields > 0, None)
             };
             out.extend(wrapper.into_iter().skip(1));
         }
@@ -2289,7 +2290,7 @@ pub fn top_functions(program: &Program<'_>) -> HashMap<String, TopFunction> {
 
 /// J105-FM2b (FM1 spec 5.5): the lines that bind a `*_js_args` function's parameters from the
 /// tuple, in order: a missing one is `undefined`, a rest parameter the tuple's tail (its existing
-/// `r = list(r)` line follows). The default and destructuring lines follow them, as after a header.
+/// `r = list(_js_rest)` line follows). The default and destructuring lines follow them, as after a header.
 fn arguments_unpack(names: &[(String, String)], indent: usize) -> Vec<String> {
     names
         .iter()

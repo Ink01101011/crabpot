@@ -602,6 +602,8 @@ Requirements.
    class with `__firstlineno__`, that value. Any mismatch refuses.
    (c) An object without `__qualname__` (mypyc's nested functions and lambdas) refuses. Nothing that mypyc
    generates is parsed or guessed.
+   J105-MYC1: such an object answers by the code object of its function in the module's `.py` beside the extension, and
+   refuses without that file or where mypyc's name fits functions that take other parameters.
    (d) A runtime helper, a wrapper (`_js_loosen`, a by-name lambda) or any callable whose module has no sidecar
    refuses.
 5. **Loading.** The first conversion of a function from module `M` reads `sys.modules[M].__file__`, then the
@@ -614,7 +616,7 @@ Requirements.
    closure script's emitted-set check accepts a sidecar beside a module only when its `source_sha256` equals that
    module's header.
 7. **mypyc legs.** With `CRABPOT_MYPYC` set, module-level functions and classes answer as in pure Python. Nested
-   functions and lambdas refuse (DR20.4c). Tests pin each leg's verdict separately.
+   functions and lambdas answer too (J105-MYC1); without the module's `.py` they refuse (DR20.4c). Tests pin each leg's verdict separately.
 
 Budgets:
 - **B20.1** The runtime size counts against DR16 together with DR19 (B19.5).

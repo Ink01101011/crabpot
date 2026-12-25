@@ -263,6 +263,8 @@ fn strip_as_node() {
 /// again; regenerated with `generate_code_hashes`.
 /// Merge of feat/lm `208d49fd` into feat/p1 (J105-P1M): regenerated with `generate_code_hashes`.
 /// A generator's call answers a generator object (`_js_gen_obj`), which moved `dr/s01_strip.ts` (job105).
+/// J105-MYC1 moved 9: each changed line is a rest parameter's, `*name` / `name = list(name)`, now `*_js_rest` /
+/// `name = list(_js_rest)`; regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
@@ -939,8 +941,8 @@ fn wrappers_and_helpers_refuse() {
     assert_eq!(show("print(rt._JS_FN_TABLES)").unwrap(), "{}\n");
 }
 
-/// E20.6: with `CRABPOT_MYPYC`, the probe and the runtime built with mypyc answer the module-level
-/// kinds as Node does, and the nested arrows refuse (DR20.4c).
+/// E20.6: with `CRABPOT_MYPYC`, the probe built with mypyc (J105-MYC1: on the interpreted runtime, whose own
+/// files do not all compile) answers the module-level kinds and the nested arrows as Node does.
 #[test]
 fn compiled_leg() {
     let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
@@ -956,15 +958,11 @@ fn compiled_leg() {
     );
     std::fs::write(
         dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
+        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\ndisable_error_code = annotation-unchecked\n",
     )
     .unwrap();
     let build = Command::new(&mypyc)
-        .args([
-            "pkg/_crabpot_runtime.py",
-            "pkg/s02_convert.py",
-            "pkg/s02_lib.py",
-        ])
+        .args(["pkg/s02_convert.py", "pkg/s02_lib.py"])
         .current_dir(&dir)
         .output()
         .expect("mypyc");
@@ -983,13 +981,17 @@ fn compiled_leg() {
     assert_eq!(got, "False\n");
     let got = py(&dir, "import pkg.s02_convert as m; print(m.probe_module())").unwrap();
     assert_eq!(got, CONVERT_MODULE_NODE);
-    assert_refused(
-        py(
-            &dir,
-            "import pkg.s02_convert as m; print(m.probe_nested(True))",
-        ),
-        "nested arrow under mypyc",
-    );
+    // J105-MYC1: the nested arrows too, by the module's `.py` beside the extension
+    let got = py(&dir, "import pkg.s02_convert as m; print(m.probe())").unwrap();
+    assert_eq!(got, CONVERT_NODE);
+    std::fs::remove_file(dir.join("pkg/s02_convert.py")).unwrap();
+    let stderr = py(
+        &dir,
+        "import pkg.s02_convert as m; print(m.probe_nested(True))",
+    )
+    .unwrap_err();
+    let stop = "crabpot: a function of pkg.s02_convert, compiled with mypyc without its .py beside it, is outside the subset";
+    assert!(stderr.contains(stop), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
