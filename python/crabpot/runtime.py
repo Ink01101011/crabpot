@@ -5411,70 +5411,71 @@ def _js_fx_set(items=_JS_UNDEFINED, *_rest):
 
 
 _JS_INF: _Final = 1 << 30
-# J105-FM4: (name, length, call helper or None / "" , lo, hi, new helper, statics) of each builtin value;
-# a static is (owner, name) -> the key of its own entry. The helpers are the rows' (dictionary/ecma).
+# J105-FM4: (length, call helper or None / "" , lo, hi, new helper, statics) of each builtin value, by its key; its
+# name is what follows the key's dot. A static `s` is the entry `<key>.s`, `s=k` the entry `k`. The helpers are the
+# rows' (dictionary/ecma).
 _JS_BUILTIN_TABLE: _Final = {
-    "String": ("String", 1, "_js_fx_string", 0, 1, None, {"fromCharCode": "String.fromCharCode", "fromCodePoint": "String.fromCodePoint"}),
-    "Number": ("Number", 1, "_js_number", 0, 1, None, {"isInteger": "Number.isInteger", "isNaN": "Number.isNaN", "isFinite": "Number.isFinite", "isSafeInteger": "Number.isSafeInteger", "parseInt": "parseInt", "parseFloat": "parseFloat"}),
-    "Boolean": ("Boolean", 1, "_js_boolean", 0, 1, None, None),
-    "Array": ("Array", 1, "_js_fx_array", 0, _JS_INF, "_js_fx_array", {"isArray": "Array.isArray"}),
-    "Object": ("Object", 1, "_js_fx_object", 0, 1, "_js_fx_object", {"keys": "Object.keys", "values": "Object.values", "entries": "Object.entries", "freeze": "Object.freeze", "isFrozen": "Object.isFrozen", "getPrototypeOf": "Object.getPrototypeOf", "hasOwn": "Object.hasOwn", "fromEntries": "Object.fromEntries", "assign": "Object.assign", "is": "Object.is", "create": "_JS_OB_V_CREATE", "defineProperty": "Object.defineProperty", "getOwnPropertySymbols": "_JS_OB_V_GETOWNPROPERTYSYMBOLS"}),
-    "Date": ("Date", 7, "_js_dt_call", 0, 7, "_js_dt_new", {"now": "Date.now", "parse": "Date.parse", "UTC": "Date.UTC"}),
-    "RegExp": ("RegExp", 2, "_js_fx_regexp", 0, 2, "_js_regexp_new", None),
-    "Map": ("Map", 0, None, 0, 0, "_js_fx_map", None),
-    "Set": ("Set", 0, None, 0, 0, "_js_fx_set", None),
+    "String": (1, "_js_fx_string", 0, 1, None, "fromCharCode fromCodePoint"),
+    "Number": (1, "_js_number", 0, 1, None, "isInteger isNaN isFinite isSafeInteger parseInt=parseInt parseFloat=parseFloat"),
+    "Boolean": (1, "_js_boolean", 0, 1),
+    "Array": (1, "_js_fx_array", 0, _JS_INF, "_js_fx_array", "isArray"),
+    "Object": (1, "_js_fx_object", 0, 1, "_js_fx_object", "keys values entries freeze isFrozen getPrototypeOf hasOwn fromEntries assign is create=_JS_OB_V_CREATE defineProperty getOwnPropertySymbols=_JS_OB_V_GETOWNPROPERTYSYMBOLS"),
+    "Date": (7, "_js_dt_call", 0, 7, "_js_dt_new", "now parse UTC"),
+    "RegExp": (2, "_js_fx_regexp", 0, 2, "_js_regexp_new"),
+    "Map": (0, None, 0, 0, "_js_fx_map"),
+    "Set": (0, None, 0, 0, "_js_fx_set"),
     # J105-G1X (from J105-G1C): `root.Promise` / `root.WeakMap` read off the global object (lodash-es `getNative`).
-    "WeakMap": ("WeakMap", 0, None, 0, 0, "_JsWeakMap", None),
-    "Promise": ("Promise", 1, "", 0, 0, "_js_p_new", {"resolve": "Promise.resolve", "reject": "Promise.reject", "all": "Promise.all", "allSettled": "Promise.allSettled", "race": "Promise.race"}),
-    "Promise.resolve": ("resolve", 1, "_js_p_resolve", 1, 1, None, None),
-    "Promise.reject": ("reject", 1, "_js_p_reject", 1, 1, None, None),
-    "Promise.all": ("all", 1, "_js_p_all", 1, 1, None, None),
-    "Promise.allSettled": ("allSettled", 1, "_js_p_all_settled", 1, 1, None, None),
-    "Promise.race": ("race", 1, "_js_p_race", 1, 1, None, None),
-    "ArrayBuffer": ("ArrayBuffer", 1, None, 0, 0, "_js_bin_arraybuffer_new", {"isView": "ArrayBuffer.isView"}),
-    "DataView": ("DataView", 1, None, 0, 0, "_js_bin_dataview_new", None),
-    "Uint8Array": ("Uint8Array", 3, None, 0, 0, "_js_bin_uint8array_new", None),
-    "parseInt": ("parseInt", 2, "_js_parse_int", 2, 2, None, None),
-    "parseFloat": ("parseFloat", 1, "_js_parse_float", 1, 1, None, None),
-    "encodeURI": ("encodeURI", 1, "_js_encode_uri", 1, 1, None, None),
-    "encodeURIComponent": ("encodeURIComponent", 1, "_js_encode_uri_component", 1, 1, None, None),
-    "decodeURI": ("decodeURI", 1, "_js_decode_uri", 1, 1, None, None),
-    "decodeURIComponent": ("decodeURIComponent", 1, "_js_decode_uri_component", 1, 1, None, None),
-    "isNaN": ("isNaN", 1, "_js_global_is_nan", 1, 1, None, None),
-    "isFinite": ("isFinite", 1, "_js_global_is_finite", 1, 1, None, None),
-    "Array.isArray": ("isArray", 1, "_js_is_array", 1, 1, None, None),
-    "Object.keys": ("keys", 1, "_js_object_keys", 1, 1, None, None),
-    "Object.values": ("values", 1, "_js_object_values", 1, 1, None, None),
-    "Object.entries": ("entries", 1, "_js_object_entries", 1, 1, None, None),
-    "Object.freeze": ("freeze", 1, "_js_freeze", 1, 1, None, None),
-    "Object.isFrozen": ("isFrozen", 1, "_js_is_frozen", 1, 1, None, None),
-    "Object.getPrototypeOf": ("getPrototypeOf", 1, "_js_get_prototype_of", 1, 1, None, None),
-    "Object.hasOwn": ("hasOwn", 2, "_js_object_has_own", 2, 2, None, None),
-    "Object.fromEntries": ("fromEntries", 1, "_js_object_from_entries", 1, 1, None, None),
-    "Object.assign": ("assign", 2, "_js_object_assign", 1, _JS_INF, None, None),
-    "Object.is": ("is", 2, "_js_object_is", 2, 2, None, None),
+    "WeakMap": (0, None, 0, 0, "_JsWeakMap"),
+    "Promise": (1, "", 0, 0, "_js_p_new", "resolve reject all allSettled race"),
+    "Promise.resolve": (1, "_js_p_resolve", 1, 1),
+    "Promise.reject": (1, "_js_p_reject", 1, 1),
+    "Promise.all": (1, "_js_p_all", 1, 1),
+    "Promise.allSettled": (1, "_js_p_all_settled", 1, 1),
+    "Promise.race": (1, "_js_p_race", 1, 1),
+    "ArrayBuffer": (1, None, 0, 0, "_js_bin_arraybuffer_new", "isView"),
+    "DataView": (1, None, 0, 0, "_js_bin_dataview_new"),
+    "Uint8Array": (3, None, 0, 0, "_js_bin_uint8array_new"),
+    "parseInt": (2, "_js_parse_int", 2, 2),
+    "parseFloat": (1, "_js_parse_float", 1, 1),
+    "encodeURI": (1, "_js_encode_uri", 1, 1),
+    "encodeURIComponent": (1, "_js_encode_uri_component", 1, 1),
+    "decodeURI": (1, "_js_decode_uri", 1, 1),
+    "decodeURIComponent": (1, "_js_decode_uri_component", 1, 1),
+    "isNaN": (1, "_js_global_is_nan", 1, 1),
+    "isFinite": (1, "_js_global_is_finite", 1, 1),
+    "Array.isArray": (1, "_js_is_array", 1, 1),
+    "Object.keys": (1, "_js_object_keys", 1, 1),
+    "Object.values": (1, "_js_object_values", 1, 1),
+    "Object.entries": (1, "_js_object_entries", 1, 1),
+    "Object.freeze": (1, "_js_freeze", 1, 1),
+    "Object.isFrozen": (1, "_js_is_frozen", 1, 1),
+    "Object.getPrototypeOf": (1, "_js_get_prototype_of", 1, 1),
+    "Object.hasOwn": (2, "_js_object_has_own", 2, 2),
+    "Object.fromEntries": (1, "_js_object_from_entries", 1, 1),
+    "Object.assign": (2, "_js_object_assign", 1, _JS_INF),
+    "Object.is": (2, "_js_object_is", 2, 2),
     # J105-G1X (from J105-G1B): `getNative(Object, 'defineProperty')` (lodash-es) reads it off `Object`.
-    "Object.defineProperty": ("defineProperty", 3, "_js_ob_define_property", 3, 3, None, None),
-    "Number.isInteger": ("isInteger", 1, "_js_number_is_integer", 1, 1, None, None),
-    "Number.isNaN": ("isNaN", 1, "_js_number_is_nan", 1, 1, None, None),
-    "Number.isFinite": ("isFinite", 1, "_js_number_is_finite", 1, 1, None, None),
-    "Number.isSafeInteger": ("isSafeInteger", 1, "_js_number_is_safe_integer", 1, 1, None, None),
-    "String.fromCharCode": ("fromCharCode", 1, "_js_from_char_code", 0, _JS_INF, None, None),
-    "String.fromCodePoint": ("fromCodePoint", 1, "_js_from_code_point", 0, _JS_INF, None, None),
-    "Date.now": ("now", 0, "_js_now", 0, 0, None, None),
-    "Date.parse": ("parse", 1, "_js_date_parse", 1, 1, None, None),
-    "Date.UTC": ("UTC", 7, "_js_dt_utc", 0, 7, None, None),
-    "ArrayBuffer.isView": ("isView", 1, "_js_bin_is_view", 1, 1, None, None),
-    "Math.max": ("max", 2, "_js_max", 0, _JS_INF, None, None),
-    "Math.min": ("min", 2, "_js_min", 0, _JS_INF, None, None),
-    "Math.floor": ("floor", 1, "_js_floor", 1, 1, None, None),
-    "Math.ceil": ("ceil", 1, "_js_ceil", 1, 1, None, None),
-    "Math.trunc": ("trunc", 1, "_js_trunc", 1, 1, None, None),
-    "Math.round": ("round", 1, "_js_round", 1, 1, None, None),
-    "Math.sign": ("sign", 1, "_js_sign", 1, 1, None, None),
-    "Math.pow": ("pow", 2, "_js_math_pow", 2, 2, None, None),
+    "Object.defineProperty": (3, "_js_ob_define_property", 3, 3),
+    "Number.isInteger": (1, "_js_number_is_integer", 1, 1),
+    "Number.isNaN": (1, "_js_number_is_nan", 1, 1),
+    "Number.isFinite": (1, "_js_number_is_finite", 1, 1),
+    "Number.isSafeInteger": (1, "_js_number_is_safe_integer", 1, 1),
+    "String.fromCharCode": (1, "_js_from_char_code", 0, _JS_INF),
+    "String.fromCodePoint": (1, "_js_from_code_point", 0, _JS_INF),
+    "Date.now": (0, "_js_now", 0, 0),
+    "Date.parse": (1, "_js_date_parse", 1, 1),
+    "Date.UTC": (7, "_js_dt_utc", 0, 7),
+    "ArrayBuffer.isView": (1, "_js_bin_is_view", 1, 1),
+    "Math.max": (2, "_js_max", 0, _JS_INF),
+    "Math.min": (2, "_js_min", 0, _JS_INF),
+    "Math.floor": (1, "_js_floor", 1, 1),
+    "Math.ceil": (1, "_js_ceil", 1, 1),
+    "Math.trunc": (1, "_js_trunc", 1, 1),
+    "Math.round": (1, "_js_round", 1, 1),
+    "Math.sign": (1, "_js_sign", 1, 1),
+    "Math.pow": (2, "_js_math_pow", 2, 2),
     # J105-FMX, J105-EV: what a function's `constructor` answers
-    "Function": ("Function", 1, "_js_code_fn", 0, _JS_INF, "_js_code_fn", None),
+    "Function": (1, "_js_code_fn", 0, _JS_INF, "_js_code_fn"),
 }
 
 
@@ -5487,8 +5488,10 @@ class _JsBuiltinValues(dict):
             # very `_JS_OB_V_CREATE` `Object.create` reads as).
             value = self[key] = _js_helper(key)
             return value
-        name, length, call, lo, hi, make, statics = _JS_BUILTIN_TABLE[key]
-        value = self[key] = _JsBuiltin(name, length, call, lo, hi, make, statics)
+        value = self[key] = _JsBuiltin(key.rpartition(".")[2], *_JS_BUILTIN_TABLE[key])
+        if value._js_statics:
+            words = [word.partition("=") for word in value._js_statics.split()]
+            value._js_statics = {word: target or f"{key}.{word}" for word, _, target in words}
         return value
 
 
