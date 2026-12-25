@@ -6,7 +6,7 @@
 {"id": "number", "canon": "[false,false]"}
 {"id": "symbol-key", "canon": "true"}
 {"id": "nullish", "canon": "\"Cannot read properties of undefined (reading 'propertyIsEnumerable')\""}
-{"id": "off-spread", "canon": "true"}
+{"id": "spread", "canon": "true"}
 {"id": "own-method", "canon": "\"mine\""}
 {"id": "gen.recv.0", "canon": "false"}
 {"id": "gen.recv.1", "canon": "false"}

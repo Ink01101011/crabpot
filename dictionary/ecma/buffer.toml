@@ -79,7 +79,6 @@ why      = "Uint32Array.from(source, mapFn): as Uint8Array.from, each answer con
 [[meaning]]
 id      = "uint8array.of"
 js      = "Uint8Array.of"
-when    = { spread = false }
 py      = "_js_bin_uint8array_of"
 arity   = [0, "inf"]
 returns = "any"
@@ -91,7 +90,6 @@ why     = "Uint8Array.of(...items): each item converted by ToUint8 (ToNumber fir
 [[meaning]]
 id      = "uint32array.of"
 js      = "Uint32Array.of"
-when    = { spread = false }
 py      = "_js_bin_uint32array_of"
 arity   = [0, "inf"]
 returns = "any"

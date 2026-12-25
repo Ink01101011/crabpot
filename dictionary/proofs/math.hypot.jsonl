@@ -11,3 +11,4 @@
 {"id": "v10", "args": [0.1, 0.2]}
 {"id": "v11", "args": [0.1, 0.2, 0.3, 0.4, 0.5]}
 {"id": "off-shadowed", "program": "const Math: any = { hypot: (a: number, b: number) => a + '|' + b }; result = Math.hypot(4, 5);", "guard": false}
+{"id": "spread", "program": "const xs = [3, 4]; const e: number[] = []; result = [Math.hypot(...xs), Math.hypot(...xs, 12), Math.hypot(...e)];", "note": "J105-GY2: iterated as JS iterates it"}

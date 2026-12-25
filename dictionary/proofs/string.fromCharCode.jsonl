@@ -8,3 +8,4 @@
 {"id": "string-arg", "args": ["66"]}
 {"id": "surrogate-pair", "args": [55357, 56836]}
 {"id": "65601", "args": [65601]}
+{"id": "spread", "program": "const xs = [104, 105]; const e: number[] = []; result = [String.fromCharCode(...xs, 33), String.fromCharCode(...e)];", "note": "J105-GY2: iterated as JS iterates it"}

@@ -6,6 +6,7 @@
 {"id": "undefined-start", "canon": "[]"}
 {"id": "infinite", "canon": "[[1,2,3],[2]]"}
 {"id": "own", "canon": "3"}
+{"id": "spread", "canon": "[[1,8,9,3],[1,2,3]]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.toSpliced is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.toSpliced is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".toSpliced is not a function\")"}

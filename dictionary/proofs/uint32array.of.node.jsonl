@@ -4,7 +4,7 @@
 {"id": "wraps", "canon": "Uint32Array[4294967295,5,1,7,0,3735027712,4294967295]"}
 {"id": "bigint-throws", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
 {"id": "md5-shape", "canon": "[Uint32Array[1732584193,4023233417,2562383102,271733878],4]"}
-{"id": "off-spread", "canon": "2"}
+{"id": "spread", "canon": "[1,4294967295,7]"}
 {"id": "gen.arg0.0", "canon": "Uint32Array[1]"}
 {"id": "gen.arg0.1", "canon": "Uint32Array[0]"}
 {"id": "gen.arg0.2", "canon": "Uint32Array[0]"}

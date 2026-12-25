@@ -9,6 +9,7 @@
 {"id": "string-arg", "canon": "\"B\""}
 {"id": "surrogate-pair", "canon": "\"\\ud83d\\ude04\""}
 {"id": "65601", "canon": "\"A\""}
+{"id": "spread", "canon": "[\"hi!\",\"\"]"}
 {"id": "gen.arg0.0", "canon": "\"\\u0001\""}
 {"id": "gen.arg0.1", "canon": "\"\\u0000\""}
 {"id": "gen.arg0.2", "canon": "\"\\u0000\""}

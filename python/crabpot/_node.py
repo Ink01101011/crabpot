@@ -241,7 +241,7 @@ def _js_node_next_tick():
     return queue()
 
 
-def _js_node_defer(callback, *args):
+def _js_node_defer(callback=_JS_UNDEFINED, *args):
     """`process.nextTick(callback, ...args)`: on the tick queue, where a later tick will run."""
     tick = _js_node_next_tick()
     if tick is None or _js_typeof(callback) != "function":

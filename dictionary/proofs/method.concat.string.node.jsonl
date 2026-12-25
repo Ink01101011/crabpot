@@ -8,6 +8,7 @@
 {"id": "astral", "canon": "\"\\ud83d\\ude04\\ude00\""}
 {"id": "object", "canon": "\"o[object Object]\""}
 {"id": "off-any", "canon": "\"ab\""}
+{"id": "spread", "canon": "\"sp1\""}
 {"id": "gen.recv.0", "canon": "\"abc\""}
 {"id": "gen.recv.1", "canon": "\"\""}
 {"id": "gen.recv.2", "canon": "\"\\ud83d\\ude04\""}

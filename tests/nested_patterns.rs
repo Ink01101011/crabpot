@@ -1,0 +1,46 @@
+//! J105-GY2: patterns in patterns, at every place a pattern stands. Every `.node.txt` is Node v26.13.0's answer.
+mod b3_support;
+
+/// The probe `name` of `tests/fixtures/nested_patterns`, in the split and in the inlined layout.
+fn answers_as_node(name: &str) {
+    let dir = format!(
+        "{}/tests/fixtures/nested_patterns/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let source = std::fs::read_to_string(format!("{dir}.ts")).unwrap();
+    let node = std::fs::read_to_string(format!("{dir}.node.txt")).unwrap();
+    let file = format!("src/{name}.ts");
+    let sources = [(file.as_str(), source.as_str())];
+    let split = b3_support::try_run_split(name, &sources, name);
+    assert_eq!(split.as_deref(), Ok(node.as_str()));
+    let inlined = b3_support::try_run_inlined(name, &sources, name);
+    assert_eq!(inlined.as_deref(), Ok(node.as_str()));
+}
+
+/// A callback's parameter that a lambda's head cannot bind makes the callback a `def`, at any depth of callbacks.
+#[test]
+fn a_callback_takes_any_pattern() {
+    answers_as_node("callbacks");
+}
+
+/// Defaulted, empty, computed-key, rest-only and number-key patterns nested at each place: V8's sentence for `null` and
+/// `undefined` at every level.
+#[test]
+fn every_shape_is_worded_as_v8_words_it() {
+    answers_as_node("shapes");
+}
+
+/// A spread anywhere among the arguments of a builtin of any number of arguments: `Object.assign` first of all.
+#[test]
+fn a_variadic_builtin_takes_a_spread() {
+    answers_as_node("spreads");
+    answers_as_node("spread_tick");
+}
+
+/// What a lambda's head binds stays a lambda.
+#[test]
+fn a_flat_pattern_stays_a_lambda() {
+    let source = "export const f = (xs: number[][]) => xs.map(([a, , b]) => a + b);\n";
+    let out = crabpot::compile_modules(&[("src/a.ts", source)], &b3_support::options()).unwrap();
+    assert!(out[0].code.contains("(lambda a, _, b: "), "{}", out[0].code);
+}

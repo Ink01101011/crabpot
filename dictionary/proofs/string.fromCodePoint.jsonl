@@ -9,3 +9,4 @@
 {"id": "fraction", "args": [1.5], "note": "RangeError"}
 {"id": "past-max", "args": [1114112], "note": "RangeError"}
 {"id": "nan", "args": [{"$": "NaN"}], "note": "RangeError"}
+{"id": "spread", "program": "const xs = [104, 0x1f600]; const e: number[] = []; result = [String.fromCodePoint(...xs, 33), String.fromCodePoint(...e)];", "note": "J105-GY2: iterated as JS iterates it"}
