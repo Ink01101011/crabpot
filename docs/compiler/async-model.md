@@ -1,7 +1,9 @@
 # The async model (1.0.0 specification)
 
-Status: specification for crabpot 1.0.0 (job105 unit J105-AS0, 2026-12-22). Nothing here is
-implemented yet. Units AS1 and AS2 build it; section 9 says which part each one builds. Base:
+Status: the specification for crabpot 1.0.0 (job105 unit J105-AS0, 2026-12-22), written before the
+build; units AS1 and AS2 have built it since. It is kept as written: what the compiler accepts and
+refuses today is *Async functions* in [subset.md](subset.md) (`process.nextTick`, refused in
+section 1.3, compiles now). Section 9 says which part each unit built. Base:
 crabpot `main` at `5d30506`. Line numbers below are of `src/lower.rs` and
 `python/crabpot/runtime.py` at `5d30506`. The scripts named `J105-AS0-scripts/...` are the
 unit's evidence. They are kept outside this repository, in bantamkit

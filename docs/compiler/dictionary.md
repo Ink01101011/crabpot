@@ -573,7 +573,7 @@ meaning. Each is proven by the host rows of `tests/fixtures/lw_schema/<form>/` (
   | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})` | `array` | `statement` | 1 | the receiver is a pure read (it is written more than once), and the items keep JS's order (below) |
   | `_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend({*})` | `array` | `statement` | 2 or more | as for one item |
   | `{0} in {x}` | `array` | `call` | a string | the receiver or the argument is a pure read, and neither changes the other (below: Python evaluates the argument first) |
-  | `{x}.startswith({0})`, `{x}.endswith({0})` | `string` | `call` | a string | the argument is an ASCII literal (then a code point is a code unit) |
+  | `{x}.startswith({0})`, `{x}.endswith({0})` | `string` | `call` | a string | the argument is an ASCII literal (then a code point is a code unit). J105-MYC2: where the answer is kept, not only tested, `{0}` is written as a tuple of one, `x.startswith(("a",))`: the same boolean, and one in a module compiled with mypyc too (runtime-package.md, *Compiling a consumer with mypyc*) |
   | `{x}.{strip}({chars})` | `string` | `call` | any, the literal `""` | the first argument is a regex literal that takes a run of listed ASCII characters off an end: `/^[C]+/` is `lstrip`, `/[C]+$/` is `rstrip`, `/^[C]+\|[C]+$/g` is `strip` |
   | `_js_b_format({x}, "b")`, `"o"`, `"d"`, `"x"` | `index` | `call` | the literal `2`, `8`, `10`, `16` | |
   | `ord({x})` | `string` | `call` | the literal `0` | the receiver is the `const` of a for-of over a proven string (one code point) |
@@ -1321,7 +1321,9 @@ the base `_js_in` and `_js_delete` test for:
   dictionary row's guard holds here)`, worded as the phrase's own refusal (`builtin method .m`,
   `builtin call Ns.m`, `global g`, `new G`). The rows of such a phrase must agree on `callback`,
   else the site is refused. A spread argument is refused there (`spread argument`), as the
-  lowering's own global and builtin calls refuse it.
+  lowering's own global and builtin calls refuse it, unless every row of the phrase takes any number of
+  arguments (`arity = [n, "inf"]`, J105-GY2): then it is iterated as JS iterates it, for a static, a global or
+  a method (`Object.assign`, `String.fromCharCode`, `Math.hypot`, `Uint8Array.of`, `.concat`, `.unshift`).
 - **J105-GEX (J105-GER i1): a method row's own helper runs.** The lowering's own method code
   writes `_js_m_<name>` whatever the row says, so an unguarded method row whose `py` is another
   helper (a host override of a core row, a host-only method) is not handed back (`Pick::Base`):

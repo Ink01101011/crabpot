@@ -1,5 +1,7 @@
 //! ADLC DR (#48, DR20): the sidecar of function source texts, compiler half (DR-T20).
 //! The texts are pinned from Node 26.13.0 (`tests/fixtures/dr/s01_strip.node.txt`).
+mod mypyc_support;
+
 mod b3_support;
 mod dr_support;
 use std::path::{Path, PathBuf};
@@ -263,6 +265,10 @@ fn strip_as_node() {
 /// again; regenerated with `generate_code_hashes`.
 /// Merge of feat/lm `208d49fd` into feat/p1 (J105-P1M): regenerated with `generate_code_hashes`.
 /// A generator's call answers a generator object (`_js_gen_obj`), which moved `dr/s01_strip.ts` (job105).
+/// J105-MYC1 moved 9: each changed line is a rest parameter's, `*name` / `name = list(name)`, now `*_js_rest` /
+/// `name = list(_js_rest)`; regenerated with `generate_code_hashes`.
+/// J105-MYC2 moved `b3/t11_assign_operands.ts` and `b3/t11_assign_order.ts`: an operand a later one assigns is held
+/// (`(a if True else None)`); regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
@@ -939,12 +945,11 @@ fn wrappers_and_helpers_refuse() {
     assert_eq!(show("print(rt._JS_FN_TABLES)").unwrap(), "{}\n");
 }
 
-/// E20.6: with `CRABPOT_MYPYC`, the probe and the runtime built with mypyc answer the module-level
-/// kinds as Node does, and the nested arrows refuse (DR20.4c).
+/// E20.6: with `CRABPOT_MYPYC`, the probe built with mypyc (J105-MYC1: on the interpreted runtime, whose own
+/// files do not all compile) answers the module-level kinds and the nested arrows as Node does.
 #[test]
 fn compiled_leg() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = package(
@@ -954,26 +959,7 @@ fn compiled_leg() {
             ("src/s02_lib.ts", CONVERT_LIB),
         ],
     );
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args([
-            "pkg/_crabpot_runtime.py",
-            "pkg/s02_convert.py",
-            "pkg/s02_lib.py",
-        ])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["s02_convert", "s02_lib"]);
     // the build is what ran
     let got = py(
         &dir,
@@ -983,13 +969,17 @@ fn compiled_leg() {
     assert_eq!(got, "False\n");
     let got = py(&dir, "import pkg.s02_convert as m; print(m.probe_module())").unwrap();
     assert_eq!(got, CONVERT_MODULE_NODE);
-    assert_refused(
-        py(
-            &dir,
-            "import pkg.s02_convert as m; print(m.probe_nested(True))",
-        ),
-        "nested arrow under mypyc",
-    );
+    // J105-MYC1: the nested arrows too, by the module's `.py` beside the extension
+    let got = py(&dir, "import pkg.s02_convert as m; print(m.probe())").unwrap();
+    assert_eq!(got, CONVERT_NODE);
+    std::fs::remove_file(dir.join("pkg/s02_convert.py")).unwrap();
+    let stderr = py(
+        &dir,
+        "import pkg.s02_convert as m; print(m.probe_nested(True))",
+    )
+    .unwrap_err();
+    let stop = "crabpot: a function of pkg.s02_convert, compiled with mypyc without its .py beside it, is outside the subset";
+    assert!(stderr.contains(stop), "{stderr}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -16,19 +16,22 @@ impl<'s> Lowerer<'s> {
             .unwrap_or_default();
         let undo = self.open_block(renamed, indent, out);
         let (early, top) = (self.enter_early_block(stmts), out.len());
+        let hoisted = self.enter_hoisted_reads(stmts);
         // J105-FM2 (FM1 spec 8.1): the body's function declarations, before its first statement
         // (callable before their line, reading the enclosing bindings live through the closure).
         for s in stmts {
             if let Statement::FunctionDeclaration(f) = s
                 && self.hoisted_fns.contains(&f.span.start)
             {
-                self.tdz_hazard(stmts, f);
                 self.nested_fn_decl(f, indent, out);
             }
         }
         self.open_blocks.push(own_arrays::OpenBlock::of(stmts));
         self.block_scoped(stmts, indent, out);
         self.open_blocks.pop();
+        if let Some(reads) = hoisted {
+            self.leave_hoisted_reads(stmts, reads);
+        }
         if early {
             let marks = self.leave_early_block(indent);
             out.splice(top..top, marks);
@@ -188,6 +191,7 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
     ) {
         let p = pad(indent);
+        self.note_late(strip_parens(e));
         if let Expression::SequenceExpression(seq) = strip_parens(e) {
             for operand in &seq.expressions {
                 let saved_pre = std::mem::take(&mut self.pre);
@@ -210,18 +214,25 @@ impl<'s> Lowerer<'s> {
         };
         match e {
             Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
+            // GY1: `yield* xs;`: Python's `yield from`.
+            Expression::YieldExpression(y) if self.in_generator && y.delegate => {
+                if let Some(code) = self.yield_all(y, false) {
+                    out.push(format!("{p}yield from {code}"));
+                }
+            }
             // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
-            // (what a `next(v)` would send) is discarded as the statement discards it.
-            // Not inside a `try`: a `break` out of a JS `for-of` closes the generator at once
-            // (its `finally` runs, no `catch` sees it), where Python closes it when it is
-            // collected, with a GeneratorExit raised at the `yield`.
-            Expression::YieldExpression(y)
-                if self.in_generator
-                    && !y.delegate
-                    && y.argument.is_some()
-                    && self.try_depth == 0 =>
-            {
-                let arg = y.argument.as_ref().expect("checked above");
+            // (what a `next(v)` would send) is discarded as the statement discards it. GY1: inside
+            // a `try` too: `return()` is thrown in there (`_js_gen_return`).
+            Expression::YieldExpression(y) if self.in_generator => {
+                if self.leaves_gen_finally(None) {
+                    self.refuse(y.span, GEN_FINALLY_REFUSAL);
+                    return;
+                }
+                let Some(arg) = &y.argument else {
+                    self.yields += 1;
+                    out.push(format!("{p}yield _JS_UNDEFINED"));
+                    return;
+                };
                 self.exit_wrap = true;
                 let value = self.expr(arg);
                 // J105-FX3: a yielded value reaches the consumer (a Python caller's loop) as it
@@ -352,6 +363,10 @@ impl<'s> Lowerer<'s> {
             .filter(|&i| frames[i].py_loop)
             .collect();
         self.unobserved_before(span);
+        if self.in_generator && self.leaves_gen_finally(Some(at)) {
+            self.refuse(span, GEN_FINALLY_REFUSAL);
+            return;
+        }
         let p = pad(indent);
         if crossed.is_empty() {
             out.push(format!("{p}{}", if cont { "continue" } else { "break" }));
@@ -494,6 +509,7 @@ impl<'s> Lowerer<'s> {
             let p = pad(indent);
             out.push(format!("{p}try:"));
             let start = out.len();
+            let yields = self.yields;
             if t.handler.is_some() {
                 self.try_catch(t, indent + 1, out);
             } else {
@@ -504,10 +520,15 @@ impl<'s> Lowerer<'s> {
             }
             // J105-AS1 (async-model.md 3.2): in a package-mode async body (a generator) a body
             // dropped while suspended runs its `finally` when Python collects it; JS never does.
-            let guard = self
-                .pm_async
-                .is_some_and(|(d, _)| d == self.rets.len())
-                .then(|| {
+            // GY1: nor of a generator, whose loops close it in so many words (`_js_gen_walk`).
+            let yields = self.in_generator && self.yields > yields;
+            self.gen_notes.closes |= yields;
+            if yields {
+                let frame = (self.rets.len(), self.breaks.frames.len());
+                self.gen_finally.push(frame);
+            }
+            let guard =
+                (yields || self.pm_async.is_some_and(|(d, _)| d == self.rets.len())).then(|| {
                     self.tmp += 1;
                     format!("_js_fin{}", self.tmp)
                 });
@@ -530,6 +551,9 @@ impl<'s> Lowerer<'s> {
                     }
                 }
                 None => self.block(&finalizer.body, indent + 1, out),
+            }
+            if yields {
+                self.gen_finally.pop();
             }
             if out.len() == start {
                 out.push(format!("{p}    pass"));
@@ -559,24 +583,44 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{p}except Exception as {error}:"));
         out.push(format!("{p}    {caught} = _js_catch({error})"));
         out.push(format!("{p}if {caught} is not None:"));
-        let mut bound = false;
-        let mut hidden = None;
+        let depth = self.catch_params.len();
+        let mut hidden = Vec::new();
         if let Some(param) = &handler.param {
             match &param.pattern {
                 BindingPattern::BindingIdentifier(id) => {
                     // J105-SC1: a binding of the handler's block: the one it shadows (a local, a
                     // module-level name) is hidden there, so the name reads only what was caught.
                     if self.is_local(id.name.as_str()) {
-                        hidden = Some(self.hide_name(id.name.as_str()));
+                        hidden.push(self.hide_name(id.name.as_str()));
                     }
                     self.catch_params
                         .push((id.name.to_string(), caught.clone()));
                     self.catch_depths
                         .push((self.renames.len(), self.scopes.len()));
-                    bound = true;
+                    self.note_catch(id.name.as_str(), handler.span);
                 }
+                // J105-GY5: each name of a pattern is a binding of the handler's block, as a lone name is.
                 other => {
-                    self.refuse(other.span(), "destructuring catch binding");
+                    let mut ids = Vec::new();
+                    pattern_idents(other, &mut ids);
+                    for id in ids {
+                        if self.is_local(id.name.as_str()) {
+                            hidden.push(self.hide_name(id.name.as_str()));
+                        }
+                        let py = format!("_js_e{}", self.tmp);
+                        self.tmp += 1;
+                        self.catch_params.push((id.name.to_string(), py));
+                        self.catch_depths
+                            .push((self.renames.len(), self.scopes.len()));
+                        self.note_catch(id.name.as_str(), handler.span);
+                    }
+                    let source = match other {
+                        BindingPattern::ArrayPattern(_) => {
+                            PatternSource::Nested(&caught, Nest::Kind)
+                        }
+                        _ => PatternSource::ForOf(&caught, ".catch"),
+                    };
+                    self.held_pattern(other, source, Hold::No, indent + 1, out);
                 }
             }
         }
@@ -585,11 +629,9 @@ impl<'s> Lowerer<'s> {
         if out.len() == start {
             out.push(format!("{p}    pass"));
         }
-        if bound {
-            self.catch_params.pop();
-            self.catch_depths.pop();
-        }
-        if let Some(hidden) = hidden {
+        self.catch_params.truncate(depth);
+        self.catch_depths.truncate(depth);
+        for hidden in hidden.into_iter().rev() {
             self.unhide_name(hidden);
         }
     }
@@ -643,9 +685,18 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let ForStatementLeft::VariableDeclaration(v) = &f.left else {
-            // J105-CF1 (C10): a name declared outside the loop; a member or a pattern stays
-            // refused.
+            // J105-CF1 (C10): a name declared outside the loop; a member stays refused.
             match &f.left {
+                // J105-GY5: a pattern: each item held, then taken apart as a nested pattern of an
+                // assignment is (V8 words it so).
+                ForStatementLeft::ArrayAssignmentTarget(_)
+                | ForStatementLeft::ObjectAssignmentTarget(_) => {
+                    let (item, indent) = self.for_of_item(f, indent, out);
+                    self.destructure_item(f.left.to_assignment_target(), &item, indent + 1, out);
+                    self.breaks.push(BreakTarget::Loop);
+                    self.body(&f.body, indent + 1, out);
+                    self.breaks.pop();
+                }
                 ForStatementLeft::AssignmentTargetIdentifier(id) => {
                     self.for_of_into(f, id.name.as_str(), id.span, indent, out);
                 }
@@ -662,6 +713,23 @@ impl<'s> Lowerer<'s> {
             && let BindingPattern::BindingIdentifier(id) = &d.id
         {
             self.for_of_into(f, id.name.as_str(), id.span, indent, out);
+            return;
+        }
+        // J105-GY5: a `var` pattern: the one binding of each name, as a declared pattern takes the item apart.
+        if v.kind == VariableDeclarationKind::Var
+            && let [d] = v.declarations.as_slice()
+            && d.init.is_none()
+        {
+            let (item, indent) = self.for_of_item(f, indent, out);
+            self.note_var_writes(&d.id);
+            let source = match &d.id {
+                BindingPattern::ArrayPattern(_) => PatternSource::Nested(&item, Nest::ForOf),
+                _ => PatternSource::ForOf(&item, ".for"),
+            };
+            self.held_pattern(&d.id, source, Hold::Var, indent + 1, out);
+            self.breaks.push(BreakTarget::Loop);
+            self.body(&f.body, indent + 1, out);
+            self.breaks.pop();
             return;
         }
         if v.kind == VariableDeclarationKind::Var || v.declarations.len() != 1 {
@@ -689,6 +757,8 @@ impl<'s> Lowerer<'s> {
                 value
             }
         };
+        let (indent, right) = self.closing_walk(&f.right, right, indent, out);
+        let p = pad(indent);
         // J87: what each element is: a string iterates by code point (each a `str`).
         let element = if right.top {
             Fact::top()
@@ -891,7 +961,13 @@ impl<'s> Lowerer<'s> {
                 let saved_pre = std::mem::take(&mut self.pre);
                 let saved_indent = std::mem::replace(&mut self.cur_indent, indent + 1);
                 let start = out.len();
-                self.object_pattern_decl(o, PatternSource::ForOf(&item), o.span, indent + 1, out);
+                self.object_pattern_decl(
+                    o,
+                    PatternSource::ForOf(&item, ".for"),
+                    o.span,
+                    indent + 1,
+                    out,
+                );
                 self.cur_indent = saved_indent;
                 let pre = std::mem::replace(&mut self.pre, saved_pre);
                 out.splice(start..start, pre);
@@ -904,6 +980,100 @@ impl<'s> Lowerer<'s> {
         self.breaks.push(BreakTarget::Loop);
         self.body(&f.body, indent + 1, out);
         self.breaks.pop();
+    }
+
+    /// GY1: in a unit where a generator yields inside `try ... finally` (`ModuleCtx::gen_closes`), a loop
+    /// over a value not proven an array, a string or a Map stands in `with _js_gen_walk(...) as <walk>:`,
+    /// which closes a generator the loop leaves early. Answers the loop's indent and what it walks.
+    fn closing_walk(
+        &mut self,
+        source: &Expression<'_>,
+        right: Py,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> (usize, Py) {
+        if !self.ctx.gen_closes || (right.is_list || right.is_str || right.is_map) && !right.top {
+            return (indent, right);
+        }
+        let walk = format!("{WALK}{}", self.tmp);
+        self.tmp += 1;
+        let items = for_of_iterable(source, &right, false);
+        out.push(format!(
+            "{}with _js_gen_walk({items}) as {walk}:",
+            pad(indent)
+        ));
+        let right = Py {
+            code: walk,
+            ..right
+        };
+        (indent + 1, right)
+    }
+
+    /// GY1: a jump to the frame `target`, or a `return` or a `yield` (`None`), leaves or suspends a
+    /// `finally` whose `try` yields: what `return()` does then has no Python twin.
+    pub(super) fn leaves_gen_finally(&self, target: Option<usize>) -> bool {
+        let here = |(depth, frames): &(usize, usize)| {
+            *depth == self.rets.len() && target.is_none_or(|at| at < *frames)
+        };
+        self.gen_finally.iter().any(here)
+    }
+
+    /// GY1: what Python's `yield from` takes for `yield* e` (`used`: its value is read). V8 words an operand
+    /// that does not iterate by its kind when it is a name or a literal, else as the expression.
+    pub(super) fn yield_all(&mut self, y: &YieldExpression<'_>, used: bool) -> Option<String> {
+        if self.leaves_gen_finally(None) {
+            self.refuse(y.span, GEN_FINALLY_REFUSAL);
+            return None;
+        }
+        let Some(arg) = &y.argument else {
+            self.refuse(y.span, "yield* without an operand");
+            return None;
+        };
+        self.generator_call_ok = matches!(strip(arg), Expression::CallExpression(_));
+        let value = self.expr(arg);
+        self.generator_call_ok = false;
+        self.yields += 1;
+        if (value.is_list || value.is_str || value.is_map) && !value.top {
+            return Some(value.code);
+        }
+        let text = match strip(arg) {
+            Expression::Identifier(_)
+            | Expression::ThisExpression(_)
+            | Expression::ObjectExpression(_)
+            | Expression::NumericLiteral(_)
+            | Expression::NullLiteral(_) => "",
+            e if !used
+                && (e.is_member_expression()
+                    || matches!(
+                        e,
+                        Expression::CallExpression(_) | Expression::NewExpression(_)
+                    )) =>
+            {
+                ", \"yield* (intermediate value)\""
+            }
+            _ => ", None",
+        };
+        Some(format!("_js_gen_all({}{text})", value.code))
+    }
+
+    /// J105-GY5: `for _js_itemN in <iterable>:` and its item, for a head that is an assignment's pattern.
+    /// Answers the item and the loop's indent.
+    fn for_of_item(
+        &mut self,
+        f: &ForOfStatement<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> (String, usize) {
+        self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
+        self.seal_next(&f.right, Seal::Use);
+        let right = self.expr(&f.right);
+        self.generator_call_ok = false;
+        let (indent, right) = self.closing_walk(&f.right, right, indent, out);
+        let item = format!("_js_item{}", self.tmp);
+        self.tmp += 1;
+        let iterable = for_of_iterable(&f.right, &right, false);
+        out.push(format!("{}for {item} in {iterable}:", pad(indent)));
+        (item, indent)
     }
 
     /// J105-CFX2: remember a wrapped for-of line's raw twin (`for_of_raw`), when they differ.
@@ -928,11 +1098,12 @@ impl<'s> Lowerer<'s> {
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        let p = pad(indent);
         self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
         self.seal_next(&f.right, Seal::Use);
         let right = self.expr(&f.right);
         self.generator_call_ok = false;
+        let (indent, right) = self.closing_walk(&f.right, right, indent, out);
+        let p = pad(indent);
         let element = if right.top {
             Fact::top()
         } else if right.is_str {
@@ -1065,12 +1236,13 @@ impl<'s> Lowerer<'s> {
                 // J105-SCX (SCR M3): a shadowing declaration's local starts as the TDZ mark, and
                 // the other clauses read it through `_js_tdz_read` (`other_clause`).
                 names.retain(|name| !self.switch_clause.contains_key(&self.local_base(name)));
-                let shared = names.iter().any(|name| {
-                    sw.cases
-                        .iter()
-                        .enumerate()
-                        .any(|(other, c)| other != at && word_count(self.text(c.span), name) > 0)
-                });
+                // J105-GY3: a member or a key of the name (`x.kind`, `{ kind: 1 }`) mentions no binding.
+                let mut others = sw
+                    .cases
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, _)| *other != at);
+                let shared = others.any(|(_, c)| !self.places(c.span, names.iter()).is_empty());
                 if shared {
                     self.refuse(v.span, "declaration shared by the clauses of a switch");
                     return;
@@ -1400,6 +1572,13 @@ fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
     }
 }
 
+/// GY1: the names `closing_walk` binds.
+const WALK: &str = "_js_walk";
+
+/// GY1: `leaves_gen_finally`.
+pub(super) const GEN_FINALLY_REFUSAL: &str =
+    "yield, return or jump inside the finally of a try that yields";
+
 /// J105-CF1 (C10), J105-CFX2: what a for-of iterates. A value proven an array, a string or a Map
 /// is itself; anything else goes through `_js_for_of`, which hands back the value when it iterates
 /// and throws V8's TypeError when not (`xs is not iterable`; a call `f is not a function or its
@@ -1431,7 +1610,8 @@ pub(super) fn iter_operand_text(source: &Expression<'_>) -> (String, &'static st
 }
 
 fn for_of_iterable(source: &Expression<'_>, right: &Py, fast: bool) -> String {
-    if (right.is_list || right.is_str || right.is_map) && !right.top {
+    if (right.is_list || right.is_str || right.is_map) && !right.top || right.code.starts_with(WALK)
+    {
         return right.code.clone();
     }
     let (text, call) = match strip(source) {

@@ -246,6 +246,11 @@ reason = "J105-EXX (EXR B2): a hole in an array-pattern assignment's target is t
 files = 1
 
 [[class]]
+name = "affix-tuple"
+reason = "J105-MYC2: an answer of `startsWith` / `endsWith` with an ASCII literal that is kept (returned, stored, passed) is `x.startswith((\"a\",))`, where it was `x.startswith(\"a\")`: the same boolean in Python, and in a module compiled with mypyc, which kept its C int for the plain literal, `True` where it was `1`. An answer that is only tested keeps the plain literal. The rule reads a tuple of exactly one string literal as that literal, in the files it names only. Measured at the pin: 4 files."
+files = 4
+
+[[class]]
 name = "destructure-guard"
 reason = "J105-SCX (SCR finding n32 / n34; driver ruling 2026-12-22): an object-pattern declaration `const { b } = v` whose initializer is not an object or array literal checks `v` before its first read, `_js_destructure_guard(v, \"v\", \"b\")`, so `null` / `undefined` is V8's `Cannot destructure property 'b' of 'v' as it is null.` where the first `_js_get` raised `Cannot read properties of null (reading 'b')`. For any other value the guard does nothing: the same answer. The rule kind of the same name explains only a pure addition of that one line, right before the read of the key it names (see the header); the import block's `_js_destructure_guard` is runtime-emission's. Measured at the pin: 48 added lines in 14 files, nothing else moves."
 files = 14
@@ -660,6 +665,13 @@ names = ["_js_fx3_out"]
 [[rule]]
 class = "swap-tuple"
 kind = "swap-tuple"
+
+[[rule]]
+class = "affix-tuple"
+kind = "rewrite"
+only_files = ["hostinstall.py", "hotindex.py", "retention.py", "skills.py"]
+pattern = '(?<=\.)(startswith|endswith)\(\(("(?:[^"\\]|\\.)*"),\)\)'
+repl = '\1(\2)'
 
 [[rule]]
 class = "hole-name"

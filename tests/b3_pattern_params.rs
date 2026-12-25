@@ -71,7 +71,11 @@ fn what_cannot_be_exact_stays_refused() {
         "3\n"
     );
     let rest = "function f({ a }: { a: number }, ...[more]: number[]): number {\n  return a + more;\n}\nexport function probe(): string {\n  return JSON.stringify(f({ a: 1 }));\n}\n";
-    b3_support::refused(&[("src/r4.ts", rest)], "rest parameter");
+    // J105-GY5: a rest pattern compiles now (1 + undefined, Node v26.13.0's answer).
+    assert_eq!(
+        b3_support::run("r4", &[("src/r4.ts", rest)], "r4"),
+        "null\n"
+    );
     let in_callback = "export function probe(): string {\n  const rows = [{ items: [{ id: 1 }] }];\n  return JSON.stringify(rows.map(({ items }) => items.map(({ id }) => id)));\n}\n";
     // a callback inside a hoisted callback is a nested `def` too
     assert_eq!(
@@ -79,7 +83,11 @@ fn what_cannot_be_exact_stays_refused() {
         "[[1]]\n"
     );
     let in_lambda = "export function probe(): string {\n  const rows = [{ items: [{ id: 1 }] }];\n  return JSON.stringify(rows.map((r) => r.items.map(({ id }) => id)));\n}\n";
-    b3_support::refused(&[("src/r5.ts", in_lambda)], "destructuring parameter");
+    // J105-GY2: inside a lambda callback too: that callback becomes a `def` first.
+    assert_eq!(
+        b3_support::run("r5", &[("src/r5.ts", in_lambda)], "r5"),
+        "[[1]]\n"
+    );
     let array_default = "function f([a]: number[] = [1]): number {\n  return a;\n}\nexport function probe(): string {\n  return JSON.stringify(f());\n}\n";
     assert_eq!(
         b3_support::run("t13d", &[("src/t13d.ts", array_default)], "t13d"),

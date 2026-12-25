@@ -346,7 +346,7 @@ impl<'s> Lowerer<'s> {
 /// The numbered temporaries (`_js_<word>` and digits) whose number alone keeps no typed twin apart. A new
 /// one belongs here: `every_temporary_is_known` fails for a word that neither this list nor the test's names.
 const TEMPS: &[&str] = &[
-    "arg", "caught", "error", "first", "fn", "item", "o", "obj", "switch", "t", "usual", "v",
+    "arg", "caught", "e", "error", "first", "fn", "item", "o", "obj", "switch", "t", "usual", "v",
 ];
 
 /// J90-P3: the lines with every compiler temporary (`TEMPS`, as a whole name) renumbered in the order it

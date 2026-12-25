@@ -1,0 +1,15 @@
+true
+"no string"
+null
+"x"
+false
+[true,false]
+[true,true,false,false]
+[true,[true,[true]]]
+["ab",true,true,true,{"kept":true,"not":true,"twice":false},true,true,true,[true,true,true],["true","true","boolean","[true]"],true,true,[true,true],1,[true,{"x":true}],"a"]
+["a",true,false,true,{"kept":false,"not":true,"twice":false},false,true,true,[true,true,false],["true","false","boolean","[true]"],true,false,[false,false],1,[true,{"x":false}],"a"]
+["b",false,true,false,{"kept":true,"not":true,"twice":false},false,true,false,[false,false,true],["false","true","boolean","[false]"],false,true,[true,true],2,[false,{"x":true}],"b"]
+["",false,false,false,{"kept":false,"not":true,"twice":false},false,false,false,[false,false,false],["false","false","boolean","[false]"],false,false,[false,false],2,[false,{"x":false}],"none"]
+[[1,2,"y"],["xt6"],true,true]
+[["n"],[],false,true]
+[[2,"n"],[],false,false]

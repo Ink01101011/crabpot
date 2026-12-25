@@ -445,7 +445,8 @@ impl Lowerer<'_> {
     ) -> Option<(Option<Py>, Vec<Py>)> {
         let receiver = call.receiver.map(|r| self.expr(r));
         // A spread argument is refused (`spread argument`), as the lowering's own code for a
-        // global's or a builtin's call refuses it: a helper takes a fixed list of arguments.
+        // global's or a builtin's call refuses it: a helper takes a fixed list of arguments. J105-GY2: unless
+        // every row of the phrase takes any number.
         // J105-OC3: a class's own method of the name takes any value there, as in the lowering's own code.
         self.slot_class = callback.is_some()
             && match call.phrase {
@@ -457,7 +458,7 @@ impl Lowerer<'_> {
                 Phrase::Method(name, class_method) => self.own_may_keep(name, class_method),
                 _ => false,
             };
-        let args = self.args_py(call.args, callback, false)?;
+        let args = self.args_py(call.args, callback, variadic(&call.phrase.js()))?;
         Some((receiver, args))
     }
 
@@ -581,6 +582,9 @@ impl Lowerer<'_> {
             };
             match (hole, &strip) {
                 ("x", _) => out.push_str(&receiver.at(min)),
+                ("0", _) if t.need == Need::AsciiLiteral => {
+                    out.push_str(&self.affix(&args[0].code, call.span));
+                }
                 ("0", _) => out.push_str(&args[0].at(min)),
                 ("*", _) => out.push_str(&tuple(args)),
                 ("strip", Some((side, _))) => out.push_str(side),
@@ -1635,4 +1639,11 @@ pub(super) fn never_instance(f: &Fact) -> bool {
 /// The site has no receiver to evaluate (a value row's loanword is then a pure read).
 fn receiver_free(call: &RowCall<'_, '_>) -> bool {
     call.receiver.is_none()
+}
+
+/// J105-GY2: every call row of the phrase `js` takes any number of arguments, so its helper takes a spread's.
+pub(super) fn variadic(js: &str) -> bool {
+    let d = dictionary::active();
+    let mut rows = d.call_rows(js).filter(|row| !row.fast).peekable();
+    rows.peek().is_some() && rows.all(|row| row.min_max().1 == usize::MAX)
 }

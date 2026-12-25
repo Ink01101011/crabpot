@@ -207,15 +207,13 @@ fn a_host_row_in_the_place_of_a_template_is_honoured() {
     }
 }
 
-/// A default parameter is refused, as in every other callback, where the test used to drop it.
+/// A default parameter is applied (J105-GY2: the callback is a `def`), where the test used to drop it.
 #[test]
 fn a_default_parameter_is_not_dropped() {
     for test in ["Number.isInteger(v)", "typeof v === 'string'"] {
-        let error = compile(&format!("x.every((v: any = 5) => {test})"), &[]).unwrap_err();
-        assert!(
-            error.contains("unsupported default parameter in a callback"),
-            "{error}"
-        );
+        let (code, _) = compile(&format!("x.every((v: any = 5) => {test})"), &[]).unwrap();
+        let applied = "if v is _JS_UNDEFINED:\n            v = 5\n";
+        assert!(code.contains(applied), "{code}");
     }
 }
 

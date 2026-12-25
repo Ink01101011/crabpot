@@ -9,25 +9,13 @@
 # `util.inspect` asks for on non-ASCII text (`_inspect._js_insp_width`).
 # docs/compiler/architecture.md, "The runtime's submodules". Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
-    _Final,
-    _js_lower_fix,
+    _Final, _js_lower_fix,
 )
 
 __all__ = [
-    "_JS_UNIDATA_PINNED",
-    "_JS_UNIDATA_FOLD_N",
-    "_JS_UNIDATA_FOLD_U",
-    "_JS_UNIDATA_ID_START",
-    "_JS_UNIDATA_ID_CONTINUE",
-    "_JS_UNIDATA_LOWER",
-    "_JS_UNIDATA_CASE_IGNORABLE",
-    "_JS_UNIDATA_CASED",
-    "_JS_UNIDATA_CCC",
-    "_JS_UNIDATA_WIDTH_ZERO",
-    "_JS_UNIDATA_WIDTH_WIDE",
-    "_js_unidata_table",
-    "_js_unidata_upper_fix",
-    "_js_unidata_upper",
+    "_JS_UNIDATA_PINNED", "_JS_UNIDATA_FOLD_N", "_JS_UNIDATA_FOLD_U", "_JS_UNIDATA_ID_START", "_JS_UNIDATA_ID_CONTINUE",
+    "_JS_UNIDATA_LOWER", "_JS_UNIDATA_CASE_IGNORABLE", "_JS_UNIDATA_CASED", "_JS_UNIDATA_CCC", "_JS_UNIDATA_WIDTH_ZERO",
+    "_JS_UNIDATA_WIDTH_WIDE", "_js_unidata_table", "_js_unidata_upper_fix", "_js_unidata_upper",
 ]
 
 

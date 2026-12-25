@@ -30,14 +30,7 @@ fn closures_callbacks_and_methods_answer_as_node() {
 }
 
 #[test]
-fn a_rest_pattern_and_builtin_spreads_stay_refused() {
-    b3_support::refused(
-        &[(
-            "src/r1.ts",
-            "function f(...[a, b]: number[]): number { return a + b; }\nexport function probe(): string { return String(f(1, 2)); }\n",
-        )],
-        "rest parameter that is a destructuring pattern",
-    );
+fn a_spread_into_a_builtin_of_a_fixed_count_stays_refused() {
     b3_support::refused(
         &[(
             "src/r2.ts",

@@ -158,12 +158,12 @@ fn a_strings_and_an_indexs_words_are_their_rows() {
         (
             "return s.startsWith('a');",
             "method.startsWith.ascii",
-            "s.startswith(\"a\")",
+            "s.startswith((\"a\",))",
         ),
         (
             "return s.endsWith('a');",
             "method.endsWith.ascii",
-            "s.endswith(\"a\")",
+            "s.endswith((\"a\",))",
         ),
         (
             "return s.replace(/^[/ ]+/, '');",
@@ -217,7 +217,7 @@ fn a_strings_and_an_indexs_words_are_their_rows() {
         // Not proven a string: the test at run time is the lowering's own code, no row's.
         (
             "return r.startsWith('a');",
-            "(r.startswith(\"a\") if type(r) is str else _js_m_startsWith(r, \"a\"))",
+            "(r.startswith((\"a\",)) if type(r) is str else _js_m_startsWith(r, \"a\"))",
         ),
         (
             "return s.startsWith('a', 1);",

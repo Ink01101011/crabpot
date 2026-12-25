@@ -38,6 +38,7 @@ use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
 use super::temps::{Place, place};
+use super::text::v8_render;
 use super::{Lowerer, Py, dict_read, is_literal, pad, printable_source, py_str, strip};
 use crate::types::Fact;
 
@@ -59,6 +60,24 @@ struct Pat {
     steps: Vec<Step>,
 }
 
+impl Pat {
+    /// A statement's lines.
+    fn lines(self, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        let q = pad(indent + 1);
+        for step in self.steps {
+            match step {
+                Step::Bind(t, v) => out.push(format!("{p}{t} = {v}")),
+                Step::Eval(e) => out.push(format!("{p}{e}")),
+                Step::Default(t, d) => {
+                    out.push(format!("{p}if {t} is _JS_UNDEFINED:"));
+                    out.push(format!("{q}{t} = {d}"));
+                }
+            }
+        }
+    }
+}
+
 impl Lowerer<'_> {
     /// `pattern = right` as a statement: its lines, or `false` if the pattern is not one this
     /// lowers (a refusal has been recorded).
@@ -72,20 +91,30 @@ impl Lowerer<'_> {
             statement: true,
             steps: Vec::new(),
         };
-        if self.destructure(a, &mut pat).is_none() {
-            return;
+        if self.destructure(a, &mut pat).is_some() {
+            pat.lines(indent, out);
         }
-        let p = pad(indent);
-        let q = pad(indent + 1);
-        for step in pat.steps {
-            match step {
-                Step::Bind(t, v) => out.push(format!("{p}{t} = {v}")),
-                Step::Eval(e) => out.push(format!("{p}{e}")),
-                Step::Default(t, d) => {
-                    out.push(format!("{p}if {t} is _JS_UNDEFINED:"));
-                    out.push(format!("{q}{t} = {d}"));
-                }
-            }
+    }
+
+    /// J105-GY5: `target`, the pattern head of a for-of, written from `item`, at the top of the loop's body.
+    pub(super) fn destructure_item(
+        &mut self,
+        target: &AssignmentTarget<'_>,
+        item: &str,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let mut pat = Pat {
+            statement: true,
+            steps: Vec::new(),
+        };
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let done = self.pat_target(target, None, item.to_string(), &mut pat, None);
+        self.cur_indent = saved_indent;
+        out.extend(std::mem::replace(&mut self.pre, saved_pre));
+        if done {
+            pat.lines(indent, out);
         }
     }
 
@@ -642,7 +671,7 @@ fn key_name(key: &PropertyKey<'_>, computed: bool) -> KeyName {
 
 /// `0`, `12`, `1.5`: a decimal literal JS prints as written (no exponent, sign, leading zero,
 /// separator or trailing fractional zero, fewer than 21 integer digits).
-fn canonical_number(raw: &str) -> bool {
+pub(super) fn canonical_number(raw: &str) -> bool {
     let (int, frac) = raw.split_once('.').unwrap_or((raw, ""));
     !int.is_empty()
         && int.len() < 21
@@ -654,7 +683,7 @@ fn canonical_number(raw: &str) -> bool {
 }
 
 /// A canonical array index (`0`, `10`): V8 leaves such a parent key out of its sentence.
-fn is_index(key: &str) -> bool {
+pub(super) fn is_index(key: &str) -> bool {
     (key == "0" || (!key.starts_with('0') && !key.is_empty()))
         && key.bytes().all(|b| b.is_ascii_digit())
         && key.parse::<u64>().is_ok_and(|n| n < 4_294_967_295)
@@ -717,13 +746,20 @@ fn object_guard(o: &ObjectAssignmentTarget<'_>, source: &str, at: &Guard) -> Str
         AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
             (KeyName::Name(p.binding.name.to_string()), p.init.is_some())
         }
-        AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => (
-            key_name(&p.name, p.computed),
-            matches!(
+        AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
+            let key = key_name(&p.name, p.computed);
+            // J105-GY2: an object pattern with a default: V8's text is the default's, wherever it stands.
+            if let (KeyName::Name(k), (AssignmentTarget::ObjectAssignmentTarget(_), Some(d))) =
+                (&key, maybe_default(&p.binding))
+            {
+                return guard(&v8_render(d), Some(k));
+            }
+            let default = matches!(
                 p.binding,
                 AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(_)
-            ),
-        ),
+            );
+            (key, default)
+        }
     };
     match key {
         KeyName::Name(k) if first_default => format!("_js_read_guard({source}, {})", py_str(&k)),
@@ -744,6 +780,8 @@ fn object_guard(o: &ObjectAssignmentTarget<'_>, source: &str, at: &Guard) -> Str
 /// is `{(intermediate value)}` (EXR m1); TypeScript's own syntax is erased first.
 fn v8_text(e: &Expression<'_>) -> Option<String> {
     match e {
+        // J105-GY2: an empty one is `{}`.
+        Expression::ObjectExpression(o) if o.properties.is_empty() => Some("{}".to_string()),
         Expression::ObjectExpression(_) => Some("{(intermediate value)}".to_string()),
         Expression::TSAsExpression(x) => v8_text(&x.expression),
         Expression::TSSatisfiesExpression(x) => v8_text(&x.expression),

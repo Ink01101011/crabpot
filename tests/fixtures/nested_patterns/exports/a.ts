@@ -1,0 +1,1 @@
+export const { a, n: [b = 2, ...r] } = { a: 1, n: [undefined, 3] } as any; export let [q, { z }] = ['q', { z: 9 }] as any; const { hid = 'h' } = {} as any; export { hid as shown }; export var { vv = 'v' } = {} as any; const [dflt = 'D'] = [] as any; export default dflt;

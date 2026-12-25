@@ -4,7 +4,7 @@ All notable changes to crabpot. `#N` is the pull request.
 
 ## 1.0.0 (not released)
 
-This section covers the changes after 0.1.0 development reached #47 (`615f25d`). 0.1.0 itself was never published.
+This section covers the changes after 0.1.0 development reached #47 (`615f25d`). No stable 0.1.0 was published: npm holds the prerelease `crabpot` `0.1.0-alpha.0` (2026-12-15) and the placeholder `0.0.0-stage`, and 1.0.0 is not published.
 Gate results on the release commit: G1 11 of 16; G2 135 as-is, 491 with the rename device; G3 0 as-is, 0 with the rename device; G4 0; G5 equal (15 of 15 eval cases); G6 0 refusals, imports 88 of 88, 0 changes unexplained; G7 0 refusal lines in 169 files; G7b B3 61 of 61, R16 72 of 72, methodology scenarios 23/26/23/26/25, Python pass; dictionary 605 rows, 0 failed; Python 3.11: 2,381 passed, 0 failed, 2 ignored; Python 3.12: 2,376 passed, 0 failed, 2 ignored. Each entry ends with the tests or script behind it (files
 under `tests/` unless a path is given).
 
@@ -102,7 +102,9 @@ Packages, gate cases and the object model:
 - OC3, OC5, OC6, OC7: an object's own method keeps the callbacks it is given; static and instance methods of one name; `super.m()` in a static method hands on its `this`; an Error keeps its `cause`; a method read as a value or called on an object of another kind; `this.m` and a function field as callbacks (oc3, oc5, oc6, oc7).
 - OC8 to OC10: a member is read before the arguments of its call run; `this.cause` in the methods of an `Error` subclass; `super.m()` in a static method finds a static field or getter (oc3, oc6, oc7).
 - EV3: symbols of functions, prototype accessors, generator functions as values (ev3).
+- GY3, GY4: `\p{...}` in a regex literal and in its copies (`new RegExp(literal)`, `s.split(literal)`); a key, a member or a function's own binding is no early read of a later one of that name; a module named as a Python keyword; object methods in a concise callback (gy3_regex_properties, gy3_hoisted_reads, gy3_object_methods, package_layout).
 - GF5 to GF8: per-iteration bindings after a write in the same statement, a `JSON.parse` reviver that needs its context stops loudly, `JSON.stringify` cycles throw `TypeError`, a nested function keeps its own name, `flat` and the copy methods of a proxied array (gf5, dr_callbacks, scx_scoping, gf8).
+- GY1: `yield*` over any iterable; a generator held, passed on or returned as a value; a `yield` inside `try`/`finally`, whose `finally` runs when a loop is left early; `return v` in a generator; a nested `function*` (gy1_generators).
 - Licences: the notices of the code adapted from V8 and fdlibm, Node's `inspect.js` and simdutf are in every form the runtime is shipped in (shipped); the linked crates are listed in `docs/release/dependency-licences.md`.
 
 The dictionary move (job LM) and the lowering split:

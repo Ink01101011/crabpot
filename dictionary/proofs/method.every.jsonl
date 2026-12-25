@@ -5,4 +5,4 @@
 {"id": "array-arg", "program": "result = [1, 2].every((x: number, i: number, a: number[]) => a.length === 2);"}
 {"id": "stops-early", "program": "let n = 0; [1, 2, 3].every((x: number) => { n++; return x < 2; }); result = n;"}
 {"id": "truthy-result", "program": "result = [1, 2].every((x: number) => x);"}
-{"id": "default-parameter", "program": "result = [undefined].every((x: any = 5) => Number.isInteger(x));", "expect": "refused", "note": "J105-LMF2: Node true"}
+{"id": "default-parameter", "program": "result = [undefined].every((x: any = 5) => Number.isInteger(x));", "note": "J105-GY2: a callback's default is applied"}

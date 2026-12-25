@@ -1,0 +1,1 @@
+[["get a","set a","get b","set b","get c"],{"a":1,"b":2,"c":3}]

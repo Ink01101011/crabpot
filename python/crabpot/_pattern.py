@@ -4,39 +4,15 @@
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
 # this file only when one of these helpers runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
-    _JS_GENERATOR_TYPE,
-    _JS_ITER_TYPES,
-    _JS_UNDEFINED,
-    _JsMap,
-    _JsSet,
-    _JsTypeError,
-    _js_b_StopIteration,
-    _js_b_next,
-    _js_destructure,
-    _js_destructure_param,
-    _js_destructure_rest,
-    _js_get,
-    _js_iterable,
-    _js_not_iterable,
-    _js_rf_iterable,
-    _js_str,
-    _mypyc_attr,
+    _JS_ITER_TYPES, _JS_UNDEFINED, _JsMap, _JsSet, _JsTypeError, _js_b_StopIteration, _js_b_next,
+    _js_destructure, _js_destructure_param, _js_destructure_rest, _js_get, _js_iterable, _js_not_iterable,
+    _js_rf_iterable, _js_str, _mypyc_attr,
 )
 
 __all__ = [
-    "_js_read_guard",
-    "_JsPatternWalk",
-    "_js_iterable_guard",
-    "_js_null_guard",
-    "_js_iterable_named",
-    "_js_pattern_walk",
-    "_js_pattern_next",
-    "_js_pattern_rest",
-    "_JsPatternIter",
-    "_js_destructure_nested",
-    "_js_destructure_empty",
-    "_js_nested_not_iterable",
-    "_js_destructure_open",
+    "_js_read_guard", "_JsPatternWalk", "_js_iterable_guard", "_js_null_guard", "_js_iterable_named",
+    "_js_pattern_walk", "_js_pattern_next", "_js_pattern_rest", "_JsPatternIter", "_js_destructure_nested",
+    "_js_destructure_empty", "_js_nested_not_iterable", "_js_destructure_open",
 ]
 
 
@@ -199,8 +175,8 @@ class _JsPatternIter:
             out.append(item)
 
     def close(self):
-        if not self._js_done and type(self._js_walk) is _JS_GENERATOR_TYPE:
-            self._js_walk.close()
+        if not self._js_done and (close := getattr(self._js_walk, "close", None)):
+            close()
         self._js_done = True
 
 

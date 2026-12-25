@@ -223,9 +223,9 @@ NAMED = [
      "a tagged template (`String.raw`, `tag`): a call with the array of the strings, the same one each time, which is "
      "not modelled"),
     ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
-     r"^(yield: |return with a value in a generator function)",
-     "a `yield` read as a value (`next(v)`), or a `return v` in a generator: the generator is a Python iterator, which "
-     "hands neither value over"),
+     r"^(yield: |yield, return or jump inside the finally |yield\* read inside )",
+     "a `yield` read as a value (`next(v)`), or a place where the Python generator cannot stop (GY1: the `finally` of "
+     "a `try` that yields, an expression lowered as a lambda)"),
     # J105-GTP: the two CommonJS spellings of TypeScript, refused since before and read as C14.
     ("C01 CommonJS (require / module.exports)", r"^statement: export = ",
      "`export = a` in a .ts file: TypeScript's spelling of `module.exports = a`, not an ES module form"),

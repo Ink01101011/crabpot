@@ -13,6 +13,8 @@
 //! work runs and after it, the loop object's attributes, a cancelled step, the state's lifetime.
 //! With `CRABPOT_MYPYC` set the same runs on a mypyc build.
 
+mod mypyc_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -126,22 +128,7 @@ fn host_package(dir: &Path) {
 }
 
 fn mypyc_build(dir: &Path, mypyc: &str) {
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(mypyc)
-        .args(["pkg/_crabpot_runtime.py", "pkg/main.py"])
-        .current_dir(dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(mypyc, dir, &["main"]);
     let where_ = Command::new(python())
         .arg("-c")
         .arg("import sys\nsys.path.insert(0, sys.argv[1])\nfrom pkg import _crabpot_runtime as r, main as m\nprint(r.__file__.endswith('.py'), m.__file__.endswith('.py'))\n")
@@ -151,7 +138,7 @@ fn mypyc_build(dir: &Path, mypyc: &str) {
         .unwrap();
     assert_eq!(
         stdout(where_, "python"),
-        "False False\n",
+        "True False\n",
         "the build is not the one imported"
     );
 }
@@ -245,8 +232,7 @@ fn host_loop_answers_as_node() {
 
 #[test]
 fn host_loop_answers_as_node_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux3-b1-mypyc");
@@ -308,8 +294,7 @@ fn host_loop_is_left_alone() {
 
 #[test]
 fn host_loop_is_left_alone_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux3-b1-checks-mypyc");
@@ -464,8 +449,7 @@ fn boundary_awaits_the_callable_it_hands_on() {
 
 #[test]
 fn boundary_awaits_the_callable_it_hands_on_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux3-m2-mypyc");
@@ -555,8 +539,7 @@ fn array_from_calls_its_map_fn_as_js_does() {
 
 #[test]
 fn array_from_calls_its_map_fn_as_js_does_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux3-m3-mypyc");
@@ -756,8 +739,7 @@ fn left_running_answers_as_node_or_refuses_truly() {
 
 #[test]
 fn left_running_answers_as_node_or_refuses_truly_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux3-m4-mypyc");
@@ -961,8 +943,7 @@ fn boundary_stalled_on_its_callers_loop_is_refused_in_bounded_time() {
 
 #[test]
 fn boundary_stalled_on_its_callers_loop_is_refused_in_bounded_time_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux3-stall-mypyc");

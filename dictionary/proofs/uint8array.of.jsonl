@@ -5,4 +5,4 @@
 {"id": "bigint-throws", "args": [1, {"$": "bigint", "v": "2"}]}
 {"id": "uuid-parse-shape", "program": "const v = parseInt('6ba7b810', 16); result = Uint8Array.of(v >>> 24, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff);", "note": "the shape of uuid's parse"}
 {"id": "uuid-division-shape", "program": "const v = parseInt('00c04fd430c8', 16); result = Uint8Array.of((v / 0x10000000000) & 0xff, (v / 0x100000000) & 0xff, (v >>> 24) & 0xff, v & 0xff);"}
-{"id": "off-spread", "program": "const a = [1, 2]; result = Uint8Array.of(...a).length;", "guard": false, "expect": "refused", "note": "a spread argument holds no row: refused at compile time as a builtin call (class C12), not as `spread argument` (C14)"}
+{"id": "spread", "program": "const a = [1, 300]; result = [...Uint8Array.of(...a, 7)];", "note": "J105-GY2: iterated as JS iterates it"}

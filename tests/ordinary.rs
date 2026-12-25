@@ -37,6 +37,11 @@ fn the_runner_is_red_on_a_silent_answer_and_on_a_lost_match() {
     for (name, source, node) in [
         ("other", "export function probe() { return 'a'; }\n", "b\n"),
         (
+            "deep",
+            "export function probe(n = 0) { return probe(n + 1); }\n",
+            "b\n",
+        ),
+        (
             "refused",
             "export function probe() { return Math.log(1); }\n",
             "0\n",
@@ -50,7 +55,7 @@ fn the_runner_is_red_on_a_silent_answer_and_on_a_lost_match() {
     let (green, text) = ordinary(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(!green, "{text}");
-    assert!(text.contains("RED: SILENT: other"), "{text}");
+    assert!(text.contains("RED: SILENT: deep, other"), "{text}");
     assert!(
         text.contains("RED: MATCH in the baseline and not now: refused"),
         "{text}"

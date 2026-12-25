@@ -478,6 +478,8 @@ def _js_str(value):
 # DR20: a function's source text comes from the sidecar the compiler wrote beside its module, read
 # on the first conversion of a function of that module (`{module: {qualname: (line, text)}}`).
 _JS_FN_TABLES: dict = {}
+_JS_FN: _Final = _js_types.FunctionType
+_JS_BOUND_METHOD: _Final = _js_types.MethodType
 
 
 def _js_function_table(module):
@@ -519,15 +521,15 @@ def _js_function_table(module):
 
 
 def _js_function_source(f):
-    """DR20.1: `String(f)` of a function or class is its sidecar text. A function the sidecar does
-    not name (a wrapper, a helper, a mypyc nested function, a stale sidecar) or a class with a
-    static `toString` or `valueOf` refuses, uncatchably."""
+    # DR20.1: `String(f)` of a function or class is its sidecar text. A function the sidecar does
+    # not name (a wrapper, a helper, a mypyc nested function, a stale sidecar) or a class with a
+    # static `toString` or `valueOf` refuses, uncatchably.
     if type(f) is _JsBound:
         # J105-FM3 (FM1 spec 5.4): V8's text for every bound function.
         return "function () { [native code] }"
     if type(f) is _JsMethodValue:
         f = f._js_fn
-    face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _js_types.FunctionType else None
+    face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _JS_FN else None
     if face is not None:
         return f"function {face[0]}() {{ [native code] }}"
     if type(f) is _JsBuiltin and f._js_label != "File":
@@ -543,11 +545,13 @@ def _js_function_source(f):
 
 
 def _js_function_entry(f):
-    """The sidecar entry `(line, text, name, length)` of a function or class (`None` when the
-    sidecar does not name it, or a class has a static `toString` or `valueOf`)."""
+    # The sidecar entry `(line, text, name, length)` of a function or class (`None` when the
+    # sidecar does not name it, or a class has a static `toString` or `valueOf`).
     name = getattr(f, "__qualname__", None)
+    if name is None:
+        name = getattr(_js_code(f), "co_qualname", None)
     module = getattr(f, "__module__", None)
-    if type(name) is str and type(module) is str and not isinstance(f, _js_types.MethodType):
+    if type(name) is str and type(module) is str and not isinstance(f, _JS_BOUND_METHOD):
         table = _JS_FN_TABLES.get(module)
         entry = (_js_function_table(module) if table is None else table).get(name)
         if entry is not None:
@@ -558,20 +562,19 @@ def _js_function_entry(f):
                             raise TypeError(_JS_FN_REFUSAL)
                 want = getattr(f, "__firstlineno__", None)
             else:
-                code = getattr(f, "__code__", None)
-                want = None if code is None else code.co_firstlineno
+                want = getattr(_js_code(f), "co_firstlineno", None)
             if want is None or want == entry[0]:
                 return entry
     return None
 
 
 def _js_function_face(f, key):
-    """J105-FM2b (FM1 spec 2.2): `f.name` / `f.length` of a function the compiler wrote, from its
-    sidecar entry (the compiler's NamedEvaluation name and syntactic length); any other callable
-    keeps the loud stop."""
+    # J105-FM2b (FM1 spec 2.2): `f.name` / `f.length` of a function the compiler wrote, from its
+    # sidecar entry (the compiler's NamedEvaluation name and syntactic length); any other callable
+    # keeps the loud stop.
     if type(f) is _JsBound or type(f) is _JsMethodValue or type(f) is _JsBuiltin or type(f) is _JsAdoptFn:
         return f._js_face(key)
-    face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _js_types.FunctionType else None
+    face = _JS_OBJECT_PROTO_FACES.get(f) if type(f) is _JS_FN else None
     if face is not None:
         return face[0] if key == "name" else face[1]
     if key == "name" and isinstance(f, type) and _js_b_issubclass(f, _JS_OBJECT_CLASS):
@@ -672,25 +675,26 @@ def _js_to_number(value):
 
 
 def _js_to_primitive(value, hint="number"):
-    """ToPrimitive in the subset. A plain object or a compiled class instance is
-    OrdinaryToPrimitive: `valueOf` then `toString` (hint `number` or `default`), `toString` then
-    `valueOf` (hint `string`); a method that is not a function (an own member shadows
-    `Object.prototype`) or answers an object is skipped, and a primitive answer is the result
-    as it is (DR-T13F1). With no own `toString` it is `Object.prototype`'s, `[object Object]`;
-    with neither method answering a primitive, JS's TypeError. An array, Map or Set is its
-    `String()`; the `groups` of a match has neither method, a TypeError. J105-TF1X (B3): a Symbol
-    is a primitive here, as in ECMA-262 (a Symbol is its own ToPrimitive, and a `toString` /
-    `valueOf` answering one is the result); each caller converts it with its own error
-    (`_js_to_number`, `_js_to_string`, a property key)."""
+    # ToPrimitive in the subset. A plain object or a compiled class instance is
+    # OrdinaryToPrimitive: `valueOf` then `toString` (hint `number` or `default`), `toString` then
+    # `valueOf` (hint `string`); a method that is not a function (an own member shadows
+    # `Object.prototype`) or answers an object is skipped, and a primitive answer is the result
+    # as it is (DR-T13F1). With no own `toString` it is `Object.prototype`'s, `[object Object]`;
+    # with neither method answering a primitive, JS's TypeError. An array, Map or Set is its
+    # `String()`; the `groups` of a match has neither method, a TypeError. J105-TF1X (B3): a Symbol
+    # is a primitive here, as in ECMA-262 (a Symbol is its own ToPrimitive, and a `toString` /
+    # `valueOf` answering one is the result); each caller converts it with its own error
+    # (`_js_to_number`, `_js_to_string`, a property key).
     if _js_is_primitive(value) or type(value) is _JsSymbol:
         return value
     kind = type(value)
-    if kind is dict:
-        # J105-RFX (RFR M2): a plain object, its own members read inline (`_js_own_callable`).
+    if kind is dict or kind is not _JsObj and kind is not _JsNullProto and isinstance(value, dict):
+        # J105-RFX (RFR M2): a plain object, its own members read inline (`_js_own_callable`);
+        # a `dict` subclass is one, a module namespace inherits no `toString`.
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
             method = value.get(name)
             if method is None or not callable(method):
-                if name == "toString" and name not in value:
+                if name == "toString" and name not in value and kind is not _JsModuleNs:
                     return "[object Object]"
                 continue
             result = _js_call_this(method, value, ())
@@ -734,7 +738,7 @@ def _js_to_primitive(value, hint="number"):
         method = None
         if isinstance(value, type):
             method = _js_class_get(value, "valueOf")
-        elif type(value) is _js_types.FunctionType or type(value) is _JsBound:  # no builtin holds own members
+        elif _js_is_fn(value) or type(value) is _JsBound:  # no builtin holds own members
             method = _js_helper("_js_ob_fn_get")(value, "valueOf")
         if callable(method):
             result = _js_call_this(method, value, ())
@@ -885,7 +889,7 @@ def _js_index_key(key):
 
 
 def _js_get(obj, key):
-    """`obj[key]` / `obj.key`: missing keys read as `undefined`; nullish receivers throw."""
+    # `obj[key]` / `obj.key`: missing keys read as `undefined`; nullish receivers throw.
     # J90-P: a plain object (`dict`) read by a `str` key, the general path's dict branch for
     # exactly that pair of types, ahead of every other test.
     if type(obj) is dict and type(key) is str:
@@ -1046,7 +1050,7 @@ def _js_get(obj, key):
     if key == "constructor" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
         # J105-FMX: a compiled class's `constructor` (it declares no static one) is `Function`.
         return _JS_BUILTIN_VALUES["Function"]
-    if key == "prototype" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) or type(obj) is _js_types.FunctionType and (key == "prototype" or obj in _JS_FN_PROPS) or type(obj) is _JsBound and obj in _JS_FN_PROPS:
+    if key == "prototype" and isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS) or (type(obj) is _JS_FN or _js_is_fn(obj)) and (key == "prototype" or obj in _JS_FN_PROPS) or type(obj) is _JsBound and obj in _JS_FN_PROPS:
         # J105-PM: a function's or class's own properties (6.2, 6.7)
         _js_submodule("_object")
         value = _js_ob_fn_get(obj, key)
@@ -1306,11 +1310,11 @@ def _js_set_length(obj, value):
 
 
 def _js_delete(obj, key):
-    """J94-8: `delete obj[key]` / `delete obj.key` on a plain object: its own key removed when
-    there (written again later, it is appended last, where JS puts a re-added property), and
-    `true` either way, as JS answers for a configurable or missing own property. A nullish
-    receiver throws Node's TypeError; anything else (an array, a class instance, a Map) is outside
-    the subset."""
+    # J94-8: `delete obj[key]` / `delete obj.key` on a plain object: its own key removed when
+    # there (written again later, it is appended last, where JS puts a re-added property), and
+    # `true` either way, as JS answers for a configurable or missing own property. A nullish
+    # receiver throws Node's TypeError; anything else (an array, a class instance, a Map) is outside
+    # the subset.
     if type(obj) is dict and type(key) is str:
         # J105-RFX: a plain object and a string key first (the dict branch below).
         if _JS_FROZEN and id(obj) in _JS_FROZEN and key in obj:
@@ -1337,7 +1341,7 @@ def _js_delete(obj, key):
     if isinstance(obj, _JsHostObject):
         # J105-NG1: `delete process.env.NAME`.
         return obj._js_remove(key)
-    if (type(obj) is _js_types.FunctionType or type(obj) is _JsBound) and obj in _JS_FN_PROPS:
+    if (_js_is_fn(obj) or type(obj) is _JsBound) and obj in _JS_FN_PROPS:
         return _js_ob_fn_delete(obj, key)
     if type(obj) is _JsRegExp:
         return _js_regexp_delete(obj, key)
@@ -1667,9 +1671,6 @@ class _JsSet:
             yield item
 
 
-_JS_BOUND_METHOD: _Final = _js_types.MethodType
-
-
 class _JsProxyBase:
     """J105-RF2 (7.1): the base of `_proxy`'s Proxy objects, tested on slow branches only."""
 
@@ -1684,7 +1685,7 @@ def _js_weak_key(key):
     # J105-NG1: a prototype stand-in, a RegExp, a weak collection, a binary or host value and the
     # global object are objects; a symbol made by `Symbol()` can be held
     # weakly too (ES2023), one from `Symbol.for` cannot.
-    if isinstance(key, (_JsPrototype, _JsRegExp, _JsWeakMap, _JsWeakSet, _JsViewBase, _JsGlobalThis)):
+    if isinstance(key, (_JsPrototype, _JsRegExp, _JsWeakMap, _JsWeakSet, _JsViewBase, _JsLiveIter, _JsGlobalThis)):
         return True
     if type(key) is _JsSymbol:
         return _JS_SYMBOL_REGISTRY.get(key.description) is not key
@@ -3145,8 +3146,8 @@ def _js_replacement_parts(template, ncaps, named):
 
 
 def _js_expand_replacement(parts, units, start, end, caps, groups):
-    """The text of a template for the match `units[start:end]` with captures `caps` (code units, or
-    `None` for one that did not take part) and `groups` (name -> code units or `None`)."""
+    # The text of a template for the match `units[start:end]` with captures `caps` (code units, or
+    # `None` for one that did not take part) and `groups` (name -> code units or `None`).
     out = []
     for part in parts:
         if type(part) is str:
@@ -3172,21 +3173,29 @@ def _js_expand_replacement(parts, units, start, end, caps, groups):
     return "".join(out)
 
 
+def _js_takes(function):
+    # How many arguments `function` takes; `None`: all (a rest parameter, a builtin, a class).
+    skip = 0
+    if type(function) is _JS_BOUND_METHOD:
+        function = function.__func__
+        skip = 1
+    elif type(function) is _js_functools.partial and not function.args:
+        # J105-FM3: one given its `this`
+        function = function.func
+    code = function.__code__ if type(function) is _JS_FN else _js_code(function)
+    return None if code is None or code.co_flags & 4 else max(code.co_argcount - skip, 0)
+
+
 def _js_call_loose(function, args):
-    """DR-TX1F1 (M1): calls `function` as JS does, with `undefined` for a parameter the call did not
-    pass and an argument it did not declare dropped: a module function that is called back (a
-    replacer, a `toString`) is a plain Python function of exactly its parameters. A function with a
-    rest parameter, a builtin or a class gets `args` as they are."""
-    inner = getattr(function, "__func__", None)
-    if inner is None and type(function) is _js_functools.partial and not function.args:
-        # J105-FM3: a function given its `this` (`_js_with_this`) declares its own parameters.
-        inner, skip = function.func, 0
-        code = getattr(inner, "__code__", None)
+    # DR-TX1F1 (M1): calls `function` as JS does: `undefined` for a parameter the call did not
+    # pass, an argument it did not declare dropped (`_js_takes`).
+    fn = function.__func__ if type(function) is _JS_BOUND_METHOD else function
+    if type(fn) is _JS_FN:
+        code = fn.__code__
+        size = None if code.co_flags & 4 else code.co_argcount - (fn is not function)
     else:
-        code = getattr(inner if inner is not None else function, "__code__", None)
-        skip = 0 if inner is None else 1
-    if code is not None and not code.co_flags & 4:
-        size = max(code.co_argcount - skip, 0)
+        size = _js_takes(function)
+    if size is not None:
         if len(args) > size:
             args = args[:size]
         elif len(args) < size:
@@ -3195,22 +3204,15 @@ def _js_call_loose(function, args):
 
 
 def _js_loosen(function, count):
-    """DR-T13: `function` as a callback slot that passes `count` arguments calls it (JS's own
-    arity rule, `_js_call_loose` once per slot instead of once per call): a function of exactly
-    `count` parameters, a rest-parameter function (the lowered arrow functions), a builtin and a
-    class are returned as they are; a declared function of another arity, or a bound method of one,
-    is wrapped so it sees `undefined` for a parameter the slot did not pass and loses an argument
-    it did not declare."""
-    inner = getattr(function, "__func__", None)
-    skip = 0 if inner is None else 1
-    if inner is None and type(function) is _js_functools.partial and not function.args:
-        # J105-FM3: a function given its `this` (`_js_with_this`) declares its own parameters.
-        inner = function.func
-    code = getattr(inner if inner is not None else function, "__code__", None)
-    if code is None or code.co_flags & 4:
-        return function
-    size = max(code.co_argcount - skip, 0)
-    if size == count:
+    # DR-T13: `function` as a callback slot that passes `count` arguments calls it (JS's own
+    # arity rule, `_js_call_loose` once per slot instead of once per call): as it is when it takes
+    # `count` or all (`_js_takes`), else wrapped to be padded with `undefined` or cut.
+    if type(function) is _JS_FN:
+        code = function.__code__
+        size = None if code.co_flags & 4 else code.co_argcount
+    else:
+        size = _js_takes(function)
+    if size is None or size == count:
         return function
     # J105-FM2 (FM1 spec 10.1): the cut is computed once per slot, not read again per call.
     if size < count:
@@ -4656,8 +4658,8 @@ _JS_CLASS_OWN_PROPS: _Final = frozenset({"name", "length"})
 
 
 def _js_class_get(cls, key):
-    """`C.key` of a compiled class: `_JS_ABSENT` when the class chain declares nothing of the name
-    (the caller answers what a function answers)."""
+    # `C.key` of a compiled class: `_JS_ABSENT` when the class chain declares nothing of the name
+    # (the caller answers what a function answers).
     slot = "_js_s_" + key
     if key in _JS_CLASS_OWN_PROPS:
         chain = (cls,)
@@ -4691,6 +4693,8 @@ def _js_class_get(cls, key):
         init = cls.__dict__.get("__init__")
         if init is None:
             return 0
+        if type(init) is not _JS_FN:
+            return _js_helper("_js_md_required")(init) - 1
         return init.__code__.co_argcount - 1 - len(init.__defaults__ or ())
     return _JS_ABSENT
 
@@ -4788,19 +4792,21 @@ def _js_shadowing(receiver, name):
 
 
 def _js_invoke(receiver, name, *args):
-    """`receiver.name(...args)` for a method a compiled class declares. J105-DTX (DTR m1): a Date
-    runs its own method of that name (`d.getTime()` where a class also declares `getTime`)."""
+    # `receiver.name(...args)` for a method a compiled class declares. J105-DTX (DTR m1): a Date
+    # runs its own method of that name (`d.getTime()` where a class also declares `getTime`).
     if isinstance(receiver, _JS_OBJECT_CLASS) and name in _js_class_names(
         type(receiver), "_js_own_methods"
     ):
         method = (
             _js_shadowing(receiver, name) if name in receiver.__dict__ else getattr(receiver, name)
         )
-        # J105-FMX (B1): another parameter count than passed is called as JS calls it.
-        if type(method) is _js_types.MethodType:
-            code = method.__func__.__code__
+        # JS's arity
+        if type(method) is _JS_BOUND_METHOD:
+            fn = method.__func__
+            code = fn.__code__ if type(fn) is _JS_FN else _js_code(fn)
             if code.co_argcount == len(args) + 1 or code.co_flags & 4:
                 return method(*args)
+            return _js_call_loose(fn, (receiver, *args))
         return _js_call_loose(method, args)
     if isinstance(receiver, _JsTimeBase):
         return receiver._js_method(name)(*args)
@@ -4847,13 +4853,13 @@ def _js_dispatch(receiver, name, builtin, *args):
 
 
 def _js_call_member(receiver, key, text, count=-1, read=_js_get):
-    """ADLC B3 (#27): the function of `receiver.key(...)`, `key` neither a builtin method nor a
-    compiled class's method: the property's value, then called with the arguments. The receiver
-    is read first (a nullish one raises before any argument runs); a non-function answers a
-    callable raising `<text> is not a function`. J105-FM3: the receiver is `this` for a function
-    that reads it. J105-FMX (B1): `count` is the arguments passed (`-1`: a spread); a function
-    declaring another number gets `undefined` padding and extras dropped, as in JS; `read` is
-    `getattr` for `this.f` of a bag or shadowing member (its attribute: the method until shadowed)."""
+    # ADLC B3 (#27): the function of `receiver.key(...)`, `key` neither a builtin method nor a
+    # compiled class's method: the property's value, then called with the arguments. The receiver
+    # is read first (a nullish one raises before any argument runs); a non-function answers a
+    # callable raising `<text> is not a function`. J105-FM3: the receiver is `this` for a function
+    # that reads it. J105-FMX (B1): `count` is the arguments passed (`-1`: a spread); a function
+    # declaring another number gets `undefined` padding and extras dropped, as in JS; `read` is
+    # `getattr` for `this.f` of a bag or shadowing member (its attribute: the method until shadowed).
     if receiver is None or receiver is _JS_UNDEFINED:
         return _js_get(receiver, key)
     if isinstance(receiver, _JsViewBase):
@@ -4873,7 +4879,7 @@ def _js_call_member(receiver, key, text, count=-1, read=_js_get):
     # J105-FM3 (FM1 spec 3.2): JS passes the receiver as `this`; a function that reads it gets it
     # (a Python function first: the common case, one type test; FMX B1: kept as is when its
     # parameter count is `count` or it takes a rest).
-    if type(fn) is _js_types.FunctionType:
+    if type(fn) is _JS_FN:
         code = fn.__code__
         if code in _JS_THIS_FNS:
             if code.co_argcount == count:
@@ -4896,9 +4902,8 @@ def _js_call_member(receiver, key, text, count=-1, read=_js_get):
             raise _JsTypeError(f"{text} is not a function")
 
         return not_callable
-    code = getattr(fn, "__code__", None)
-    if code is not None:
-        if code in _JS_THIS_FNS:
+    if type(fn) is not _JsBound and type(fn) is not _JsMethodValue and _js_code(fn) is not None:
+        if _js_takes_this(fn):
             return _js_functools.partial(_js_this_call_star, fn, receiver)
         return _js_functools.partial(_js_loose_call_star, fn)
     return _js_with_this(fn, receiver)
@@ -4914,16 +4919,18 @@ def _js_this_call_star(fn, this, *args):
 
 
 def _js_call_value(fn, text, *args):
-    """ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
-    `<text> is not a function` unless it is one; a compiled class called without `new` is outside
-    the subset. J105-BYX: a typed array's `from` / `of` read as a value is such a class (`_js_bin_unbound`); its call
-    throws V8's TypeError."""
-    if type(fn) is _js_types.FunctionType:
+    # ADLC B3 (#27): `fn(...args)` for a value read at run time (an optional call's callee): Node's
+    # `<text> is not a function` unless it is one; a compiled class called without `new` is outside
+    # the subset. J105-BYX: a typed array's `from` / `of` read as a value is such a class (`_js_bin_unbound`); its call
+    # throws V8's TypeError.
+    if type(fn) is _JS_FN:
         # J105-FMX (B1): JS's arity, one length test when it matches.
         code = fn.__code__
         if code.co_argcount == len(args) or code.co_flags & 4:
             return fn(*args)
         return _js_call_loose(fn, args)
+    if type(fn) is _JsMethodValue or type(fn) is _JsBound:
+        return fn(*args)
     if isinstance(fn, type):
         if getattr(fn, "_js_static_bound", None) is not None:
             return fn(*args)
@@ -4931,7 +4938,7 @@ def _js_call_value(fn, text, *args):
         return _js_cls_no_new(fn, *args)
     if _js_typeof(fn) != "function":
         raise _JsTypeError(f"{text} is not a function")
-    return fn(*args)
+    return _js_call_loose(fn, args) if _js_is_fn(fn) else fn(*args)
 
 
 # J105-FM3 (FM1 spec 2.1): the code objects of compiled functions that read their own `this`
@@ -4940,34 +4947,90 @@ _JS_THIS_FNS: set = set()
 
 
 def _js_this_fn(function):
-    """J105-FM3: records that the compiled `function` reads its own `this`."""
-    code = getattr(function, "__code__", None)
-    _JS_THIS_FNS.add(function if code is None else code)
+    # J105-FM3: records that the compiled `function` reads its own `this`.
+    _JS_THIS_FNS.add(_js_fn_key(function))
 
 
 # J105-PM (object model 2.5, 6.7, 6.8): each function's own properties; the arguments objects.
-_JS_FN_PROPS: _Final = _js_importlib.import_module("weakref").WeakKeyDictionary()
-_JS_ARGUMENTS_OBJECTS: _Final = _js_importlib.import_module("weakref").WeakValueDictionary()
+# J105-MYC1: mypyc's nested function takes no weak reference, and its `__dict__` passes to the next one
+# made in its memory: one with properties is kept for good.
+_JS_FN_KEPT: dict = {}
+
+
+class _JsFnProps(_js_weakref.WeakKeyDictionary):
+    def get(self, key, default=None):
+        try:
+            return self.data.get(_js_weakref.ref(key), default)
+        except TypeError:
+            return _JS_FN_KEPT.get(key, default)
+
+    def __contains__(self, key):
+        try:
+            return _js_weakref.ref(key) in self.data
+        except TypeError:
+            return key in _JS_FN_KEPT
+
+    def __setitem__(self, key, value):
+        try:
+            super().__setitem__(key, value)
+        except TypeError:
+            _JS_FN_KEPT[key] = value
+
+
+_JS_FN_PROPS: _Final = _JsFnProps()
+_JS_ARGUMENTS_OBJECTS: _js_weakref.WeakValueDictionary = _js_weakref.WeakValueDictionary()
 
 
 def _js_takes_this(function):
-    code = getattr(function, "__code__", None)
-    if code is None:
-        try:
-            return function in _JS_THIS_FNS
-        except TypeError:
-            return False
-    return code in _JS_THIS_FNS
+    if type(function) is _JS_FN:
+        return function.__code__ in _JS_THIS_FNS
+    try:
+        return _js_fn_key(function) in _JS_THIS_FNS
+    except TypeError:
+        return False
+
+
+def _js_fn_key(function):
+    # J105-MYC1: what one definition's functions share: the code object, or the class mypyc writes for a
+    # method or nested function (`<name>_obj`); else itself.
+    if type(function) is _JS_BOUND_METHOD:
+        function = function.__func__
+    if type(function) is _JS_FN:
+        return function.__code__
+    return type(function) if "_obj" in type(function).__name__ else function
+
+
+_JS_CODES: dict = {}
+
+
+def _js_code(function):
+    # J105-MYC1: the code object of a function or bound method, `None` for any other callable.
+    # mypyc's have none, or one that says it takes nothing: `_js_md_code` finds it, once.
+    if type(function) is _JS_BOUND_METHOD:
+        function = function.__func__
+    key = _js_fn_key(function)
+    if type(key) is _js_types.CodeType:
+        return key
+    if key is function and type(key).__name__ not in _JS_COMPILED_KINDS:
+        return None
+    return _JS_CODES[key] if key in _JS_CODES else _js_helper("_js_md_code")(function, key)
+
+
+_JS_COMPILED_KINDS: _Final = ("builtin_function_or_method", "Function compiled with mypyc")
+
+
+def _js_is_fn(value):
+    # Whether `value` is a function, interpreted or compiled with mypyc.
+    kind = type(value)
+    return kind is _JS_FN or callable(value) and kind is not _JS_BOUND_METHOD and _js_code(value) is not None
 
 
 def _js_call_this(fn, this, args):
-    """J105-FM3 (FM1 spec 3.2): `fn` called with `this` and `args`: a function that reads its own
-    `this` gets it; a bound function keeps its own; any other function never reads it."""
-    if type(fn) is _js_types.FunctionType:
+    # J105-FM3 (FM1 spec 3.2): `fn` called with `this` (for one that reads its own) and `args`.
+    if type(fn) is _JS_FN:
         # J105-FM4: a Python function first (one type test), called with JS's arity.
         code = fn.__code__
         if code in _JS_THIS_FNS:
-            # J105-FMX (B1): the this-taking branch pads and cuts as the plain one does.
             size = code.co_argcount
             if size != len(args) and not code.co_flags & 4:
                 args = args[:size] if len(args) > size else (*args, *([_JS_UNDEFINED] * (size - len(args))))
@@ -4975,23 +5038,23 @@ def _js_call_this(fn, this, args):
         if code.co_flags & 4 or code.co_argcount == len(args):
             return fn(*args)
         return _js_call_loose(fn, args)
-    if _js_takes_this(fn):
-        return fn(*args, _js_this=this)
     if type(fn) is _JsMethodValue or type(fn) is _JsProtoMethod:
         return fn._js_apply(this, args)
+    if _js_takes_this(fn):
+        return _js_call_loose(_js_functools.partial(fn, _js_this=this), args)
     if isinstance(fn, type):
         _js_submodule("_class")
         return _js_cls_no_new(fn, *args)
-    # J105-FM4: any other callable (a bound method, a builtin value) as JS calls it too.
+    # J105-FM4: any other callable as JS calls it too.
     return _js_call_loose(fn, args)
 
 
 def _js_with_this(fn, this):
-    """J105-FM3: `fn` as a callable that calls it with `this` (`_js_call_this`)."""
-    if _js_takes_this(fn):
-        return _js_functools.partial(fn, _js_this=this)
+    # J105-FM3: `fn` as a callable that calls it with `this` (`_js_call_this`).
     if type(fn) is _JsMethodValue:
         return lambda *args: fn._js_apply(this, args)
+    if type(fn) is not _JsBound and _js_takes_this(fn):
+        return _js_functools.partial(fn, _js_this=this)
     return fn
 
 
@@ -5152,10 +5215,10 @@ _JS_METHOD_VALUES: dict = {}
 
 
 def _js_method_of(receiver, name, first, length):
-    """J105-FM3 (FM1 spec 3.6, 6.3): `receiver.name` as a value, `receiver` a compiled instance
-    whose `name` is a sync method: the same `_JsMethodValue` at every read. `first` is the `this`
-    property the method reads first (`""`: none; `None`: unknown), `length` its JS length. An own
-    property, or a receiver that is no compiled instance, reads as `_js_get` does."""
+    # J105-FM3 (FM1 spec 3.6, 6.3): `receiver.name` as a value, `receiver` a compiled instance
+    # whose `name` is a sync method: the same `_JsMethodValue` at every read. `first` is the `this`
+    # property the method reads first (`""`: none; `None`: unknown), `length` its JS length. An own
+    # property, or a receiver that is no compiled instance, reads as `_js_get` does.
     if receiver is None or receiver is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(receiver)} (reading '{name}')")
     if not isinstance(receiver, _JS_OBJECT_CLASS) or name in receiver.__dict__:
@@ -5166,7 +5229,7 @@ def _js_method_of(receiver, name, first, length):
             break
     else:
         return _js_get(receiver, name)
-    if not isinstance(fn, _js_types.FunctionType):
+    if type(fn) is not _JS_FN and not _js_is_fn(fn):
         return _js_get(receiver, name)
     value = _JS_METHOD_VALUES.get((owner, name))
     if value is None:
@@ -5352,70 +5415,71 @@ def _js_fx_set(items=_JS_UNDEFINED, *_rest):
 
 
 _JS_INF: _Final = 1 << 30
-# J105-FM4: (name, length, call helper or None / "" , lo, hi, new helper, statics) of each builtin value;
-# a static is (owner, name) -> the key of its own entry. The helpers are the rows' (dictionary/ecma).
+# J105-FM4: (length, call helper or None / "" , lo, hi, new helper, statics) of each builtin value, by its key; its
+# name is what follows the key's dot. A static `s` is the entry `<key>.s`, `s=k` the entry `k`. The helpers are the
+# rows' (dictionary/ecma).
 _JS_BUILTIN_TABLE: _Final = {
-    "String": ("String", 1, "_js_fx_string", 0, 1, None, {"fromCharCode": "String.fromCharCode", "fromCodePoint": "String.fromCodePoint"}),
-    "Number": ("Number", 1, "_js_number", 0, 1, None, {"isInteger": "Number.isInteger", "isNaN": "Number.isNaN", "isFinite": "Number.isFinite", "isSafeInteger": "Number.isSafeInteger", "parseInt": "parseInt", "parseFloat": "parseFloat"}),
-    "Boolean": ("Boolean", 1, "_js_boolean", 0, 1, None, None),
-    "Array": ("Array", 1, "_js_fx_array", 0, _JS_INF, "_js_fx_array", {"isArray": "Array.isArray"}),
-    "Object": ("Object", 1, "_js_fx_object", 0, 1, "_js_fx_object", {"keys": "Object.keys", "values": "Object.values", "entries": "Object.entries", "freeze": "Object.freeze", "isFrozen": "Object.isFrozen", "getPrototypeOf": "Object.getPrototypeOf", "hasOwn": "Object.hasOwn", "fromEntries": "Object.fromEntries", "assign": "Object.assign", "is": "Object.is", "create": "_JS_OB_V_CREATE", "defineProperty": "Object.defineProperty", "getOwnPropertySymbols": "_JS_OB_V_GETOWNPROPERTYSYMBOLS"}),
-    "Date": ("Date", 7, "_js_dt_call", 0, 7, "_js_dt_new", {"now": "Date.now", "parse": "Date.parse", "UTC": "Date.UTC"}),
-    "RegExp": ("RegExp", 2, "_js_fx_regexp", 0, 2, "_js_regexp_new", None),
-    "Map": ("Map", 0, None, 0, 0, "_js_fx_map", None),
-    "Set": ("Set", 0, None, 0, 0, "_js_fx_set", None),
+    "String": (1, "_js_fx_string", 0, 1, None, "fromCharCode fromCodePoint"),
+    "Number": (1, "_js_number", 0, 1, None, "isInteger isNaN isFinite isSafeInteger parseInt=parseInt parseFloat=parseFloat"),
+    "Boolean": (1, "_js_boolean", 0, 1),
+    "Array": (1, "_js_fx_array", 0, _JS_INF, "_js_fx_array", "isArray"),
+    "Object": (1, "_js_fx_object", 0, 1, "_js_fx_object", "keys values entries freeze isFrozen getPrototypeOf hasOwn fromEntries assign is create=_JS_OB_V_CREATE defineProperty getOwnPropertySymbols=_JS_OB_V_GETOWNPROPERTYSYMBOLS"),
+    "Date": (7, "_js_dt_call", 0, 7, "_js_dt_new", "now parse UTC"),
+    "RegExp": (2, "_js_fx_regexp", 0, 2, "_js_regexp_new"),
+    "Map": (0, None, 0, 0, "_js_fx_map"),
+    "Set": (0, None, 0, 0, "_js_fx_set"),
     # J105-G1X (from J105-G1C): `root.Promise` / `root.WeakMap` read off the global object (lodash-es `getNative`).
-    "WeakMap": ("WeakMap", 0, None, 0, 0, "_JsWeakMap", None),
-    "Promise": ("Promise", 1, "", 0, 0, "_js_p_new", {"resolve": "Promise.resolve", "reject": "Promise.reject", "all": "Promise.all", "allSettled": "Promise.allSettled", "race": "Promise.race"}),
-    "Promise.resolve": ("resolve", 1, "_js_p_resolve", 1, 1, None, None),
-    "Promise.reject": ("reject", 1, "_js_p_reject", 1, 1, None, None),
-    "Promise.all": ("all", 1, "_js_p_all", 1, 1, None, None),
-    "Promise.allSettled": ("allSettled", 1, "_js_p_all_settled", 1, 1, None, None),
-    "Promise.race": ("race", 1, "_js_p_race", 1, 1, None, None),
-    "ArrayBuffer": ("ArrayBuffer", 1, None, 0, 0, "_js_bin_arraybuffer_new", {"isView": "ArrayBuffer.isView"}),
-    "DataView": ("DataView", 1, None, 0, 0, "_js_bin_dataview_new", None),
-    "Uint8Array": ("Uint8Array", 3, None, 0, 0, "_js_bin_uint8array_new", None),
-    "parseInt": ("parseInt", 2, "_js_parse_int", 2, 2, None, None),
-    "parseFloat": ("parseFloat", 1, "_js_parse_float", 1, 1, None, None),
-    "encodeURI": ("encodeURI", 1, "_js_encode_uri", 1, 1, None, None),
-    "encodeURIComponent": ("encodeURIComponent", 1, "_js_encode_uri_component", 1, 1, None, None),
-    "decodeURI": ("decodeURI", 1, "_js_decode_uri", 1, 1, None, None),
-    "decodeURIComponent": ("decodeURIComponent", 1, "_js_decode_uri_component", 1, 1, None, None),
-    "isNaN": ("isNaN", 1, "_js_global_is_nan", 1, 1, None, None),
-    "isFinite": ("isFinite", 1, "_js_global_is_finite", 1, 1, None, None),
-    "Array.isArray": ("isArray", 1, "_js_is_array", 1, 1, None, None),
-    "Object.keys": ("keys", 1, "_js_object_keys", 1, 1, None, None),
-    "Object.values": ("values", 1, "_js_object_values", 1, 1, None, None),
-    "Object.entries": ("entries", 1, "_js_object_entries", 1, 1, None, None),
-    "Object.freeze": ("freeze", 1, "_js_freeze", 1, 1, None, None),
-    "Object.isFrozen": ("isFrozen", 1, "_js_is_frozen", 1, 1, None, None),
-    "Object.getPrototypeOf": ("getPrototypeOf", 1, "_js_get_prototype_of", 1, 1, None, None),
-    "Object.hasOwn": ("hasOwn", 2, "_js_object_has_own", 2, 2, None, None),
-    "Object.fromEntries": ("fromEntries", 1, "_js_object_from_entries", 1, 1, None, None),
-    "Object.assign": ("assign", 2, "_js_object_assign", 1, _JS_INF, None, None),
-    "Object.is": ("is", 2, "_js_object_is", 2, 2, None, None),
+    "WeakMap": (0, None, 0, 0, "_JsWeakMap"),
+    "Promise": (1, "", 0, 0, "_js_p_new", "resolve reject all allSettled race"),
+    "Promise.resolve": (1, "_js_p_resolve", 1, 1),
+    "Promise.reject": (1, "_js_p_reject", 1, 1),
+    "Promise.all": (1, "_js_p_all", 1, 1),
+    "Promise.allSettled": (1, "_js_p_all_settled", 1, 1),
+    "Promise.race": (1, "_js_p_race", 1, 1),
+    "ArrayBuffer": (1, None, 0, 0, "_js_bin_arraybuffer_new", "isView"),
+    "DataView": (1, None, 0, 0, "_js_bin_dataview_new"),
+    "Uint8Array": (3, None, 0, 0, "_js_bin_uint8array_new"),
+    "parseInt": (2, "_js_parse_int", 2, 2),
+    "parseFloat": (1, "_js_parse_float", 1, 1),
+    "encodeURI": (1, "_js_encode_uri", 1, 1),
+    "encodeURIComponent": (1, "_js_encode_uri_component", 1, 1),
+    "decodeURI": (1, "_js_decode_uri", 1, 1),
+    "decodeURIComponent": (1, "_js_decode_uri_component", 1, 1),
+    "isNaN": (1, "_js_global_is_nan", 1, 1),
+    "isFinite": (1, "_js_global_is_finite", 1, 1),
+    "Array.isArray": (1, "_js_is_array", 1, 1),
+    "Object.keys": (1, "_js_object_keys", 1, 1),
+    "Object.values": (1, "_js_object_values", 1, 1),
+    "Object.entries": (1, "_js_object_entries", 1, 1),
+    "Object.freeze": (1, "_js_freeze", 1, 1),
+    "Object.isFrozen": (1, "_js_is_frozen", 1, 1),
+    "Object.getPrototypeOf": (1, "_js_get_prototype_of", 1, 1),
+    "Object.hasOwn": (2, "_js_object_has_own", 2, 2),
+    "Object.fromEntries": (1, "_js_object_from_entries", 1, 1),
+    "Object.assign": (2, "_js_object_assign", 1, _JS_INF),
+    "Object.is": (2, "_js_object_is", 2, 2),
     # J105-G1X (from J105-G1B): `getNative(Object, 'defineProperty')` (lodash-es) reads it off `Object`.
-    "Object.defineProperty": ("defineProperty", 3, "_js_ob_define_property", 3, 3, None, None),
-    "Number.isInteger": ("isInteger", 1, "_js_number_is_integer", 1, 1, None, None),
-    "Number.isNaN": ("isNaN", 1, "_js_number_is_nan", 1, 1, None, None),
-    "Number.isFinite": ("isFinite", 1, "_js_number_is_finite", 1, 1, None, None),
-    "Number.isSafeInteger": ("isSafeInteger", 1, "_js_number_is_safe_integer", 1, 1, None, None),
-    "String.fromCharCode": ("fromCharCode", 1, "_js_from_char_code", 0, _JS_INF, None, None),
-    "String.fromCodePoint": ("fromCodePoint", 1, "_js_from_code_point", 0, _JS_INF, None, None),
-    "Date.now": ("now", 0, "_js_now", 0, 0, None, None),
-    "Date.parse": ("parse", 1, "_js_date_parse", 1, 1, None, None),
-    "Date.UTC": ("UTC", 7, "_js_dt_utc", 0, 7, None, None),
-    "ArrayBuffer.isView": ("isView", 1, "_js_bin_is_view", 1, 1, None, None),
-    "Math.max": ("max", 2, "_js_max", 0, _JS_INF, None, None),
-    "Math.min": ("min", 2, "_js_min", 0, _JS_INF, None, None),
-    "Math.floor": ("floor", 1, "_js_floor", 1, 1, None, None),
-    "Math.ceil": ("ceil", 1, "_js_ceil", 1, 1, None, None),
-    "Math.trunc": ("trunc", 1, "_js_trunc", 1, 1, None, None),
-    "Math.round": ("round", 1, "_js_round", 1, 1, None, None),
-    "Math.sign": ("sign", 1, "_js_sign", 1, 1, None, None),
-    "Math.pow": ("pow", 2, "_js_math_pow", 2, 2, None, None),
+    "Object.defineProperty": (3, "_js_ob_define_property", 3, 3),
+    "Number.isInteger": (1, "_js_number_is_integer", 1, 1),
+    "Number.isNaN": (1, "_js_number_is_nan", 1, 1),
+    "Number.isFinite": (1, "_js_number_is_finite", 1, 1),
+    "Number.isSafeInteger": (1, "_js_number_is_safe_integer", 1, 1),
+    "String.fromCharCode": (1, "_js_from_char_code", 0, _JS_INF),
+    "String.fromCodePoint": (1, "_js_from_code_point", 0, _JS_INF),
+    "Date.now": (0, "_js_now", 0, 0),
+    "Date.parse": (1, "_js_date_parse", 1, 1),
+    "Date.UTC": (7, "_js_dt_utc", 0, 7),
+    "ArrayBuffer.isView": (1, "_js_bin_is_view", 1, 1),
+    "Math.max": (2, "_js_max", 0, _JS_INF),
+    "Math.min": (2, "_js_min", 0, _JS_INF),
+    "Math.floor": (1, "_js_floor", 1, 1),
+    "Math.ceil": (1, "_js_ceil", 1, 1),
+    "Math.trunc": (1, "_js_trunc", 1, 1),
+    "Math.round": (1, "_js_round", 1, 1),
+    "Math.sign": (1, "_js_sign", 1, 1),
+    "Math.pow": (2, "_js_math_pow", 2, 2),
     # J105-FMX, J105-EV: what a function's `constructor` answers
-    "Function": ("Function", 1, "_js_code_fn", 0, _JS_INF, "_js_code_fn", None),
+    "Function": (1, "_js_code_fn", 0, _JS_INF, "_js_code_fn"),
 }
 
 
@@ -5428,8 +5492,10 @@ class _JsBuiltinValues(dict):
             # very `_JS_OB_V_CREATE` `Object.create` reads as).
             value = self[key] = _js_helper(key)
             return value
-        name, length, call, lo, hi, make, statics = _JS_BUILTIN_TABLE[key]
-        value = self[key] = _JsBuiltin(name, length, call, lo, hi, make, statics)
+        value = self[key] = _JsBuiltin(key.rpartition(".")[2], *_JS_BUILTIN_TABLE[key])
+        if value._js_statics:
+            words = [word.partition("=") for word in value._js_statics.split()]
+            value._js_statics = {word: target or f"{key}.{word}" for word, _, target in words}
         return value
 
 
@@ -5532,13 +5598,14 @@ _JS_VIEW_KINDS: _Final = {
 
 
 def _js_new(ctor, text, *args):
-    """J105-FM4 (FM1 spec 7.2): `new (ctor)(...args)` of a value: a builtin's `new` row, a
-    compiled class or builtin Error class. Else V8's `<text> is not a constructor`, or outside the
-    subset (a plain function's `new` is the prototype model)."""
+    # J105-FM4 (FM1 spec 7.2): `new (ctor)(...args)` of a value: a builtin's `new` row, a
+    # compiled class or builtin Error class. Else V8's `<text> is not a constructor`, or outside the
+    # subset (a plain function's `new` is the prototype model).
     if type(ctor) is _JsBuiltin:
         return ctor._js_construct(args)
     if isinstance(ctor, type) and _js_b_issubclass(ctor, _JS_OBJECT_CLASS):
-        code = getattr(ctor.__init__, "__code__", None)
+        init = ctor.__init__
+        code = init.__code__ if type(init) is _JS_FN else _js_code(init)
         if code is not None and not code.co_flags & 4:
             size = max(code.co_argcount - 1, 0)
             if len(args) > size:
@@ -6325,7 +6392,7 @@ def _js_own_property_names(value):
         return []
     if isinstance(value, type) and _js_b_issubclass(value, _JS_OBJECT_CLASS):
         return _js_helper("_js_cls_keys")(value)
-    if type(value) is _js_types.FunctionType:
+    if _js_is_fn(value):
         # J105-PM (6.7): its expandos
         holder = _JS_FN_PROPS.get(value)
         return [] if holder is None else _js_own_property_names(holder)
@@ -6356,14 +6423,14 @@ def _js_object_keys(value):
 
 
 def _js_for_in(value):
-    """J105-CF1 (C10): the keys `for (k in value)` visits, each a string: the own enumerable string
-    keys in `Object.keys` order (no compiled value has an inherited enumerable key: a class's
-    methods are not enumerable), each visited only if it is still there when its turn comes (V8
-    skips a key deleted before then and visits no key added during the loop). `null` and
-    `undefined` visit nothing, nor does a primitive other than a string, a Map, a Set or a RegExp;
-    a string visits its UTF-16 indices. A function visits nothing, unless it carries keys of its
-    own, and a typed array or anything whose keys the subset does not model is refused at run
-    time."""
+    # J105-CF1 (C10): the keys `for (k in value)` visits, each a string: the own enumerable string
+    # keys in `Object.keys` order (no compiled value has an inherited enumerable key: a class's
+    # methods are not enumerable), each visited only if it is still there when its turn comes (V8
+    # skips a key deleted before then and visits no key added during the loop). `null` and
+    # `undefined` visit nothing, nor does a primitive other than a string, a Map, a Set or a RegExp;
+    # a string visits its UTF-16 indices. A function visits nothing, unless it carries keys of its
+    # own, and a typed array or anything whose keys the subset does not model is refused at run
+    # time.
     if value is None or value is _JS_UNDEFINED:
         return ()
     if isinstance(value, _JsViewBase):
@@ -6376,8 +6443,8 @@ def _js_for_in(value):
     ):
         _js_submodule("_class")
         return _js_cls_for_in(value)
-    if (type(value) is _js_types.FunctionType or type(value) is _JsBound) and value in _JS_FN_PROPS:
-        return _js_for_in(_JS_FN_PROPS[value])
+    if (_js_is_fn(value) or type(value) is _JsBound) and value in _JS_FN_PROPS:
+        return _js_for_in(_JS_FN_PROPS.get(value))
     if callable(value) and not isinstance(value, _JS_OBJECT_CLASS):
         if any(key[:1] != "_" for key in getattr(value, "__dict__", {})):
             raise TypeError("crabpot: for-in over a function or class with keys of its own is outside the subset")
@@ -6506,6 +6573,8 @@ def _js_destructure_param(value, count, after_object, rest=False):
 
 
 _JS_GENERATOR_TYPE: type = _js_types.GeneratorType
+# and mypyc's
+_JS_GENERATOR_TYPES: _Final = (_JS_GENERATOR_TYPE, _js_importlib.import_module("collections.abc").Generator)
 
 
 _JS_ITER_INDEX_REFUSAL: _Final = "crabpot: [i] of an iterator is outside the subset"
@@ -6760,7 +6829,7 @@ class _JsIterable:
     __slots__ = ()
 
 
-_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase, _JsIterable)
+_JS_ITER_TYPES: _Final = (_JS_GENERATOR_TYPE, _JsLiveIter, _JsTypedBase, _JsIterable, _JS_GENERATOR_TYPES)
 
 
 # J105-NG1 (C12c): the base of the Node host objects (the console's calls are `_console.py`'s, J105-RTS). The host objects themselves
@@ -6963,12 +7032,13 @@ def _js_for_of(value, text, call, what="for-of over"):
 
 
 def _js_object_rest(value, taken):
-    """ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
-    enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`
-    order."""
+    # ADLC B3 (#27), R2.12: the `...rest` of an object pattern: a new plain object holding the own
+    # enumerable properties of `value` whose keys the pattern did not name (`taken`), in `Object.keys`
+    # order.
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
+        or isinstance(value, (_JsProxyBase, _JsBound))
+        or _js_is_fn(value)
     ):
         return _js_ob_spread(value, taken)
     return {key: _js_get(value, key) for key in _js_own_property_names(value) if key not in taken}
@@ -7116,12 +7186,13 @@ def _js_object_from_entries(entries):
 
 
 def _js_spread(value):
-    """`{...value}`: the own enumerable properties; `null`, `undefined` and primitives give none."""
+    # `{...value}`: the own enumerable properties; `null`, `undefined` and primitives give none.
     if value is None or value is _JS_UNDEFINED or isinstance(value, (bool, int, float, _JsBigInt)):
         return {}
     if type(value) is not dict and (
         ((type(value) is _JsObj or isinstance(value, _JS_OBJECT_CLASS)) and value._js_side is not None)
-        or isinstance(value, (_JsProxyBase, _js_types.FunctionType, _JsBound))
+        or isinstance(value, (_JsProxyBase, _JsBound))
+        or _js_is_fn(value)
     ):
         # J105-RF1 / RF2 (3.3, 7.1): a side record's or a proxy's copy (`_object.py`).
         return _js_ob_spread(value)
@@ -7129,8 +7200,8 @@ def _js_spread(value):
 
 
 def _js_in(key, obj):
-    """`key in obj`: own keys, and on a plain object or instance also what `Object.prototype`
-    gives."""
+    # `key in obj`: own keys, and on a plain object or instance also what `Object.prototype`
+    # gives.
     if type(key) is _JsSymbol:
         return _js_in_symbol(key, obj)
     if not isinstance(key, str):
@@ -7190,7 +7261,7 @@ def _js_in(key, obj):
         raise TypeError(f"crabpot: {key!r} in the builtin {obj._js_label} is outside the subset")
     if isinstance(obj, type) and _js_b_issubclass(obj, _JS_OBJECT_CLASS):
         return _js_class_in(obj, key)
-    if type(obj) is _js_types.FunctionType or type(obj) is _JsBound:
+    if _js_is_fn(obj) or type(obj) is _JsBound:
         # J105-PM (6.7); J105-G1C row 4: a bound function too
         _js_submodule("_object")
         return _js_ob_fn_in(key, obj)
@@ -7258,7 +7329,10 @@ def _js_destructure(value, count, text=None, call=False):
         # pattern names (a hole too), never for one it does not, and once the iterator is done a
         # later name reads `undefined` without another call. A Map or Set iterator (`m.keys()`)
         # is not closed here, so the next destructuring of it resumes where this one stopped.
-        items = list(_js_itertools.islice(value, count))
+        walk = iter(value)
+        items = list(_js_itertools.islice(walk, count))
+        if len(items) == count and (close := getattr(walk, "close", None)):
+            close()
     else:
         if type(value) is _JsObj and value._js_side is not None:
             # J105-RFX (RFR B1): an own @@iterator.
@@ -8163,25 +8237,26 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
             index += 1
         return out
-    if type(items) is _JsObj and items._js_side is not None and _JS_SYM_ITERATOR in items._js_side.props:
-        # J105-RF1 (4.3): an own @@iterator method is iterated, not the array-like.
-        stepped = _js_ob_iterate(items)
-        if stepped is not None:
-            items = list(stepped)
-    elif isinstance(items, _JsProxyBase):
-        # J105-RFX (RFR B3): Node's trap sequence, mapped per step.
-        items = _js_px_iterate(items)
-        for index, value in enumerate(items):
-            out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
-        return out
-    if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)) or type(items) is list:
-        for index, value in enumerate(items):
-            out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
-        return out
-    if isinstance(items, (bool, int, float, _JsBigInt)):
-        return out
-    if not isinstance(items, dict):
-        raise TypeError(f"crabpot: Array.from of a {type(items).__name__} is outside the subset")
+    if type(items) is not dict:
+        if type(items) is _JsObj and items._js_side is not None and _JS_SYM_ITERATOR in items._js_side.props:
+            # J105-RF1 (4.3): an own @@iterator method is iterated, not the array-like.
+            stepped = _js_ob_iterate(items)
+            if stepped is not None:
+                items = list(stepped)
+        elif isinstance(items, _JsProxyBase):
+            # J105-RFX (RFR B3): Node's trap sequence, mapped per step.
+            items = _js_px_iterate(items)
+            for index, value in enumerate(items):
+                out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
+            return out
+        if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)) or type(items) is list:
+            for index, value in enumerate(items):
+                out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
+            return out
+        if isinstance(items, (bool, int, float, _JsBigInt)):
+            return out
+        if not isinstance(items, dict):
+            raise TypeError(f"crabpot: Array.from of a {type(items).__name__} is outside the subset")
     length = _js_to_integer(_js_get(items, "length"))
     length = int(min(max(length, 0), 2**53 - 1))
     if length > 2**32 - 1:
@@ -8418,33 +8493,36 @@ def _js_date_utc(value, part):
     raise TypeError("crabpot: Date.prototype.getUTC" + str(part) + " is outside the subset")
 
 
-def _js_object_assign(target, *sources):
-    """`Object.assign(target, ...sources)` onto a class instance (an Error), a plain object or
-    (J105-PMX) a function: each source's own enumerable properties [[Set]] in key order (a
-    function's are its expandos); `null`/`undefined` sources skipped."""
-    if not isinstance(target, (_JS_OBJECT_CLASS, dict)) and type(target) is not _js_types.FunctionType:
+def _js_object_assign(target=_JS_UNDEFINED, *sources):
+    # `Object.assign(target, ...sources)` onto a class instance (an Error), a plain object or
+    # (J105-PMX) a function: each source's own enumerable properties [[Set]] in key order (a
+    # function's are its expandos); `null`/`undefined` sources skipped.
+    if target is None or target is _JS_UNDEFINED:
+        raise _JsTypeError("Cannot convert undefined or null to object")
+    if not isinstance(target, (_JS_OBJECT_CLASS, dict)) and not _js_is_fn(target):
         raise TypeError("crabpot: Object.assign onto anything but an object is outside the subset")
     for source in sources:
+        if type(source) is dict:
+            for key in _js_own_keys(source):
+                if key in source:
+                    _js_put(target, key, source[key])
+            continue
         if source is None or source is _JS_UNDEFINED:
             continue
-        if (type(source) is _JsObj or isinstance(source, _JS_OBJECT_CLASS)) and source._js_side is not None:
+        if isinstance(source, _JsProxyBase) or (
+            (type(source) is _JsObj or isinstance(source, _JS_OBJECT_CLASS)) and source._js_side is not None
+        ):
             # J105-RF1 (3.2, o07): [[Get]] then [[Set]], key by key, symbols too.
             _js_ob_assign_from(target, source)
             continue
-        if type(source) is _js_types.FunctionType or type(source) is _JsBound:
+        if _js_is_fn(source) or type(source) is _JsBound:
             # J105-PMX: a function's own enumerable properties are its expandos (6.7).
             if source in _JS_FN_PROPS:
-                _js_ob_assign_from(target, _JS_FN_PROPS[source], source)
+                _js_ob_assign_from(target, _JS_FN_PROPS.get(source), source)
             continue
-        if isinstance(source, type):
-            # J105-G1RT4: a compiled class: its static fields
-            source = _js_spread(source)
-        if not isinstance(source, dict):
-            raise TypeError(
-                "crabpot: Object.assign from anything but a plain object is outside the subset"
-            )
-        for key in _js_own_keys(source):
-            _js_put(target, key, source[key])
+        for key in _js_own_property_names(source):
+            if isinstance(source, type) or _js_object_has_own(source, key):
+                _js_put(target, key, _js_get(source, key))
     return target
 
 
@@ -8512,17 +8590,14 @@ def _js_constructor_name(value):
 
 
 def _js_is_async_fn(value):
-    """J105-AS2: `"AsyncFunction"` when `value` is an async function of package mode: the
-    function answering the promise that the compiler writes in front of an async body
-    (`return _js_async(...)`; the `_js` names are the compiler's own, so no source function reads
-    them), or a method value of one; `"AsyncGeneratorFunction"` for an async generator function
-    (`return _js_p_agen(...)`, J105-ASX); else None."""
+    # J105-AS2: `"AsyncFunction"` when `value` is an async function of package mode: the
+    # function answering the promise that the compiler writes in front of an async body
+    # (`return _js_async(...)`; the `_js` names are the compiler's own, so no source function reads
+    # them), or a method value of one; `"AsyncGeneratorFunction"` for an async generator function
+    # (`return _js_p_agen(...)`, J105-ASX); else None.
     if type(value) is _JsMethodValue:
         value = value._js_fn
-    code = getattr(value, "__code__", None)
-    if code is None:
-        func = getattr(value, "__func__", None)
-        code = getattr(func, "__code__", None)
+    code = value.__code__ if type(value) is _JS_FN else _js_code(value)
     if code is None:
         return None
     names = code.co_names
@@ -8546,12 +8621,12 @@ def _js_json_gap(space):
 
 
 def _js_json_full(value, replacer, gap):
-    """SerializeJSONProperty over the whole value with a function `replacer` and a `gap`, both as
-    ECMA-262 25.5.2.2 orders them (the replacer sees the root under the key `""`). A cycle is the
-    TypeError JS throws; nesting past Python's recursion limit is outside the subset."""
+    # SerializeJSONProperty over the whole value with a function `replacer` and a `gap`, both as
+    # ECMA-262 25.5.2.2 orders them (the replacer sees the root under the key `""`). A cycle is the
+    # TypeError JS throws; nesting past Python's recursion limit is outside the subset.
     stack = []
     # J105-OC4: a function that never reads `this` is called straight; any other gets its holder.
-    raw = getattr(replacer, "__code__", 0) and not _js_takes_this(replacer) and _js_loosen(replacer, 2)
+    raw = _js_code(replacer) and not _js_takes_this(replacer) and _js_loosen(replacer, 2)
 
     def prop(holder_value, key, indent):
         value = holder_value
@@ -10048,32 +10123,11 @@ _JS_SUBMODULES: _Final = {
     "_unidata": ("_js_unidata_", "_JS_UNIDATA_"),
     "_binary": ("_js_bin_", "_JsBin", "_JS_BIN_"),
     "_date": (
-        "_js_dt_",
-        "_JsDate",
-        "_JS_DT_",
-        "_js_m_getFull",
-        "_js_m_getMonth",
-        "_js_m_getDate",
-        "_js_m_getDay",
-        "_js_m_getHours",
-        "_js_m_getMinutes",
-        "_js_m_getSeconds",
-        "_js_m_getMilliseconds",
-        "_js_m_getUTC",
-        "_js_m_getTimezone",
-        "_js_m_setFull",
-        "_js_m_setMonth",
-        "_js_m_setDate",
-        "_js_m_setHours",
-        "_js_m_setMinutes",
-        "_js_m_setSeconds",
-        "_js_m_setMilliseconds",
-        "_js_m_setUTC",
-        "_js_m_setTime",
-        "_js_m_toUTCString",
-        "_js_m_toDateString",
-        "_js_m_toTimeString",
-        "_js_m_toLocale",
+        "_js_dt_", "_JsDate", "_JS_DT_", "_js_m_getFull", "_js_m_getMonth", "_js_m_getDate", "_js_m_getDay",
+        "_js_m_getHours", "_js_m_getMinutes", "_js_m_getSeconds", "_js_m_getMilliseconds", "_js_m_getUTC",
+        "_js_m_getTimezone", "_js_m_setFull", "_js_m_setMonth", "_js_m_setDate", "_js_m_setHours", "_js_m_setMinutes",
+        "_js_m_setSeconds", "_js_m_setMilliseconds", "_js_m_setUTC", "_js_m_setTime", "_js_m_toUTCString",
+        "_js_m_toDateString", "_js_m_toTimeString", "_js_m_toLocale",
     ),
     "_inspect": ("_js_insp_", "_JsInsp", "_JS_INSP_"),
     "_console": ("_JS_CONSOLE_", "_JS_ENV_", "_JS_FORCE_", "_JS_PROGRAM_", "_js_console_", "_js_program_end"),
@@ -10082,175 +10136,43 @@ _JS_SUBMODULES: _Final = {
     "_class": ("_js_cls_", "_JsCls", "_JS_CLS_"),
     # J105-AS1: the promise model of package mode, and its public Python names (Q-AS0-3).
     "_async": (
-        "_JsPromise",
-        "_JsAsync",
-        "_js_async",
-        "_js_p_",
-        "_JS_P_",
-        "JsPromise",
-        "JsRejected",
-        "JsNeverSettles",
-        "JsUnhandledRejection",
-        "run_loop",
+        "_JsPromise", "_JsAsync", "_js_async", "_js_p_", "_JS_P_", "JsPromise", "JsRejected", "JsNeverSettles",
+        "JsUnhandledRejection", "run_loop",
     ),
     "_object": ("_js_ob_", "_JsOb", "_JS_OB_", "_js_m_hasOwnProperty", "_js_m_propertyIsEnumerable"),
     "_proxy": ("_js_px_", "_JsPx", "_JS_PX_"),
     "_hostloop": (
-        "_JS_CROSS_",
-        "_JS_DONE",
-        "_JS_ERASED_",
-        "_JS_FOREIGN_",
-        "_JS_HOST_LOOPS",
-        "_JS_KEPT_",
-        "_JS_LEFT_",
-        "_JS_NO_",
-        "_JS_RUN_",
-        "_JS_UNOBSERVED",
-        "_JsDriven",
-        "_JsForAwait",
-        "_JsHostLoop",
-        "_JsLate",
-        "_JsMacrotask",
-        "_JsWake",
-        "_js_aclose",
-        "_js_adopt",
-        "_js_anext",
-        "_js_await",
-        "_js_combine",
-        "_js_cross",
-        "_js_drive",
-        "_js_eager_",
-        "_js_erased",
-        "_js_finally",
-        "_js_future",
-        "_js_host",
-        "_js_invoke_",
-        "_js_is_kept",
-        "_js_jobs_",
-        "_js_kept_",
-        "_js_left_",
-        "_js_promise",
-        "_js_quiet",
-        "_js_react",
-        "_js_rejected_",
-        "_js_resolve",
-        "_js_retrieve",
-        "_js_run_",
-        "_js_seen",
-        "_js_settle_",
-        "_js_soon",
-        "_js_start",
-        "_js_task",
-        "_js_then",
-        "_js_unobserved",
+        "_JS_CROSS_", "_JS_DONE", "_JS_ERASED_", "_JS_FOREIGN_", "_JS_HOST_LOOPS", "_JS_KEPT_", "_JS_LEFT_", "_JS_NO_",
+        "_JS_RUN_", "_JS_UNOBSERVED", "_JsDriven", "_JsForAwait", "_JsHostLoop", "_JsLate", "_JsMacrotask", "_JsWake",
+        "_js_aclose", "_js_adopt", "_js_anext", "_js_await", "_js_combine", "_js_cross", "_js_drive", "_js_eager_",
+        "_js_erased", "_js_finally", "_js_future", "_js_host", "_js_invoke_", "_js_is_kept", "_js_jobs_", "_js_kept_",
+        "_js_left_", "_js_promise", "_js_quiet", "_js_react", "_js_rejected_", "_js_resolve", "_js_retrieve",
+        "_js_run_", "_js_seen", "_js_settle_", "_js_soon", "_js_start", "_js_task", "_js_then", "_js_unobserved",
     ),
     "_scope": (
-        "_JS_CJS_",
-        "_JS_TDZ",
-        "_JsTdzMark",
-        "_JsTdzRef",
-        "_js_cell_",
-        "_js_delete_",
-        "_js_esm_",
-        "_js_function_return_",
-        "_js_private_accessor",
-        "_js_private_get",
-        "_js_private_in",
-        "_js_private_method",
-        "_js_private_receiver",
-        "_js_private_set",
-        "_js_private_static_",
-        "_js_private_update",
-        "_js_prop_update_",
-        "_js_put_sloppy",
-        "_js_set_sloppy",
-        "_js_tdz_after",
-        "_js_tdz_read",
-        "_js_update_at_",
-        "_js_write_",
+        "_JS_CJS_", "_JS_TDZ", "_JsTdzMark", "_JsTdzRef", "_js_cell_", "_js_delete_", "_js_esm_",
+        "_js_function_return_", "_js_private_accessor", "_js_private_get", "_js_private_in", "_js_private_method",
+        "_js_private_receiver", "_js_private_set", "_js_private_static_", "_js_private_update", "_js_prop_update_",
+        "_js_put_sloppy", "_js_set_sloppy", "_js_tdz_after", "_js_tdz_read", "_js_update_at_", "_js_write_",
     ),
     "_pattern": (
-        "_JsPatternIter",
-        "_JsPatternWalk",
-        "_js_destructure_empty",
-        "_js_destructure_nested",
-        "_js_destructure_open",
-        "_js_iterable_",
-        "_js_nested_",
-        "_js_null_",
-        "_js_pattern_",
-        "_js_read_",
+        "_JsPatternIter", "_JsPatternWalk", "_js_destructure_empty", "_js_destructure_nested", "_js_destructure_open",
+        "_js_iterable_", "_js_nested_", "_js_null_", "_js_pattern_", "_js_read_",
     ),
     "_rare": (
-        "_JS_BASE64_",
-        "_JS_CODE_",
-        "_JS_COLLECTION_",
-        "_JS_FILE",
-        "_JsInvalidCharacterError",
-        "_js_arguments_at",
-        "_js_atob",
-        "_js_btoa",
-        "_js_call_key",
-        "_js_callback",
-        "_js_clamp_index",
-        "_js_clz32",
-        "_js_code_ctor",
-        "_js_code_fn",
-        "_js_concat_",
-        "_js_fdiv",
-        "_js_error_",
-        "_js_fn_apply",
-        "_js_fn_bind",
-        "_js_gen_",
-        "_js_instanceof_",
-        "_js_list_from_",
-        "_js_logical_",
-        "_js_m_clear",
-        "_js_m_concat",
-        "_js_m_fill",
-        "_js_m_set1",
-        "_js_m_shift",
-        "_js_m_substr",
-        "_js_ns_absent",
-        "_js_m_toExponential",
-        "_js_m_trimEnd",
-        "_js_m_trimStart",
-        "_js_m_unshift",
-        "_js_m_valueOf",
-        "_js_member_",
-        "_js_module_ns",
-        "_js_no_generator",
-        "_js_random",
-        "_js_sloppy_",
-        "_js_ta_set",
-        "_js_ta_update",
-        "_js_typeof_",
-        "_js_update_with",
-        "_js_weak_set_",
-        "_JS_XP_",
-        "_JsXp",
-        "_js_xp_",
+        "_JS_BASE64_", "_JS_CODE_", "_JS_COLLECTION_", "_JS_FILE", "_JsInvalidCharacterError", "_js_arguments_at",
+        "_js_atob", "_js_btoa", "_js_call_key", "_js_callback", "_js_clamp_index", "_js_clz32", "_js_code_ctor",
+        "_js_code_fn", "_js_concat_", "_js_fdiv", "_js_error_", "_js_fn_apply", "_js_fn_bind", "_js_gen_",
+        "_js_instanceof_", "_js_list_from_", "_js_logical_", "_js_m_clear", "_js_m_concat", "_js_m_fill", "_js_m_set1",
+        "_js_m_shift", "_js_m_substr", "_js_ns_absent", "_js_m_toExponential", "_js_m_trimEnd", "_js_m_trimStart",
+        "_js_m_unshift", "_js_m_valueOf", "_js_member_", "_js_module_ns", "_js_no_generator", "_js_random",
+        "_js_sloppy_", "_js_ta_set", "_js_ta_update", "_js_typeof_", "_js_update_with", "_js_weak_set_", "_JS_XP_",
+        "_JsXp", "_js_xp_",
     ),
     "_numeric": (
-        "_js_band",
-        "_js_big_and",
-        "_js_big_eq_",
-        "_js_big_not",
-        "_js_big_or",
-        "_js_big_shl",
-        "_js_big_ushr",
-        "_js_big_xor",
-        "_js_bitwise_int32",
-        "_js_bnot",
-        "_js_bor",
-        "_js_bxor",
-        "_js_fround",
-        "_js_loose_eq",
-        "_js_loose_ne",
-        "_js_pos",
-        "_js_pow",
-        "_js_shl",
-        "_js_ushr",
+        "_js_band", "_js_big_and", "_js_big_eq_", "_js_big_not", "_js_big_or", "_js_big_shl", "_js_big_ushr",
+        "_js_big_xor", "_js_bitwise_int32", "_js_bnot", "_js_bor", "_js_bxor", "_js_fround", "_js_loose_eq",
+        "_js_loose_ne", "_js_pos", "_js_pow", "_js_shl", "_js_ushr",
     ),
     "_math": ("_js_mt_", "_JS_MT_"),
     "_modern": ("_js_md_", "_js_m_toSo", "_js_m_toSp", "_js_m_toR", "_js_m_toP", "_js_m_with", "_js_m_findL", "_js_m_reduceR", "_js_m_union", "_js_m_inters", "_js_m_diff", "_js_m_symm", "_js_m_isS", "_js_m_isD"),

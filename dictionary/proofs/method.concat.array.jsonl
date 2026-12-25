@@ -8,3 +8,4 @@
 {"id": "fresh", "program": "const a = [1]; const b = a.concat(); b.push(2); result = [a, b];", "note": "the answer is a new array"}
 {"id": "nan-kept", "receiver": [], "args": [{"$": "NaN"}, [{"$": "-0"}]]}
 {"id": "off-any", "guard": false, "program": "const r: any = JSON.parse('[1]'); result = r.concat([2]);", "note": "a receiver not proven an array takes method.concat"}
+{"id": "spread", "program": "const a = [1]; const xs: any[] = [[2], 3]; result = [a.concat(...xs), a];", "note": "J105-GY2: iterated as JS iterates it"}

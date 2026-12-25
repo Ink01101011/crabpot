@@ -1,5 +1,6 @@
 //! functions: signatures, parameters, bodies, closures, `this` and `arguments` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::held::held_name;
 use super::*;
 
 /// What a non-arrow function hides of the `this` around it (`enter_this_fn`): the class context, whether
@@ -124,14 +125,16 @@ impl<'s> Lowerer<'s> {
             return value;
         }
         if let Expression::Identifier(id) = strip(e)
-            && is_name(&value.code)
+            && let Some(name) = held_name(&value.code)
             && !value.top
             && may_float(&value)
             && self
                 .var_key(id.name.as_str())
                 .is_some_and(|k| self.assume.maybe_float.contains(&k))
         {
-            return name_out(value);
+            // The conditional it writes holds the name's value by itself.
+            let code = name.to_string();
+            return name_out(Py { code, ..value });
         }
         // J105-FX4: an assignment's value (`[(t = s)]`), the value its target, a binding that may
         // hold a float, is bound to.
@@ -691,7 +694,12 @@ impl<'s> Lowerer<'s> {
         }
         // J105-EV3: a `function*` declaration read as a value answers its generator object, as an expression's does:
         // code that holds it may leave a loop early and iterate it again.
-        if generator && value_fn {
+        // GY1: so is every one of a unit whose loops close their generators (`closing_walk`).
+        if generator {
+            let span = params.span;
+            self.gen_check_lambdas(&out[head_at..], span);
+        }
+        if generator && (value_fn || self.ctx.gen_closes) {
             let marks = out.split_off(out.len() - usize::from(reads_this) - usize::from(reads_nt));
             if !gen_wrap(out, head_at, gen_at, prologue, name) {
                 gen_wrap(out, head_at, gen_at, 0, name);
@@ -727,9 +735,9 @@ impl<'s> Lowerer<'s> {
             };
             self.pm_check_lambdas(&out[head_at..at], span);
             let wrapper = if agen {
-                pm_agen_wrap(&mut out[head_at], name, false)
+                pm_agen_wrap(&mut out[head_at], name, None)
             } else {
-                pm_async_wrap(&mut out[head_at], name, yields, false)
+                pm_async_wrap(&mut out[head_at], name, yields, None)
             };
             out.splice(at..at, wrapper);
         }
@@ -903,47 +911,60 @@ impl<'s> Lowerer<'s> {
                         out.extend(defs);
                         out.push(format!("{}{temp} = {}", pad(indent + 1), value.code));
                     }
-                    // J105-MA2 (#51): an arrow a property default holds is a `def` before the
-                    // pattern's lines (no statement drains `pre` here).
-                    let saved_pre = std::mem::take(&mut self.pre);
-                    let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
-                    let start = out.len();
-                    self.pattern_ids.clear();
-                    binding_ids(pattern, &mut self.pattern_ids);
-                    match pattern {
-                        BindingPattern::ObjectPattern(o) => {
-                            self.object_pattern_decl(
-                                o,
-                                PatternSource::Param(&temp, p.initializer.is_some()),
-                                p.span,
-                                indent,
-                                out,
-                            );
-                        }
-                        BindingPattern::ArrayPattern(a) => {
-                            // V8 words a nullish array parameter differently after an object
-                            // pattern one: not modelled, so a run-time refusal there.
-                            let after_object = params.items[..i]
-                                .iter()
-                                .any(|q| matches!(q.pattern, BindingPattern::ObjectPattern(_)));
-                            self.array_pattern_decl(
-                                a,
-                                PatternSource::Param(&temp, after_object),
-                                p.span,
-                                indent,
-                                out,
-                            );
-                        }
-                        _ => {}
-                    }
-                    self.cur_indent = saved_indent;
-                    let pre = std::mem::replace(&mut self.pre, saved_pre);
-                    out.splice(start..start, pre);
+                    // V8 words a nullish array parameter differently after an object pattern one:
+                    // not modelled, so a run-time refusal there.
+                    let flag = match pattern {
+                        BindingPattern::ObjectPattern(_) => p.initializer.is_some(),
+                        _ => params.items[..i]
+                            .iter()
+                            .any(|q| matches!(q.pattern, BindingPattern::ObjectPattern(_))),
+                    };
+                    self.param_pattern(pattern, PatternSource::Param(&temp, flag), indent, out);
                     let (before, _) = self.mark_early_params("", indent);
                     out.splice(first..first, before);
                 }
             }
         }
+        // J105-GY5: a rest that is a pattern takes the array of the extra arguments apart.
+        if let Some(rest) = &params.rest
+            && !matches!(rest.rest.argument, BindingPattern::BindingIdentifier(_))
+            && let Some((_, spelled)) = names.get(params.items.len())
+        {
+            let temp = spelled.trim_start_matches('*');
+            out.push(format!("{}{temp} = list({temp})", pad(indent)));
+            let source = PatternSource::Nested(temp, Nest::Kind);
+            self.param_pattern(&rest.rest.argument, source, indent, out);
+        }
+    }
+
+    /// The lines that take a pattern's source apart (a parameter's temporary).
+    pub(super) fn param_pattern(
+        &mut self,
+        pattern: &BindingPattern<'_>,
+        source: PatternSource<'_, '_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        // J105-MA2 (#51): an arrow a property default holds is a `def` before the pattern's lines
+        // (no statement drains `pre` here).
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let start = out.len();
+        let saved_ids = std::mem::take(&mut self.pattern_ids);
+        binding_ids(pattern, &mut self.pattern_ids);
+        match pattern {
+            BindingPattern::ObjectPattern(o) => {
+                self.object_pattern_decl(o, source, o.span, indent, out)
+            }
+            BindingPattern::ArrayPattern(a) => {
+                self.array_pattern_decl(a, source, a.span, indent, out)
+            }
+            _ => {}
+        }
+        self.pattern_ids = saved_ids;
+        self.cur_indent = saved_indent;
+        let pre = std::mem::replace(&mut self.pre, saved_pre);
+        out.splice(start..start, pre);
     }
 
     /// J105-MA2 (#51): a parameter default lowered at `indent` (inside its `if p is
@@ -968,6 +989,13 @@ impl<'s> Lowerer<'s> {
         for p in &params.items {
             let mut names = Vec::new();
             binding_names(&p.pattern, &mut names);
+            bound.push(names);
+        }
+        if let Some(rest) = &params.rest
+            && !matches!(rest.rest.argument, BindingPattern::BindingIdentifier(_))
+        {
+            let mut names = Vec::new();
+            binding_names(&rest.rest.argument, &mut names);
             bound.push(names);
         }
         let mut param_names: HashSet<&str> = HashSet::new();
@@ -1062,6 +1090,12 @@ impl<'s> Lowerer<'s> {
                 self.declare_pattern(&p.pattern, false, &mut stack, &mut locals);
             }
         }
+        if let Some(rest) = &params.rest
+            && !matches!(rest.rest.argument, BindingPattern::BindingIdentifier(_))
+        {
+            let mut stack = vec![locals.clone()];
+            self.declare_pattern(&rest.rest.argument, false, &mut stack, &mut locals);
+        }
         self.collect_defaults = self.default_texts(params);
         locals
     }
@@ -1106,24 +1140,27 @@ impl<'s> Lowerer<'s> {
             };
             names.push((id.name.to_string(), spelled));
         }
-        // ADLC B3 (#27), R2.14: `...name` is Python's `*name`; the body's first line makes it a
-        // list (`rest_param_line`). Any other rest form (`...[a, b]`) stays refused.
+        // ADLC B3 (#27), R2.14: `...name` is Python's `*_js_rest`; the body's first line makes it a
+        // list (`rest_param_line`). J105-GY5: a pattern (`...[a, b]`) takes a temporary apart, after the
+        // parameters before it (`param_default_lines`).
         if let Some(rest) = &params.rest {
             match &rest.rest.argument {
                 BindingPattern::BindingIdentifier(id) => {
-                    let py = self.claim_local(id.name.as_str(), id.span);
-                    names.push((id.name.to_string(), format!("*{py}")));
+                    self.claim_local(id.name.as_str(), id.span);
+                    names.push((id.name.to_string(), "*_js_rest".to_string()));
                 }
                 _ => {
-                    self.refuse(rest.span, "rest parameter that is a destructuring pattern");
+                    names.push((String::new(), format!("*_js_arg{}", self.tmp)));
+                    self.tmp += 1;
                 }
             }
         }
         names
     }
 
-    /// ADLC B3 (#27), R2.14: `name = list(name)`, the first line of a body whose last parameter is
+    /// ADLC B3 (#27), R2.14: `name = list(_js_rest)`, the first line of a body whose last parameter is
     /// `...name`: Python hands the extra arguments over as a tuple, JS as a fresh mutable array.
+    /// J105-MYC1: under another name, as mypyc holds a rest parameter to its tuple type.
     pub(super) fn rest_param_line(
         &self,
         params: &FormalParameters<'_>,
@@ -1134,7 +1171,7 @@ impl<'s> Lowerer<'s> {
             && let BindingPattern::BindingIdentifier(id) = &rest.rest.argument
         {
             let py = self.local_py(id.name.as_str());
-            out.push(format!("{}{py} = list({py})", pad(indent)));
+            out.push(format!("{}{py} = list(_js_rest)", pad(indent)));
         }
     }
 
@@ -1505,7 +1542,8 @@ impl<'s> Lowerer<'s> {
         // J105-AS1: a package-mode async declaration answers a promise (`pm_async_wrap`).
         self.next_pm_async = f.r#async;
         self.next_pm_agen = f.r#async && f.generator && self.ctx.promise_model;
-        self.next_ctor = Some(id.name.to_string());
+        self.next_gen = f.generator && !f.r#async;
+        self.next_ctor = (!f.generator).then(|| id.name.to_string());
         self.nested_def_closure(&py, &closure, indent, &mut lines, true);
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -1554,7 +1592,10 @@ impl<'s> Lowerer<'s> {
         // at call time would read a later iteration's function.
         if let Some(id) = &f.id
             && self.breaks.contains(&BreakTarget::Loop)
-            && word_count(&text, id.name.as_str()) > 1
+            && self
+                .places(f.span, std::iter::once(&id.name.to_string()))
+                .len()
+                > 1
         {
             self.refuse_loop_def(f.span, "it reads its own name");
             return Py::atom(name);
@@ -2002,15 +2043,18 @@ impl<'s> Lowerer<'s> {
         }
         let body_at = out.len();
         out.extend(body_out);
+        if gen_fn {
+            self.gen_check_lambdas(&out[def_at..], a.span);
+        }
         if gen_fn && !gen_wrap(out, def_at, body_at, prologue, name) {
             self.refuse(a.span, "function expression");
         }
         if pm {
             self.pm_check_lambdas(&out[def_at..], a.span);
             let wrapper = if agen {
-                pm_agen_wrap(&mut out[def_at], name, false)
+                pm_agen_wrap(&mut out[def_at], name, None)
             } else {
-                pm_async_wrap(&mut out[def_at], name, pm_yields > 0, false)
+                pm_async_wrap(&mut out[def_at], name, pm_yields > 0, None)
             };
             out.extend(wrapper.into_iter().skip(1));
         }
@@ -2286,7 +2330,7 @@ pub fn top_functions(program: &Program<'_>) -> HashMap<String, TopFunction> {
 
 /// J105-FM2b (FM1 spec 5.5): the lines that bind a `*_js_args` function's parameters from the
 /// tuple, in order: a missing one is `undefined`, a rest parameter the tuple's tail (its existing
-/// `r = list(r)` line follows). The default and destructuring lines follow them, as after a header.
+/// `r = list(_js_rest)` line follows). The default and destructuring lines follow them, as after a header.
 fn arguments_unpack(names: &[(String, String)], indent: usize) -> Vec<String> {
     names
         .iter()
@@ -2380,7 +2424,7 @@ pub(super) fn assigned_name(before: &str) -> Option<String> {
 }
 
 pub(super) fn nested_fn_ok(f: &Function<'_>) -> bool {
-    f.id.is_some() && !f.r#async && !f.generator && f.body.is_some()
+    f.id.is_some() && !f.r#async && f.body.is_some()
 }
 
 pub(super) fn js_path(path: &str) -> bool {

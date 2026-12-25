@@ -764,6 +764,13 @@ impl<'s> Lowerer<'s> {
         // that name may shadow (a field of that name in such a chain).
         let (define_fields, shadowed_accessors) = self.chain_clashes(&class_key);
         let saved_class = self.cur_class.replace(class_key.clone());
+        // J105-MYC1: how an async method names its class: a module's class by its name; one made in a
+        // function (another at each call) by `__class__`, which mypyc has not (it refuses such a class).
+        let class_owner = if self.scopes.is_empty() && saved_class.is_none() && !local {
+            name.clone()
+        } else {
+            "__class__".to_string()
+        };
         // J105-SYX (m2): an enclosing class's `super` is not this class's.
         let outer_super = self.static_super.take();
         let outer_instance_super = self.instance_super.take();
@@ -1052,6 +1059,9 @@ impl<'s> Lowerer<'s> {
             let owner = constructor.map_or(c.span.start, |ctor| ctor.span.start);
             let ctor_names: Vec<String> = locals.iter().cloned().collect();
             self.push_scope(locals, owner);
+            if let Some(ctor) = constructor {
+                self.note_own_binds(&ctor.value.params, ctor.value.span);
+            }
             self.rets.push(None);
             let saved_ctor = self.ctor.replace((self.rets.len(), derived));
             let saved_answers = std::mem::replace(
@@ -1271,6 +1281,7 @@ impl<'s> Lowerer<'s> {
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
+            self.note_own_binds(&f.params, f.span);
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             // J103-UM4: the mode a method row gives it. A kept method is an `async def` whose
@@ -1371,6 +1382,7 @@ impl<'s> Lowerer<'s> {
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
+            let method_body_at = out.len();
             self.block(statements, 2, out);
             if f.generator && !agen {
                 if self.yields == 0 {
@@ -1385,12 +1397,40 @@ impl<'s> Lowerer<'s> {
             if agen && self.pm_yields == 0 {
                 out.push("        yield  # an async *method() is a generator".to_string());
             }
+            if f.generator && !agen {
+                self.gen_check_lambdas(&out[method_def_at..], m.span);
+                // GY1: a held call binds its parameters (defaults, patterns) where JS does, at the call.
+                let first = method_def_at + 1;
+                let named = match &m.key {
+                    PropertyKey::PrivateIdentifier(id) => format!("#{}", id.name),
+                    key => property_key_name(key).unwrap_or_default(),
+                };
+                let held = method_body_at > first && self.ctx.held_methods.contains(&named);
+                if (held || self.ctx.gen_closes)
+                    && !gen_wrap(out, method_def_at, first, method_body_at - first, &py)
+                {
+                    self.refuse(m.span, "generator method");
+                }
+                // Python's own loops (a spread, `Array.from`) take the generator object's iterator, which
+                // closes it; `_js_gen_raw` takes the object.
+                if self.ctx.gen_closes && py == "__iter__" {
+                    out[method_def_at] = "    def _js_iter(self):".to_string();
+                    out.push(String::new());
+                    out.push("    def __iter__(self):".to_string());
+                    out.push("        return iter(self._js_iter())".to_string());
+                }
+            }
             if pm {
                 self.pm_check_lambdas(&out[method_def_at..], m.span);
                 let wrapper = if agen {
-                    pm_agen_wrap(&mut out[method_def_at], &py, true)
+                    pm_agen_wrap(&mut out[method_def_at], &py, Some(&class_owner))
                 } else {
-                    pm_async_wrap(&mut out[method_def_at], &py, self.pm_yields > 0, true)
+                    pm_async_wrap(
+                        &mut out[method_def_at],
+                        &py,
+                        self.pm_yields > 0,
+                        Some(&class_owner),
+                    )
                 };
                 out.extend(wrapper);
             }
@@ -1476,6 +1516,7 @@ impl<'s> Lowerer<'s> {
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
+            self.note_own_binds(&f.params, f.span);
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             // J105-AS1: a package-mode static async method: its body a generator read through
@@ -1542,7 +1583,12 @@ impl<'s> Lowerer<'s> {
             }
             if pm {
                 self.pm_check_lambdas(&out[def_at..], m.span);
-                let mut wrapper = pm_async_wrap(&mut out[def_at], &def, self.pm_yields > 0, true);
+                let mut wrapper = pm_async_wrap(
+                    &mut out[def_at],
+                    &def,
+                    self.pm_yields > 0,
+                    Some(&class_owner),
+                );
                 let kind = if static_this {
                     "_JsObStaticThis"
                 } else {
@@ -2392,10 +2438,14 @@ impl<'s> Lowerer<'s> {
         };
         // J105-SYX (B2): a private generator method's object, as a public one's (J89-4a).
         if private.generator && !generator_ok && !as_statement {
-            return self.refuse(
-                c.span,
-                "generator function called anywhere but as a for-of's iterable or an array spread",
-            );
+            self.gen_notes.methods.insert(format!("#{name}"));
+            self.generator_call_ok = true;
+            let inner = self.private_call(c, p);
+            return Py::atom(format!(
+                "_js_no_generator({}, {})",
+                inner.code,
+                py_str(name)
+            ));
         }
         let attr = private.attr.clone();
         let this = self.instance_this(&p.object);

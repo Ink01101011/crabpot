@@ -1,5 +1,6 @@
 //! operators and the number model's arithmetic (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::held::target_in_register;
 use super::*;
 use crate::dictionary::{self, ArgSite, Dictionary, Meaning, Status};
 
@@ -84,6 +85,7 @@ impl<'s> Lowerer<'s> {
         a: &AssignmentExpression<'_>,
     ) -> Py {
         use BinaryOperator as Op;
+        let current = target_in_register(current, a);
         let mut sites = [
             rows::value_site(&current, None),
             rows::value_site(&right, Some(&a.right)),
@@ -899,6 +901,7 @@ impl<'s> Lowerer<'s> {
         match u.operator {
             UnaryOperator::LogicalNot => {
                 self.allow_async_read(&u.argument);
+                self.only_tested(&u.argument);
                 let value = self.peek(&u.argument);
                 // J105-LM5d: `!x` is `not` of the tested value (the `op:truthy` row's say), unless a row of `op:!`
                 // says something else.

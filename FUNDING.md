@@ -19,6 +19,6 @@ A verified financial sponsorship link has not been configured for CrabPot yet. U
 
 Financial support, if added, is voluntary. It does not purchase a roadmap commitment, priority support, or access to unreleased software.
 
-CrabPot is currently under development; there is no published release at this stage.
+CrabPot is currently under development; there is no stable published release yet, only the `0.1.0-alpha.0` prerelease.
 
 Thank you for helping CrabPot cook!

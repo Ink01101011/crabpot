@@ -25,6 +25,8 @@
 //! PATH in Python, over seeded values JS code cannot build (a surrogate pair held as two Python code
 //! points, non-`str` keys): `j94_4p_fast_forms_answer_as_the_general_path`.
 
+mod mypyc_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -212,31 +214,15 @@ fn j94_4p_fast_forms_answer_as_the_general_path() {
 }
 
 /// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version), the same package
-/// compiled: the probe module and the runtime are extension modules, and answer as interpreted.
+/// compiled: the probe module is an extension module on the interpreted runtime, and answers as interpreted.
 #[test]
 fn j94_4p_probe_answers_like_node_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j94-4p-mypyc");
     package(&dir, &compiled());
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args(["pkg/_crabpot_runtime.py", "pkg/j94_4p_probe.py"])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["j94_4p_probe"]);
     assert_eq!(run(DRIVER, &dir), format!("{NODE_PROBE}False\n"));
 }
 

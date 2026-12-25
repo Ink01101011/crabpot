@@ -1,0 +1,1 @@
+export function probe() { const log = []; function* g(n) { try { yield n; yield n; } finally { log.push('f' + n); } } for (const x of g(1)) break; const t = [1, 2].map((n) => { for (const x of g(n + 1)) return x; }); const [q] = g(7); log.push(t, q); return JSON.stringify(log); }

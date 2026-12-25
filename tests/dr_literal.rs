@@ -51,18 +51,13 @@ fn early_error_refused() {
 #[test]
 fn literal_refusals() {
     b3_support::refused(&[("src/a.ts", "export const R = /a/v;\n")], "regex flag v");
-    b3_support::refused(
-        &[("src/a.ts", "export const R = /\\p{L}/u;\n")],
-        "regex property escape \\p",
-    );
-    b3_support::refused(
-        &[("src/a.ts", "export const R = /[\\P{L}]/iu;\n")],
-        "regex property escape \\p",
-    );
     // `\\p` is a backslash and a `p`, and `\p` without `u` is the letter `p`: both compile.
     for source in [
         "export const R = /\\\\p/u;\n",
         "export const R = /\\p{L}/;\n",
+        // J105-GY3: a property is written out (`tests/gy3_regex_properties.rs`).
+        "export const R = /\\p{L}/u;\n",
+        "export const R = /[\\P{L}]/iu;\n",
     ] {
         compile(source).unwrap_or_else(|lines| panic!("{source}: {lines:?}"));
     }

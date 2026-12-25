@@ -41,7 +41,6 @@ for await over anything but a const name
 for await over anything but an array literal or a call
 for-of declaration
 function overload signature
-generator function called anywhere but as a for-of's iterable or an array spread
 getter with parameters
 host callback inside a callback argument or outside a function (register it in a function body)
 host callback that is not an async arrow, an async arrow held in a const or a kept async function (the host awaits what it is handed)
@@ -72,7 +71,6 @@ regex nesting deeper than 256 groups
 regex property escape \\p
 rest parameter that is a destructuring pattern
 return of a value in a constructor
-return with a value in a generator function
 side-effect import
 spread argument
 spread of a value not proven an array

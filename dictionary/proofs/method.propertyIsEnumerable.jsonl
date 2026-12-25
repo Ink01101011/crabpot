@@ -5,5 +5,5 @@
 {"id": "number", "program": "result = [(5).propertyIsEnumerable('x'), true.propertyIsEnumerable('valueOf')];"}
 {"id": "symbol-key", "program": "const s = Symbol('k'); const o: any = {}; o[s] = 1; result = o.propertyIsEnumerable(s);"}
 {"id": "nullish", "program": "let r = 'none'; try { const o: any = undefined; o.propertyIsEnumerable('a'); } catch (e) { r = (e as Error).message; } result = r;"}
-{"id": "off-spread", "program": "const a = ['a']; result = ({ a: 1 }).propertyIsEnumerable(...a);", "guard": false, "expect": "refused", "note": "a spread argument holds no row"}
+{"id": "spread", "program": "const a = ['a']; result = ({ a: 1 }).propertyIsEnumerable(...a);", "note": "J105-GY2: iterated as JS iterates it"}
 {"id": "own-method", "program": "class Q { propertyIsEnumerable(x: any) { return 'mine'; } } const q: any = [new Q()][0]; result = q.propertyIsEnumerable('a');", "note": "a method of the program's own class answers what it likes"}

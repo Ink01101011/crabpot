@@ -529,7 +529,7 @@ fn the_free_name_check_reports_a_missing_import() {
         .iter()
         .find(|(name, _)| *name == "_numeric")
         .unwrap();
-    let broken = text.replacen("    _js_to_numeric,\n", "", 1).replacen(
+    let broken = text.replacen(" _js_to_numeric,", "", 1).replacen(
         "\n__all__ = [",
         "\n_JS_NUMERIC_PROBE = globals()\n_JS_NUMERIC_RAISE = _JsReferenceError(\"x\")\n__all__ = [",
         1,

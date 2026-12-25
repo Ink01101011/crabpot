@@ -290,7 +290,11 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         ("tagged template: String.raw`a`", "C07"),
         ("yield: yield 1", "C10"),
         (
-            "return with a value in a generator function: return 2;",
+            "yield, return or jump inside the finally of a try that yields: return 2;",
+            "C10",
+        ),
+        (
+            "yield* read inside an expression lowered as a lambda: yield* g()",
             "C10",
         ),
         // J105-GTP: TypeScript's own CommonJS spellings.
@@ -319,7 +323,7 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     // research rules.
     assert_eq!(research[23..40], ["C14"; 17]);
     assert_eq!(research[40], "C01");
-    assert_eq!(research[41..], ["C14"; 7]);
+    assert_eq!(research[41..], ["C14"; 8]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its

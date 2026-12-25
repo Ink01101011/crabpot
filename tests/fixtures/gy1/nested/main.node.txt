@@ -1,0 +1,8 @@
+s2_reenter ["TypeError: Generator is already running",[]]
+s3_expr [[1,2,4,7,8,"v7"],[true,"fin","fin",true,"fin"]]
+s3_hoisted [[2,"end"],"function","g",1]
+t2_ts_like [{"value":5,"done":true},6,1]
+t3_decl [0,[5,5,1],[],[1,1,2],[3,2,1,0],2,[[0],[1]]]
+t3_finally ["f1","f2","f3","f7",[2,3],7]
+t3_new ["TypeError: g is not a constructor"]
+t3_this [[true],[3],"g",1]

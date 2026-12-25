@@ -10,8 +10,12 @@
 {"id": "statement", "canon": "2"}
 {"id": "new-form", "canon": "[[1,2],[1,2]]"}
 {"id": "off-one-argument", "canon": "[2,[\"x\"]]"}
-{"id": "off-spread", "canon": "[1,2]"}
+{"id": "spread", "canon": "[1,2]"}
 {"id": "off-shadowed-name", "canon": "3"}
+{"id": "spread-one", "canon": "[3,false]"}
+{"id": "spread-none", "canon": "[]"}
+{"id": "spread-string", "canon": "[[\"3\"],[\"3\",1]]"}
+{"id": "spread-invalid-length", "canon": "throw(\"RangeError\",\"Invalid array length\")"}
 {"id": "gen.arg0.0", "canon": "[1,1]"}
 {"id": "gen.arg0.1", "canon": "[0,1]"}
 {"id": "gen.arg0.2", "canon": "[\"abc\",1]"}

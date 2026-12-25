@@ -45,6 +45,8 @@ mod field_names;
 mod fn_arguments;
 mod functions;
 mod globals;
+mod held;
+mod hoisted_reads;
 mod imports;
 mod inline;
 mod literals;
@@ -65,10 +67,12 @@ mod reflect;
 pub mod reflect_flow;
 mod reflect_values;
 mod regex;
+mod regex_properties;
 mod rows;
 mod scope;
 mod static_methods;
 mod temps;
+mod tested;
 mod text;
 use answers::*;
 use assign::*;
@@ -106,6 +110,7 @@ use operators::*;
 use order::*;
 pub use regex::translate_regex;
 pub(crate) use regex::{ascii_pattern, group_depth, has_bad_control_escape};
+pub(crate) use scope::pattern_names;
 use scope::*;
 use text::*;
 
@@ -138,7 +143,8 @@ enum PatternSource<'a, 'b> {
     Init(Option<&'a Expression<'b>>),
     Param(&'a str, bool),
     /// J105-MA2 (C09): a for-of item's temporary (V8 words its `null` / `undefined` as `.for`).
-    ForOf(&'a str),
+    /// J105-GY5: or the value a `catch` pattern takes apart (`.catch`).
+    ForOf(&'a str, &'a str),
     /// J105-SC1: the temporary holding what an enclosing pattern's element or property read, for
     /// a nested pattern, and how V8 words a value there that does not iterate (`Nest`).
     Nested(&'a str, Nest<'a>),
@@ -177,6 +183,17 @@ impl Nest<'_> {
             Nest::ForOf => ", how=\"forof\"".to_string(),
         }
     }
+}
+
+/// J105-GY5: when a pattern writes a binding that has a default.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// At once, then the default over it: nothing else can read a function's `let` or `const` there.
+    No,
+    /// Once its value is whole: a function the default calls may read it (its dead zone).
+    Module,
+    /// The same, and a default may read any name of the pattern: a `var` has no dead zone.
+    Var,
 }
 
 /// A lowered expression and what is statically known about its value.
@@ -490,6 +507,11 @@ pub struct ModuleCtx {
     /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
     /// an array spread), whatever its receiver.
     pub generator_methods: HashSet<String>,
+    /// GY1: the names of the generator methods some module holds a call of (`#m` a private one).
+    pub held_methods: HashSet<String>,
+    /// GY1: a generator of the unit yields inside `try ... finally`: every generator answers a generator
+    /// object, and every loop closes the one it leaves early.
+    pub gen_closes: bool,
     /// J103-C1: member names a call of which is an async call, in any compiled module
     /// (`async_members`): async methods, and members typed as a function answering a `Promise`.
     /// A call `x.name(...)` must be the operand of `await` whatever `x` is.
@@ -745,8 +767,9 @@ pub struct Lowerer<'s> {
     pub refusals: Vec<Refusal>,
     /// Hoisted regex constants: translated pattern and whether it has the `g` flag, in first-use order.
     /// ADLC DR (#48, DR8.2): the literals that take the run-time RegExp path, `(source, flags)` in
-    /// `dgimsuvy` order, hoisted as `_JS_REP_<n>` and deduplicated.
-    regex_programs: Vec<(String, String)>,
+    /// `dgimsuvy` order, hoisted as `_JS_REP_<n>` and deduplicated; J105-GY3: with the pattern whose
+    /// properties are written out (`regex_properties`), if it has one.
+    regex_programs: Vec<(String, String, Option<String>)>,
     /// ADLC DR (#48, DR20.4a): each function value and class lowered to a `def` or `class`, as the
     /// sidecar of function source texts (`fnsrc.rs`) identifies it in the final module text.
     pub fn_sources: Vec<crate::fnsrc::FnRecord>,
@@ -831,6 +854,10 @@ pub struct Lowerer<'s> {
     /// J105-FM2 (FM1 spec 8.1): where each nested function declaration this lowering hoists
     /// starts (one at the top level of a function body, collected by `collect_stmt`).
     hoisted_fns: HashSet<u32>,
+    /// J105-MYC2: the calls whose answer is only tested (`only_tested`).
+    tested_calls: HashSet<Span>,
+    /// J105-MYC2: the operands a compiled module would read too late (`note_late`).
+    held: HashSet<Span>,
     /// J105-G1A (row 1): the function-local class declarations `collect_stmt` declared (by span
     /// start), and the one being lowered (`local_class`).
     local_classes: HashSet<u32>,
@@ -852,6 +879,8 @@ pub struct Lowerer<'s> {
     collect_decl_end: u32,
     /// J105-LMX1: the range of the value the declaration being read binds (`DeclSite::value`).
     collect_value: (u32, u32),
+    /// J105-MYC2: and it is a function.
+    collect_def: bool,
     collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
@@ -1100,6 +1129,11 @@ pub struct Lowerer<'s> {
     in_generator: bool,
     /// J89-4a: the `yield` statements lowered in the current generator body.
     yields: usize,
+    /// GY1: the `finally` blocks being lowered whose `try` yields: their function (its depth in `rets`) and
+    /// how many jump frames stood open at their start.
+    gen_finally: Vec<(usize, usize)>,
+    /// GY1: what this lowering asks of every module of the unit (`ModuleCtx::note_generators`).
+    pub gen_notes: GenNotes,
     /// J89-4a: how many `try` statements enclose the statement being lowered.
     try_depth: usize,
     /// J89-4a: the methods of the `ImportedClass` adapters this module imports.
@@ -1459,6 +1493,8 @@ pub struct Lowerer<'s> {
     /// J105-SC1: the bindings of the declaration (or parameter) whose pattern is being lowered,
     /// with where each name starts: a default naming one bound at or after it is refused.
     pattern_ids: Vec<(u32, String)>,
+    /// J105-GY5: when the pattern being lowered writes its bindings.
+    pattern_hold: Hold,
     /// J105-SC1: the declarations `declare_pattern` found shadowing an enclosing block's binding
     /// or a module-level name in the function being collected (`push_scope` renames them).
     shadow_sites: Vec<ShadowSite>,
@@ -1690,6 +1726,8 @@ struct DeclSite {
     at: u32,
     /// J105-LMX1: the source range of the value it is bound to, where the name is not bound yet.
     value: (u32, u32),
+    /// J105-MYC2: that value is a function, so the binding is a `def`.
+    def: bool,
 }
 
 impl DeclSite {
@@ -1741,6 +1779,28 @@ type DeclKey = (u32, String, u32);
 enum FnSource<'b, 'a> {
     Decl(&'b Function<'a>),
     Arrow(&'b ArrowFunctionExpression<'a>),
+}
+
+/// GY1: what a lowering finds out about the generators of the unit.
+#[derive(Default)]
+pub struct GenNotes {
+    /// The functions of other modules, as (module path, name), whose generator it holds.
+    functions: HashSet<(String, String)>,
+    methods: HashSet<String>,
+    closes: bool,
+}
+
+impl ModuleCtx {
+    /// GY1: takes in what a module's lowering found; `true` when the unit must be lowered again with
+    /// it. The sets only grow, so this ends.
+    pub fn note_generators(&mut self, notes: &GenNotes) -> bool {
+        let known = |ctx: &Self| (ctx.value_fns.len(), ctx.held_methods.len(), ctx.gen_closes);
+        let before = known(self);
+        self.value_fns.extend(notes.functions.iter().cloned());
+        self.held_methods.extend(notes.methods.iter().cloned());
+        self.gen_closes |= notes.closes;
+        known(self) != before
+    }
 }
 
 impl<'s> Lowerer<'s> {
@@ -1952,11 +2012,16 @@ impl<'s> Lowerer<'s> {
                 self.local_class(c, Some(id), reassignable, indent, out);
             }
             Statement::VariableDeclaration(v) => self.var_decl(v, indent, out),
-            // J89-4a: in a generator, `return;` ends it; a value it would return is refused (no
-            // compiled consumer reads it).
+            // J89-4a: in a generator, `return;` ends it. GY1: `return v` is `(v,)`, so that a
+            // `null` is no `undefined` (`_js_gen_value`).
             Statement::ReturnStatement(r) if self.in_generator => {
-                if r.argument.is_some() {
-                    self.refuse(r.span, "return with a value in a generator function");
+                if self.leaves_gen_finally(None) {
+                    self.refuse(r.span, GEN_FINALLY_REFUSAL);
+                } else if let Some(arg) = &r.argument {
+                    self.exit_wrap = true;
+                    let value = self.expr(arg);
+                    let value = self.ret_out(arg, value, false);
+                    out.push(format!("{p}return ({},)", value.code));
                 } else {
                     out.push(format!("{p}return"));
                 }
@@ -2228,6 +2293,7 @@ impl<'s> Lowerer<'s> {
     /// An expression in a condition slot: a Python bool, through `_js_truthy` unless it already is.
     fn condition(&mut self, e: &Expression<'_>) -> String {
         self.allow_async_read(e);
+        self.only_tested(e);
         let value = self.peek(e);
         self.truthy(value, e).code
     }
@@ -2262,7 +2328,9 @@ impl<'s> Lowerer<'s> {
             self.exit_typed_now = typed;
         }
         let since = self.fact_seq;
+        self.note_late(e);
         let value = self.expr_inner(e);
+        let value = self.in_register(e.span(), value);
         self.exit_now = false;
         self.exit_typed_now = false;
         self.hot(value, since)
@@ -2423,6 +2491,7 @@ impl<'s> Lowerer<'s> {
                 let exit = std::mem::take(&mut self.exit_now);
                 let typed = std::mem::take(&mut self.exit_typed_now);
                 self.allow_async_read(&c.test);
+                self.only_tested(&c.test);
                 let test = self.expr(&c.test);
                 let test = self.truthy(test, &c.test);
                 // J90-P: each branch under what the test being true (false) proves.
@@ -2633,6 +2702,12 @@ impl<'s> Lowerer<'s> {
             }
             Expression::YieldExpression(y) if self.pm_agen == Some(self.rets.len()) => {
                 self.pm_agen_yield(y)
+            }
+            Expression::YieldExpression(y) if self.in_generator && y.delegate => {
+                match self.yield_all(y, true) {
+                    Some(code) => Py::atom(format!("_js_gen_value((yield from {code}))")),
+                    None => Py::atom("None"),
+                }
             }
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             // J105-SY1 (rows 3-4): `o.#x` and `#x in o`.

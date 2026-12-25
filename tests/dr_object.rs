@@ -109,7 +109,7 @@ for i in range(1, 512):
     rt._js_regexp_program("x" + str(i), "")
 print(len(rt._JS_REGEXP_PROGRAMS), rt._js_regexp_program("x0", "") is first)
 rt._js_regexp_program("x512", "")
-print(len(rt._JS_REGEXP_PROGRAMS), ("x0", "") in rt._JS_REGEXP_PROGRAMS, ("x1", "") in rt._JS_REGEXP_PROGRAMS)
+print(len(rt._JS_REGEXP_PROGRAMS), ("x0", "", None) in rt._JS_REGEXP_PROGRAMS, ("x1", "", None) in rt._JS_REGEXP_PROGRAMS)
 print(rt._js_regexp_program("x0", "") is first)
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));

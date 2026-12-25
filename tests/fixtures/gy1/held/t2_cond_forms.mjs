@@ -1,0 +1,2 @@
+function* g() { yield 1; yield 2; }
+export function probe() { const r = []; for (const c of [0, 1]) { const a = c && g(); const b = c || g(); const n = c ? g() : null; if (a) r.push([...a]); if (b !== 1) r.push([...b]); r.push(n === null, n?.next().value ?? 'none', typeof n); for (const x of c ? g() : [9]) r.push(x); } let it; it = it ?? g(); it ||= g(); r.push([...it], [...it]); return JSON.stringify(r); }

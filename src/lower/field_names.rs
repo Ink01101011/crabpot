@@ -9,13 +9,15 @@
 use oxc_ast::ast::{BindingPattern, FormalParameters};
 use oxc_span::{GetSpan, Span};
 
-use super::Lowerer;
+use super::{DeclSite, Lowerer, binding_names};
 
-/// A place in the source (`at`) that spells `name`; `bound`: a function of the initializer binds it there.
+/// A place in the source (`at`) that spells `name`; `bound`: a function of the initializer binds it there; `own`
+/// (J105-GY3): a function, method, block or `catch` inside the code the place was taken from does.
 pub(super) struct Token {
-    name: String,
-    at: u32,
+    pub(super) name: String,
+    pub(super) at: u32,
     bound: bool,
+    pub(super) own: bool,
 }
 
 /// Whether the initializer spells `name` and each time inside a function of its own that binds it.
@@ -75,6 +77,7 @@ impl Lowerer<'_> {
                         name: name.clone(),
                         at: span.start + at as u32,
                         bound: false,
+                        own: false,
                     });
                 }
             }
@@ -94,6 +97,7 @@ impl Lowerer<'_> {
         if self.field_tokens.is_empty() {
             return;
         }
+        self.note_own_binds(params, body);
         let own = self.scopes.len() - 1;
         let mut tokens = std::mem::take(&mut self.field_tokens);
         for token in tokens.iter_mut().filter(|t| !t.bound) {
@@ -106,7 +110,36 @@ impl Lowerer<'_> {
             });
             token.bound = self.scopes[own].contains(&token.name)
                 && (param || inside(body) && self.scope_of(&token.name, token.at) == Some(own));
+            token.own |= token.bound;
         }
         self.field_tokens = tokens;
+    }
+    /// J105-GY3: the places a function or method whose scope was just pushed binds itself: those of a parameter's name,
+    /// from the parameters on (a default sees them all), and those a declaration of its body reaches.
+    pub(super) fn note_own_binds(&mut self, params: &FormalParameters<'_>, body: Span) {
+        if self.field_tokens.is_empty() {
+            return;
+        }
+        let mut names = Vec::new();
+        for p in &params.items {
+            binding_names(&p.pattern, &mut names);
+        }
+        if let Some(rest) = &params.rest {
+            binding_names(&rest.rest.argument, &mut names);
+        }
+        let sites = self.scope_all_sites.last();
+        for token in &mut self.field_tokens {
+            let declared = || DeclSite::resolve(sites?.get(&token.name)?, token.at);
+            token.own |= params.span.start.min(body.start) <= token.at
+                && token.at < body.end
+                && (names.contains(&token.name) || body.start <= token.at && declared().is_some());
+        }
+    }
+
+    /// J105-GY3: the places in the `catch` clause at `span`, which binds `name`.
+    pub(super) fn note_catch(&mut self, name: &str, span: Span) {
+        for token in &mut self.field_tokens {
+            token.own |= token.name == name && span.start <= token.at && token.at < span.end;
+        }
     }
 }

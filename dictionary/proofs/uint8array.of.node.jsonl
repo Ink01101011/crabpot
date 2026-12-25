@@ -6,7 +6,7 @@
 {"id": "bigint-throws", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
 {"id": "uuid-parse-shape", "canon": "Uint8Array[107,167,184,16]"}
 {"id": "uuid-division-shape", "canon": "Uint8Array[0,192,79,200]"}
-{"id": "off-spread", "canon": "2"}
+{"id": "spread", "canon": "[1,44,7]"}
 {"id": "gen.arg0.0", "canon": "Uint8Array[1]"}
 {"id": "gen.arg0.1", "canon": "Uint8Array[0]"}
 {"id": "gen.arg0.2", "canon": "Uint8Array[0]"}

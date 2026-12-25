@@ -758,6 +758,17 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// GY1: the same for a `yield*` read as a value in a generator.
+    pub(super) fn gen_check_lambdas(&mut self, lines: &[String], span: Span) {
+        let bad = |l: &String| {
+            let at = l.find("lambda");
+            at.is_some_and(|at| l[at..].contains("(yield from "))
+        };
+        if lines.iter().any(bad) {
+            self.refuse(span, "yield* read inside an expression lowered as a lambda");
+        }
+    }
+
     /// J105-ASX: `await e` at module level. In package mode the module, from the first statement
     /// that awaits on, is one async evaluation (Node runs an ES module's body so): the first round
     /// notes the statement and refuses (`Assume::tla_from`), the next lowers it as a `yield` of
@@ -1760,7 +1771,8 @@ fn pass_params(params: &str) -> Vec<String> {
 /// becomes the body `_js_ab_<name>`, a generator when it awaits; the returned lines are the
 /// function itself, under the same parameters, answering the promise `_js_async` (or, with no
 /// `await`, `_js_async_sync`) makes. `method`: a class method's body is read through the class
-/// that defines it (`__class__`), never a subclass's override.
+/// that defines it, never a subclass's override: J105-MYC1: by the class's name where that is one for
+/// good (`class_owner`), as mypyc has no `__class__`.
 /// J105-AS2: the runtime function of a timer global of package mode (`_async`).
 pub(super) fn pm_timer_global(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -1778,7 +1790,7 @@ pub(super) fn pm_async_wrap(
     head: &mut String,
     name: &str,
     yields: bool,
-    method: bool,
+    owner: Option<&str>,
 ) -> Vec<String> {
     let indent: String = head.chars().take_while(|c| *c == ' ').collect();
     let open = head.find('(').expect("a def line");
@@ -1787,12 +1799,9 @@ pub(super) fn pm_async_wrap(
     let wrapper = head.clone();
     let body = format!("_js_ab_{name}");
     *head = head.replacen(&format!("def {name}("), &format!("def {body}("), 1);
-    let args = pass_params(&params).join(", ");
-    let callee = if method {
-        format!("__class__.{body}")
-    } else {
-        body
-    };
+    let args = pass_params(&params);
+    let callee = own_body(owner, &args, body);
+    let args = args.join(", ");
     let call = if yields {
         format!("_js_async({callee}({args}))")
     } else if args.is_empty() {
@@ -1806,7 +1815,7 @@ pub(super) fn pm_async_wrap(
 /// J105-AS2 (async-model.md 6): an `async function*`'s `def` becomes its body `_js_ab_<name>`, a
 /// generator, and `<name>` a `def` of the same parameters answering the async generator object
 /// (`_js_p_agen`); the body starts at the first `next()`.
-pub(super) fn pm_agen_wrap(head: &mut String, name: &str, method: bool) -> Vec<String> {
+pub(super) fn pm_agen_wrap(head: &mut String, name: &str, owner: Option<&str>) -> Vec<String> {
     let indent: String = head.chars().take_while(|c| *c == ' ').collect();
     let open = head.find('(').expect("a def line");
     let close = balanced_close(head, open).expect("a def line closes its parameters");
@@ -1814,16 +1823,26 @@ pub(super) fn pm_agen_wrap(head: &mut String, name: &str, method: bool) -> Vec<S
     let wrapper = head.clone();
     let body = format!("_js_ab_{name}");
     *head = head.replacen(&format!("def {name}("), &format!("def {body}("), 1);
-    let args = pass_params(&params).join(", ");
+    let args = pass_params(&params);
+    let callee = own_body(owner, &args, body);
+    let args = args.join(", ");
     vec![
         String::new(),
         wrapper,
-        if method {
-            format!("{indent}    return _js_p_agen(__class__.{body}({args}))")
-        } else {
-            format!("{indent}    return _js_p_agen({body}({args}))")
-        },
+        format!("{indent}    return _js_p_agen({callee}({args}))"),
     ]
+}
+
+/// J105-MYC1: the body function `body` as its wrapper, whose parameters are `args`, names it: `owner`
+/// is a method's class (`__class__`, or the class's name, which a parameter of that name hides).
+fn own_body(owner: Option<&str>, args: &[String], body: String) -> String {
+    match owner {
+        Some(class) if args.iter().any(|a| a.trim_start_matches('*') == class) => {
+            format!("__class__.{body}")
+        }
+        Some(class) => format!("{class}.{body}"),
+        None => body,
+    }
 }
 
 /// J105-EV2: a `function*` expression's `def` (from `def_at`; its body from `body_at`, the first `prologue`

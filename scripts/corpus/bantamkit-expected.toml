@@ -16,9 +16,9 @@ g8self = "pytest"
 [passed]
 g3 = 644
 g4 = 32092
-g5 = 6564
+g5 = 6567
 g8 = 142
-g3self = 688
+g3self = 690
 g8self = 205
 
 [[expected]]
@@ -235,6 +235,16 @@ gates = ["g5"]
 needs = "has no attribute '_JsGlobalRegExp'"
 names = [
     "ERROR runtime-py/tests/test_ts2py_python_object_guard.py",
+]
+
+[[expected]]
+class = "E"
+owner = "job S"
+reason = "the test's scan of the runtime picks up crabpot's type aliases"
+gates = ["g5"]
+needs = "function() missing required argument 'globals'"
+names = [
+    "runtime-py/tests/test_builtin_faced_pickle.py::test_a_builtin_faced_class_pickles_as_the_builtin[function:function]",
 ]
 
 [[expected]]

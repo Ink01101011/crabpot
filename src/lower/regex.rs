@@ -95,15 +95,19 @@ impl<'s> Lowerer<'s> {
     /// `_JS_REP_<n>` (its shared program, built at load) and each evaluation makes a fresh
     /// RegExp object over it, as JS does: its own identity, its own `lastIndex` 0. The value
     /// is a run-time `_JsRegExp`, so every method on it takes that path.
-    /// The flag `v`, and `\p` / `\P` under `u`, are refused (DR4).
+    /// The flag `v` is refused (DR4); `\p` / `\P` under `u` are written out (`regex_properties`).
     fn regex_program(&mut self, r: &RegExpLiteral<'_>) -> Py {
         let flags = r.regex.flags;
         let source = r.regex.pattern.text.as_str();
         if flags.contains(RegExpFlags::V) {
             return self.refuse(r.span, "regex flag v");
         }
+        let mut expanded = None;
         if flags.contains(RegExpFlags::U) && has_property_escape(source) {
-            return self.refuse(r.span, "regex property escape \\p");
+            expanded = regex_properties::expand(source);
+            if expanded.is_none() {
+                return self.refuse(r.span, "regex property escape \\p");
+            }
         }
         // DR-T12F1 (M2): the runtime parser stops at 256 nested groups; refuse where it is read.
         if group_depth(source) > 256 {
@@ -124,7 +128,7 @@ impl<'s> Lowerer<'s> {
         .filter(|(flag, _)| flags.contains(*flag))
         .map(|(_, c)| *c)
         .collect();
-        let key = (source.to_string(), text);
+        let key = (source.to_string(), text, expanded);
         let index = match self.regex_programs.iter().position(|p| *p == key) {
             Some(i) => i,
             None => {

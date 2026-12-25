@@ -34,13 +34,13 @@ fn error_own_keys_answer_as_node() {
     assert_eq!(got, NODE);
 }
 
-/// `Object.assign({}, err)` is `{}` in Node; the runtime refuses it, loudly (not a wrong answer).
+/// `Object.assign({}, err)` is `{}`, as in Node (J105-GY5).
 #[test]
-fn json_stringify_and_assign_from_an_error_stay_refused_at_run_time() {
+fn assign_from_an_error_copies_its_enumerable_own_keys() {
     let body = "JSON.stringify(Object.assign({}, new Error(\"m\")))";
     let source = format!("export function probe(): string {{\n  return {body};\n}}\n");
-    let err = b3_support::try_run("t12j", &[("src/t12j.ts", &source)], "t12j").unwrap_err();
-    assert!(err.contains("is outside the subset"), "{err}");
+    let got = b3_support::run("t12j", &[("src/t12j.ts", &source)], "t12j");
+    assert_eq!(got.trim_end(), "{}");
 }
 
 /// J105-RF1 (object model 3.3, o75): `JSON.stringify` of an error, as of any class instance, is

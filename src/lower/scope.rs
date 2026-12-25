@@ -88,13 +88,18 @@ impl<'s> Lowerer<'s> {
         for name in names {
             let list = &sites[name];
             let own = |site: &&DeclSite| site.depth > 2 && site.block && !site.in_loop;
-            if list.len() < 2 || list.iter().all(|site| site.konst) || !list.iter().any(|s| own(&s))
+            // J105-MYC2: mypyc leaves out a second `def` of a name in one statement list, which is what two blocks
+            // become, without a word (`tests/myc2_compiled_values.rs`).
+            let def = list.iter().any(|site| site.def);
+            if list.len() < 2
+                || !def && list.iter().all(|site| site.konst)
+                || !list.iter().any(|s| own(&s))
             {
                 continue;
             }
             // Only a name a closure needs it for (an earlier round asked, `check_block_capture`):
             // every other twin keeps the shared local, and its output, as before.
-            if !list.iter().any(|site| self.assume.twins.contains(&site.at)) {
+            if !def && !list.iter().any(|site| self.assume.twins.contains(&site.at)) {
                 if let Some(candidates) = self.twin_candidates.last_mut() {
                     candidates.insert(name.clone(), list.iter().map(|site| site.at).collect());
                 }
@@ -976,7 +981,8 @@ impl<'s> Lowerer<'s> {
             // J105-FX1 row 7: a class line (`class ｌｅｎ(_JsObject):`) reads its bases, not its
             // own name; read whole, the name counted as a read before the declaration.
             head.push(
-                bind.strip_prefix(&format!("{py} = "))
+                bind.trim_start()
+                    .strip_prefix(&format!("{py} = "))
                     .or_else(|| bind.strip_prefix(&format!("class {py}")))
                     .unwrap_or(bind)
                     .to_string(),
@@ -1111,6 +1117,13 @@ impl<'s> Lowerer<'s> {
                 }
                 for d in &v.declarations {
                     self.collect_value = value_range(d);
+                    self.collect_def = matches!(
+                        d.init.as_ref().map(strip),
+                        Some(
+                            Expression::ArrowFunctionExpression(_)
+                                | Expression::FunctionExpression(_)
+                        )
+                    );
                     self.declare_pattern(
                         &d.id,
                         v.kind == VariableDeclarationKind::Const,
@@ -1119,6 +1132,7 @@ impl<'s> Lowerer<'s> {
                     );
                 }
                 self.collect_value = (0, 0);
+                self.collect_def = false;
             }
             Statement::BlockStatement(b) => self.collect_block(&b.body, stack, all),
             Statement::IfStatement(i) => {
@@ -1169,10 +1183,11 @@ impl<'s> Lowerer<'s> {
             Statement::TryStatement(t) => {
                 self.collect_block(&t.block.body, stack, all);
                 if let Some(handler) = &t.handler {
-                    if let Some(param) = &handler.param
-                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
-                        && is_mapped_global(id.name.as_str())
-                    {
+                    let mut ids = Vec::new();
+                    if let Some(param) = &handler.param {
+                        pattern_idents(&param.pattern, &mut ids);
+                    }
+                    for id in ids.iter().filter(|id| is_mapped_global(id.name.as_str())) {
                         self.collect_ranges.push((
                             handler.span.start,
                             handler.span.end,
@@ -1185,11 +1200,8 @@ impl<'s> Lowerer<'s> {
                     // J105-SC1: the catch binding is a binding of the handler's scope, so a
                     // declaration of its name in a block inside shadows it (`rename_shadows`).
                     let depth = self.collect_catches.len();
-                    if let Some(param) = &handler.param
-                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
-                    {
-                        self.collect_catches.push(id.name.to_string());
-                    }
+                    let caught = ids.iter().map(|id| id.name.to_string());
+                    self.collect_catches.extend(caught);
                     self.collect_block(&handler.body.body, stack, all);
                     self.collect_catches.truncate(depth);
                 }
@@ -1298,10 +1310,19 @@ impl<'s> Lowerer<'s> {
         stack: &mut [HashSet<String>],
         all: &mut HashSet<String>,
     ) {
-        let BindingPattern::BindingIdentifier(id) = pattern else {
-            self.refuse(pattern.span(), "destructuring var declaration");
-            return;
-        };
+        let mut ids = Vec::new();
+        pattern_idents(pattern, &mut ids);
+        for id in ids {
+            self.declare_var_ident(id, stack, all);
+        }
+    }
+
+    fn declare_var_ident(
+        &mut self,
+        id: &BindingIdentifier<'_>,
+        stack: &mut [HashSet<String>],
+        all: &mut HashSet<String>,
+    ) {
         let name = id.name.to_string();
         if self.collect_module_stmt || self.collect_var_names.contains(&name) {
             return;
@@ -1561,6 +1582,7 @@ impl<'s> Lowerer<'s> {
                 in_loop: self.collect_loops > 0,
                 at: id.span.start,
                 value: self.collect_value,
+                def: self.collect_def,
             });
         stack
             .last_mut()
@@ -1774,92 +1796,6 @@ impl<'s> Lowerer<'s> {
         self.scopes.iter().any(|scope| scope.contains(name)) || self.globals.contains_key(name)
     }
 
-    /// J105-FM2b (FM1 spec 8.1, probe p48): a hoisted function declaration `f` used (named) by a
-    /// statement of its body before a `const` / `let` / `class` of the body it names is declared:
-    /// JS reads that binding in its temporal dead zone if the call runs then (a catchable
-    /// `ReferenceError`), Python an unbound free variable (a `NameError` no `catch` sees), so it is
-    /// refused where it is first named. The scan is by text (a property of the same name counts):
-    /// a refusal, never a different answer.
-    pub(super) fn tdz_hazard(&mut self, stmts: &[Statement<'_>], f: &Function<'_>) {
-        let Some(id) = &f.id else {
-            return;
-        };
-        let text = self.code_text(f.span);
-        // J105-PM2: a mention inside another hoisted declaration of the body is a use only once
-        // that declaration is used, so the names that stand for `f` are `f` and every hoisted
-        // declaration that names one of them (`function Inner() { ... Outer ... }`).
-        let mut names = vec![id.name.to_string()];
-        loop {
-            let before = names.len();
-            for s in stmts {
-                if let Statement::FunctionDeclaration(g) = s
-                    && g.span != f.span
-                    && self.hoisted_fns.contains(&g.span.start)
-                    && let Some(gid) = &g.id
-                    && !names.iter().any(|n| n == gid.name.as_str())
-                {
-                    let gtext = self.code_text(g.span);
-                    if names.iter().any(|n| word_count(&gtext, n) > 0) {
-                        names.push(gid.name.to_string());
-                    }
-                }
-            }
-            if names.len() == before {
-                break;
-            }
-        }
-        let mut first_use = None;
-        for (i, s) in stmts.iter().enumerate() {
-            if matches!(s, Statement::FunctionDeclaration(g) if g.span == f.span) {
-                continue;
-            }
-            if matches!(s, Statement::FunctionDeclaration(g) if self.hoisted_fns.contains(&g.span.start))
-            {
-                continue;
-            }
-            // `F.prototype = v` / `F.k = v` writes a property of the function and calls nothing.
-            if let Statement::ExpressionStatement(e) = s
-                && let Expression::AssignmentExpression(a) = &e.expression
-                && let AssignmentTarget::StaticMemberExpression(m) = &a.left
-                && matches!(strip(&m.object), Expression::Identifier(o) if names.iter().any(|n| n == o.name.as_str()))
-            {
-                let rtext = self.code_text(a.right.span());
-                if !names.iter().any(|n| word_count(&rtext, n) > 0) {
-                    continue;
-                }
-            }
-            let stext = self.code_text(s.span());
-            if first_use.is_none() && names.iter().any(|n| word_count(&stext, n) > 0) {
-                first_use = Some((i, s.span()));
-            }
-            let Some((at, span)) = first_use else {
-                continue;
-            };
-            let late: Vec<String> = match s {
-                Statement::VariableDeclaration(v)
-                    if i >= at && v.kind != VariableDeclarationKind::Var =>
-                {
-                    let mut names = Vec::new();
-                    for d in &v.declarations {
-                        binding_names(&d.id, &mut names);
-                    }
-                    names
-                }
-                Statement::ClassDeclaration(c) if i >= at => {
-                    c.id.iter().map(|c| c.name.to_string()).collect()
-                }
-                _ => Vec::new(),
-            };
-            if let Some(name) = late.iter().find(|n| word_count(&text, n) > 0) {
-                let construct = format!(
-                    "function declaration used before a binding it reads is initialized ({name})"
-                );
-                self.refuse(span, construct);
-                return;
-            }
-        }
-    }
-
     /// J105-SC1: take `name` out of every scope that binds it and, if it is a module-level name,
     /// out of the module tables (`mask_module`), with the renames in force for it, until
     /// `unhide_name`.
@@ -1932,6 +1868,35 @@ pub(super) fn binding_ids(p: &BindingPattern<'_>, out: &mut Vec<(u32, String)>) 
             }
         }
         BindingPattern::AssignmentPattern(a) => binding_ids(&a.left, out),
+    }
+}
+
+/// The names `p` binds.
+pub fn pattern_names(p: &BindingPattern<'_>) -> Vec<String> {
+    let mut names = Vec::new();
+    binding_names(p, &mut names);
+    names
+}
+
+/// J105-GY5: `binding_ids`' identifiers.
+pub(super) fn pattern_idents<'b, 'a>(
+    p: &'b BindingPattern<'a>,
+    out: &mut Vec<&'b BindingIdentifier<'a>>,
+) {
+    match p {
+        BindingPattern::BindingIdentifier(id) => out.push(id),
+        BindingPattern::AssignmentPattern(a) => pattern_idents(&a.left, out),
+        BindingPattern::ArrayPattern(a) => {
+            let elements = a.elements.iter().flatten();
+            elements.for_each(|e| pattern_idents(e, out));
+            a.rest.iter().for_each(|r| pattern_idents(&r.argument, out));
+        }
+        BindingPattern::ObjectPattern(o) => {
+            o.properties
+                .iter()
+                .for_each(|p| pattern_idents(&p.value, out));
+            o.rest.iter().for_each(|r| pattern_idents(&r.argument, out));
+        }
     }
 }
 
@@ -2099,9 +2064,7 @@ pub(super) fn statement_vars<'b, 'a>(
     let decl = |v: &'b VariableDeclaration<'a>, out: &mut Vec<&'b BindingIdentifier<'a>>| {
         if v.kind == VariableDeclarationKind::Var {
             for d in &v.declarations {
-                if let BindingPattern::BindingIdentifier(id) = &d.id {
-                    out.push(id);
-                }
+                pattern_idents(&d.id, out);
             }
         }
     };
