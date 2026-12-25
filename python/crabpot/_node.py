@@ -24,7 +24,7 @@ __all__ = [
     "_JS_NODE_VERSIONS", "_JS_NODE_RELEASE", "_js_node_program", "_JS_NODE_ARGV", "_JS_NODE_EXIT_CODE",
     "_js_node_argv", "_js_node_specific_type", "_js_node_stream_write", "_js_node_coded", "_js_node_exit_code_set",
     "_JsNodeProcess", "_JS_NODE_PROCESS", "_JsNodeNavigator", "_JS_NODE_NAVIGATOR", "_JS_NODE_LOCALES",
-    "_JS_NODE_LOCALE_ENV", "_JS_NODE_LANGUAGES", "_JS_NODE_LOCALE_RE", "_js_node_locales", "_js_node_default_locale",
+    "_JS_NODE_LOCALE_ENV", "_JS_NODE_LANGUAGES", "_JS_NODE_LOCALE_RE", "_js_node_ships", "_js_node_default_locale",
     "_js_node_languages", "_JS_NODE_CONSOLE_METHODS", "_JsNodeConsole", "_JS_NODE_CONSOLE",
     "_js_node_not_defined_self", "_JS_NODE_ESCAPE_KEEP", "_js_node_escape", "_js_node_unescape",
     "_js_node_random_uuid", "_js_node_random_uuid_detached", "_js_node_crypto_member", "_JsNodeDOMException",
@@ -605,10 +605,11 @@ _JS_NODE_NAVIGATOR: _Final = _JsNodeNavigator()
 
 # J105-NGX (Q-NGR-2 = A): the locales ICU 78.3 of Node v26.13.0 ships, as BCP 47 tags (each a tag
 # `new Intl.DateTimeFormat(tag, { localeMatcher: 'lookup' })` resolves to itself; `J105-NGX-scripts/icu/table.mjs`), grouped
-# by language: `az AZ Cyrl AZ` is `az`, `az-AZ`, `az-Cyrl` and `az-Cyrl-AZ` (`_js_node_locales`).
+# by language: `az AZ Cyrl AZ` is `az`, `az-AZ`, `az-Cyrl` and `az-Cyrl-AZ`; a language alone keeps its
+# space (`_js_node_ships`).
 _JS_NODE_LOCALES: _Final = (
     "af NA ZA,agq CM,ak GH,am ET,ar 001 AE BH DJ DZ EG EH ER IL IQ JO KM KW LB LY MA MR OM PS QA SA SD SO SS SY TD TN "
-    "YE,ars,as IN,asa TZ,ast ES,az AZ Cyrl AZ Latn AZ,ba RU,bas CM,be BY,bem ZM,bez TZ,bg BG,bgc IN,bho IN,blo BJ,bm "
+    "YE,ars ,as IN,asa TZ,ast ES,az AZ Cyrl AZ Latn AZ,ba RU,bas CM,be BY,bem ZM,bez TZ,bg BG,bgc IN,bho IN,blo BJ,bm "
     "ML,bn BD IN,bo CN IN,br FR,brx IN,bs BA Cyrl BA Latn BA,bua RU,ca AD ES FR IT,ccp BD IN,ce RU,ceb PH,cgg UG,chr "
     "US,ckb IQ IR,cs CZ,csw CA,cv RU,cy GB,da DK GL,dav KE,de AT BE CH DE IT LI LU,dje NE,doi IN,dsb DE,dua CM,dyo SN,"
     "dz BT,ebu KE,ee GH TG,el CY GR,en 001 150 AE AG AI AS AT AU BB BE BI BM BS BW BZ CA CC CH CK CM CX CY CZ DE DG DK "
@@ -624,7 +625,7 @@ _JS_NODE_LOCALES: _Final = (
     "km KH,kn IN,ko CN KP KR,kok IN Deva IN Latn IN,ks IN Arab IN Deva IN,ksb TZ,ksf CM,ksh DE,ku IQ SY TR Latn IQ SY "
     "TR,kw GB,kxv IN Deva IN Latn IN Orya IN Telu IN,ky KG,lag TZ,lb LU,lg UG,lij IT,lkt US,lmo IT,ln AO CD CF CG,lo "
     "LA,lrc IQ IR,lt LT,lu CD,luo KE,luy KE,lv LV,mai IN,mas KE TZ,mer KE,mfe MU,mg MG,mgh MZ,mgo CM,mi NZ,mk MK,ml IN,"
-    "mn MN,mni IN Beng IN,mr IN,ms BN ID MY SG,mt MT,mua CM,my MM,mzn IR,naq NA,nb,nd ZW,nds DE NL,ne IN NP,nl AW BE "
+    "mn MN,mni IN Beng IN,mr IN,ms BN ID MY SG,mt MT,mua CM,my MM,mzn IR,naq NA,nb ,nd ZW,nds DE NL,ne IN NP,nl AW BE "
     "BQ CW NL SR SX,nmg CM,nn NO,nnh CM,no NO,nqo GN,nso ZA,nus SS,nyn UG,oc ES FR,om ET KE,or IN,os GE RU,pa IN PK "
     "Arab PK Guru IN,pcm NG,pl PL,pms IT,prg PL,ps AF PK,pt AO BR CH CV GQ GW LU MO MZ PT ST TL,qu BO EC PE,raj IN,rm "
     "CH,rn BI,ro MD RO,rof TZ,ru BY KG KZ MD RU UA,rw RW,rwk TZ,sa IN,sah RU,saq KE,sat IN Olck IN,sbp TZ,sc IT,scn IT,"
@@ -644,20 +645,20 @@ _JS_NODE_LANGUAGES: _Final = []
 _JS_NODE_LOCALE_RE: _Final = _js_re.compile(r"([A-Za-z]{2,3})(?:_([A-Za-z]{4}))?(?:_([A-Za-z]{2}|[0-9]{3}))?")
 
 
-def _js_node_locales():
-    """The tags of `_JS_NODE_LOCALES`: a group's four-letter word is a script, which the regions after it belong to."""
-    tags = set()
-    for group in _JS_NODE_LOCALES.split(","):
-        language, *rest = group.split()
-        tags.add(language)
-        base = language
-        for word in rest:
-            if len(word) == 4:
-                base = language + "-" + word
-                tags.add(base)
-            else:
-                tags.add(base + "-" + word)
-    return tags
+def _js_node_ships(language, script, region):
+    """`_JS_NODE_LOCALES` has the tag of these parts (`script`, `region`: None for none)."""
+    _, found, rest = ("," + _JS_NODE_LOCALES).partition("," + language + " ")
+    words = rest.partition(",")[0].split()
+    if script:
+        if script not in words:
+            return False
+        words = words[words.index(script) + 1 :]
+    if region:
+        for word in words:
+            if word == region or len(word) == 4:
+                return word == region
+        return False
+    return found != ""
 
 
 def _js_node_default_locale(env):
@@ -683,13 +684,9 @@ def _js_node_default_locale(env):
     match = _JS_NODE_LOCALE_RE.fullmatch(base)
     if match is not None and "." not in modifier and modifier == "":
         language, script, region = match.groups()
-        tag = language.lower()
-        if script:
-            tag += "-" + script.title()
-        if region:
-            tag += "-" + region.upper()
-        if tag in _js_node_locales():
-            return tag
+        language, script, region = language.lower(), script and script.title(), region and region.upper()
+        if _js_node_ships(language, script, region):
+            return "-".join([part for part in (language, script, region) if part])
     raise TypeError(
         f"crabpot: navigator.language for the locale {value!r} is outside the subset (crabpot answers"
         " language[_Script][_REGION] of a locale ICU ships)"
