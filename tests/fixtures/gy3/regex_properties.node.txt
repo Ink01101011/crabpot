@@ -1,0 +1,1 @@
+[true,false,"[\\u0000-\\u001f\\\\]|\\p{Cf}","u","/[\\u0000-\\u001f\\\\]|\\p{Cf}/u",0,["Ab1","ก","𝒳y"],["1"],"<S>traße <É><C><O><L><E>","xx","aB",true,true,true,true,false,false,true,"1","42",2,false,true,true,false,"abc",true,true,"-1-","-1-",",1-",true,true,true,false]
