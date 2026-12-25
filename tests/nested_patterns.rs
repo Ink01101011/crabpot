@@ -37,6 +37,21 @@ fn a_variadic_builtin_takes_a_spread() {
     answers_as_node("spread_tick");
 }
 
+/// `for ([a, { b }] of xs)`: a head that declares nothing takes each item apart as an assignment does.
+#[test]
+fn a_for_of_head_takes_a_pattern_without_a_declaration() {
+    answers_as_node("heads");
+    answers_as_node("heads_generators");
+}
+
+/// `(...[a, { b }]) =>`: a rest parameter that is a pattern, in every kind of function.
+#[test]
+fn a_rest_parameter_takes_a_pattern() {
+    answers_as_node("rests");
+    answers_as_node("rests_closures");
+    answers_as_node("rests_dead_zone");
+}
+
 /// What a lambda's head binds stays a lambda.
 #[test]
 fn a_flat_pattern_stays_a_lambda() {

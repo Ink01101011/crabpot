@@ -234,20 +234,13 @@ fn for_of_into_a_binding_writes_it() {
     has_line(&c, "    for y in _js_for_of(o, \"o\", False):");
 }
 
-/// A member or a pattern target, and a `const` declared outside, stay refused.
+/// A member target, and a `const` declared outside, stay refused.
 #[test]
-fn for_of_into_a_member_a_pattern_or_a_const_stays_refused() {
+fn for_of_into_a_member_or_a_const_stays_refused() {
     b3_support::refused(
         &[(
             "src/a.ts",
             "export function f(xs: number[], o: { p: number }): void {\n  for (o.p of xs) {\n  }\n}\n",
-        )],
-        "unsupported for-of over an existing binding",
-    );
-    b3_support::refused(
-        &[(
-            "src/b.ts",
-            "export function f(xs: number[][]): number {\n  let a = 0;\n  let b = 0;\n  for ([a, b] of xs) {\n  }\n  return a + b;\n}\n",
         )],
         "unsupported for-of over an existing binding",
     );

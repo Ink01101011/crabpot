@@ -667,9 +667,19 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let ForStatementLeft::VariableDeclaration(v) = &f.left else {
-            // J105-CF1 (C10): a name declared outside the loop; a member or a pattern stays
-            // refused.
+            // J105-CF1 (C10): a name declared outside the loop; a member stays refused.
             match &f.left {
+                // J105-GY5: a pattern: each item held, then taken apart as a nested pattern of an
+                // assignment is (V8 words it so).
+                ForStatementLeft::ArrayAssignmentTarget(_)
+                | ForStatementLeft::ObjectAssignmentTarget(_) => {
+                    let (item, line) = self.for_of_item(f, indent);
+                    out.push(line);
+                    self.destructure_item(f.left.to_assignment_target(), &item, indent + 1, out);
+                    self.breaks.push(BreakTarget::Loop);
+                    self.body(&f.body, indent + 1, out);
+                    self.breaks.pop();
+                }
                 ForStatementLeft::AssignmentTargetIdentifier(id) => {
                     self.for_of_into(f, id.name.as_str(), id.span, indent, out);
                 }
@@ -1004,6 +1014,19 @@ impl<'s> Lowerer<'s> {
             _ => ", None",
         };
         Some(format!("_js_gen_all({}{text})", value.code))
+    }
+
+    /// J105-GY5: `for _js_itemN in <iterable>:` and its item, for a head that is an assignment's pattern.
+    fn for_of_item(&mut self, f: &ForOfStatement<'_>, indent: usize) -> (String, String) {
+        self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
+        self.seal_next(&f.right, Seal::Use);
+        let right = self.expr(&f.right);
+        self.generator_call_ok = false;
+        let item = format!("_js_item{}", self.tmp);
+        self.tmp += 1;
+        let iterable = for_of_iterable(&f.right, &right, false);
+        let line = format!("{}for {item} in {iterable}:", pad(indent));
+        (item, line)
     }
 
     /// J105-CFX2: remember a wrapped for-of line's raw twin (`for_of_raw`), when they differ.

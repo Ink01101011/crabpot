@@ -60,6 +60,24 @@ struct Pat {
     steps: Vec<Step>,
 }
 
+impl Pat {
+    /// A statement's lines.
+    fn lines(self, indent: usize, out: &mut Vec<String>) {
+        let p = pad(indent);
+        let q = pad(indent + 1);
+        for step in self.steps {
+            match step {
+                Step::Bind(t, v) => out.push(format!("{p}{t} = {v}")),
+                Step::Eval(e) => out.push(format!("{p}{e}")),
+                Step::Default(t, d) => {
+                    out.push(format!("{p}if {t} is _JS_UNDEFINED:"));
+                    out.push(format!("{q}{t} = {d}"));
+                }
+            }
+        }
+    }
+}
+
 impl Lowerer<'_> {
     /// `pattern = right` as a statement: its lines, or `false` if the pattern is not one this
     /// lowers (a refusal has been recorded).
@@ -73,20 +91,30 @@ impl Lowerer<'_> {
             statement: true,
             steps: Vec::new(),
         };
-        if self.destructure(a, &mut pat).is_none() {
-            return;
+        if self.destructure(a, &mut pat).is_some() {
+            pat.lines(indent, out);
         }
-        let p = pad(indent);
-        let q = pad(indent + 1);
-        for step in pat.steps {
-            match step {
-                Step::Bind(t, v) => out.push(format!("{p}{t} = {v}")),
-                Step::Eval(e) => out.push(format!("{p}{e}")),
-                Step::Default(t, d) => {
-                    out.push(format!("{p}if {t} is _JS_UNDEFINED:"));
-                    out.push(format!("{q}{t} = {d}"));
-                }
-            }
+    }
+
+    /// J105-GY5: `target`, the pattern head of a for-of, written from `item`, at the top of the loop's body.
+    pub(super) fn destructure_item(
+        &mut self,
+        target: &AssignmentTarget<'_>,
+        item: &str,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let mut pat = Pat {
+            statement: true,
+            steps: Vec::new(),
+        };
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let done = self.pat_target(target, None, item.to_string(), &mut pat, None);
+        self.cur_indent = saved_indent;
+        out.extend(std::mem::replace(&mut self.pre, saved_pre));
+        if done {
+            pat.lines(indent, out);
         }
     }
 
