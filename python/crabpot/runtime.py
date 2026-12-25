@@ -8489,12 +8489,16 @@ def _js_object_assign(target=_JS_UNDEFINED, *sources):
     # `Object.assign(target, ...sources)` onto a class instance (an Error), a plain object or
     # (J105-PMX) a function: each source's own enumerable properties [[Set]] in key order (a
     # function's are its expandos); `null`/`undefined` sources skipped.
+    if target is None or target is _JS_UNDEFINED:
+        raise _JsTypeError("Cannot convert undefined or null to object")
     if not isinstance(target, (_JS_OBJECT_CLASS, dict)) and not _js_is_fn(target):
         raise TypeError("crabpot: Object.assign onto anything but an object is outside the subset")
     for source in sources:
         if source is None or source is _JS_UNDEFINED:
             continue
-        if (type(source) is _JsObj or isinstance(source, _JS_OBJECT_CLASS)) and source._js_side is not None:
+        if isinstance(source, _JsProxyBase) or (
+            (type(source) is _JsObj or isinstance(source, _JS_OBJECT_CLASS)) and source._js_side is not None
+        ):
             # J105-RF1 (3.2, o07): [[Get]] then [[Set]], key by key, symbols too.
             _js_ob_assign_from(target, source)
             continue
@@ -8503,15 +8507,8 @@ def _js_object_assign(target=_JS_UNDEFINED, *sources):
             if source in _JS_FN_PROPS:
                 _js_ob_assign_from(target, _JS_FN_PROPS.get(source), source)
             continue
-        if isinstance(source, type):
-            # J105-G1RT4: a compiled class: its static fields
-            source = _js_spread(source)
-        if not isinstance(source, dict):
-            raise TypeError(
-                "crabpot: Object.assign from anything but a plain object is outside the subset"
-            )
-        for key in _js_own_keys(source):
-            _js_put(target, key, source[key])
+        for key in _js_own_property_names(source):
+            _js_put(target, key, _js_get(source, key))
     return target
 
 

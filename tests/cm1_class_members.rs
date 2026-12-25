@@ -200,13 +200,10 @@ fn p29_string_mention_clean() {
     answers_as_node("p29_string_mention_clean");
 }
 
-/// Row 2: Object.assign from an instance stays refused at run time.
+/// Row 2: Object.assign from an instance is its own enumerable keys (J105-GY5).
 #[test]
 fn p01_two_paths_order() {
-    loud(
-        "p01_two_paths_order",
-        "Object.assign from anything but a plain object is outside the subset",
-    );
+    answers_as_node("p01_two_paths_order");
 }
 
 /// Row 2: JSON.stringify of an instance is its own enumerable keys (J105-RF1).

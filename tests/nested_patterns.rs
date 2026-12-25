@@ -96,6 +96,15 @@ fn an_array_is_constructed_from_a_spread() {
     answers_as_node("array_shadowed");
 }
 
+/// `Object.assign`: no target is V8's TypeError; any source gives its own enumerable keys, read then written in turn.
+#[test]
+fn an_assign_takes_any_source() {
+    answers_as_node("assign_sources");
+    answers_as_node("assign_order");
+    answers_as_node("assign_traps");
+    answers_as_node("assign_writes");
+}
+
 /// What a lambda's head binds stays a lambda.
 #[test]
 fn a_flat_pattern_stays_a_lambda() {
