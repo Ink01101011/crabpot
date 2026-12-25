@@ -731,7 +731,11 @@ def _js_to_primitive(value, hint="number"):
             return primitive(hint)
     if hint != "string" and callable(value):
         # job105: a function's own `valueOf`, a class's static one. (Its own `toString` or @@toPrimitive stops when assigned.)
-        method = _js_class_get(value, "valueOf") if isinstance(value, type) else _js_helper("_js_ob_fn_get")(value, "valueOf")
+        method = None
+        if isinstance(value, type):
+            method = _js_class_get(value, "valueOf")
+        elif type(value) is _js_types.FunctionType or type(value) is _JsBound:  # no builtin holds own members
+            method = _js_helper("_js_ob_fn_get")(value, "valueOf")
         if callable(method):
             result = _js_call_this(method, value, ())
             if _js_is_primitive(result) or type(result) is _JsSymbol:
