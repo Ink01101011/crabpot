@@ -19,11 +19,11 @@
   "shipped_total": 1000000
  },
  "sizes": {
-  "runtime": 452573,
-  "shipped": 291920,
-  "submodule_max": 148826,
-  "total": 1388989,
-  "shipped_total": 994913
+  "runtime": 452570,
+  "shipped": 291720,
+  "submodule_max": 147486,
+  "total": 1390329,
+  "shipped_total": 993120
  },
  "corpus": {
   "as_is": {
@@ -45,12 +45,11 @@
   "rename": {
    "refusal_lines": 491,
    "classes": {
-    "C01": 351,
+    "C01": 362,
     "C02": 1,
     "C03": 2,
     "C06": 17,
     "C08": 5,
-    "C09": 11,
     "C11": 2,
     "C12a": 32,
     "C12b": 21,
@@ -203,7 +202,7 @@
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 57,
-   "cases_matched": 45
+   "cases_matched": 46
   },
   "mitt": {
    "name": "mitt",
@@ -257,8 +256,8 @@
  "g1": 11,
  "differential": {
   "counts": {
-   "match": 736,
-   "refused": 173
+   "match": 737,
+   "refused": 172
   },
   "silent_mismatches": 0,
   "matched_runs": [
@@ -709,6 +708,7 @@
    "p-limit-yocto-queue:limit-function-clear-queue|UTC",
    "p-limit-yocto-queue:limit-function-limits-calls|UTC",
    "p-limit-yocto-queue:map-empty-iterable|UTC",
+   "p-limit-yocto-queue:map-iterable-throws|UTC",
    "p-limit-yocto-queue:map-over-a-set-and-a-string|UTC",
    "p-limit-yocto-queue:map-rejects-with-first-error|UTC",
    "p-limit-yocto-queue:map-respects-concurrency|UTC",
@@ -1058,7 +1058,7 @@
    "p-limit-yocto-queue": {
     "package": "p-limit-yocto-queue",
     "total": 57,
-    "matched": 45
+    "matched": 46
    },
    "picomatch": {
     "package": "picomatch",
@@ -1130,7 +1130,7 @@
    "selfupdatecore.py"
   ],
   "classes": {
-   "affix-tuple": 4,
+   "affix-tuple": 3,
    "arrow-param-defaults": 45,
    "b3-lowering": 58,
    "builtin-alias": 1,
@@ -1217,9 +1217,9 @@
  },
  "parse": {
   "outputs": {
-   "alone": 2705,
-   "packages": 1436,
-   "also": 17128
+   "alone": 2855,
+   "packages": 1600,
+   "also": 17133
   },
   "failed": 0,
   "thin": []
