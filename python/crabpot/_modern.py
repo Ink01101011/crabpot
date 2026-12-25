@@ -11,6 +11,7 @@ from .runtime import (  # noqa: F401
     _js_array,
     _js_b_hasattr,
     _js_decimal,
+    _js_helper,
     _js_is_number,
     _js_iterable,
     _js_json_parse,
@@ -99,7 +100,7 @@ def _js_m_with(items, index, value):
     size = len(items)
     at = _js_to_integer(index)
     if not -size <= at < size:
-        raise _JsRangeError(f"Invalid index : {_js_str(at)}")
+        raise _JsRangeError(f"Invalid index : {_js_helper('_js_ob_text')(index)}")
     if type(items) is list:
         items = items.copy()
         items[at] = value
