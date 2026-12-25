@@ -1019,11 +1019,9 @@ impl<'s> Lowerer<'s> {
                 if self.ctx.reflect.creates.contains(&site) {
                     args.push("{}".to_string());
                 }
-                let called = Py::atom(format!(
-                    "{}({})",
-                    self.callable(name, callee, c),
-                    args.join(", ")
-                ));
+                let callee = Py::atom(self.callable(name, callee, c));
+                let callee = self.in_register(id.span, callee).code;
+                let called = Py::atom(format!("{callee}({})", args.join(", ")));
                 // J91-3 (#341): an adapter whose row promises a `str` (`Contract::Str`): its answer.
                 if self.str_fns.contains(name) && !self.is_scoped(name) {
                     return Py {
@@ -1839,6 +1837,9 @@ impl<'s> Lowerer<'s> {
                     } else {
                         format!("_js_bounded({items})")
                     };
+                    if !maps && let Some(body) = arrow.body.as_expression() {
+                        self.only_tested(body);
+                    }
                     self.hot_comp += 1;
                     let (param, value) = self.inline_callback(
                         arrow,

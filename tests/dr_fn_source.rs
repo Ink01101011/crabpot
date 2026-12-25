@@ -1,5 +1,7 @@
 //! ADLC DR (#48, DR20): the sidecar of function source texts, compiler half (DR-T20).
 //! The texts are pinned from Node 26.13.0 (`tests/fixtures/dr/s01_strip.node.txt`).
+mod mypyc_support;
+
 mod b3_support;
 mod dr_support;
 use std::path::{Path, PathBuf};
@@ -265,6 +267,8 @@ fn strip_as_node() {
 /// A generator's call answers a generator object (`_js_gen_obj`), which moved `dr/s01_strip.ts` (job105).
 /// J105-MYC1 moved 9: each changed line is a rest parameter's, `*name` / `name = list(name)`, now `*_js_rest` /
 /// `name = list(_js_rest)`; regenerated with `generate_code_hashes`.
+/// J105-MYC2 moved `b3/t11_assign_operands.ts` and `b3/t11_assign_order.ts`: an operand a later one assigns is held
+/// (`(a if True else None)`); regenerated with `generate_code_hashes`.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");
@@ -945,8 +949,7 @@ fn wrappers_and_helpers_refuse() {
 /// files do not all compile) answers the module-level kinds and the nested arrows as Node does.
 #[test]
 fn compiled_leg() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = package(
@@ -956,22 +959,7 @@ fn compiled_leg() {
             ("src/s02_lib.ts", CONVERT_LIB),
         ],
     );
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\ndisable_error_code = annotation-unchecked\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args(["pkg/s02_convert.py", "pkg/s02_lib.py"])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["s02_convert", "s02_lib"]);
     // the build is what ran
     let got = py(
         &dir,

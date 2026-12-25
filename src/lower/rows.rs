@@ -581,6 +581,9 @@ impl Lowerer<'_> {
             };
             match (hole, &strip) {
                 ("x", _) => out.push_str(&receiver.at(min)),
+                ("0", _) if t.need == Need::AsciiLiteral => {
+                    out.push_str(&self.affix(&args[0].code, call.span));
+                }
                 ("0", _) => out.push_str(&args[0].at(min)),
                 ("*", _) => out.push_str(&tuple(args)),
                 ("strip", Some((side, _))) => out.push_str(side),

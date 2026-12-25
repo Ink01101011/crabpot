@@ -1159,7 +1159,7 @@ fn t_a_template_is_written_where_its_words_can_stand() {
         ("return xs.includes(c ? 'a' : 'b');", "in xs"),
         (
             "return (c ? t : 'b').startsWith('a');",
-            "(t if c else \"b\").startswith(\"a\")",
+            "(t if c else \"b\").startswith((\"a\",))",
         ),
         ("return t.startsWith('\u{e9}');", "_js_m_startsWith(t, "),
         (

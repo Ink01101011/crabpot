@@ -4,6 +4,7 @@
 
 use super::calls::{arg_count, callee_text, callee_text_opt};
 use super::globals::is_js_method_name;
+use super::held::held_name;
 use super::receiver::solid_shape;
 use super::*;
 
@@ -29,7 +30,7 @@ impl Lowerer<'_> {
             strip(&m.object),
             Expression::ObjectExpression(_) | Expression::NewExpression(_)
         );
-        if builtin && !object && !is_name(&receiver.code) {
+        if builtin && !object && held_name(&receiver.code).is_none() {
             // A literal, or what is proven a string or a builtin collection.
             let known = receiver.is_str || receiver.is_list || receiver.is_map || receiver.is_set;
             return match known || solid_shape(&m.object) {
