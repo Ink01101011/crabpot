@@ -79,7 +79,11 @@ fn what_cannot_be_exact_stays_refused() {
         "[[1]]\n"
     );
     let in_lambda = "export function probe(): string {\n  const rows = [{ items: [{ id: 1 }] }];\n  return JSON.stringify(rows.map((r) => r.items.map(({ id }) => id)));\n}\n";
-    b3_support::refused(&[("src/r5.ts", in_lambda)], "destructuring parameter");
+    // J105-GY2: inside a lambda callback too: that callback becomes a `def` first.
+    assert_eq!(
+        b3_support::run("r5", &[("src/r5.ts", in_lambda)], "r5"),
+        "[[1]]\n"
+    );
     let array_default = "function f([a]: number[] = [1]): number {\n  return a;\n}\nexport function probe(): string {\n  return JSON.stringify(f());\n}\n";
     assert_eq!(
         b3_support::run("t13d", &[("src/t13d.ts", array_default)], "t13d"),

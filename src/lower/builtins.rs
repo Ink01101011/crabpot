@@ -414,45 +414,36 @@ impl<'s> Lowerer<'s> {
                 .as_expression()
                 .expect("an arrow body is a block or an expression"),
         };
-        // ADLC B3 (#27), R2.14: a rest parameter that is a plain name; any other form stays
-        // refused.
-        let mut rest: Option<(String, Span)> = None;
-        if let Some(r) = &a.params.rest {
-            let BindingPattern::BindingIdentifier(id) = &r.rest.argument else {
-                return self.refuse(r.span, "rest parameter that is a destructuring pattern");
-            };
-            rest = Some((id.name.to_string(), id.span));
-        }
+        // J103-U3: a `sort` comparator's parameters are two elements of the receiver.
+        let element = self.sort_elem.take().unwrap_or_default();
         // ADLC B3 (#27), R2.13: an object pattern parameter is unpacked by statements, so the
         // arrow is the nested `def` an arrow used as a value is (a lambda has no statements).
-        if a.params
-            .items
-            .iter()
-            .any(|p| matches!(p.pattern, BindingPattern::ObjectPattern(_)))
-            && self.in_callback == 0
-            && (!self.scopes.is_empty() || self.module_init)
-        {
+        // J105-GY2: so is every parameter but a name and a flat array pattern; inside another
+        // callback, that callback is made a `def` first (`def_stands`).
+        if !lambda_params(&a.params) {
+            if !self.def_stands() {
+                return self.refuse(a.params.span, "destructuring parameter");
+            }
             return self.hoisted_arrow(a);
         }
-        let rest: Option<(String, String)> = rest.map(|(name, span)| {
-            let py = self.claim_local(&name, span);
-            (name, py)
+        // ADLC B3 (#27), R2.14: a rest parameter, a plain name here.
+        let rest = a.params.rest.as_ref().and_then(|r| {
+            let id = r.rest.argument.get_binding_identifier()?;
+            let py = self.claim_local(id.name.as_str(), id.span);
+            Some((id.name.to_string(), py))
         });
         let mut params: Vec<String> = Vec::new();
         let mut scope: HashSet<String> = HashSet::new();
         // (argument name, the names it destructures into)
         let mut unpack: Vec<(String, Vec<String>)> = Vec::new();
         for p in &a.params.items {
-            if p.initializer.is_some() {
-                return self.refuse(p.span, "default parameter in a callback");
-            }
             match &p.pattern {
                 BindingPattern::BindingIdentifier(id) => {
                     let py = self.claim_local(id.name.as_str(), id.span);
                     scope.insert(id.name.to_string());
                     params.push(py);
                 }
-                BindingPattern::ArrayPattern(pattern) if pattern.rest.is_none() => {
+                BindingPattern::ArrayPattern(pattern) => {
                     let mut names = Vec::new();
                     for element in &pattern.elements {
                         match element {
@@ -473,9 +464,7 @@ impl<'s> Lowerer<'s> {
                                     names.push(format!("_js_hole{}", names.len()));
                                 }
                             }
-                            Some(other) => {
-                                return self.refuse(other.span(), "destructuring pattern");
-                            }
+                            Some(_) => unreachable!("`lambda_params`: names and holes only"),
                         }
                     }
                     let arg = format!("_js_arg{}", self.tmp);
@@ -483,7 +472,7 @@ impl<'s> Lowerer<'s> {
                     params.push(arg.clone());
                     unpack.push((arg, names));
                 }
-                other => return self.refuse(other.span(), "destructuring parameter"),
+                _ => unreachable!("`lambda_params`: a name or an array pattern"),
             }
         }
         // J105-FMX (m2): a parameter a slot may not pass reads `undefined` (JS's arity rule): every
@@ -497,8 +486,6 @@ impl<'s> Lowerer<'s> {
         if let Some((name, _)) = &rest {
             scope.insert(name.clone());
         }
-        // J103-U3: a `sort` comparator's parameters are two elements of the receiver.
-        let element = self.sort_elem.take().unwrap_or_default();
         self.open_lambda(a.span.start);
         self.push_scope(scope, a.span.start);
         self.note_field_binds(&a.params, a.span, body.span());
@@ -2032,4 +2019,26 @@ fn assigns_a_name(body: &Expression<'_>) -> bool {
             .any(assigns_a_name),
         _ => false,
     }
+}
+
+/// J105-GY2: what a lambda's head can bind: names, array patterns of names and holes, a rest that is a name. A
+/// default, an object pattern, a nested one or one with a rest is unpacked by statements.
+fn lambda_params(params: &FormalParameters<'_>) -> bool {
+    params.items.iter().all(|p| {
+        p.initializer.is_none()
+            && match &p.pattern {
+                BindingPattern::BindingIdentifier(_) => true,
+                BindingPattern::ArrayPattern(a) => {
+                    a.rest.is_none()
+                        && a.elements
+                            .iter()
+                            .flatten()
+                            .all(|e| matches!(e, BindingPattern::BindingIdentifier(_)))
+                }
+                _ => false,
+            }
+    }) && params
+        .rest
+        .as_ref()
+        .is_none_or(|r| matches!(r.rest.argument, BindingPattern::BindingIdentifier(_)))
 }
