@@ -4,46 +4,16 @@
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
 # this file only when one of these helpers runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
-    _Final,
-    _JS_UNDEFINED,
-    _JsBigInt,
-    _JsSymbol,
-    _js_int_to_radix,
-    _js_math,
-    _js_module_getattr,
-    _js_call_this,
-    _js_num_str,
-    _js_os,
-    _js_symbol_text,
-    _js_sys,
+    _Final, _JS_UNDEFINED, _JsBigInt, _JsSymbol, _js_int_to_radix, _js_math, _js_module_getattr, _js_call_this,
+    _js_num_str, _js_os, _js_symbol_text, _js_sys,
 )
 
 __all__ = [
-    "_JS_CONSOLE_TTY",
-    "_js_console_tty",
-    "_JS_ENV_DATA",
-    "_JS_FORCE_COLOR_KEY",
-    "_JS_ENV_LOOKUP",
-    "_js_console_colors",
-    "_js_console_prim",
-    "_js_console_format",
-    "_js_console_write",
-    "_js_console_line",
-    "_JS_CONSOLE_OWN",
-    "_js_console_own",
-    "_js_console_log",
-    "_js_console_info",
-    "_js_console_debug",
-    "_js_console_error",
-    "_js_console_warn",
-    "_js_console_raw_log",
-    "_js_console_raw_info",
-    "_js_console_raw_debug",
-    "_js_console_raw_error",
-    "_js_console_raw_warn",
-    "_js_console_dir",
-    "_JS_PROGRAM_STATUS",
-    "_js_program_end",
+    "_JS_CONSOLE_TTY", "_js_console_tty", "_JS_ENV_DATA", "_JS_FORCE_COLOR_KEY", "_JS_ENV_LOOKUP", "_js_console_colors",
+    "_js_console_prim", "_js_console_format", "_js_console_write", "_js_console_line", "_JS_CONSOLE_OWN",
+    "_js_console_own", "_js_console_log", "_js_console_info", "_js_console_debug", "_js_console_error",
+    "_js_console_warn", "_js_console_raw_log", "_js_console_raw_info", "_js_console_raw_debug", "_js_console_raw_error",
+    "_js_console_raw_warn", "_js_console_dir", "_JS_PROGRAM_STATUS", "_js_program_end",
 ]
 
 

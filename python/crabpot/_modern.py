@@ -2,7 +2,7 @@
 from .runtime import (  # noqa: F401
     _JS_EXACT, _JS_UNDEFINED, _JsBound, _JsMap, _JsNullProto, _JsRangeError, _JsSet, _JsTypeError, _js_array,
     _JS_CODES, _js_b_hasattr, _js_b_next, _js_code, _js_decimal, _js_helper, _js_is_number, _js_iterable,
-    _js_json_parse, _js_key, _js_loosen, _js_m_keys, _js_m_sort, _js_math, _js_num, _js_own_keys, _js_own_method_call,
+    _js_json_parse, _js_loosen, _js_m_keys, _js_m_sort, _js_num, _js_own_keys, _js_own_method_call,
     _js_property_key, _js_slice_bound, _js_importlib, _js_re, _js_str, _js_sys, _js_takes_this, _js_to_integer,
     _js_truthy, _js_typeof,
 )
