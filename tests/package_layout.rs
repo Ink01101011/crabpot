@@ -164,7 +164,6 @@ fn names_python_cannot_import_are_refused() {
         "is not a .ts, .js, .mjs or .cjs file below the package root src",
     );
     refused(&[("src/1st.ts", one)], "1st is not a Python identifier");
-    refused(&[("src/class.ts", one)], "class is not a Python identifier");
     // A module and a package of one name, and two spellings of one name.
     refused(
         &[("src/a.ts", one), ("src/a/index.ts", one)],
@@ -177,6 +176,52 @@ fn names_python_cannot_import_are_refused() {
     refused(
         &[("src/foo-bar.ts", one), ("src/foo_bar.ts", one)],
         "foo_bar is not a distinct Python module",
+    );
+}
+
+/// J105-GY3: a file or folder named as a Python keyword has another name, clear of its neighbours, in the file, the
+/// sidecar and every import. `match` and `type` are names in an import and keep their own.
+#[test]
+fn a_keyword_is_renamed_as_a_module_name() {
+    let of = |n: u32| format!("export function f(): number {{ return {n}; }}\n");
+    let (a, b, c, d, e) = (of(1), of(2), of(3), of(4), of(5));
+    let main = "import { f as a } from './import';\nimport { f as b } from './import_';\nimport { f as c } from './class/None';\nimport { f as d } from './class/in/is';\nimport { f as e } from './match/type';\n\
+        export function probe(): string { return JSON.stringify([a(), b(), c(), d(), e()]); }\n";
+    let sources = [
+        ("src/main.ts", main),
+        ("src/import.ts", a.as_str()),
+        ("src/import_.ts", b.as_str()),
+        ("src/class/None.ts", c.as_str()),
+        ("src/class/in/is.ts", d.as_str()),
+        ("src/match/type.ts", e.as_str()),
+    ];
+    let modules = crabpot::compile_modules(&sources, &options("src")).unwrap();
+    let files: Vec<&str> = modules.iter().map(|m| m.file.as_str()).collect();
+    assert_eq!(
+        files,
+        [
+            "main.py",
+            "import__.py",
+            "import_.py",
+            "class_/none.py",
+            "class_/in_/is_.py",
+            "match/type.py"
+        ]
+    );
+    let dir = scratch("keywords");
+    for module in &modules {
+        let file = dir.join("pkg").join(&module.file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, &module.code).unwrap();
+    }
+    std::fs::write(
+        dir.join("pkg/_crabpot_runtime.py"),
+        crabpot::runtime_single(),
+    )
+    .unwrap();
+    assert_eq!(
+        py(&dir, "from pkg.main import probe; print(probe())"),
+        "[1,2,3,4,5]\n"
     );
 }
 

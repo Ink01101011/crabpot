@@ -391,20 +391,32 @@ pub fn source_type(display_path: &str) -> SourceType {
 /// ADLC B3 (#27): the package layout of `display_path` below `root`: each directory a package, the
 /// file a module, an `index.ts` its directory's `__init__`. A segment is spelled as a binding is
 /// (`mergeSort` -> `merge_sort`, `function-type` -> `function_type`); one that is still not a
-/// Python identifier, or a path outside the root, is an error line.
-fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Result<Layout, String> {
+/// Python identifier, or a path outside the root, is an error line. J105-GY3: a Python keyword cannot be written in
+/// an import (`x.import`), so a file or folder named one has another name (`importable`); `call` are the paths of all
+/// the sources, which that name has to keep clear of.
+fn package_layout(
+    display_path: &str,
+    root: &str,
+    packages: &[Package],
+    call: &[&str],
+) -> Result<Layout, String> {
     // ADLC B3 (#27): a mapped package's module is `<name>/...`, its own Python package `<name>`.
     if let Some(package) = packages
         .iter()
         .find(|p| display_path.starts_with(&format!("{}/", p.name)))
     {
-        let mut layout = package_layout(&display_path[package.name.len() + 1..], ".", &[])
+        let prefix = format!("{}/", package.name);
+        let own: Vec<&str> = call
+            .iter()
+            .filter_map(|p| p.strip_prefix(&prefix))
+            .collect();
+        let mut layout = package_layout(&display_path[prefix.len()..], ".", &[], &own)
             .map_err(|_| {
                 format!(
                     "{display_path}:1:1: unsupported module name: {display_path} is not a .ts file whose path is Python identifiers"
                 )
             })?;
-        let name = pyfmt::snake_case(&package.name.replace(['-', '.'], "_"));
+        let name = importable(&package.name, "", &[]);
         if !is_identifier(&name) {
             return Err(format!(
                 "{display_path}:1:1: unsupported module name: package {} is not a Python identifier ({name})",
@@ -433,8 +445,14 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
         ));
     };
     let mut dotted = Vec::new();
+    // Where the segment starts in `display_path`: `below` is what follows the root.
+    let mut at = match root {
+        "" | "." => 0,
+        _ => root.len() + 1,
+    };
     for segment in below.split('/') {
-        let py = pyfmt::snake_case(&segment.replace(['-', '.'], "_"));
+        let py = importable(segment, &display_path[..at], call);
+        at += segment.len() + 1;
         if !is_identifier(&py) {
             return Err(format!(
                 "{display_path}:1:1: unsupported module name: {segment} is not a Python identifier ({py})"
@@ -447,6 +465,32 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
         dotted.pop();
     }
     Ok(Layout { dotted, init })
+}
+
+/// J105-GY3: the Python name of the file or folder `segment` (no extension): spelled as a binding is, and with `_`
+/// after it when that is a keyword (`import` -> `import_`), as often as it takes to be no neighbour's name. The
+/// neighbours are what the paths `call` hold in the same `folder` (its path with the `/`). A soft keyword (`match`,
+/// `type`) is a name in an import, and keeps its own.
+fn importable(segment: &str, folder: &str, call: &[&str]) -> String {
+    let spelled = |segment: &str| pyfmt::snake_case(&segment.replace(['-', '.'], "_"));
+    let mut py = spelled(segment);
+    if !pyfmt::is_py_keyword(&py) {
+        return py;
+    }
+    let neighbours: HashSet<String> = call
+        .iter()
+        .filter_map(|path| {
+            let next = path.strip_prefix(folder)?.split('/').next()?;
+            let stem = [".ts", ".mjs", ".cjs", ".js"]
+                .iter()
+                .find_map(|e| next.strip_suffix(e));
+            Some(spelled(stem.unwrap_or(next)))
+        })
+        .collect();
+    while pyfmt::is_py_keyword(&py) || neighbours.contains(&py) {
+        py.push('_');
+    }
+    py
 }
 
 /// J105-GF1: the modules of the call (`places`: each by its dotted path below the output directory) that
@@ -1081,6 +1125,7 @@ pub fn compile_modules(
     let mut stems = Vec::new();
     // ADLC B3 (#27): each module's place in the package layout, when one is asked for.
     let mut layouts: HashMap<String, Layout> = HashMap::new();
+    let paths: Vec<&str> = sources.iter().map(|(path, _)| *path).collect();
     // J89-5a: each module's own non-exported classes' method names (`scan_module`).
     let mut private_methods: HashMap<String, HashSet<String>> = HashMap::new();
     let mut exported_methods: HashMap<String, HashSet<String>> = HashMap::new();
@@ -1095,7 +1140,7 @@ pub fn compile_modules(
                 }
                 stem
             }
-            Some(root) => match package_layout(display_path, root, &packages) {
+            Some(root) => match package_layout(display_path, root, &packages, &paths) {
                 Ok(layout) => {
                     let dotted = layout.dotted.join(".");
                     // A module `a.b` and a package `a.b` (or a module inside it) are one name in
