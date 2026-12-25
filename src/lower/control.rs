@@ -191,6 +191,7 @@ impl<'s> Lowerer<'s> {
         out: &mut Vec<String>,
     ) {
         let p = pad(indent);
+        self.note_late(strip_parens(e));
         if let Expression::SequenceExpression(seq) = strip_parens(e) {
             for operand in &seq.expressions {
                 let saved_pre = std::mem::take(&mut self.pre);

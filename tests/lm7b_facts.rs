@@ -143,7 +143,7 @@ fn a_method_a_class_declares_wins_over_the_inline_form() {
     let src = "export function f(r: any): any { return r.startsWith('a'); }\n";
     let code = compile(src, ERASED).unwrap();
     assert!(
-        code.contains("r.startswith(\"a\") if type(r) is str"),
+        code.contains("r.startswith((\"a\",)) if type(r) is str"),
         "{code}"
     );
 }

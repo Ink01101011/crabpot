@@ -88,13 +88,18 @@ impl<'s> Lowerer<'s> {
         for name in names {
             let list = &sites[name];
             let own = |site: &&DeclSite| site.depth > 2 && site.block && !site.in_loop;
-            if list.len() < 2 || list.iter().all(|site| site.konst) || !list.iter().any(|s| own(&s))
+            // J105-MYC2: mypyc leaves out a second `def` of a name in one statement list, which is what two blocks
+            // become, without a word (`tests/myc2_compiled_values.rs`).
+            let def = list.iter().any(|site| site.def);
+            if list.len() < 2
+                || !def && list.iter().all(|site| site.konst)
+                || !list.iter().any(|s| own(&s))
             {
                 continue;
             }
             // Only a name a closure needs it for (an earlier round asked, `check_block_capture`):
             // every other twin keeps the shared local, and its output, as before.
-            if !list.iter().any(|site| self.assume.twins.contains(&site.at)) {
+            if !def && !list.iter().any(|site| self.assume.twins.contains(&site.at)) {
                 if let Some(candidates) = self.twin_candidates.last_mut() {
                     candidates.insert(name.clone(), list.iter().map(|site| site.at).collect());
                 }
@@ -1112,6 +1117,13 @@ impl<'s> Lowerer<'s> {
                 }
                 for d in &v.declarations {
                     self.collect_value = value_range(d);
+                    self.collect_def = matches!(
+                        d.init.as_ref().map(strip),
+                        Some(
+                            Expression::ArrowFunctionExpression(_)
+                                | Expression::FunctionExpression(_)
+                        )
+                    );
                     self.declare_pattern(
                         &d.id,
                         v.kind == VariableDeclarationKind::Const,
@@ -1120,6 +1132,7 @@ impl<'s> Lowerer<'s> {
                     );
                 }
                 self.collect_value = (0, 0);
+                self.collect_def = false;
             }
             Statement::BlockStatement(b) => self.collect_block(&b.body, stack, all),
             Statement::IfStatement(i) => {
@@ -1569,6 +1582,7 @@ impl<'s> Lowerer<'s> {
                 in_loop: self.collect_loops > 0,
                 at: id.span.start,
                 value: self.collect_value,
+                def: self.collect_def,
             });
         stack
             .last_mut()

@@ -1,5 +1,6 @@
 //! functions: signatures, parameters, bodies, closures, `this` and `arguments` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::held::held_name;
 use super::*;
 
 /// What a non-arrow function hides of the `this` around it (`enter_this_fn`): the class context, whether
@@ -124,14 +125,16 @@ impl<'s> Lowerer<'s> {
             return value;
         }
         if let Expression::Identifier(id) = strip(e)
-            && is_name(&value.code)
+            && let Some(name) = held_name(&value.code)
             && !value.top
             && may_float(&value)
             && self
                 .var_key(id.name.as_str())
                 .is_some_and(|k| self.assume.maybe_float.contains(&k))
         {
-            return name_out(value);
+            // The conditional it writes holds the name's value by itself.
+            let code = name.to_string();
+            return name_out(Py { code, ..value });
         }
         // J105-FX4: an assignment's value (`[(t = s)]`), the value its target, a binding that may
         // hold a float, is bound to.

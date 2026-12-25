@@ -13,6 +13,8 @@
 //! both: every route answers as Node or is refused loudly, never a coroutine. With `CRABPOT_MYPYC`
 //! the same runs on a mypyc build.
 
+mod mypyc_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -365,33 +367,16 @@ fn await_starts_a_coroutine() {
     assert_eq!(stdout(out, "python"), "('a!', ['b!', 'c!'], 'd!')\n");
 }
 
-/// With `CRABPOT_MYPYC` set: the routes on a mypyc build of the runtime and every route's module.
+/// With `CRABPOT_MYPYC` set: the routes on a mypyc build of every route's module.
 #[test]
 fn held_member_escapes_are_refused_or_equal_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux-f1-mypyc");
     package(&dir);
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let mut args = vec!["pkg/_crabpot_runtime.py".to_string()];
-    args.extend(MODULES.iter().map(|(name, _, _)| format!("pkg/{name}.py")));
-    let build = Command::new(&mypyc)
-        .args(&args)
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    let modules = MODULES.map(|(name, _, _)| name);
+    mypyc_support::build(&mypyc, &dir, &modules);
     let where_ = Command::new(python())
         .arg("-c")
         .arg("import sys\nsys.path.insert(0, sys.argv[1])\nfrom pkg import _crabpot_runtime as r, grablit as m\nprint(r.__file__.endswith('.py'), m.__file__.endswith('.py'))\n")
@@ -401,7 +386,7 @@ fn held_member_escapes_are_refused_or_equal_compiled() {
         .unwrap();
     assert_eq!(
         stdout(where_, "python"),
-        "False False\n",
+        "True False\n",
         "the build is not the one imported"
     );
     let (py, py_err) = run_python(&dir);
@@ -674,31 +659,15 @@ fn unobserved_guard_emission() {
     }
 }
 
-/// With `CRABPOT_MYPYC` set: the same on a mypyc build of the runtime and the module.
+/// With `CRABPOT_MYPYC` set: the same on a mypyc build of the module.
 #[test]
 fn async_residuals_answer_as_node_or_refuse_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-ux-f3-mypyc");
     residual_package(&dir);
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args(["pkg/_crabpot_runtime.py", "pkg/main.py"])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["main"]);
     residual_check(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
 }

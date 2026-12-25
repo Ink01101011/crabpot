@@ -18,6 +18,8 @@
 //! `CRABPOT_MYPYC` set the same runs on a mypyc build. `checks.py` adds what Node has no
 //! counterpart for.
 
+mod mypyc_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -310,38 +312,17 @@ fn checks_hold_on_python_alone() {
     assert_eq!(got, CHECKS);
 }
 
-/// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version): the runtime and
-/// the three modules compiled, answering as Node and as the pure build. A kept export is a
+/// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version): the
+/// three modules compiled (the runtime interpreted, as it ships), answering as Node and as the pure build. A kept export is a
 /// compiled coroutine function under its private name, imported by another compiled module.
 #[test]
 fn chain_answers_like_node_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-um5-mypyc");
     package(&dir);
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args([
-            "pkg/_crabpot_runtime.py",
-            "pkg/server.py",
-            "pkg/render.py",
-            "pkg/drafter.py",
-        ])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["server", "render", "drafter"]);
     let (where_, _) = run_python(
         &dir,
         "import sys\nsys.path.insert(0, sys.argv[1])\nfrom pkg import _crabpot_runtime as rt, server as m, render as r, drafter as d\nprint([x.__file__.endswith('.py') for x in (rt, m, r, d)], type(d._js_kept_draft).__name__, type(d.SamplingDrafter.__dict__['_js_kept_ask']).__name__)\n",
@@ -350,7 +331,7 @@ fn chain_answers_like_node_compiled() {
         std::fs::write(Path::new(&out).join("mypyc.where.txt"), &where_).unwrap();
     }
     assert!(
-        where_.starts_with("[False, False, False, False] "),
+        where_.starts_with("[True, False, False, False] "),
         "the build is not the one imported: {where_}"
     );
     let (py, py_err) = run_python(&dir, PY_DRIVER);

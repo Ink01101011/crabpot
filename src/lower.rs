@@ -45,6 +45,7 @@ mod field_names;
 mod fn_arguments;
 mod functions;
 mod globals;
+mod held;
 mod hoisted_reads;
 mod imports;
 mod inline;
@@ -71,6 +72,7 @@ mod rows;
 mod scope;
 mod static_methods;
 mod temps;
+mod tested;
 mod text;
 use answers::*;
 use assign::*;
@@ -104,11 +106,11 @@ use loops::*;
 use members::*;
 use module::*;
 pub use module::{import_lines, module_lets};
-pub(crate) use scope::pattern_names;
 use operators::*;
 use order::*;
 pub use regex::translate_regex;
 pub(crate) use regex::{ascii_pattern, group_depth, has_bad_control_escape};
+pub(crate) use scope::pattern_names;
 use scope::*;
 use text::*;
 
@@ -852,6 +854,10 @@ pub struct Lowerer<'s> {
     /// J105-FM2 (FM1 spec 8.1): where each nested function declaration this lowering hoists
     /// starts (one at the top level of a function body, collected by `collect_stmt`).
     hoisted_fns: HashSet<u32>,
+    /// J105-MYC2: the calls whose answer is only tested (`only_tested`).
+    tested_calls: HashSet<Span>,
+    /// J105-MYC2: the operands a compiled module would read too late (`note_late`).
+    held: HashSet<Span>,
     /// J105-G1A (row 1): the function-local class declarations `collect_stmt` declared (by span
     /// start), and the one being lowered (`local_class`).
     local_classes: HashSet<u32>,
@@ -873,6 +879,8 @@ pub struct Lowerer<'s> {
     collect_decl_end: u32,
     /// J105-LMX1: the range of the value the declaration being read binds (`DeclSite::value`).
     collect_value: (u32, u32),
+    /// J105-MYC2: and it is a function.
+    collect_def: bool,
     collect_loops: u32,
     /// Python name -> the source name that claimed it, so two names never fold into one.
     owners: HashMap<String, String>,
@@ -1718,6 +1726,8 @@ struct DeclSite {
     at: u32,
     /// J105-LMX1: the source range of the value it is bound to, where the name is not bound yet.
     value: (u32, u32),
+    /// J105-MYC2: that value is a function, so the binding is a `def`.
+    def: bool,
 }
 
 impl DeclSite {
@@ -2283,6 +2293,7 @@ impl<'s> Lowerer<'s> {
     /// An expression in a condition slot: a Python bool, through `_js_truthy` unless it already is.
     fn condition(&mut self, e: &Expression<'_>) -> String {
         self.allow_async_read(e);
+        self.only_tested(e);
         let value = self.peek(e);
         self.truthy(value, e).code
     }
@@ -2317,7 +2328,9 @@ impl<'s> Lowerer<'s> {
             self.exit_typed_now = typed;
         }
         let since = self.fact_seq;
+        self.note_late(e);
         let value = self.expr_inner(e);
+        let value = self.in_register(e.span(), value);
         self.exit_now = false;
         self.exit_typed_now = false;
         self.hot(value, since)
@@ -2478,6 +2491,7 @@ impl<'s> Lowerer<'s> {
                 let exit = std::mem::take(&mut self.exit_now);
                 let typed = std::mem::take(&mut self.exit_typed_now);
                 self.allow_async_read(&c.test);
+                self.only_tested(&c.test);
                 let test = self.expr(&c.test);
                 let test = self.truthy(test, &c.test);
                 // J90-P: each branch under what the test being true (false) proves.

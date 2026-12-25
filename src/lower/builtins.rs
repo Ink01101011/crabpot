@@ -795,6 +795,7 @@ impl<'s> Lowerer<'s> {
             {
                 let py = method.to_ascii_lowercase();
                 let (r, lit) = (&receiver.code, &args[0].code);
+                let affix = self.affix(lit, call.span);
                 // J105-OC3: an object of the compile, or a class of another module's function, may have its own.
                 let (object, local) = (self.object_slot(method), self.local_method(method));
                 if (object || local)
@@ -813,12 +814,12 @@ impl<'s> Lowerer<'s> {
                         );
                     }
                     return Some(Py::atom(format!(
-                        "({r}.{py}({lit}) if type({r}) is str else {other})"
+                        "({r}.{py}({affix}) if type({r}) is str else {other})"
                     )));
                 }
                 Some(Py::boolean(
                     format!(
-                        "({r}.{py}({lit}) if type({r}) is str else _js_m_{method}({r}, {lit}))"
+                        "({r}.{py}({affix}) if type({r}) is str else _js_m_{method}({r}, {lit}))"
                     ),
                     ATOM,
                 ))

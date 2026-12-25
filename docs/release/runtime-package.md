@@ -119,6 +119,20 @@ mypyc gives a method or a nested function no signature and an `async def` a wron
 parameters a compiled function takes, whether it has a rest parameter and its source text from that file (once per
 module; Python's own `__pycache__` serves it). Without the file such a read is a loud stop.
 
+mypyc 2.4.1 answers some Python wrongly without a word. The compiler writes another form of each, at no cost to an
+interpreted module (J105-MYC2; `tests/myc2_compiled_values.rs` holds what mypyc does with both forms):
+
+| Python | compiled with mypyc | written instead |
+|---|---|---|
+| `s.startswith("a")` kept as a value, `s` known to be a `str`, in a function with no annotation | `1` for `True` | `s.startswith(("a",))` |
+| `a + (a := 2)`, `[a, (a := 2)]`: a local held while a later operand assigns it | the later value | `(a if True else None) + (a := 2)`, the same bytecode |
+| `[(yield x), (yield y)]`, two awaits in one expression | the second answer twice | `((yield x) if True else None)` for the first |
+| a second `def f` in one statement list, two blocks of a function that each make an `f` | the first `f` | a Python name for each block's |
+
+Hand-written modules compiled beside the generated ones have the same faults and no compiler to write around them.
+An array literal that awaits beside another operand that awaits (`out.push([await a, await b], await c)`) may not build:
+mypyc stops with `not sure what to do with an incref of a spill`. Give the array a statement of its own.
+
 **Phase 2 keeps two rules from J105-HP2.** The pin lists the sha256 of every wheel file of the version in the
 wheelhouse (above), and the wheel is built with `SOURCE_DATE_EPOCH` fixed to the release commit's committer time, so
 the pinned hash can be rebuilt.
