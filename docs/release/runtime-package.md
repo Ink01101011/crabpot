@@ -53,6 +53,8 @@ commit `51cee5c4` with `SOURCE_DATE_EPOCH=1798096511`, CPython 3.12.13:
 
 ## Package mode
 
+The embedded runtime is the default; package mode is chosen with `--runtime-module crabpot_runtime`.
+
 `crabpot --runtime-module crabpot_runtime` makes each generated module import the installed package and stop at
 import time when its version or `RUNTIME_SHA256` differs from what the compiler embedded: see
 `docs/compiler/architecture.md` and `tests/runtime_package.rs`.
