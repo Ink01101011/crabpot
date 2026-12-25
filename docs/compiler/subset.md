@@ -653,9 +653,9 @@ order). Any other comparator is the general `.sort`.
 
 ## Storage speed (J90-P, #316 G4)
 
-Each lowering below is pinned TAKEN and answering as Node does in `tests/j90p.rs` (the probe and a
-30,000-input digest of `tests/fixtures/j90p_probe.ts`); each runtime fast path is held to the
-general path it shortcuts by that file's seeded fuzz.
+Pinned TAKEN: the keyed sort in `tests/lm_callback_rows.rs`, `new Map(Object.entries(x))` in
+`tests/lm_fused_rows.rs`, the `for`-`of` rows in `tests/cfx2_control_flow.rs`. No test here pins the
+text of the `Array.isArray` / `typeof` narrowings.
 
 | Construct | Lowering | Otherwise |
 |---|---|---|
@@ -671,10 +671,10 @@ NaN, an object, an int past 2^53) is kept beside it in `_keys`.
 
 ## Storage speed and size (J90-P2, #316 G4)
 
-Each lowering below is pinned TAKEN and answering as Node does in `tests/j90p2.rs` (the probe and
-a 3,000-input digest of `tests/fixtures/j90p2_probe.ts`, compiled as `runtime-ts/src/j90p2_probe.ts`
-so `./pysem.js` is the `cmpCodepoint` adapter); each runtime fast path is held to the general path
-by that file's seeded fuzz.
+Pinned TAKEN: the sorts in `tests/lm_callback_rows.rs` (what V8's sort calls, in
+`tests/dr_callbacks.rs`), the comprehensions' hole-aware iteration in `tests/holey_array.rs`. The
+`cmpCodepoint` and `createHash` rows are a host file's; no test here pins them or the
+`x.length === N` reads.
 
 | Construct | Lowering | Otherwise |
 |---|---|---|
@@ -701,9 +701,9 @@ A value read from JSON proves nothing (SUBSET.md, *Not proof*), and a TypeScript
 the way the counted loop proves it (J89-3): by a guard made once, at run time, before the loop,
 that checks the STRONGER property the direct reads need; a value that fails it (a string, `null`,
 `-0`, a float, an int past 2^53, a length that is no multiple of the stride) takes the general
-loop, which answers what JS answers. Every rule below is pinned TAKEN and answering as Node does in
-`tests/j90p3.rs` (`probe()` and a 3,000-input digest over seeded malformed segment arrays read from
-JSON text, `tests/fixtures/j90p3_probe.ts`), with a mutation of each shown red.
+loop, which answers what JS answers. `tests/proven_loops.rs` pins the table below TAKEN and answering as
+Node does (`probe()` and a 3,000-input digest over seeded malformed arrays read from JSON text,
+`tests/fixtures/strided_loops.ts`), with a mutation of each half of the guard shown red.
 
 | Construct | Proven copy | Guard (once, before the loop) |
 |---|---|---|

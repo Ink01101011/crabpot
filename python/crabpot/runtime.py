@@ -685,12 +685,13 @@ def _js_to_primitive(value, hint="number"):
     if _js_is_primitive(value) or type(value) is _JsSymbol:
         return value
     kind = type(value)
-    if kind is dict:
-        # J105-RFX (RFR M2): a plain object, its own members read inline (`_js_own_callable`).
+    if kind is dict or kind is not _JsObj and kind is not _JsNullProto and isinstance(value, dict):
+        # J105-RFX (RFR M2): a plain object, its own members read inline (`_js_own_callable`);
+        # a `dict` subclass is one, a module namespace inherits no `toString`.
         for name in ("toString", "valueOf") if hint == "string" else ("valueOf", "toString"):
             method = value.get(name)
             if method is None or not callable(method):
-                if name == "toString" and name not in value:
+                if name == "toString" and name not in value and kind is not _JsModuleNs:
                     return "[object Object]"
                 continue
             result = _js_call_this(method, value, ())
