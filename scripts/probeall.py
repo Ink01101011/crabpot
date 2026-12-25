@@ -101,6 +101,9 @@ def loud(text):
 def verdict(node, got):
     if got == node:
         return "MATCH"
+    # Endless recursion in both: Python's own error passes through (docs/compiler/subset.md, `try`).
+    if got.startswith("THROW RecursionError: ") and node == "THROW RangeError: Maximum call stack size exceeded":
+        return "LOUD"
     try:
         a, b = json.loads(node), json.loads(got)
     except ValueError:

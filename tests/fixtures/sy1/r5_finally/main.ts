@@ -1,5 +1,5 @@
-// A yield inside try/finally stays refused: JS runs the finally when a for-of break closes the
-// generator, Python only at collection (GeneratorExit).
+// A yield inside try/finally: JS runs the finally when a for-of break closes the
+// generator (GY1: so does the loop here).
 class G {
   log: string[] = [];
   *steps(): Generator<number> {

@@ -14,13 +14,13 @@ from .runtime import (  # noqa: F401
     _JsSet, _JsSymbol, _JsTimeBase, _JsTypeError, _JsViewBase, _JsWeakMap, _JsWeakSet, _js_array, _js_b_bytearray,
     _js_b_property, _js_b_sum, _js_base64, _js_builtin_kind, _js_call_loose, _js_call_member, _js_call_this,
     _js_chain_method, _js_class_names, _js_code_generation_disallowed, _js_code_units, _js_dispatch, _js_div,
-    _js_double_out, _js_cat, _js_from_units, _js_lacks_surrogate, _js_functools, _js_frozen_array, _js_get,
-    _js_helper, _js_importlib, _js_is_number, _js_is_primitive, _js_loosen, _js_m_add, _js_m_delete, _js_m_entries,
-    _js_m_forEach, _js_m_get, _js_m_has, _js_m_keys, _js_m_set, _js_m_values, _js_math, _js_methods_of, _js_num,
-    _js_outside, _js_own_method_call, _js_put, _js_shadowing, _js_slice_bound, _js_index_key, _js_is_async_fn,
+    _js_double_out, _js_cat, _js_from_units, _js_lacks_surrogate, _js_functools, _js_frozen_array, _js_get, _js_helper,
+    _js_importlib, _js_is_number, _js_is_primitive, _js_loosen, _js_m_add, _js_m_delete, _js_m_entries, _js_m_forEach,
+    _js_m_get, _js_m_has, _js_m_keys, _js_m_set, _js_m_values, _js_math, _js_methods_of, _js_num, _js_outside,
+    _js_own_method_call, _js_put, _js_shadowing, _js_slice_bound, _js_index_key, _js_is_async_fn,
     _js_own_property_names, _js_str, _js_string_receiver, _js_ta_get, _js_ta_put, _js_to_int32, _js_to_integer,
-    _js_to_length, _js_math_arg, _js_to_string, _js_truthy, _js_typeof, _js_code, _js_is_fn, _js_functools,
-    _js_module_getattr,
+    _js_to_length, _js_math_arg, _js_to_string, _js_truthy, _js_typeof, _js_code, _js_is_fn, _JsIterable,
+    _js_b_StopIteration, _js_catch, _js_for_of, _js_iterable, _js_module_getattr,
 )
 
 __all__ = [
@@ -29,17 +29,17 @@ __all__ = [
     "_JS_COLLECTION_METHODS", "_js_sloppy_this", "_js_fn_apply", "_js_list_from_array_like", "_js_fn_bind",
     "_js_instanceof_builtin", "_JsInvalidCharacterError", "_JS_BASE64_VALUES", "_JS_BASE64_SPACE", "_js_atob",
     "_js_btoa", "_js_no_generator", "_js_weak_set_new", "_js_arguments_at", "_js_typeof_get",
-    "_js_member_stand_in_methods", "_js_member_object_statics", "_js_member_object_values",
-    "_js_member_object_static", "_js_member_tags", "_js_member_symbol", "_js_member_symbol_own", "_js_member_put",
-    "_js_member_symbol_put", "_js_member_object_tag", "_js_member_array_method", "_JS_XP_ARRAY_METHODS",
-    "_JsXpArrayMethod", "_js_member_stand_in", "_js_member_extra", "_js_member_null", "_js_member_by",
-    "_js_member_arity", "_js_member_missing", "_js_member_user", "_js_typeof_opt_get", "_js_m_fill",
-    "_js_m_trimStart", "_js_m_trimEnd", "_js_m_unshift", "_js_m_concat", "_js_concat_holey", "_js_m_shift",
-    "_js_m_clear", "_js_m_toExponential", "_js_m_valueOf", "_js_ta_set", "_js_ta_update", "_js_fdiv", "_js_xp_grow",
-    "_js_xp_in", "_js_xp_parsed", "_JS_XP_RESERVED", "_js_xp_props", "_js_xp_put", "_js_xp_own", "_js_xp_own_names",
-    "_js_code_fn", "_js_code_ctor", "_JS_CODE_FUNCTION", "_JS_CODE_EVAL", "_JS_FILE", "_js_error_file",
-    "_js_error_static", "_js_error_is", "_js_error_capture", "_js_error_side", "_js_gen_obj", "_js_gen_instance",
-    "_js_gen_loop", "_js_ns_absent",
+    "_js_member_stand_in_methods", "_js_member_object_statics", "_js_member_object_values", "_js_member_object_static",
+    "_js_member_tags", "_js_member_symbol", "_js_member_symbol_own", "_js_member_put", "_js_member_symbol_put",
+    "_js_member_object_tag", "_js_member_array_method", "_JS_XP_ARRAY_METHODS", "_JsXpArrayMethod",
+    "_js_member_stand_in", "_js_member_extra", "_js_member_null", "_js_member_by", "_js_member_arity",
+    "_js_member_missing", "_js_member_user", "_js_typeof_opt_get", "_js_m_fill", "_js_m_trimStart", "_js_m_trimEnd",
+    "_js_m_unshift", "_js_m_concat", "_js_concat_holey", "_js_m_shift", "_js_m_clear", "_js_m_toExponential",
+    "_js_m_valueOf", "_js_ta_set", "_js_ta_update", "_js_fdiv", "_js_xp_grow", "_js_xp_in", "_js_xp_parsed",
+    "_JS_XP_RESERVED", "_js_xp_props", "_js_xp_put", "_js_xp_own", "_js_xp_own_names", "_js_code_fn", "_js_code_ctor",
+    "_JS_CODE_FUNCTION", "_JS_CODE_EVAL", "_JS_FILE", "_js_error_file", "_js_error_static", "_js_error_is",
+    "_js_error_capture", "_js_error_side", "_js_gen_obj", "_js_gen_return", "_js_gen_raw", "_js_gen_all",
+    "_js_gen_value", "_js_gen_walk", "_js_gen_instance", "_js_gen_loop", "_js_ns_absent",
 ]
 
 
@@ -361,15 +361,9 @@ def _js_btoa(data):
 
 def _js_no_generator(value, text):
     """J105-SYX (M3): the value of a call `x.m(...)`, `m` a name some compiled class declares a
-    generator method for, used anywhere but as a for-of's iterable or an array spread. A JS
-    `break` out of a for-of closes a generator; a Python one leaves it open, so a held generator
-    object is outside the subset. Any other value (a Map's `entries()`) is answered as it is."""
-    if isinstance(value, _JS_GENERATOR_TYPES):
-        raise TypeError(
-            f"crabpot: the generator {text}() answers, used anywhere but as a for-of's iterable"
-            " or an array spread, is outside the subset"
-        )
-    return value
+    generator method for, used anywhere but as a for-of's iterable or an array spread: a generator
+    is held as `_js_gen_obj` (GY1), any other value (a Map's `entries()`) is answered as it is."""
+    return _js_gen_obj(value) if isinstance(value, _JS_GENERATOR_TYPES) else value
 
 
 def _js_weak_set_new(items=_JS_UNDEFINED):
@@ -1104,19 +1098,79 @@ def _js_error_side(obj, side, open_):
 
 
 class _js_gen_obj(_JsLiveIter):
-    """J105-EV2: what a `function*` expression's call answers; a loop left early ends it."""
+    """J105-EV2: a generator held as a value; a loop left early ends it."""
 
     __slots__ = ()
 
     def __iter__(self):
-        walk = _js_gen_loop(self._walk)
+        walk = _js_gen_loop(_js_gen_raw(self))
         _js_b_next(walk)
         return walk
 
     def _js_next(self, *_ignored):
-        if getattr(self._walk, "gi_running", False):
-            raise _JsTypeError("Generator is already running")
-        return _JsLiveIter._js_next(self)
+        walk = _js_gen_raw(self)
+        try:
+            return {"value": _js_b_next(walk), "done": False}
+        except _js_b_StopIteration as end:
+            return {"value": _js_gen_value(end.value), "done": True}
+
+    def close(self):
+        """GY1: the generator's `return()`: each `finally` around its `yield` runs, and may throw. What drops a
+        generator without it (GeneratorExit) runs none, as JS never resumes one nobody walks on."""
+        try:
+            self._walk.throw(_js_gen_return())
+        except (_js_gen_return, _js_b_StopIteration):
+            pass
+
+
+class _js_gen_return(BaseException):
+    """GY1: thrown in at a `yield` by `return()`; no lowered `catch` (`except Exception`) takes it."""
+
+
+def _js_gen_raw(items):
+    """GY1: the Python generator of a generator object; anything else that iterates as it is."""
+    if isinstance(items, _JsIterable):
+        items = items._js_iter() if _js_b_hasattr(items, "_js_iter") else iter(items)
+    if type(items) is not _js_gen_obj:
+        return items
+    if getattr(items._walk, "gi_running", False):
+        raise _JsTypeError("Generator is already running")
+    return items._walk
+
+
+def _js_gen_all(value, *text):
+    """GY1: what `yield* value` steps. `text`: how V8 prints the operand in its TypeError, None when that is not
+    modelled; not given, V8 words the value's kind."""
+    return _js_gen_raw(_js_for_of(value, *text, False, "yield* over") if text else _js_iterable(value))
+
+
+def _js_gen_value(end):
+    """GY1: what `yield*` answers: a lowered `return v` is `(v,)`, any other end `undefined`."""
+    return end[0] if end else _JS_UNDEFINED
+
+
+class _js_gen_walk:
+    """GY1: a for-of in a unit where a generator yields inside `try ... finally`: left early, the loop closes the
+    generator, whose `finally` may throw (dropped when the loop itself threw)."""
+
+    __slots__ = ("_items",)
+
+    def __init__(self, items):
+        self._items = items
+
+    def __enter__(self):
+        self._items = _js_gen_raw(self._items)
+        return self._items
+
+    def __exit__(self, kind, error, trace):
+        if not isinstance(self._items, _JS_GENERATOR_TYPES) or kind is GeneratorExit:
+            return
+        try:
+            _js_gen_obj(self._items).close()
+        except Exception as thrown:
+            if not isinstance(error, Exception):
+                raise
+            _js_catch(thrown)
 
 
 def _js_gen_instance(value, gen):
@@ -1134,9 +1188,10 @@ def _js_gen_instance(value, gen):
 def _js_gen_loop(walk):
     try:
         yield
-        yield from walk
+        for item in walk:  # no `yield from`: that would drop `walk`, not close it
+            yield item
     finally:
-        walk.close()
+        _js_gen_obj(walk).close()
 
 
 class _js_ns_absent(_JsViewBase):

@@ -269,6 +269,8 @@ impl<'s> Lowerer<'s> {
             spread_call: false,
             in_generator: false,
             yields: 0,
+            gen_finally: Vec::new(),
+            gen_notes: GenNotes::default(),
             try_depth: 0,
             imported_methods: HashSet::new(),
             generator_fns: HashSet::new(),

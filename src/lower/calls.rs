@@ -748,6 +748,8 @@ impl<'s> Lowerer<'s> {
                 .contains(m.property.name.as_str())
         {
             let text = self.text(strip(&c.callee).span()).to_string();
+            let name = m.property.name.to_string();
+            self.gen_notes.methods.insert(name);
             self.generator_call_ok = true;
             let inner = self.call_inner(c);
             if inner.code == "None" {
@@ -912,13 +914,19 @@ impl<'s> Lowerer<'s> {
         match strip(&c.callee) {
             Expression::Identifier(id) => {
                 let name = id.name.as_str();
-                // J89-4a: a generator's object is iterated where it is made, so it is never held
-                // (a JS `break` closes it; a Python one leaves it open to be iterated again).
-                if !generator_ok && !self.is_scoped(name) && self.generator_fns.contains(name) {
-                    return self.refuse(
-                        c.span,
-                        "generator function called anywhere but as a for-of's iterable or an array spread",
-                    );
+                // J89-4a: a generator's object iterated where it is made is Python's own (a JS `break`
+                // closes it; a Python one leaves it open to be iterated again).
+                // GY1: held anywhere else, its function answers a generator object (`gen_wrap`), as one
+                // read as a value does: in this module, or in the one that declares it.
+                if !generator_ok
+                    && !as_statement
+                    && !self.is_scoped(name)
+                    && self.generator_fns.contains(name)
+                {
+                    match self.imported_from.get(name) {
+                        Some(of) => drop(self.gen_notes.functions.insert(of.clone())),
+                        None => drop(self.observed.fn_values.insert(name.to_string())),
+                    }
                 }
                 // J91-2 (#341): `parseInt(<hash chain>.slice(0, N), 16)`, the hash chain J90-P2's
                 // (`createHash(alg).update(x, 'utf8').digest('hex')`) and N a whole literal in

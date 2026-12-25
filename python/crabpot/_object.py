@@ -24,7 +24,7 @@ from .runtime import (  # noqa: F401
     _JsWeakSet, _js_b_issubclass, _js_b_bytearray, _JsBuiltin, _JS_BUILTIN_PROTO_LABELS, _js_call_member,
     _js_arguments_callee, _js_b_property, _js_call_this, _js_helper, _js_re, _js_class_names, _js_delete,
     _js_error_text_quiet, _js_function_source, _js_function_face, _js_get, _js_get_prototype_of, _js_has_own_member,
-    _js_importlib, _js_in, _js_index_key, _js_itertools, _js_inherited, _js_is_hole, _js_is_primitive, _js_iterable,
+    _js_importlib, _js_in, _js_index_key, _js_inherited, _js_is_hole, _js_is_primitive, _js_iterable,
     _js_len, _js_map_entry, _js_method_value, _js_not_iterable, _js_object_get, _js_object_has_own, _js_object_is,
     _js_object_proto_has_own_property, _js_object_proto_property_is_enumerable, _js_object_proto_tostring,
     _js_own_callable, _js_own_keys, _js_own_property_names, _js_put, _js_python_object, _js_str, _js_symbol,
@@ -33,6 +33,7 @@ from .runtime import (  # noqa: F401
     _js_functools, _JS_BIGINT_FN, _JS_BUILTIN_TABLE, _JS_BUILTIN_VALUES, _JS_PROTOTYPES, _JS_REGEXP_PROPS,
     _js_builtin_prototype, _JS_VIEW_KINDS, _JS_V_OBJECT, _JsBigIntPrototype, _js_b_hasattr, _js_builtin_kind,
     _js_instanceof, _js_outside, _js_from_units,
+    _js_destructure,
 )
 
 __all__ = [
@@ -1560,14 +1561,14 @@ def _js_ob_steps(iterator, step):
     while True:
         result = _js_ob_next(step, iterator)
         if _js_truthy(_js_get(result, "done")):
-            return
+            return (_js_get(result, "value"),)  # what `yield*` answers (`_js_gen_value`)
         value = _js_get(result, "value")
         try:
             yield value
-        except GeneratorExit:
+        except BaseException as end:
             # J105-RFX (RFR B1): the consumer stopped before `done` (a `break`, a throw in the loop
             # body or in `new Map(...)`'s add): IteratorClose calls the iterator's `return`.
-            _js_ob_close(iterator, False)
+            _js_ob_close(iterator, type(end) is not GeneratorExit)
             raise
 
 
@@ -1600,12 +1601,8 @@ def _js_ob_destructure(obj, count):
     if iterator is None:
         return None
     if isinstance(iterator, _JS_ITER_TYPES):
-        # J105-RFX: a generator method's generator, one step per name; IteratorClose is its
-        # `return()` (a generator's `finally` runs) unless it is done.
-        items = list(_js_itertools.islice(iterator, count))
-        if len(items) == count and isinstance(iterator, _JS_GENERATOR_TYPES):
-            iterator.close()
-        return items + [_JS_UNDEFINED] * (count - len(items))
+        # J105-RFX: a generator method's generator, one step per name, closed unless it is done.
+        return _js_destructure(iterator, count)
     step = _js_get(iterator, "next")
     items = []
     while len(items) < count:

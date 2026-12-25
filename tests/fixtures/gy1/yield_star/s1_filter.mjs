@@ -1,0 +1,2 @@
+function* walk(shelf, full) { const given = new Set(); for (const book of shelf.top) { given.add(book); yield book; if (full()) break; } yield* shelf.rest().filter((book) => !given.has(book)); }
+export function probe() { const shelf = { top: ['a', 'b'], rest() { return ['a', 'b', 'c']; } }; const taken = []; const out = []; for (const book of walk(shelf, () => taken.length > 0)) { out.push(book); if (book === 'a') taken.push(book); } return JSON.stringify([out, [...walk(shelf, () => false)]]); }

@@ -104,6 +104,7 @@ Packages, gate cases and the object model:
 - EV3: symbols of functions, prototype accessors, generator functions as values (ev3).
 - GY3, GY4: `\p{...}` in a regex literal and in its copies (`new RegExp(literal)`, `s.split(literal)`); a key, a member or a function's own binding is no early read of a later one of that name; a module named as a Python keyword; object methods in a concise callback (gy3_regex_properties, gy3_hoisted_reads, gy3_object_methods, package_layout).
 - GF5 to GF8: per-iteration bindings after a write in the same statement, a `JSON.parse` reviver that needs its context stops loudly, `JSON.stringify` cycles throw `TypeError`, a nested function keeps its own name, `flat` and the copy methods of a proxied array (gf5, dr_callbacks, scx_scoping, gf8).
+- GY1: `yield*` over any iterable; a generator held, passed on or returned as a value; a `yield` inside `try`/`finally`, whose `finally` runs when a loop is left early; `return v` in a generator; a nested `function*` (gy1_generators).
 - Licences: the notices of the code adapted from V8 and fdlibm, Node's `inspect.js` and simdutf are in every form the runtime is shipped in (shipped); the linked crates are listed in `docs/release/dependency-licences.md`.
 
 The dictionary move (job LM) and the lowering split:

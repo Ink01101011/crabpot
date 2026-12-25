@@ -4,7 +4,7 @@
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
 # this file only when one of these helpers runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
-    _JS_GENERATOR_TYPES, _JS_ITER_TYPES, _JS_UNDEFINED, _JsMap, _JsSet, _JsTypeError, _js_b_StopIteration, _js_b_next,
+    _JS_ITER_TYPES, _JS_UNDEFINED, _JsMap, _JsSet, _JsTypeError, _js_b_StopIteration, _js_b_next,
     _js_destructure, _js_destructure_param, _js_destructure_rest, _js_get, _js_iterable, _js_not_iterable,
     _js_rf_iterable, _js_str, _mypyc_attr,
 )
@@ -175,8 +175,8 @@ class _JsPatternIter:
             out.append(item)
 
     def close(self):
-        if not self._js_done and isinstance(self._js_walk, _JS_GENERATOR_TYPES):
-            self._js_walk.close()
+        if not self._js_done and (close := getattr(self._js_walk, "close", None)):
+            close()
         self._js_done = True
 
 

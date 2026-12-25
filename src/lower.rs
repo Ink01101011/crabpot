@@ -492,6 +492,11 @@ pub struct ModuleCtx {
     /// by name: a call of one stands only where a generator function's may (a for-of's iterable,
     /// an array spread), whatever its receiver.
     pub generator_methods: HashSet<String>,
+    /// GY1: the names of the generator methods some module holds a call of (`#m` a private one).
+    pub held_methods: HashSet<String>,
+    /// GY1: a generator of the unit yields inside `try ... finally`: every generator answers a generator
+    /// object, and every loop closes the one it leaves early.
+    pub gen_closes: bool,
     /// J103-C1: member names a call of which is an async call, in any compiled module
     /// (`async_members`): async methods, and members typed as a function answering a `Promise`.
     /// A call `x.name(...)` must be the operand of `await` whatever `x` is.
@@ -1103,6 +1108,11 @@ pub struct Lowerer<'s> {
     in_generator: bool,
     /// J89-4a: the `yield` statements lowered in the current generator body.
     yields: usize,
+    /// GY1: the `finally` blocks being lowered whose `try` yields: their function (its depth in `rets`) and
+    /// how many jump frames stood open at their start.
+    gen_finally: Vec<(usize, usize)>,
+    /// GY1: what this lowering asks of every module of the unit (`ModuleCtx::note_generators`).
+    pub gen_notes: GenNotes,
     /// J89-4a: how many `try` statements enclose the statement being lowered.
     try_depth: usize,
     /// J89-4a: the methods of the `ImportedClass` adapters this module imports.
@@ -1746,6 +1756,28 @@ enum FnSource<'b, 'a> {
     Arrow(&'b ArrowFunctionExpression<'a>),
 }
 
+/// GY1: what a lowering finds out about the generators of the unit.
+#[derive(Default)]
+pub struct GenNotes {
+    /// The functions of other modules, as (module path, name), whose generator it holds.
+    functions: HashSet<(String, String)>,
+    methods: HashSet<String>,
+    closes: bool,
+}
+
+impl ModuleCtx {
+    /// GY1: takes in what a module's lowering found; `true` when the unit must be lowered again with
+    /// it. The sets only grow, so this ends.
+    pub fn note_generators(&mut self, notes: &GenNotes) -> bool {
+        let known = |ctx: &Self| (ctx.value_fns.len(), ctx.held_methods.len(), ctx.gen_closes);
+        let before = known(self);
+        self.value_fns.extend(notes.functions.iter().cloned());
+        self.held_methods.extend(notes.methods.iter().cloned());
+        self.gen_closes |= notes.closes;
+        known(self) != before
+    }
+}
+
 impl<'s> Lowerer<'s> {
     pub fn new(src: &'s str) -> Self {
         Self::with_ctx(src, ModuleCtx::default())
@@ -1955,11 +1987,16 @@ impl<'s> Lowerer<'s> {
                 self.local_class(c, Some(id), reassignable, indent, out);
             }
             Statement::VariableDeclaration(v) => self.var_decl(v, indent, out),
-            // J89-4a: in a generator, `return;` ends it; a value it would return is refused (no
-            // compiled consumer reads it).
+            // J89-4a: in a generator, `return;` ends it. GY1: `return v` is `(v,)`, so that a
+            // `null` is no `undefined` (`_js_gen_value`).
             Statement::ReturnStatement(r) if self.in_generator => {
-                if r.argument.is_some() {
-                    self.refuse(r.span, "return with a value in a generator function");
+                if self.leaves_gen_finally(None) {
+                    self.refuse(r.span, GEN_FINALLY_REFUSAL);
+                } else if let Some(arg) = &r.argument {
+                    self.exit_wrap = true;
+                    let value = self.expr(arg);
+                    let value = self.ret_out(arg, value, false);
+                    out.push(format!("{p}return ({},)", value.code));
                 } else {
                     out.push(format!("{p}return"));
                 }
@@ -2636,6 +2673,12 @@ impl<'s> Lowerer<'s> {
             }
             Expression::YieldExpression(y) if self.pm_agen == Some(self.rets.len()) => {
                 self.pm_agen_yield(y)
+            }
+            Expression::YieldExpression(y) if self.in_generator && y.delegate => {
+                match self.yield_all(y, true) {
+                    Some(code) => Py::atom(format!("_js_gen_value((yield from {code}))")),
+                    None => Py::atom("None"),
+                }
             }
             Expression::YieldExpression(y) => self.refuse(y.span, "yield"),
             // J105-SY1 (rows 3-4): `o.#x` and `#x in o`.

@@ -1816,6 +1816,14 @@ pub fn compile_modules(
             }
             continue;
         }
+        // GY1: a generator another module holds, or one whose loops must close it.
+        let mut again = false;
+        for (lowerer, _, _) in &settled {
+            again |= ctx.note_generators(&lowerer.gen_notes);
+        }
+        if again {
+            continue;
+        }
         let mut grown: HashSet<String> = HashSet::new();
         for ((path, _), (lowerer, _, _)) in sources.iter().zip(&settled) {
             if !lowerer.cycle_eval_use || ordered.contains(*path) {

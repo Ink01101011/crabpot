@@ -1382,6 +1382,7 @@ impl<'s> Lowerer<'s> {
             self.rest_param_line(&f.params, 2, out);
             self.param_defaults(&f.params, &names, 2, out);
             self.hoist_params(&f.params, 2, out);
+            let method_body_at = out.len();
             self.block(statements, 2, out);
             if f.generator && !agen {
                 if self.yields == 0 {
@@ -1395,6 +1396,29 @@ impl<'s> Lowerer<'s> {
             }
             if agen && self.pm_yields == 0 {
                 out.push("        yield  # an async *method() is a generator".to_string());
+            }
+            if f.generator && !agen {
+                self.gen_check_lambdas(&out[method_def_at..], m.span);
+                // GY1: a held call binds its parameters (defaults, patterns) where JS does, at the call.
+                let first = method_def_at + 1;
+                let named = match &m.key {
+                    PropertyKey::PrivateIdentifier(id) => format!("#{}", id.name),
+                    key => property_key_name(key).unwrap_or_default(),
+                };
+                let held = method_body_at > first && self.ctx.held_methods.contains(&named);
+                if (held || self.ctx.gen_closes)
+                    && !gen_wrap(out, method_def_at, first, method_body_at - first, &py)
+                {
+                    self.refuse(m.span, "generator method");
+                }
+                // Python's own loops (a spread, `Array.from`) take the generator object's iterator, which
+                // closes it; `_js_gen_raw` takes the object.
+                if self.ctx.gen_closes && py == "__iter__" {
+                    out[method_def_at] = "    def _js_iter(self):".to_string();
+                    out.push(String::new());
+                    out.push("    def __iter__(self):".to_string());
+                    out.push("        return iter(self._js_iter())".to_string());
+                }
             }
             if pm {
                 self.pm_check_lambdas(&out[method_def_at..], m.span);
@@ -2414,10 +2438,14 @@ impl<'s> Lowerer<'s> {
         };
         // J105-SYX (B2): a private generator method's object, as a public one's (J89-4a).
         if private.generator && !generator_ok && !as_statement {
-            return self.refuse(
-                c.span,
-                "generator function called anywhere but as a for-of's iterable or an array spread",
-            );
+            self.gen_notes.methods.insert(format!("#{name}"));
+            self.generator_call_ok = true;
+            let inner = self.private_call(c, p);
+            return Py::atom(format!(
+                "_js_no_generator({}, {})",
+                inner.code,
+                py_str(name)
+            ));
         }
         let attr = private.attr.clone();
         let this = self.instance_this(&p.object);

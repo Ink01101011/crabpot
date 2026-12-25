@@ -362,14 +362,10 @@ fn r5_drain() {
     answers_as_node("r5_drain");
 }
 
-/// A generator method's object held in a variable stays refused (J105-SYX M3: at run time, by
-/// the value the call answers), as a generator function's is.
+/// GY1: a generator method's object held in a variable.
 #[test]
 fn r5_gen_method_value() {
-    loud(
-        "r5_gen_method_value",
-        "used anywhere but as a for-of's iterable or an array spread, is outside the subset",
-    );
+    answers_as_node("r5_gen_method_value");
 }
 
 /// After the FX4 merge: an integral float leaves a private or static field as an integer.
@@ -385,11 +381,10 @@ fn r5_dropped() {
     answers_as_node("r5_dropped");
 }
 
-/// A yield inside try/finally stays refused: JS runs the finally at a for-of break, Python only
-/// at collection (GeneratorExit).
+/// GY1: a yield inside try/finally: the finally runs at a for-of break.
 #[test]
-fn r5_finally_refused() {
-    refused("r5_finally_refused", "unsupported yield: yield 1");
+fn r5_finally() {
+    answers_as_node("r5_finally");
 }
 
 /// Static fields written by the class's own methods (plain and compound, the direct class
@@ -423,21 +418,12 @@ fn private_write_before_initializer_throws() {
     answers_as_node("private_write_before_initializer_throws_4");
 }
 
-/// SYR p27/p28/p23 (B2): a private generator method's object held (reused after a break, passed on, stepped by next) is refused, as a public one's.
+/// SYR p27/p28/p23 (B2): a private generator method's object held (reused after a break, passed on, stepped by next); GY1: as a public one's.
 #[test]
-fn private_generator_held_is_refused() {
-    refused(
-        "private_generator_held_is_refused_1",
-        "generator function called anywhere but as a for-of's iterable or an array spread",
-    );
-    refused(
-        "private_generator_held_is_refused_2",
-        "generator function called anywhere but as a for-of's iterable or an array spread",
-    );
-    refused(
-        "private_generator_held_is_refused_3",
-        "generator function called anywhere but as a for-of's iterable or an array spread",
-    );
+fn private_generator_held() {
+    answers_as_node("private_generator_held_1");
+    answers_as_node("private_generator_held_2");
+    answers_as_node("private_generator_held_3");
 }
 
 /// SYR p22 (B2): a private generator method spread and iterated by for-of where it is made.
@@ -446,13 +432,10 @@ fn private_generator_iterated() {
     answers_as_node("private_generator_iterated");
 }
 
-/// SYR p68 (B2): a string-keyed generator method (`*['walk']()`) is a generator method too: its object held is refused.
+/// SYR p68 (B2): a string-keyed generator method (`*['walk']()`) is a generator method too: its object held (GY1).
 #[test]
-fn computed_generator_method_held_is_refused() {
-    loud(
-        "computed_generator_method_held_is_refused",
-        "used anywhere but as a for-of's iterable or an array spread, is outside the subset",
-    );
+fn computed_generator_method_held() {
+    answers_as_node("computed_generator_method_held");
 }
 
 /// SYR p25/p26 (M3): a class's *entries() does not refuse a Map's entries() held; a generator method iterated twice from fresh calls.

@@ -326,7 +326,7 @@ def _js_cls_names(cls, fn):
     """The names the code of a method uses: its own, that of the functions in it, of its async body (`_js_ab_m`) and of
     the module function its one line forwards to (`_js_method_C_m`)."""
     codes = [_js_code(fn)]
-    names = getattr(fn, "__globals__", None) or vars(_js_sys.modules[fn.__module__])
+    names = getattr(fn, "__globals__", None) or _js_sys.modules[fn.__module__].__dict__
     for code in codes:
         for n in code.co_names:
             f = cls.__dict__.get(n) if n[:7] == "_js_ab_" else n[:11] == "_js_method_" and names.get(n)
