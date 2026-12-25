@@ -24,7 +24,7 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) | PatternSource::ForOf(_) | PatternSource::Nested(..) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(..) | PatternSource::Nested(..) => None,
         };
         // J105-SC1: `...rest` binds a new array of the items the iteration has left.
         // J105-SCX (SCR m1): a rest that is a pattern (`[a, ...[b, c]]`) destructures that array.
@@ -68,7 +68,7 @@ impl<'s> Lowerer<'s> {
         for element in &a.elements {
             match element {
                 Some(BindingPattern::BindingIdentifier(id)) => {
-                    names.push(self.local_py(id.name.as_str()))
+                    names.push(self.pattern_py(id.name.as_str()))
                 }
                 // J105-SCX (EXR B2): a hole binds the compiler's own name (`_` may be a source
                 // binding's Python spelling).
@@ -77,7 +77,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         if let Some(id) = rest {
-            names.push(self.local_py(id.name.as_str()));
+            names.push(self.pattern_py(id.name.as_str()));
         }
         // J105-SCX (SCR m1): a pattern that binds nothing (`[]`, `[, ,]`) still opens the
         // iteration (V8's TypeError for a value that does not iterate), steps it and closes it.
@@ -95,9 +95,17 @@ impl<'s> Lowerer<'s> {
             .collect();
         let count = a.elements.len();
         let rest_arg = if rest.is_some() { ", rest=True" } else { "" };
+        // J105-GY5: a module-level binding or a `var` is written once its value is whole (`hold`).
+        let mut held = Vec::new();
+        if self.pattern_hold != Hold::No {
+            for name in names.iter_mut().filter(|n| *n != "_js_hole" && *n != "_") {
+                let slot = self.pattern_slot();
+                held.push((std::mem::replace(name, slot.clone()), slot));
+            }
+        }
         let line = match (init, source) {
             (Some(init), _) => {
-                let value = self.expr(init);
+                let value = self.pattern_expr(init);
                 // J105-CFX (CFR r32): V8 names a bare-name initializer (or a call of one) in its
                 // TypeError when the value does not iterate; any other form by the value's kind.
                 let text = if value.is_list || value.is_str || value.is_map {
@@ -140,9 +148,12 @@ impl<'s> Lowerer<'s> {
                 }
             }
             (None, PatternSource::Init(_)) => unreachable!("an initializer is the Some arm"),
-            (None, PatternSource::ForOf(_)) => unreachable!("a for-of item is an object pattern"),
+            (None, PatternSource::ForOf(..)) => unreachable!("a for-of item is an object pattern"),
         };
         out.push(format!("{}{line}", pad(indent)));
+        for (name, slot) in held {
+            out.push(format!("{}{name} = {slot}", pad(indent)));
+        }
         if let Some(id) = rest {
             self.bind(id.name.as_str(), Fact::list());
         }
@@ -168,7 +179,7 @@ impl<'s> Lowerer<'s> {
         self.tmp += 1;
         let open = match (init, source) {
             (Some(init), _) => {
-                let value = self.expr(init);
+                let value = self.pattern_expr(init);
                 let text = if value.is_list || value.is_str || value.is_map {
                     None
                 } else {
@@ -194,7 +205,7 @@ impl<'s> Lowerer<'s> {
             (None, PatternSource::Nested(temp, nest)) => {
                 format!("_js_destructure_open({temp}, nested=True{})", nest.args())
             }
-            (None, PatternSource::Init(_) | PatternSource::ForOf(_)) => {
+            (None, PatternSource::Init(_) | PatternSource::ForOf(..)) => {
                 self.refuse(a.span, "nested or defaulted destructuring");
                 return;
             }
@@ -213,12 +224,14 @@ impl<'s> Lowerer<'s> {
                 other => (other, None),
             };
             let slot = match target {
-                BindingPattern::BindingIdentifier(id) => self.local_py(id.name.as_str()),
-                BindingPattern::ObjectPattern(_) | BindingPattern::ArrayPattern(_) => {
-                    let tmp = format!("_js_obj{}", self.tmp);
-                    self.tmp += 1;
-                    tmp
+                BindingPattern::BindingIdentifier(id)
+                    if default.is_none() || self.pattern_hold == Hold::No =>
+                {
+                    self.pattern_py(id.name.as_str())
                 }
+                BindingPattern::BindingIdentifier(_)
+                | BindingPattern::ObjectPattern(_)
+                | BindingPattern::ArrayPattern(_) => self.pattern_slot(),
                 BindingPattern::AssignmentPattern(_) => {
                     self.refuse(target.span(), "nested or defaulted destructuring");
                     return;
@@ -233,6 +246,10 @@ impl<'s> Lowerer<'s> {
             }
             match target {
                 BindingPattern::BindingIdentifier(id) => {
+                    let name = self.pattern_py(id.name.as_str());
+                    if name != slot {
+                        out.push(format!("{q}{name} = {slot}"));
+                    }
                     self.bind(id.name.as_str(), Fact::default())
                 }
                 BindingPattern::ObjectPattern(o) => {
@@ -254,7 +271,7 @@ impl<'s> Lowerer<'s> {
         }
         match (rest, rest_pattern) {
             (Some(id), _) => {
-                let py = self.local_py(id.name.as_str());
+                let py = self.pattern_py(id.name.as_str());
                 out.push(format!("{q}{py} = {it}.rest()"));
                 self.bind(id.name.as_str(), Fact::list());
             }
@@ -305,17 +322,18 @@ impl<'s> Lowerer<'s> {
         let text = self.text(default.span()).to_string();
         let mut ids = Vec::new();
         binding_ids(target, &mut ids);
-        let later = self
-            .pattern_ids
-            .iter()
-            .filter(|(pos, _)| *pos >= at.start)
-            .chain(ids.iter())
-            .any(|(_, name)| reads_ident(&text, name));
+        let later = self.pattern_hold != Hold::Var
+            && self
+                .pattern_ids
+                .iter()
+                .filter(|(pos, _)| *pos >= at.start)
+                .chain(ids.iter())
+                .any(|(_, name)| reads_ident(&text, name));
         if later {
             self.refuse(at, "destructuring default that names its own binding");
             return false;
         }
-        let value = self.expr(default);
+        let value = self.pattern_expr(default);
         out.push(format!("{}if {slot} is _JS_UNDEFINED:", pad(indent)));
         out.push(format!("{}{slot} = {}", pad(indent + 1), value.code));
         true
@@ -461,7 +479,7 @@ impl<'s> Lowerer<'s> {
                 self.refuse(span, "destructuring declaration without initializer");
                 return;
             }
-            PatternSource::Param(..) | PatternSource::ForOf(_) | PatternSource::Nested(..) => None,
+            PatternSource::Param(..) | PatternSource::ForOf(..) | PatternSource::Nested(..) => None,
         };
         // J105-SC1: a nested object pattern reads its first property first, and that read raises
         // V8's TypeError on `undefined` / `null` (`Cannot read properties of undefined (reading
@@ -483,7 +501,7 @@ impl<'s> Lowerer<'s> {
             (PatternSource::Init(_), None) => Nest::Unknown,
             (PatternSource::Param(_, true), _) => Nest::Src(PARAM_WITH_DEFAULT),
             (PatternSource::Param(..), _) => Nest::Param,
-            (PatternSource::ForOf(_), _) => Nest::Src(".for"),
+            (PatternSource::ForOf(_, text), _) => Nest::Src(text),
             (PatternSource::Nested(..), _) => Nest::Deep,
         };
         // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
@@ -497,13 +515,6 @@ impl<'s> Lowerer<'s> {
                 }
             },
         };
-        if rest.is_none() && o.properties.is_empty() {
-            self.refuse(
-                o.span,
-                "object destructuring with a rest element or nothing to bind",
-            );
-            return;
-        }
         if let Some(init) = init
             && rest.is_none()
             && self.math_pattern(o, init, indent, out)
@@ -513,7 +524,7 @@ impl<'s> Lowerer<'s> {
         let mut guard = None;
         let source = match (init, source) {
             (Some(init), _) => {
-                let value = self.expr(init);
+                let value = self.pattern_expr(init);
                 if value.pure {
                     value.code
                 } else {
@@ -540,11 +551,11 @@ impl<'s> Lowerer<'s> {
                 }
                 temp.to_string()
             }
-            (None, PatternSource::ForOf(temp)) => {
+            (None, PatternSource::ForOf(temp, text)) => {
                 // V8 words a for-of item that is `undefined` / `null` with `.for` as its source
                 // text; with a default on the first property, as a property read (`_js_get`).
                 if let FirstKey::Key(key) = first_key(o) {
-                    guard = Some(format!("_js_destructure_guard({temp}, \".for\", {key})"));
+                    guard = Some(format!("_js_destructure_guard({temp}, \"{text}\", {key})"));
                 }
                 temp.to_string()
             }
@@ -604,7 +615,7 @@ impl<'s> Lowerer<'s> {
                     self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                     continue;
                 }
-                let value = self.expr(expr);
+                let value = self.pattern_expr(expr);
                 let tmp = format!("_js_key{}", self.tmp);
                 self.tmp += 1;
                 out.push(format!(
@@ -680,7 +691,12 @@ impl<'s> Lowerer<'s> {
                 self.refuse(property.span, ASYNC_MEMBER_REFUSAL);
                 continue;
             }
-            let target = self.local_py(id.name.as_str());
+            let name = self.pattern_py(id.name.as_str());
+            let target = if default.is_some() && self.pattern_hold != Hold::No {
+                self.pattern_slot()
+            } else {
+                name.clone()
+            };
             out.push(format!(
                 "{}{target} = _js_get({source}, {key_code})",
                 pad(indent)
@@ -692,9 +708,10 @@ impl<'s> Lowerer<'s> {
                 let names_later = self.pattern_ids.iter().any(|(pos, name)| {
                     *pos >= property.span.start && reads_ident(self.text(default.span()), name)
                 });
-                if names_rest
-                    || names_later
-                    || reads_ident(self.text(default.span()), id.name.as_str())
+                if self.pattern_hold != Hold::Var
+                    && (names_rest
+                        || names_later
+                        || reads_ident(self.text(default.span()), id.name.as_str()))
                 {
                     // `{ a = a }` reads `a` before it is initialized: a ReferenceError in JS.
                     self.refuse(
@@ -703,9 +720,12 @@ impl<'s> Lowerer<'s> {
                     );
                     continue;
                 }
-                let value = self.expr(default);
+                let value = self.pattern_expr(default);
                 out.push(format!("{}if {target} is _JS_UNDEFINED:", pad(indent)));
                 out.push(format!("{}{target} = {}", pad(indent + 1), value.code));
+                if name != target {
+                    out.push(format!("{}{name} = {target}", pad(indent)));
+                }
             }
             self.bind(id.name.as_str(), Fact::default());
         }
@@ -727,13 +747,55 @@ impl<'s> Lowerer<'s> {
                 [one] => format!("({one},)"),
                 many => format!("({})", many.join(", ")),
             };
-            let target = self.local_py(id.name.as_str());
+            let target = self.pattern_py(id.name.as_str());
             out.push(format!(
                 "{}{target} = _js_object_rest({source}, {tuple})",
                 pad(indent)
             ));
             self.bind(id.name.as_str(), Fact::default());
         }
+    }
+
+    /// J105-GY5: the Python name a pattern binds `name` as: a `catch` pattern's own, a module-level one's, a local's.
+    fn pattern_py(&self, name: &str) -> String {
+        if let Some(index) = self.catch_param(name) {
+            return self.catch_params[index].1.clone();
+        }
+        match self.globals.get(name) {
+            Some(py) if !self.is_scoped(name) => py.clone(),
+            _ => self.local_py(name),
+        }
+    }
+
+    fn pattern_slot(&mut self) -> String {
+        let slot = format!("_js_obj{}", self.tmp);
+        self.tmp += 1;
+        slot
+    }
+
+    /// An expression inside a pattern (an initializer, a default, a computed key): the patterns of a function in it
+    /// are their own.
+    fn pattern_expr(&mut self, e: &Expression<'_>) -> Py {
+        let hold = std::mem::replace(&mut self.pattern_hold, Hold::No);
+        let ids = self.pattern_ids.clone();
+        let value = self.expr(e);
+        self.pattern_ids = ids;
+        self.pattern_hold = hold;
+        value
+    }
+
+    /// J105-GY5: `pattern` taken apart from `source`, its bindings written as `hold` says.
+    pub(super) fn held_pattern(
+        &mut self,
+        pattern: &BindingPattern<'_>,
+        source: PatternSource<'_, '_>,
+        hold: Hold,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        let hold = std::mem::replace(&mut self.pattern_hold, hold);
+        self.param_pattern(pattern, source, indent, out);
+        self.pattern_hold = hold;
     }
 
     /// J105-OC4: `const { sqrt, PI: pi } = Math`: `Math` is no value of the subset, but each member the pattern
@@ -765,7 +827,7 @@ impl<'s> Lowerer<'s> {
             reads.push((id.name.as_str(), py.code));
         }
         for (name, code) in reads {
-            let target = self.local_py(name);
+            let target = self.pattern_py(name);
             out.push(format!("{}{target} = {code}", pad(indent)));
             self.bind(name, Fact::default());
         }

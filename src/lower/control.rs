@@ -582,25 +582,44 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{p}except Exception as {error}:"));
         out.push(format!("{p}    {caught} = _js_catch({error})"));
         out.push(format!("{p}if {caught} is not None:"));
-        let mut bound = false;
-        let mut hidden = None;
+        let depth = self.catch_params.len();
+        let mut hidden = Vec::new();
         if let Some(param) = &handler.param {
             match &param.pattern {
                 BindingPattern::BindingIdentifier(id) => {
                     // J105-SC1: a binding of the handler's block: the one it shadows (a local, a
                     // module-level name) is hidden there, so the name reads only what was caught.
                     if self.is_local(id.name.as_str()) {
-                        hidden = Some(self.hide_name(id.name.as_str()));
+                        hidden.push(self.hide_name(id.name.as_str()));
                     }
                     self.catch_params
                         .push((id.name.to_string(), caught.clone()));
                     self.catch_depths
                         .push((self.renames.len(), self.scopes.len()));
                     self.note_catch(id.name.as_str(), handler.span);
-                    bound = true;
                 }
+                // J105-GY5: each name of a pattern is a binding of the handler's block, as a lone name is.
                 other => {
-                    self.refuse(other.span(), "destructuring catch binding");
+                    let mut ids = Vec::new();
+                    pattern_idents(other, &mut ids);
+                    for id in ids {
+                        if self.is_local(id.name.as_str()) {
+                            hidden.push(self.hide_name(id.name.as_str()));
+                        }
+                        let py = format!("_js_e{}", self.tmp);
+                        self.tmp += 1;
+                        self.catch_params.push((id.name.to_string(), py));
+                        self.catch_depths
+                            .push((self.renames.len(), self.scopes.len()));
+                        self.note_catch(id.name.as_str(), handler.span);
+                    }
+                    let source = match other {
+                        BindingPattern::ArrayPattern(_) => {
+                            PatternSource::Nested(&caught, Nest::Kind)
+                        }
+                        _ => PatternSource::ForOf(&caught, ".catch"),
+                    };
+                    self.held_pattern(other, source, Hold::No, indent + 1, out);
                 }
             }
         }
@@ -609,11 +628,9 @@ impl<'s> Lowerer<'s> {
         if out.len() == start {
             out.push(format!("{p}    pass"));
         }
-        if bound {
-            self.catch_params.pop();
-            self.catch_depths.pop();
-        }
-        if let Some(hidden) = hidden {
+        self.catch_params.truncate(depth);
+        self.catch_depths.truncate(depth);
+        for hidden in hidden.into_iter().rev() {
             self.unhide_name(hidden);
         }
     }
@@ -667,9 +684,18 @@ impl<'s> Lowerer<'s> {
             return;
         }
         let ForStatementLeft::VariableDeclaration(v) = &f.left else {
-            // J105-CF1 (C10): a name declared outside the loop; a member or a pattern stays
-            // refused.
+            // J105-CF1 (C10): a name declared outside the loop; a member stays refused.
             match &f.left {
+                // J105-GY5: a pattern: each item held, then taken apart as a nested pattern of an
+                // assignment is (V8 words it so).
+                ForStatementLeft::ArrayAssignmentTarget(_)
+                | ForStatementLeft::ObjectAssignmentTarget(_) => {
+                    let (item, indent) = self.for_of_item(f, indent, out);
+                    self.destructure_item(f.left.to_assignment_target(), &item, indent + 1, out);
+                    self.breaks.push(BreakTarget::Loop);
+                    self.body(&f.body, indent + 1, out);
+                    self.breaks.pop();
+                }
                 ForStatementLeft::AssignmentTargetIdentifier(id) => {
                     self.for_of_into(f, id.name.as_str(), id.span, indent, out);
                 }
@@ -686,6 +712,23 @@ impl<'s> Lowerer<'s> {
             && let BindingPattern::BindingIdentifier(id) = &d.id
         {
             self.for_of_into(f, id.name.as_str(), id.span, indent, out);
+            return;
+        }
+        // J105-GY5: a `var` pattern: the one binding of each name, as a declared pattern takes the item apart.
+        if v.kind == VariableDeclarationKind::Var
+            && let [d] = v.declarations.as_slice()
+            && d.init.is_none()
+        {
+            let (item, indent) = self.for_of_item(f, indent, out);
+            self.note_var_writes(&d.id);
+            let source = match &d.id {
+                BindingPattern::ArrayPattern(_) => PatternSource::Nested(&item, Nest::ForOf),
+                _ => PatternSource::ForOf(&item, ".for"),
+            };
+            self.held_pattern(&d.id, source, Hold::Var, indent + 1, out);
+            self.breaks.push(BreakTarget::Loop);
+            self.body(&f.body, indent + 1, out);
+            self.breaks.pop();
             return;
         }
         if v.kind == VariableDeclarationKind::Var || v.declarations.len() != 1 {
@@ -917,7 +960,13 @@ impl<'s> Lowerer<'s> {
                 let saved_pre = std::mem::take(&mut self.pre);
                 let saved_indent = std::mem::replace(&mut self.cur_indent, indent + 1);
                 let start = out.len();
-                self.object_pattern_decl(o, PatternSource::ForOf(&item), o.span, indent + 1, out);
+                self.object_pattern_decl(
+                    o,
+                    PatternSource::ForOf(&item, ".for"),
+                    o.span,
+                    indent + 1,
+                    out,
+                );
                 self.cur_indent = saved_indent;
                 let pre = std::mem::replace(&mut self.pre, saved_pre);
                 out.splice(start..start, pre);
@@ -1004,6 +1053,26 @@ impl<'s> Lowerer<'s> {
             _ => ", None",
         };
         Some(format!("_js_gen_all({}{text})", value.code))
+    }
+
+    /// J105-GY5: `for _js_itemN in <iterable>:` and its item, for a head that is an assignment's pattern.
+    /// Answers the item and the loop's indent.
+    fn for_of_item(
+        &mut self,
+        f: &ForOfStatement<'_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> (String, usize) {
+        self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
+        self.seal_next(&f.right, Seal::Use);
+        let right = self.expr(&f.right);
+        self.generator_call_ok = false;
+        let (indent, right) = self.closing_walk(&f.right, right, indent, out);
+        let item = format!("_js_item{}", self.tmp);
+        self.tmp += 1;
+        let iterable = for_of_iterable(&f.right, &right, false);
+        out.push(format!("{}for {item} in {iterable}:", pad(indent)));
+        (item, indent)
     }
 
     /// J105-CFX2: remember a wrapped for-of line's raw twin (`for_of_raw`), when they differ.

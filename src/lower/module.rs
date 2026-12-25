@@ -322,14 +322,29 @@ impl<'s> Lowerer<'s> {
                 Declaration::VariableDeclaration(v) if v.declare => {}
                 Declaration::VariableDeclaration(v) => {
                     for d in &v.declarations {
-                        // J105-MS2 (C01): `const { a, b: c } = x`, each name a module `const`.
-                        if let (BindingPattern::ObjectPattern(o), VariableDeclarationKind::Const) =
-                            (&d.id, v.kind)
-                        {
-                            for p in &o.properties {
-                                if let BindingPattern::BindingIdentifier(id) = &p.value {
-                                    self.declare_global(id.name.as_str(), exported, id.span);
-                                    self.module_consts.insert(id.name.to_string());
+                        // J105-MS2 (C01), J105-GY5: each name a pattern binds is a module binding.
+                        if !matches!(d.id, BindingPattern::BindingIdentifier(_)) {
+                            let mut ids = Vec::new();
+                            pattern_idents(&d.id, &mut ids);
+                            for id in ids {
+                                let name = id.name.to_string();
+                                if v.kind == VariableDeclarationKind::Var {
+                                    if self.module_vars.contains(&name) {
+                                        continue;
+                                    }
+                                    if lexical.contains(name.as_str()) {
+                                        self.refuse(
+                                            id.span,
+                                            "var that redeclares a module-level name",
+                                        );
+                                    }
+                                    self.module_vars.push(name.clone());
+                                }
+                                self.declare_global(&name, exported, id.span);
+                                if v.kind == VariableDeclarationKind::Const {
+                                    self.module_consts.insert(name);
+                                } else {
+                                    self.module_lets.insert(name);
                                 }
                             }
                         }
@@ -899,6 +914,46 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// J105-GY5: any other pattern at module level, lowered as a function's is, into the module's names.
+    fn module_pattern(
+        &mut self,
+        d: &VariableDeclarator<'_>,
+        kind: VariableDeclarationKind,
+        out: &mut Vec<String>,
+    ) {
+        let hold = match kind {
+            VariableDeclarationKind::Var => Hold::Var,
+            _ => Hold::Module,
+        };
+        let from = out.len();
+        let saved_init = std::mem::replace(&mut self.module_init, true);
+        let source = PatternSource::Init(d.init.as_ref());
+        self.held_pattern(&d.id, source, hold, 0, out);
+        self.module_init = saved_init;
+        self.module_eval_use(&out[from..].join("\n"), d.span);
+        if hold == Hold::Var {
+            return;
+        }
+        let mut ids = Vec::new();
+        pattern_idents(&d.id, &mut ids);
+        for id in ids {
+            let name = id.name.as_str();
+            let py = self.globals[name].clone();
+            let bind = format!("{py} = ");
+            let at = out[from..]
+                .iter()
+                .position(|l| l.trim_start().starts_with(&bind));
+            let Some(line) = at.map(|at| from + at) else {
+                continue;
+            };
+            if kind == VariableDeclarationKind::Const {
+                self.note_builtin_decl(name, &py, line, d.span);
+            } else {
+                self.note_decl(name, line, d.span);
+            }
+        }
+    }
+
     fn declare_global(&mut self, name: &str, exported: bool, span: Span) {
         // J105-MA1: the name `esm::desugar` exports as `default` (`scan_module` spells it so).
         let default = self.ctx.esm.default_name.as_deref() == Some(name);
@@ -1076,7 +1131,7 @@ impl<'s> Lowerer<'s> {
                     }
                     for d in &v.declarations {
                         let BindingPattern::BindingIdentifier(id) = &d.id else {
-                            self.refuse(d.span, "destructuring declaration");
+                            self.module_pattern(d, v.kind, out);
                             continue;
                         };
                         let name = self.globals[id.name.as_str()].clone();
@@ -1100,12 +1155,12 @@ impl<'s> Lowerer<'s> {
                     let id = match &d.id {
                         BindingPattern::BindingIdentifier(id) => id,
                         // J105-MS2 (C01): `const { a, b: c } = x` (a require's `_rqN`, a class).
-                        BindingPattern::ObjectPattern(o) => {
+                        BindingPattern::ObjectPattern(o) if flat_pattern(o, d) => {
                             self.module_object_pattern(o, d, out);
                             continue;
                         }
                         _ => {
-                            self.refuse(d.span, "destructuring declaration");
+                            self.module_pattern(d, v.kind, out);
                             continue;
                         }
                     };
@@ -1227,9 +1282,9 @@ pub fn module_lets(program: &Program<'_>) -> HashSet<String> {
             && !v.declare
         {
             for d in &v.declarations {
-                if let BindingPattern::BindingIdentifier(id) = &d.id {
-                    out.insert(id.name.to_string());
-                }
+                let mut ids = Vec::new();
+                pattern_idents(&d.id, &mut ids);
+                out.extend(ids.iter().map(|id| id.name.to_string()));
             }
         } else if decl.is_none() {
             // J105-MOX (driver item 2): a `var` a block, branch or loop at module level declares
@@ -1256,9 +1311,9 @@ fn lexical_names(program: &Program<'_>) -> HashSet<String> {
                 if v.kind != VariableDeclarationKind::Var && !v.declare =>
             {
                 for d in &v.declarations {
-                    if let BindingPattern::BindingIdentifier(id) = &d.id {
-                        out.insert(id.name.to_string());
-                    }
+                    let mut ids = Vec::new();
+                    pattern_idents(&d.id, &mut ids);
+                    out.extend(ids.iter().map(|id| id.name.to_string()));
                 }
             }
             Some(Declaration::FunctionDeclaration(f)) => {
@@ -1341,6 +1396,7 @@ pub(super) fn tla_binds(lines: &[String]) -> Vec<String> {
             names.push(name.to_string());
         }
     };
+    let mut in_try = false;
     for line in lines {
         // A walrus binds the evaluation's scope wherever it stands outside a nested `def`; one
         // inside a nested `def` binds that function's own (declaring it global here is harmless).
@@ -1358,8 +1414,13 @@ pub(super) fn tla_binds(lines: &[String]) -> Vec<String> {
             rest = &rest[at + 4..];
         }
         if line.starts_with(' ') || line.starts_with('#') || line.starts_with('@') {
+            // J105-GY5: an array pattern binds its names inside its own `try:`.
+            if in_try && let Some((name, _)) = line.trim_start().split_once(" = ") {
+                add(if name.chars().all(ident) { name } else { "" }, &mut names);
+            }
             continue;
         }
+        in_try = line == "try:";
         for head in ["async def ", "def ", "class "] {
             if let Some(rest) = line.strip_prefix(head) {
                 let name: String = rest.chars().take_while(|&c| ident(c)).collect();
@@ -1703,4 +1764,17 @@ pub(super) fn cjs_exports_rebound(text: &str) -> bool {
         }
     }
     false
+}
+
+/// J105-GY5: `{ a, b: c } = name`, what `module_object_pattern` writes.
+fn flat_pattern(o: &ObjectPattern<'_>, d: &VariableDeclarator<'_>) -> bool {
+    let named = d.init.as_ref().map(|e| e.without_parentheses());
+    matches!(named, Some(Expression::Identifier(_)))
+        && o.rest.is_none()
+        && !o.properties.is_empty()
+        && o.properties.iter().all(|p| {
+            !p.computed
+                && property_key_name(&p.key).is_some()
+                && matches!(p.value, BindingPattern::BindingIdentifier(_))
+        })
 }

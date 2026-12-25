@@ -3,13 +3,17 @@
 {"id": "null-sources", "program": "result = Object.assign({}, null, undefined, {a: 1});"}
 {"id": "only-target", "program": "result = Object.assign({a: 1});"}
 {"id": "array-target", "program": "result = Object.assign([1, 2], [3]);", "expect": "refused", "note": "Node: [3, 2]; the subset stops loudly"}
-{"id": "string-source", "program": "result = Object.assign({}, 'ab');", "expect": "refused", "note": "Node: {0:'a',1:'b'}; the subset stops loudly"}
+{"id": "string-source", "program": "result = Object.assign({}, 'ab');", "note": "J105-GY5: a string's own keys"}
 {"id": "returns-target", "program": "const t = {a: 1}; result = Object.assign(t, {b: 2}) === t;"}
-{"id": "null-target", "args": [null], "expect": "refused", "note": "Node: TypeError; the subset stops loudly"}
+{"id": "null-target", "args": [null], "note": "J105-GY5: V8's TypeError"}
 {"id": "later-wins", "program": "result = Object.assign({}, {a: 1}, {a: 2}, {a: 3});"}
 {"id": "spread", "program": "const xs = [{ a: 1 }, null, { b: 2 }, undefined, { a: 3 }]; result = Object.assign({ z: 0 }, ...xs, { c: 4 });", "note": "J105-GY2: iterated as JS iterates it"}
 {"id": "spread-empty", "program": "const xs: any[] = []; const t = { a: 1 }; result = Object.assign(t, ...xs) === t;"}
 {"id": "spread-call", "program": "const f = (n: number) => [{ n }, { m: n + 1 }]; result = Object.assign({}, ...f(1));"}
 {"id": "spread-target", "program": "const xs: any[] = [{ a: 1 }, { b: 2 }]; result = [Object.assign(...(xs as [any])) === xs[0], xs[0]];"}
 {"id": "spread-null", "program": "const xs: any = null; try { Object.assign({}, ...xs); } catch (e: any) { result = e.message; }"}
-{"id": "spread-no-target", "program": "const xs: any[] = []; result = Object.assign(...(xs as [any]));", "expect": "refused", "note": "Node: TypeError: Cannot convert undefined or null to object; the subset stops loudly, as for a null target"}
+{"id": "spread-no-target", "program": "const xs: any[] = []; result = Object.assign(...(xs as [any]));", "note": "J105-GY5: V8's TypeError"}
+{"id": "undefined-target", "program": "const t: any = undefined; result = Object.assign(t, { a: 1 });", "note": "J105-GY5: V8's TypeError"}
+{"id": "array-source", "program": "const xs: any[] = [7, 8]; result = Object.assign({ 1: 'x', z: 0 }, xs, [9]);", "note": "J105-GY5: an array's own keys"}
+{"id": "instance-source", "program": "class P { a = 1; b: any; get g() { return 5; } m() {} } const p = new P(); result = Object.keys(Object.assign({ z: 0 }, p));", "note": "J105-GY5: an instance's own fields, no accessor of its class"}
+{"id": "number-source", "program": "const n: any = 5; const b: any = true; result = Object.assign({ a: 1 }, n, b);"}

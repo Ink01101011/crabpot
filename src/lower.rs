@@ -104,6 +104,7 @@ use loops::*;
 use members::*;
 use module::*;
 pub use module::{import_lines, module_lets};
+pub(crate) use scope::pattern_names;
 use operators::*;
 use order::*;
 pub use regex::translate_regex;
@@ -140,7 +141,8 @@ enum PatternSource<'a, 'b> {
     Init(Option<&'a Expression<'b>>),
     Param(&'a str, bool),
     /// J105-MA2 (C09): a for-of item's temporary (V8 words its `null` / `undefined` as `.for`).
-    ForOf(&'a str),
+    /// J105-GY5: or the value a `catch` pattern takes apart (`.catch`).
+    ForOf(&'a str, &'a str),
     /// J105-SC1: the temporary holding what an enclosing pattern's element or property read, for
     /// a nested pattern, and how V8 words a value there that does not iterate (`Nest`).
     Nested(&'a str, Nest<'a>),
@@ -179,6 +181,17 @@ impl Nest<'_> {
             Nest::ForOf => ", how=\"forof\"".to_string(),
         }
     }
+}
+
+/// J105-GY5: when a pattern writes a binding that has a default.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hold {
+    /// At once, then the default over it: nothing else can read a function's `let` or `const` there.
+    No,
+    /// Once its value is whole: a function the default calls may read it (its dead zone).
+    Module,
+    /// The same, and a default may read any name of the pattern: a `var` has no dead zone.
+    Var,
 }
 
 /// A lowered expression and what is statically known about its value.
@@ -1472,6 +1485,8 @@ pub struct Lowerer<'s> {
     /// J105-SC1: the bindings of the declaration (or parameter) whose pattern is being lowered,
     /// with where each name starts: a default naming one bound at or after it is refused.
     pattern_ids: Vec<(u32, String)>,
+    /// J105-GY5: when the pattern being lowered writes its bindings.
+    pattern_hold: Hold,
     /// J105-SC1: the declarations `declare_pattern` found shadowing an enclosing block's binding
     /// or a module-level name in the function being collected (`push_scope` renames them).
     shadow_sites: Vec<ShadowSite>,

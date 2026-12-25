@@ -2043,7 +2043,9 @@ pub fn scan_module(
                     continue;
                 }
                 for d in &v.declarations {
-                    if let BindingPattern::BindingIdentifier(id) = &d.id {
+                    let mut ids = Vec::new();
+                    pattern_idents(&d.id, &mut ids);
+                    for id in ids {
                         let name = id.name.as_str();
                         let py = match default_py {
                             Some(py) if default_name == Some(name) => py.to_string(),

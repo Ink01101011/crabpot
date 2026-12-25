@@ -14,6 +14,10 @@
 {"id": "spread-target", "canon": "[true,{\"a\":1,\"b\":2}]"}
 {"id": "spread-null", "canon": "\"xs is not iterable (cannot read property null)\""}
 {"id": "spread-no-target", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "undefined-target", "canon": "throw(\"TypeError\",\"Cannot convert undefined or null to object\")"}
+{"id": "array-source", "canon": "{\"0\":9,\"1\":8,\"z\":0}"}
+{"id": "instance-source", "canon": "[\"z\",\"a\",\"b\"]"}
+{"id": "number-source", "canon": "{\"a\":1}"}
 {"id": "gen.arg0.0", "canon": "Number{}"}
 {"id": "gen.arg0.1", "canon": "Number{}"}
 {"id": "gen.arg0.2", "canon": "String{\"0\":\"a\",\"1\":\"b\",\"2\":\"c\"}"}

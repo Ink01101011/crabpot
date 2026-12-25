@@ -57,10 +57,10 @@ fn a_builtin_called_without_new_is_its_call_row() {
     }
 }
 
-/// A spread argument keeps its refusal: the row holds, the argument is what is refused.
+/// A spread argument keeps its refusal: the row holds, the argument is what is refused (`Array` takes one: J105-GY5).
 #[test]
 fn a_spread_into_a_constructor_call_is_refused_as_the_argument() {
-    for name in ["Object", "Array", "RegExp", "Map", "Set"] {
+    for name in ["Object", "RegExp", "Map", "Set"] {
         let text = refused(&format!("({name} as any)(...x)"), &[]);
         assert!(
             text.ends_with("unsupported spread argument: ...x"),

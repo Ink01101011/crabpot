@@ -1,0 +1,2 @@
+const { list, None: None_, def, len: len2, str = 'S', print } = { list: 1, None: 2, def: 3, len: 4, print: 5 } as any; let [id, type, , max = Math.max(1, 2)] = [6, 7] as any[]; let { _a, _js_t1, dict: { set } } = { _a: 1, _js_t1: 2, dict: { set: 9 } } as any;
+export function probe() { id++; return JSON.stringify([list, None_, def, len2, str, print, id, type, max, _a, _js_t1, set, [1, 2].length, String(3)]); }

@@ -908,47 +908,60 @@ impl<'s> Lowerer<'s> {
                         out.extend(defs);
                         out.push(format!("{}{temp} = {}", pad(indent + 1), value.code));
                     }
-                    // J105-MA2 (#51): an arrow a property default holds is a `def` before the
-                    // pattern's lines (no statement drains `pre` here).
-                    let saved_pre = std::mem::take(&mut self.pre);
-                    let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
-                    let start = out.len();
-                    self.pattern_ids.clear();
-                    binding_ids(pattern, &mut self.pattern_ids);
-                    match pattern {
-                        BindingPattern::ObjectPattern(o) => {
-                            self.object_pattern_decl(
-                                o,
-                                PatternSource::Param(&temp, p.initializer.is_some()),
-                                p.span,
-                                indent,
-                                out,
-                            );
-                        }
-                        BindingPattern::ArrayPattern(a) => {
-                            // V8 words a nullish array parameter differently after an object
-                            // pattern one: not modelled, so a run-time refusal there.
-                            let after_object = params.items[..i]
-                                .iter()
-                                .any(|q| matches!(q.pattern, BindingPattern::ObjectPattern(_)));
-                            self.array_pattern_decl(
-                                a,
-                                PatternSource::Param(&temp, after_object),
-                                p.span,
-                                indent,
-                                out,
-                            );
-                        }
-                        _ => {}
-                    }
-                    self.cur_indent = saved_indent;
-                    let pre = std::mem::replace(&mut self.pre, saved_pre);
-                    out.splice(start..start, pre);
+                    // V8 words a nullish array parameter differently after an object pattern one:
+                    // not modelled, so a run-time refusal there.
+                    let flag = match pattern {
+                        BindingPattern::ObjectPattern(_) => p.initializer.is_some(),
+                        _ => params.items[..i]
+                            .iter()
+                            .any(|q| matches!(q.pattern, BindingPattern::ObjectPattern(_))),
+                    };
+                    self.param_pattern(pattern, PatternSource::Param(&temp, flag), indent, out);
                     let (before, _) = self.mark_early_params("", indent);
                     out.splice(first..first, before);
                 }
             }
         }
+        // J105-GY5: a rest that is a pattern takes the array of the extra arguments apart.
+        if let Some(rest) = &params.rest
+            && !matches!(rest.rest.argument, BindingPattern::BindingIdentifier(_))
+            && let Some((_, spelled)) = names.get(params.items.len())
+        {
+            let temp = spelled.trim_start_matches('*');
+            out.push(format!("{}{temp} = list({temp})", pad(indent)));
+            let source = PatternSource::Nested(temp, Nest::Kind);
+            self.param_pattern(&rest.rest.argument, source, indent, out);
+        }
+    }
+
+    /// The lines that take a pattern's source apart (a parameter's temporary).
+    pub(super) fn param_pattern(
+        &mut self,
+        pattern: &BindingPattern<'_>,
+        source: PatternSource<'_, '_>,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) {
+        // J105-MA2 (#51): an arrow a property default holds is a `def` before the pattern's lines
+        // (no statement drains `pre` here).
+        let saved_pre = std::mem::take(&mut self.pre);
+        let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
+        let start = out.len();
+        let saved_ids = std::mem::take(&mut self.pattern_ids);
+        binding_ids(pattern, &mut self.pattern_ids);
+        match pattern {
+            BindingPattern::ObjectPattern(o) => {
+                self.object_pattern_decl(o, source, o.span, indent, out)
+            }
+            BindingPattern::ArrayPattern(a) => {
+                self.array_pattern_decl(a, source, a.span, indent, out)
+            }
+            _ => {}
+        }
+        self.pattern_ids = saved_ids;
+        self.cur_indent = saved_indent;
+        let pre = std::mem::replace(&mut self.pre, saved_pre);
+        out.splice(start..start, pre);
     }
 
     /// J105-MA2 (#51): a parameter default lowered at `indent` (inside its `if p is
@@ -973,6 +986,13 @@ impl<'s> Lowerer<'s> {
         for p in &params.items {
             let mut names = Vec::new();
             binding_names(&p.pattern, &mut names);
+            bound.push(names);
+        }
+        if let Some(rest) = &params.rest
+            && !matches!(rest.rest.argument, BindingPattern::BindingIdentifier(_))
+        {
+            let mut names = Vec::new();
+            binding_names(&rest.rest.argument, &mut names);
             bound.push(names);
         }
         let mut param_names: HashSet<&str> = HashSet::new();
@@ -1067,6 +1087,12 @@ impl<'s> Lowerer<'s> {
                 self.declare_pattern(&p.pattern, false, &mut stack, &mut locals);
             }
         }
+        if let Some(rest) = &params.rest
+            && !matches!(rest.rest.argument, BindingPattern::BindingIdentifier(_))
+        {
+            let mut stack = vec![locals.clone()];
+            self.declare_pattern(&rest.rest.argument, false, &mut stack, &mut locals);
+        }
         self.collect_defaults = self.default_texts(params);
         locals
     }
@@ -1112,7 +1138,8 @@ impl<'s> Lowerer<'s> {
             names.push((id.name.to_string(), spelled));
         }
         // ADLC B3 (#27), R2.14: `...name` is Python's `*_js_rest`; the body's first line makes it a
-        // list (`rest_param_line`). Any other rest form (`...[a, b]`) stays refused.
+        // list (`rest_param_line`). J105-GY5: a pattern (`...[a, b]`) takes a temporary apart, after the
+        // parameters before it (`param_default_lines`).
         if let Some(rest) = &params.rest {
             match &rest.rest.argument {
                 BindingPattern::BindingIdentifier(id) => {
@@ -1120,7 +1147,8 @@ impl<'s> Lowerer<'s> {
                     names.push((id.name.to_string(), "*_js_rest".to_string()));
                 }
                 _ => {
-                    self.refuse(rest.span, "rest parameter that is a destructuring pattern");
+                    names.push((String::new(), format!("*_js_arg{}", self.tmp)));
+                    self.tmp += 1;
                 }
             }
         }

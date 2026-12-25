@@ -361,9 +361,7 @@ pub(crate) fn top_level_names(program: &Program<'_>) -> BTreeSet<String> {
                 if v.kind == VariableDeclarationKind::Const =>
             {
                 for d in &v.declarations {
-                    if let BindingPattern::BindingIdentifier(id) = &d.id {
-                        out.insert(id.name.to_string());
-                    }
+                    out.extend(crate::lower::pattern_names(&d.id));
                 }
             }
             _ => {}

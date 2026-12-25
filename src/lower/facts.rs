@@ -405,6 +405,7 @@ impl<'s> Lowerer<'s> {
             sealed_sort: false,
             sort_elem: None,
             pattern_ids: Vec::new(),
+            pattern_hold: Hold::No,
             shadow_sites: Vec::new(),
             collect_catches: Vec::new(),
             collect_outer: HashSet::new(),

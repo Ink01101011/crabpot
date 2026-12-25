@@ -112,7 +112,7 @@ returns = "any"
 node    = "26.13.0"
 proof   = "proofs/object.assign.jsonl"
 status  = "verified"
-why     = "Object.assign over plain objects: later sources win, null and undefined sources are skipped, the target is returned itself; an array or string source or target, and a null target, are refused loudly."
+why     = "Object.assign over plain objects: later sources win, null and undefined sources are skipped, the target is returned itself; any source gives its own enumerable properties; no target, null or undefined is V8's TypeError; an array or primitive target and a typed array or RegExp match source are refused loudly."
 
 [[meaning]]
 id      = "object.is"
