@@ -1684,7 +1684,7 @@ def _js_weak_key(key):
     # J105-NG1: a prototype stand-in, a RegExp, a weak collection, a binary or host value and the
     # global object are objects; a symbol made by `Symbol()` can be held
     # weakly too (ES2023), one from `Symbol.for` cannot.
-    if isinstance(key, (_JsPrototype, _JsRegExp, _JsWeakMap, _JsWeakSet, _JsViewBase, _JsGlobalThis)):
+    if isinstance(key, (_JsPrototype, _JsRegExp, _JsWeakMap, _JsWeakSet, _JsViewBase, _JsLiveIter, _JsGlobalThis)):
         return True
     if type(key) is _JsSymbol:
         return _JS_SYMBOL_REGISTRY.get(key.description) is not key
@@ -7258,7 +7258,10 @@ def _js_destructure(value, count, text=None, call=False):
         # pattern names (a hole too), never for one it does not, and once the iterator is done a
         # later name reads `undefined` without another call. A Map or Set iterator (`m.keys()`)
         # is not closed here, so the next destructuring of it resumes where this one stopped.
-        items = list(_js_itertools.islice(value, count))
+        walk = iter(value)
+        items = list(_js_itertools.islice(walk, count))
+        if len(items) == count and (close := getattr(walk, "close", None)):
+            close()
     else:
         if type(value) is _JsObj and value._js_side is not None:
             # J105-RFX (RFR B1): an own @@iterator.

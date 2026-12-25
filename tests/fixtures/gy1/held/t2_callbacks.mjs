@@ -1,0 +1,2 @@
+function* g(n) { yield n; yield n * 2; }
+export function probe() { const a = [1, 2].map((x) => g(x)); const b = [3, 4].map((x) => { const w = g; return w(x); }); const c = [1, 2].flatMap((x) => [...g(x)]); const d = [5].map((x) => { const it = g(x); return it; }); const o = { gen: g, it: g(6) }; const f = (it = g(8)) => [...it]; const p = []; p.push(...g(9)); return JSON.stringify([a.map((it) => [...it]), a.map((it) => [...it]), b.map((it) => [...it]), c, [...d[0]], [...o.gen(1)], [...o.it], [...o.it], f(), f([1]), p]); }

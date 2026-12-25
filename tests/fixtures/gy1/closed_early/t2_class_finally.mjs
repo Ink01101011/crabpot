@@ -1,0 +1,5 @@
+const log = [];
+class C { constructor(n) { this.n = n; } *[Symbol.iterator]() { try { for (let i = 0; i < this.n; i++) yield i; } finally { log.push('it' + this.n); } } *m(a = log.push('dflt')) { try { yield a; yield this.n; } finally { log.push('m' + this.n); } } *#p() { try { yield 'p'; yield 'q'; } finally { log.push('p'); } } first() { for (const x of this.#p()) return x + log.length; } held() { const h = this.#p(); const [a] = h; return a + [...h].length; } }
+class D extends C { *m(a) { yield 'D'; yield* super.m(a); } }
+function T(f) { try { return f(); } catch (e) { return e.name + ': ' + e.message; } }
+export function probe() { const c = new C(3); for (const x of c) { log.push(x); if (x === 1) break; } const [a, b] = c; log.push(a + b, [...c]); const h = c.m(); log.push('held'); for (const x of h) { log.push(x); break; } log.push([...h], c.first(), c.held()); for (const x of new D(9).m(4)) { log.push(x); if (x === 4) break; } log.push(new Set(c).size, Array.from(c, (x) => x * 2)); log.push(T(() => Array.from(c, (x) => { throw new Error('cb' + x); }))); log.push(T(() => new Map(c))); log.push(Math.max(...c)); return JSON.stringify(log); }

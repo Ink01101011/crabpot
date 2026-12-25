@@ -1,0 +1,1 @@
+export function probe() { const log = []; class L { *m(n = log.push('d')) { try { yield n; yield* this.k(); } finally { log.push('x'); } } *k() { yield 'k'; return 1; } } const it = new L().m(); log.push('made'); for (const x of it) { log.push(x); if (x === 'k') break; } log.push(new L().m(4).next().value); return JSON.stringify(log); }

@@ -49,17 +49,14 @@ fn class() {
     );
 }
 
-/// J89-4a lowers a module `function*` and its `yield` statements (`tests/g3_store.rs`); a delegating
-/// `yield*` and a `yield` whose value is read stay refused.
+/// J89-4a lowers a module `function*` and its `yield` statements (`tests/g3_store.rs`), GY1 a delegating
+/// `yield*` (`tests/gy1_generators.rs`); a `yield` whose value is read stays refused.
 #[test]
 fn generator_and_yield() {
     let source =
         "export const k = 1;\n\n\nfunction* h() {\n  yield* [2];\n  const v = yield 2;\n}\n";
     let lines = refusals(source);
-    assert!(
-        lines.contains(&"t.ts:5:3: unsupported yield: yield* [2]".to_string()),
-        "{lines:?}"
-    );
+    assert!(!lines.iter().any(|l| l.contains("yield*")), "{lines:?}");
     assert!(
         lines.contains(&"t.ts:6:13: unsupported yield: yield 2".to_string()),
         "{lines:?}"

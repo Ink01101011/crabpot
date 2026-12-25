@@ -758,6 +758,17 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    /// GY1: the same for a `yield*` read as a value in a generator.
+    pub(super) fn gen_check_lambdas(&mut self, lines: &[String], span: Span) {
+        let bad = |l: &String| {
+            let at = l.find("lambda");
+            at.is_some_and(|at| l[at..].contains("(yield from "))
+        };
+        if lines.iter().any(bad) {
+            self.refuse(span, "yield* read inside an expression lowered as a lambda");
+        }
+    }
+
     /// J105-ASX: `await e` at module level. In package mode the module, from the first statement
     /// that awaits on, is one async evaluation (Node runs an ES module's body so): the first round
     /// notes the statement and refuses (`Assume::tla_from`), the next lowers it as a `yield` of

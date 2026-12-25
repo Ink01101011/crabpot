@@ -210,18 +210,25 @@ impl<'s> Lowerer<'s> {
         };
         match e {
             Expression::AssignmentExpression(a) => self.assignment(a, indent, out),
+            // GY1: `yield* xs;`: Python's `yield from`.
+            Expression::YieldExpression(y) if self.in_generator && y.delegate => {
+                if let Some(code) = self.yield_all(y, false) {
+                    out.push(format!("{p}yield from {code}"));
+                }
+            }
             // J89-4a: `yield <value>;` in a module generator: Python's `yield`, whose value
-            // (what a `next(v)` would send) is discarded as the statement discards it.
-            // Not inside a `try`: a `break` out of a JS `for-of` closes the generator at once
-            // (its `finally` runs, no `catch` sees it), where Python closes it when it is
-            // collected, with a GeneratorExit raised at the `yield`.
-            Expression::YieldExpression(y)
-                if self.in_generator
-                    && !y.delegate
-                    && y.argument.is_some()
-                    && self.try_depth == 0 =>
-            {
-                let arg = y.argument.as_ref().expect("checked above");
+            // (what a `next(v)` would send) is discarded as the statement discards it. GY1: inside
+            // a `try` too: `return()` is thrown in there (`_js_gen_return`).
+            Expression::YieldExpression(y) if self.in_generator => {
+                if self.leaves_gen_finally(None) {
+                    self.refuse(y.span, GEN_FINALLY_REFUSAL);
+                    return;
+                }
+                let Some(arg) = &y.argument else {
+                    self.yields += 1;
+                    out.push(format!("{p}yield _JS_UNDEFINED"));
+                    return;
+                };
                 self.exit_wrap = true;
                 let value = self.expr(arg);
                 // J105-FX3: a yielded value reaches the consumer (a Python caller's loop) as it
@@ -352,6 +359,10 @@ impl<'s> Lowerer<'s> {
             .filter(|&i| frames[i].py_loop)
             .collect();
         self.unobserved_before(span);
+        if self.in_generator && self.leaves_gen_finally(Some(at)) {
+            self.refuse(span, GEN_FINALLY_REFUSAL);
+            return;
+        }
         let p = pad(indent);
         if crossed.is_empty() {
             out.push(format!("{p}{}", if cont { "continue" } else { "break" }));
@@ -494,6 +505,7 @@ impl<'s> Lowerer<'s> {
             let p = pad(indent);
             out.push(format!("{p}try:"));
             let start = out.len();
+            let yields = self.yields;
             if t.handler.is_some() {
                 self.try_catch(t, indent + 1, out);
             } else {
@@ -504,10 +516,15 @@ impl<'s> Lowerer<'s> {
             }
             // J105-AS1 (async-model.md 3.2): in a package-mode async body (a generator) a body
             // dropped while suspended runs its `finally` when Python collects it; JS never does.
-            let guard = self
-                .pm_async
-                .is_some_and(|(d, _)| d == self.rets.len())
-                .then(|| {
+            // GY1: nor of a generator, whose loops close it in so many words (`_js_gen_walk`).
+            let yields = self.in_generator && self.yields > yields;
+            self.gen_notes.closes |= yields;
+            if yields {
+                let frame = (self.rets.len(), self.breaks.frames.len());
+                self.gen_finally.push(frame);
+            }
+            let guard =
+                (yields || self.pm_async.is_some_and(|(d, _)| d == self.rets.len())).then(|| {
                     self.tmp += 1;
                     format!("_js_fin{}", self.tmp)
                 });
@@ -530,6 +547,9 @@ impl<'s> Lowerer<'s> {
                     }
                 }
                 None => self.block(&finalizer.body, indent + 1, out),
+            }
+            if yields {
+                self.gen_finally.pop();
             }
             if out.len() == start {
                 out.push(format!("{p}    pass"));
@@ -689,6 +709,8 @@ impl<'s> Lowerer<'s> {
                 value
             }
         };
+        let (indent, right) = self.closing_walk(&f.right, right, indent, out);
+        let p = pad(indent);
         // J87: what each element is: a string iterates by code point (each a `str`).
         let element = if right.top {
             Fact::top()
@@ -906,6 +928,80 @@ impl<'s> Lowerer<'s> {
         self.breaks.pop();
     }
 
+    /// GY1: in a unit where a generator yields inside `try ... finally` (`ModuleCtx::gen_closes`), a loop
+    /// over a value not proven an array, a string or a Map stands in `with _js_gen_walk(...) as <walk>:`,
+    /// which closes a generator the loop leaves early. Answers the loop's indent and what it walks.
+    fn closing_walk(
+        &mut self,
+        source: &Expression<'_>,
+        right: Py,
+        indent: usize,
+        out: &mut Vec<String>,
+    ) -> (usize, Py) {
+        if !self.ctx.gen_closes || (right.is_list || right.is_str || right.is_map) && !right.top {
+            return (indent, right);
+        }
+        let walk = format!("{WALK}{}", self.tmp);
+        self.tmp += 1;
+        let items = for_of_iterable(source, &right, false);
+        out.push(format!(
+            "{}with _js_gen_walk({items}) as {walk}:",
+            pad(indent)
+        ));
+        let right = Py {
+            code: walk,
+            ..right
+        };
+        (indent + 1, right)
+    }
+
+    /// GY1: a jump to the frame `target`, or a `return` or a `yield` (`None`), leaves or suspends a
+    /// `finally` whose `try` yields: what `return()` does then has no Python twin.
+    pub(super) fn leaves_gen_finally(&self, target: Option<usize>) -> bool {
+        let here = |(depth, frames): &(usize, usize)| {
+            *depth == self.rets.len() && target.is_none_or(|at| at < *frames)
+        };
+        self.gen_finally.iter().any(here)
+    }
+
+    /// GY1: what Python's `yield from` takes for `yield* e` (`used`: its value is read). V8 words an operand
+    /// that does not iterate by its kind when it is a name or a literal, else as the expression.
+    pub(super) fn yield_all(&mut self, y: &YieldExpression<'_>, used: bool) -> Option<String> {
+        if self.leaves_gen_finally(None) {
+            self.refuse(y.span, GEN_FINALLY_REFUSAL);
+            return None;
+        }
+        let Some(arg) = &y.argument else {
+            self.refuse(y.span, "yield* without an operand");
+            return None;
+        };
+        self.generator_call_ok = matches!(strip(arg), Expression::CallExpression(_));
+        let value = self.expr(arg);
+        self.generator_call_ok = false;
+        self.yields += 1;
+        if (value.is_list || value.is_str || value.is_map) && !value.top {
+            return Some(value.code);
+        }
+        let text = match strip(arg) {
+            Expression::Identifier(_)
+            | Expression::ThisExpression(_)
+            | Expression::ObjectExpression(_)
+            | Expression::NumericLiteral(_)
+            | Expression::NullLiteral(_) => "",
+            e if !used
+                && (e.is_member_expression()
+                    || matches!(
+                        e,
+                        Expression::CallExpression(_) | Expression::NewExpression(_)
+                    )) =>
+            {
+                ", \"yield* (intermediate value)\""
+            }
+            _ => ", None",
+        };
+        Some(format!("_js_gen_all({}{text})", value.code))
+    }
+
     /// J105-CFX2: remember a wrapped for-of line's raw twin (`for_of_raw`), when they differ.
     fn note_for_of_raw(&mut self, line: &str, raw: String) {
         if line != raw {
@@ -928,11 +1024,12 @@ impl<'s> Lowerer<'s> {
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        let p = pad(indent);
         self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
         self.seal_next(&f.right, Seal::Use);
         let right = self.expr(&f.right);
         self.generator_call_ok = false;
+        let (indent, right) = self.closing_walk(&f.right, right, indent, out);
+        let p = pad(indent);
         let element = if right.top {
             Fact::top()
         } else if right.is_str {
@@ -1400,6 +1497,13 @@ fn breaks_of(s: &Statement<'_>, labels: &[String], unlabelled: bool) -> usize {
     }
 }
 
+/// GY1: the names `closing_walk` binds.
+const WALK: &str = "_js_walk";
+
+/// GY1: `leaves_gen_finally`.
+pub(super) const GEN_FINALLY_REFUSAL: &str =
+    "yield, return or jump inside the finally of a try that yields";
+
 /// J105-CF1 (C10), J105-CFX2: what a for-of iterates. A value proven an array, a string or a Map
 /// is itself; anything else goes through `_js_for_of`, which hands back the value when it iterates
 /// and throws V8's TypeError when not (`xs is not iterable`; a call `f is not a function or its
@@ -1431,7 +1535,8 @@ pub(super) fn iter_operand_text(source: &Expression<'_>) -> (String, &'static st
 }
 
 fn for_of_iterable(source: &Expression<'_>, right: &Py, fast: bool) -> String {
-    if (right.is_list || right.is_str || right.is_map) && !right.top {
+    if (right.is_list || right.is_str || right.is_map) && !right.top || right.code.starts_with(WALK)
+    {
         return right.code.clone();
     }
     let (text, call) = match strip(source) {

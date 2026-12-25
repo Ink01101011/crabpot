@@ -691,7 +691,12 @@ impl<'s> Lowerer<'s> {
         }
         // J105-EV3: a `function*` declaration read as a value answers its generator object, as an expression's does:
         // code that holds it may leave a loop early and iterate it again.
-        if generator && value_fn {
+        // GY1: so is every one of a unit whose loops close their generators (`closing_walk`).
+        if generator {
+            let span = params.span;
+            self.gen_check_lambdas(&out[head_at..], span);
+        }
+        if generator && (value_fn || self.ctx.gen_closes) {
             let marks = out.split_off(out.len() - usize::from(reads_this) - usize::from(reads_nt));
             if !gen_wrap(out, head_at, gen_at, prologue, name) {
                 gen_wrap(out, head_at, gen_at, 0, name);
@@ -1505,7 +1510,8 @@ impl<'s> Lowerer<'s> {
         // J105-AS1: a package-mode async declaration answers a promise (`pm_async_wrap`).
         self.next_pm_async = f.r#async;
         self.next_pm_agen = f.r#async && f.generator && self.ctx.promise_model;
-        self.next_ctor = Some(id.name.to_string());
+        self.next_gen = f.generator && !f.r#async;
+        self.next_ctor = (!f.generator).then(|| id.name.to_string());
         self.nested_def_closure(&py, &closure, indent, &mut lines, true);
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
@@ -2002,6 +2008,9 @@ impl<'s> Lowerer<'s> {
         }
         let body_at = out.len();
         out.extend(body_out);
+        if gen_fn {
+            self.gen_check_lambdas(&out[def_at..], a.span);
+        }
         if gen_fn && !gen_wrap(out, def_at, body_at, prologue, name) {
             self.refuse(a.span, "function expression");
         }
@@ -2380,7 +2389,7 @@ pub(super) fn assigned_name(before: &str) -> Option<String> {
 }
 
 pub(super) fn nested_fn_ok(f: &Function<'_>) -> bool {
-    f.id.is_some() && !f.r#async && !f.generator && f.body.is_some()
+    f.id.is_some() && !f.r#async && f.body.is_some()
 }
 
 pub(super) fn js_path(path: &str) -> bool {

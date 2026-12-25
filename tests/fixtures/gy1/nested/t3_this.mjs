@@ -1,0 +1,1 @@
+export function probe() { function* g() { yield this === undefined; } const o = { v: 3, h: function* () { yield this.v; } }; return JSON.stringify([[...g()], [...o.h()], g.name, new Set([g]).size]); }

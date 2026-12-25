@@ -84,6 +84,7 @@ from .runtime import (  # noqa: F401
     _js_re,
     _js_class_names,
     _js_delete,
+    _js_destructure,
     _js_error_text_quiet,
     _js_function_source,
     _js_function_face,
@@ -93,7 +94,6 @@ from .runtime import (  # noqa: F401
     _js_importlib,
     _js_in,
     _js_index_key,
-    _js_itertools,
     _js_inherited,
     _js_is_hole,
     _js_is_primitive,
@@ -1670,14 +1670,14 @@ def _js_ob_steps(iterator, step):
     while True:
         result = _js_ob_next(step, iterator)
         if _js_truthy(_js_get(result, "done")):
-            return
+            return (_js_get(result, "value"),)  # what `yield*` answers (`_js_gen_value`)
         value = _js_get(result, "value")
         try:
             yield value
-        except GeneratorExit:
+        except BaseException as end:
             # J105-RFX (RFR B1): the consumer stopped before `done` (a `break`, a throw in the loop
             # body or in `new Map(...)`'s add): IteratorClose calls the iterator's `return`.
-            _js_ob_close(iterator, False)
+            _js_ob_close(iterator, type(end) is not GeneratorExit)
             raise
 
 
@@ -1710,12 +1710,8 @@ def _js_ob_destructure(obj, count):
     if iterator is None:
         return None
     if isinstance(iterator, _JS_ITER_TYPES):
-        # J105-RFX: a generator method's generator, one step per name; IteratorClose is its
-        # `return()` (a generator's `finally` runs) unless it is done.
-        items = list(_js_itertools.islice(iterator, count))
-        if len(items) == count and isinstance(iterator, _JS_GENERATOR_TYPE):
-            iterator.close()
-        return items + [_JS_UNDEFINED] * (count - len(items))
+        # J105-RFX: a generator method's generator, one step per name, closed unless it is done.
+        return _js_destructure(iterator, count)
     step = _js_get(iterator, "next")
     items = []
     while len(items) < count:
