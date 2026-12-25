@@ -8508,7 +8508,11 @@ def _js_object_assign(target=_JS_UNDEFINED, *sources):
                 _js_ob_assign_from(target, _JS_FN_PROPS.get(source), source)
             continue
         for key in _js_own_property_names(source):
-            _js_put(target, key, source[key] if type(source) is dict else _js_get(source, key))
+            if type(source) is dict:
+                if key in source:
+                    _js_put(target, key, source[key])
+            elif isinstance(source, type) or _js_object_has_own(source, key):
+                _js_put(target, key, _js_get(source, key))
     return target
 
 
