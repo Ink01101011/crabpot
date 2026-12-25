@@ -19,46 +19,46 @@ CrabPot is a standalone Rust-powered TypeScript-to-Python compiler. This roadmap
 
 The definition (ordinary JS/TS modules compile with exact Node v26.13.0 parity, through a dictionary of meanings).
 A box is ticked only where the evidence exists. The former 0.2.0 and 0.3.0 sections are folded into this one; what
-they held and 1.0.0 does not meet is under *After 1.0.0*. `<GATE:...>` marks what the final gate still has to give.
+they held and 1.0.0 does not meet is under *After 1.0.0*.
 
 ### Definition
 
 - [x] ES modules and static CommonJS in `.ts`, `.js`, `.mjs` and `.cjs` are accepted in package mode. Evidence: #60, #65, #81; `tests/modules_esm.rs`, `tests/ms2_commonjs.rs`, `tests/mo1_module_forms.rs`.
-- [ ] Ordinary ES2022+ JavaScript and TypeScript modules compile with exact Node v26.13.0 parity, as far as the gate below measures it (a frozen corpus, not every program): `<GATE:parity>`. Of the whole programs in `tests/corpus/ordinary`, written without regard to the subset, `<GATE:ordinary>` compile and match Node.
+- [ ] Ordinary ES2022+ JavaScript and TypeScript modules compile with exact Node v26.13.0 parity, as far as the gate below measures it (a frozen corpus, not every program): 11 of 16 frozen packages match, 704 of 877 differential cases match, 0 silent mismatches. Of the whole programs in `tests/corpus/ordinary`, written without regard to the subset, 21 of 41 compile and match Node.
 - [x] A dictionary row loads as verified only with a Node proof. Evidence: #57, #63; `src/dictionary.rs` (`proof is required when status = "verified"`), `dictionary/proofs/`.
-- [ ] Every proof passes on the release commit, rows added after this draft included: `<GATE:dict_rows>`
+- [ ] Every proof passes on the release commit, rows added after this draft included: 605 rows, 0 failed
 - [ ] `eval(string)`, `new Function(...)` and `Function(...)` compile with a warning and throw, at run time, the catchable error Node throws with `--disallow-code-generation-from-strings`. Tests: `tests/ev_values.rs`, `tests/corpus/cases/eval-class.jsonl`; gate G5:
-      `<GATE:g5>`
+      equal (15 of 15 eval cases)
 - [x] The fixed phrase `Function('return this')` means `globalThis`. Evidence: #70; row `global.Function.return-this`, `tests/corpus/cases/fixed-phrase-globalthis.jsonl`.
 - [x] `with` and dynamic `require(expr)` stay refused, at compile time or by a loud run-time stop. Evidence: #81; [subset](docs/compiler/subset.md).
-- [ ] Every other refusal belongs to a named, documented class with a reason; none is "other": gate G3, `<GATE:g3>`
+- [ ] Every other refusal belongs to a named, documented class with a reason; none is "other": gate G3, 0 as-is, 0 with the rename device
 - [ ] No answer differs silently from Node. Not ticked: see *Known limits* in [subset](docs/compiler/subset.md), and the
-      cases still open after the last review: `<GATE:open_silent_cases>`
+      cases still open after the last review: 4: `new Function(x)` throws before it reads `x.toString()`; the text of one `is not a function` error and of one `RangeError`; `eval` of a value that is no string (or of none) throws `EvalError`, Node answers the value
 
 ### Gate (targets; measured on the release commit)
 
 | Row | Target | Result |
 |---|---|---|
-| G1 | at least 8/16 frozen packages compile with 0 refusals and match Node on at least 20 cases each | `<GATE:g1>` |
-| G2 | corpus refusal lines <= 600 | `<GATE:g2>` |
-| G3 | 0 lines in class "other" | `<GATE:g3>` |
-| G4 | 0 silent mismatches and 0 failing (loud) verdicts | `<GATE:g4>` |
-| G5 | the eval-class cases equal Node: a catchable `EvalError` | `<GATE:g5>` |
-| G6 | bantamkit: 0 refusals, every module imports, every change explained | `<GATE:g6>` |
-| G6b | bantamkit Node parity on a trial regeneration | `<GATE:g6b>` |
-| G7 | ex-workflow library closure: 0 refusals | `<GATE:g7>` |
-| G7b | ex-workflow Node parity, all scenarios | `<GATE:g7b>` |
-| SILENT | 0 in every differential run | `<GATE:silent>` |
-| Core runtime size | <= 455,000 B source, <= 309,000 B shipped | `<GATE:core_size>` |
-| Each runtime submodule | <= 150,000 B | `<GATE:submodule_size>` |
-| All runtime files | <= 1,500,000 B source, <= 1,000,000 B shipped | `<GATE:all_size>` |
+| G1 | at least 8/16 frozen packages compile with 0 refusals and match Node on at least 20 cases each | 11 of 16 |
+| G2 | corpus refusal lines <= 600 | 135 as-is, 491 with the rename device |
+| G3 | 0 lines in class "other" | 0 as-is, 0 with the rename device |
+| G4 | 0 silent mismatches and 0 failing (loud) verdicts | 0 |
+| G5 | the eval-class cases equal Node: a catchable `EvalError` | equal (15 of 15 eval cases) |
+| G6 | bantamkit: 0 refusals, every module imports, every change explained | 0 refusals, imports 88 of 88, 0 changes unexplained |
+| G6b | bantamkit Node parity on a trial regeneration | trial verdict GREEN |
+| G7 | ex-workflow library closure: 0 refusals | 0 refusal lines in 169 files |
+| G7b | ex-workflow Node parity, all scenarios | B3 61 of 61, R16 72 of 72, methodology scenarios 23/26/23/26/25, Python pass |
+| SILENT | 0 in every differential run | 0 |
+| Core runtime size | <= 455,000 B source, <= 309,000 B shipped | 452,867 B source, 292,061 B shipped |
+| Each runtime submodule | <= 150,000 B | largest 148,826 B |
+| All runtime files | <= 1,500,000 B source, <= 1,000,000 B shipped | 1,390,052 B source, 995,694 B shipped |
 
 ### Release
 
-- [ ] Formatting, lint, unit, integration and parity tests pass: `<GATE:tests>`
+- [ ] Formatting, lint, unit, integration and parity tests pass: Python 3.11: 2,377 passed, 0 failed, 2 ignored; Python 3.12: 2,372 passed, 0 failed, 2 ignored
 - [x] A versioning and stability page is written: [versioning](docs/release/versioning.md).
 - [ ] The `crabpot-runtime` wheel and sdist build reproducibly and their hashes are recorded
-      ([runtime package](docs/release/runtime-package.md)): `<GATE:wheel_sha256>`
+      ([runtime package](docs/release/runtime-package.md)): 99ae3b8a4a380c321fc0ea73872a29d75c6052abd90cf538c6e76abe961314f4
 - [ ] The owner approves the [release notes](docs/release/1.0.0-notes.md), tags `v1.0.0` and publishes.
 
 ## After 1.0.0
