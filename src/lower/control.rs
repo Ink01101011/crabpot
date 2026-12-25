@@ -16,19 +16,22 @@ impl<'s> Lowerer<'s> {
             .unwrap_or_default();
         let undo = self.open_block(renamed, indent, out);
         let (early, top) = (self.enter_early_block(stmts), out.len());
+        let hoisted = self.enter_hoisted_reads(stmts);
         // J105-FM2 (FM1 spec 8.1): the body's function declarations, before its first statement
         // (callable before their line, reading the enclosing bindings live through the closure).
         for s in stmts {
             if let Statement::FunctionDeclaration(f) = s
                 && self.hoisted_fns.contains(&f.span.start)
             {
-                self.tdz_hazard(stmts, f);
                 self.nested_fn_decl(f, indent, out);
             }
         }
         self.open_blocks.push(own_arrays::OpenBlock::of(stmts));
         self.block_scoped(stmts, indent, out);
         self.open_blocks.pop();
+        if let Some(reads) = hoisted {
+            self.leave_hoisted_reads(stmts, reads);
+        }
         if early {
             let marks = self.leave_early_block(indent);
             out.splice(top..top, marks);
@@ -573,6 +576,7 @@ impl<'s> Lowerer<'s> {
                         .push((id.name.to_string(), caught.clone()));
                     self.catch_depths
                         .push((self.renames.len(), self.scopes.len()));
+                    self.note_catch(id.name.as_str(), handler.span);
                     bound = true;
                 }
                 other => {
@@ -1065,12 +1069,13 @@ impl<'s> Lowerer<'s> {
                 // J105-SCX (SCR M3): a shadowing declaration's local starts as the TDZ mark, and
                 // the other clauses read it through `_js_tdz_read` (`other_clause`).
                 names.retain(|name| !self.switch_clause.contains_key(&self.local_base(name)));
-                let shared = names.iter().any(|name| {
-                    sw.cases
-                        .iter()
-                        .enumerate()
-                        .any(|(other, c)| other != at && word_count(self.text(c.span), name) > 0)
-                });
+                // J105-GY3: a member or a key of the name (`x.kind`, `{ kind: 1 }`) mentions no binding.
+                let mut others = sw
+                    .cases
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, _)| *other != at);
+                let shared = others.any(|(_, c)| !self.places(c.span, names.iter()).is_empty());
                 if shared {
                     self.refuse(v.span, "declaration shared by the clauses of a switch");
                     return;

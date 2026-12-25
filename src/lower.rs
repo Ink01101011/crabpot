@@ -45,6 +45,7 @@ mod field_names;
 mod fn_arguments;
 mod functions;
 mod globals;
+mod hoisted_reads;
 mod imports;
 mod inline;
 mod literals;

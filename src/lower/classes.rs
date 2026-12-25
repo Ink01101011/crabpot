@@ -1052,6 +1052,9 @@ impl<'s> Lowerer<'s> {
             let owner = constructor.map_or(c.span.start, |ctor| ctor.span.start);
             let ctor_names: Vec<String> = locals.iter().cloned().collect();
             self.push_scope(locals, owner);
+            if let Some(ctor) = constructor {
+                self.note_own_binds(&ctor.value.params, ctor.value.span);
+            }
             self.rets.push(None);
             let saved_ctor = self.ctor.replace((self.rets.len(), derived));
             let saved_answers = std::mem::replace(
@@ -1271,6 +1274,7 @@ impl<'s> Lowerer<'s> {
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
+            self.note_own_binds(&f.params, f.span);
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             // J103-UM4: the mode a method row gives it. A kept method is an `async def` whose
@@ -1476,6 +1480,7 @@ impl<'s> Lowerer<'s> {
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
             self.push_scope(locals, m.span.start);
+            self.note_own_binds(&f.params, f.span);
             self.rets.push(None);
             self.bind_params(&f.params, &[]);
             // J105-AS1: a package-mode static async method: its body a generator read through
