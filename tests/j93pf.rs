@@ -8,6 +8,8 @@
 //! sides ran (the short-circuit), is pinned against what Node v26.13.0 printed, in pure Python
 //! and, when `CRABPOT_MYPYC` names a `mypyc`, compiled.
 
+mod mypyc_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -102,31 +104,15 @@ fn j93pf_probe_answers_like_node_interpreted() {
 }
 
 /// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version), the same package
-/// compiled: the probe module and the runtime are extension modules, and answer as interpreted.
+/// compiled: the probe module is an extension module on the interpreted runtime, and answers as interpreted.
 /// Unbound (crabpot before J93-PF) the probe raised `UnboundLocalError: local variable "u"`.
 #[test]
 fn j93pf_probe_answers_like_node_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j93pf-mypyc");
     package(&dir, &compiled());
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args(["pkg/_crabpot_runtime.py", "pkg/j93pf_probe.py"])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["j93pf_probe"]);
     assert_eq!(run(&dir), format!("{NODE_PROBE} False\n"));
 }

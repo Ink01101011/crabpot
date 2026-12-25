@@ -9,9 +9,13 @@
 //!
 //! The compiled leg needs `CRABPOT_MYPYC`, a `mypyc` whose Python is `CRABPOT_PYTHON`'s version.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
+mod mypyc_support;
+use mypyc_support::{ok, package, python};
+
+const MODULES: [&str; 4] = ["lib", "shape", "more", "main"];
 const NODE: &str = include_str!("fixtures/myc1/node.txt");
 
 const MAIN: &str = r#"
@@ -21,54 +25,6 @@ print("\n".join(map(str, main.probe())))
 main.late(lambda s: print(s))
 _js_p_main()
 "#;
-
-fn python() -> String {
-    std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
-}
-
-fn ok(what: &str, out: Output) -> String {
-    assert!(
-        out.status.success(),
-        "{what} failed:\n{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).unwrap()
-}
-
-/// `<dir>/crabpot_runtime` as the wheel holds it, and `<dir>/pkg`, the fixture's modules.
-fn package(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("crabpot-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let build = Command::new(python())
-        .arg("-I")
-        .arg(root.join("scripts/build-runtime-package.py"))
-        .arg("--outdir")
-        .arg(&dir)
-        .output();
-    ok("the runtime package", build.unwrap());
-    let unzip = "import glob, sys, zipfile\nzipfile.ZipFile(glob.glob(sys.argv[1] + '/*.whl')[0]).extractall(sys.argv[1])";
-    let unzip = Command::new(python())
-        .args(["-I", "-c", unzip])
-        .arg(&dir)
-        .output();
-    ok("unzip", unzip.unwrap());
-    let src = root.join("tests/fixtures/myc1");
-    let compile = Command::new(env!("CARGO_BIN_EXE_crabpot"))
-        .args(["lib", "shape", "more", "main"].map(|m| src.join(format!("{m}.ts"))))
-        .args(["--runtime-module", "crabpot_runtime", "--package-root"])
-        .arg(&src)
-        .arg("--out-dir")
-        .arg(dir.join("pkg"))
-        .output();
-    ok("crabpot", compile.unwrap());
-    if !dir.join("pkg/__init__.py").exists() {
-        std::fs::write(dir.join("pkg/__init__.py"), "").unwrap();
-    }
-    dir
-}
 
 fn run(dir: &Path, script: &str) -> Output {
     Command::new(python())
@@ -80,29 +36,18 @@ fn run(dir: &Path, script: &str) -> Output {
 
 #[test]
 fn pure_modules_answer_as_node() {
-    let dir = package("myc1-pure");
+    let dir = package("myc1-pure", "myc1", &MODULES);
     assert_eq!(ok("pure", run(&dir, MAIN)), NODE);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn compiled_modules_answer_as_node() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!(
-            "CRABPOT_MYPYC not set (the path of a mypyc of CRABPOT_PYTHON's version): the compiled leg is skipped"
-        );
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
-    let dir = package("myc1-compiled");
-    let ini = "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\ndisable_error_code = annotation-unchecked\n";
-    std::fs::write(dir.join("mypy.ini"), ini).unwrap();
-    let build = Command::new(&mypyc)
-        .args(["lib", "shape", "more", "main"].map(|m| format!("pkg/{m}.py")))
-        .env("MYPYPATH", &dir)
-        .env("MYPYC_OPT_LEVEL", "0")
-        .current_dir(&dir)
-        .output();
-    ok("mypyc", build.unwrap());
+    let dir = package("myc1-compiled", "myc1", &MODULES);
+    mypyc_support::build(&mypyc, &dir, &MODULES);
     let what = "from pkg import lib, main, more, shape\nimport crabpot_runtime as r\nprint([m.__file__.endswith('.py') for m in (lib, shape, more, main, r)])";
     assert_eq!(
         ok("import", run(&dir, what)),

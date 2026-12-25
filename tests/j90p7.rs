@@ -9,6 +9,8 @@
 //! `isinstance` of a non-native class missed a Python subclass, so `_js_get` read `undefined`; a
 //! module-level variable typed by its first value refused a later value of another type.
 
+mod mypyc_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -119,30 +121,14 @@ fn j90p7_probe_answers_like_node_interpreted() {
 }
 
 /// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version), the same package
-/// compiled: the probe module and the runtime are extension modules, and answer as interpreted.
+/// compiled: the probe module is an extension module on the interpreted runtime, and answers as interpreted.
 #[test]
 fn j90p7_probe_answers_like_node_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j90p7-mypyc");
     package(&dir, &compiled());
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args(["pkg/_crabpot_runtime.py", "pkg/j90p7_probe.py"])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["j90p7_probe"]);
     assert_eq!(run(&dir), format!("{NODE_PROBE}\nTrue seen False\n"));
 }

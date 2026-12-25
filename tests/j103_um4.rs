@@ -19,6 +19,8 @@
 //! the log line by line. With `CRABPOT_MYPYC` set the same runs on a mypyc build. `checks.py` adds
 //! what Node has no counterpart for.
 
+mod mypyc_support;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -325,35 +327,19 @@ fn checks_hold_on_python_alone() {
     assert_eq!(got, CHECKS);
 }
 
-/// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version): the runtime and
-/// the probe compiled, answering as Node and as the pure build. The classes stay
+/// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version): the probe
+/// compiled (the runtime interpreted, as it ships), answering as Node and as the pure build. The classes stay
 /// `native_class=False` (every class crabpot emits is), so a kept method is a compiled coroutine
 /// method of a non-native class, an override of an erased base's `def` included (`LoudProbe.level`
 /// over `Probe.level`).
 #[test]
 fn methods_answer_like_node_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("j103-um4-mypyc");
     package(&dir);
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args(["pkg/_crabpot_runtime.py", "pkg/main.py"])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["main"]);
     let (where_, _) = run_python(
         &dir,
         "import sys, inspect\nsys.path.insert(0, sys.argv[1])\nfrom pkg import _crabpot_runtime as r, main as m\nprint(r.__file__.endswith('.py'), m.__file__.endswith('.py'), type(m._LoudProbe.__dict__['level']).__name__, type(m._SamplingLink.__dict__['askNow']).__name__)\n",
@@ -362,7 +348,7 @@ fn methods_answer_like_node_compiled() {
         std::fs::write(Path::new(&out).join("mypyc.where.txt"), &where_).unwrap();
     }
     assert!(
-        where_.starts_with("False False "),
+        where_.starts_with("True False "),
         "the build is not the one imported: {where_}"
     );
     let (py, py_err) = run_python(&dir, &py_driver());

@@ -16,7 +16,9 @@
 //! function (the worker-thread path), nested and re-entrant crossings. `checks.py` adds what Node
 //! has no counterpart for: the same probe under a running loop, the exception object itself,
 //! context variables, and `KeyboardInterrupt` leaving no thread behind. With `CRABPOT_MYPYC` set,
-//! both run again on a mypyc build of the runtime and the module.
+//! both run again on a mypyc build of the module.
+
+mod mypyc_support;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -241,37 +243,21 @@ fn crossings_hold_on_python_alone() {
     assert_eq!(got, CHECKS);
 }
 
-/// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version): the runtime and
-/// the probe compiled, answering as Node and as the pure build.
+/// With `CRABPOT_MYPYC` set (a `mypyc` whose Python is `CRABPOT_PYTHON`'s version): the probe
+/// compiled (the runtime interpreted, as it ships), answering as Node and as the pure build.
 #[test]
 fn mixed_mode_answers_like_node_compiled() {
-    let Ok(mypyc) = std::env::var("CRABPOT_MYPYC") else {
-        eprintln!("CRABPOT_MYPYC not set: the compiled leg is skipped");
+    let Some(mypyc) = mypyc_support::mypyc() else {
         return;
     };
     let dir = scratch("async-mixed-mypyc");
     package(&dir);
-    std::fs::write(
-        dir.join("mypy.ini"),
-        "[mypy]\nignore_missing_imports = True\nfollow_imports = silent\n",
-    )
-    .unwrap();
-    let build = Command::new(&mypyc)
-        .args(["pkg/_crabpot_runtime.py", "pkg/main.py"])
-        .current_dir(&dir)
-        .output()
-        .expect("mypyc");
-    assert!(
-        build.status.success(),
-        "mypyc failed:\n{}{}",
-        String::from_utf8_lossy(&build.stdout),
-        String::from_utf8_lossy(&build.stderr)
-    );
+    mypyc_support::build(&mypyc, &dir, &["main"]);
     let where_ = run_python(
         &dir,
         "import sys\nsys.path.insert(0, sys.argv[1])\nfrom pkg import _crabpot_runtime as r, main as m\nprint(r.__file__.endswith('.py'), m.__file__.endswith('.py'))\n",
     );
-    assert_eq!(where_, "False False\n", "the build is not the one imported");
+    assert_eq!(where_, "True False\n", "the build is not the one imported");
     let py = run_python(&dir, PY_DRIVER);
     let checks = run_checks(&dir);
     let js = run_node(&dir);
