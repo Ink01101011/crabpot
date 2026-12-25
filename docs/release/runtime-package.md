@@ -112,7 +112,10 @@ wheel in the build environment (for bantamkit, the venv of a `pip wheel --no-bui
 requirements of an isolated one) and mypy reads its types, with no `MYPYPATH`; `J105-HP3-report.md` has the build
 that fails at 9c36d0e (no `py.typed`) and answers as the embedded build after. A package-mode consumer compiled with
 mypyc compiles `crabpot_runtime` in its own group or not at all; compiling it, compile `__init__.py` and every
-submodule (`_regex.py`) together.
+submodule (`_regex.py`) together. Keep each generated module's `.py` beside its extension in the wheel (J105-MYC1):
+mypyc gives a method or a nested function no signature and an `async def` a wrong one, so the runtime reads how many
+parameters a compiled function takes, whether it has a rest parameter and its source text from that file (once per
+module; Python's own `__pycache__` serves it). Without the file such a read is a loud stop.
 
 **Phase 2 keeps two rules from J105-HP2.** The pin lists the sha256 of every wheel file of the version in the
 wheelhouse (above), and the wheel is built with `SOURCE_DATE_EPOCH` fixed to the release commit's committer time, so

@@ -7,90 +7,23 @@
 # core's index). A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
-    _js_b_next,
-    _js_b_tuple,
-    _js_call_loose,
-    _js_method_of,
-    _js_method_value,
-    _js_str,
-    _js_with_this,
-    _JS_ERROR_CLASS,
-    _JS_OBJECT_CLASS,
-    _JS_FN_PROPS,
-    _JS_FROZEN,
-    _JS_UNDEFINED,
-    _JS_OBJECT_PROTO_FACES,
-    _JS_PROTOTYPES,
-    _JS_SYM_TO_PRIMITIVE,
-    _JS_SYM_TO_STRING_TAG,
-    _JsAggregateError,
-    _JsObj,
-    _JsProxyBase,
-    _JsPyArgsError,
-    _JsSymbol,
-    _js_symbol_text,
-    _js_this_fn,
-    _js_define_field,
-    _js_b_classmethod,
-    _js_b_hasattr,
-    _js_b_issubclass,
-    _js_b_property,
-    _js_b_staticmethod,
-    _js_class_in,
-    _js_class_names,
-    _js_get,
-    _js_num_str,
-    _js_getter_only,
-    _js_helper,
-    _js_in,
-    _js_is_primitive,
-    _js_own_keys,
-    _js_py_args_late,
-    _js_shadowable,
-    _js_static_accessor,
-    _js_submodule,
-    _js_typeof,
-    _js_types,
-    _JsTypeError,
+    _js_b_next, _js_b_tuple, _js_call_loose, _js_method_of, _js_method_value, _js_str, _js_with_this, _JS_ERROR_CLASS,
+    _JS_OBJECT_CLASS, _JS_FN_PROPS, _JS_FROZEN, _JS_UNDEFINED, _JS_OBJECT_PROTO_FACES, _JS_PROTOTYPES,
+    _JS_SYM_TO_PRIMITIVE, _JS_SYM_TO_STRING_TAG, _JsAggregateError, _JsObj, _JsProxyBase, _JsPyArgsError, _JsSymbol,
+    _js_symbol_text, _js_this_fn, _js_define_field, _js_b_classmethod, _js_b_hasattr, _js_b_issubclass,
+    _js_b_property, _js_b_staticmethod, _js_class_in, _js_class_names, _js_get, _js_num_str, _js_getter_only,
+    _js_helper, _js_in, _js_is_primitive, _js_own_keys, _js_py_args_late, _js_shadowable, _js_static_accessor,
+    _js_submodule, _js_typeof, _js_code, _js_is_fn, _js_sys, _JsTypeError,
 )
 
 __all__ = [
-    "_js_cls_super_get",
-    "_js_cls_heritage",
-    "_js_cls_super_static",
-    "_js_cls_ctor_return",
-    "_JsClsAnswer",
-    "_JsClsNew",
-    "_JsClsFnNew",
-    "_JsClsMember",
-    "_js_cls_fn_accessor",
-    "_js_cls_proto_accessor",
-    "_js_cls_called_on",
-    "_js_cls_fields",
-    "_JsClsErrorAccessor",
-    "_js_cls_error_cause",
-    "_js_cls_method",
-    "_js_cls_names",
-    "_js_cls_apply",
-    "_js_cls_this_error",
-    "_js_cls_error_accessor",
-    "_js_cls_keys",
-    "_js_cls_for_in",
-    "_js_cls_no_new",
-    "_js_cls_invoke",
-    "_JS_CLS_PROTOCOL",
-    "_JS_CLS_FN_BASES",
-    "_js_cls_fn_base",
-    "_js_cls_answers_through",
-    "_js_cls_rebound",
-    "_JsClsGet",
-    "_JsClsSet",
-    "_js_cls_obj_build",
-    "_JS_CLS_OB",
-    "_js_cls_symbol_method",
-    "_js_cls_symbol_proto",
-    "_js_cls_symbol_same",
-    "_js_cls_symbol_text",
+    "_js_cls_super_get", "_js_cls_heritage", "_js_cls_super_static", "_js_cls_ctor_return", "_JsClsAnswer",
+    "_JsClsNew", "_JsClsFnNew", "_JsClsMember", "_js_cls_fn_accessor", "_js_cls_proto_accessor", "_js_cls_called_on",
+    "_js_cls_fields", "_JsClsErrorAccessor", "_js_cls_error_cause", "_js_cls_method", "_js_cls_names",
+    "_js_cls_apply", "_js_cls_this_error", "_js_cls_error_accessor", "_js_cls_keys", "_js_cls_for_in",
+    "_js_cls_no_new", "_js_cls_invoke", "_JS_CLS_PROTOCOL", "_JS_CLS_FN_BASES", "_js_cls_fn_base",
+    "_js_cls_answers_through", "_js_cls_rebound", "_JsClsGet", "_JsClsSet", "_js_cls_obj_build", "_JS_CLS_OB",
+    "_js_cls_symbol_method", "_js_cls_symbol_proto", "_js_cls_symbol_same", "_js_cls_symbol_text",
 ]
 
 
@@ -383,7 +316,7 @@ def _js_cls_method(obj, key):
     stays a loud stop."""
     cls = _js_b_next(c for c in type(obj).__mro__ if key in c.__dict__)
     fn = cls.__dict__[key]
-    code = getattr(fn, "__code__", None)
+    code = _js_code(fn)
     if not code or code.co_flags & 128 or "_js_run_sync" in _js_cls_names(cls, fn):
         raise _js_method_value(key)
     return _js_method_of(obj, key, None, None)
@@ -392,12 +325,13 @@ def _js_cls_method(obj, key):
 def _js_cls_names(cls, fn):
     """The names the code of a method uses: its own, that of the functions in it, of its async body (`_js_ab_m`) and of
     the module function its one line forwards to (`_js_method_C_m`)."""
-    codes = [fn.__code__]
+    codes = [_js_code(fn)]
+    names = getattr(fn, "__globals__", None) or vars(_js_sys.modules[fn.__module__])
     for code in codes:
         for n in code.co_names:
-            f = cls.__dict__.get(n) if n[:7] == "_js_ab_" else n[:11] == "_js_method_" and fn.__globals__.get(n)
-            if f and f.__code__ not in codes:
-                codes.append(f.__code__)
+            f = cls.__dict__.get(n) if n[:7] == "_js_ab_" else n[:11] == "_js_method_" and names.get(n)
+            if f and _js_code(f) not in codes:
+                codes.append(_js_code(f))
         codes += [c for c in code.co_consts if type(c) is type(code)]
     return {n for code in codes for n in code.co_names}
 
@@ -411,7 +345,7 @@ def _js_cls_apply(value, this, args):
 
     fn = value._js_fn
     # J105-OC7: what an instruction names, two names in one of 3.13's.
-    said = [i.argval for i in dis.get_instructions(fn)]
+    said = [i.argval for i in dis.get_instructions(_js_code(fn))]
     if this is None or this is _JS_UNDEFINED or not any("self" in (a if type(a) is _js_b_tuple else [a]) for a in said):
         if not any(n in ("type", "super", "_js_private_in") or n[:6] == "_js_p_" for n in _js_cls_names(value._js_owner, fn)):
             try:
@@ -432,13 +366,21 @@ def _js_cls_this_error(error):
     while tb.tb_next:
         tb = tb.tb_next
     # Python 3.11 and 3.12 set no `error.name` for a store.
-    name = str(error).partition(" has no attribute '")[2].partition("'")[0]
+    kind, _, name = str(error).partition(" has no attribute '")
+    name = name.partition("'")[0]
     this = tb.tb_frame.f_locals.get("self", tb)
+    put = None
+    if this is tb and kind in ("'NoneType' object", "'_JsUndefined' object"):
+        # J105-MYC1: the frame of a function compiled with mypyc holds nothing but its line.
+        put = _js_helper("_js_md_put")(tb, name)
+        if put is not None:
+            this = None if kind[1] == "N" else _JS_UNDEFINED
     if this is not None and this is not _JS_UNDEFINED or not name or name[:3] == "_js":
         return None
-    code, arg = tb.tb_frame.f_code.co_code[tb.tb_lasti :][:2]
-    # A field named like a Python keyword is written by `setattr`, the one call with three arguments.
-    put = (op := opcode.opname[code]) == "STORE_ATTR" or op == "CALL" and arg == 3
+    if put is None:
+        code, arg = tb.tb_frame.f_code.co_code[tb.tb_lasti :][:2]
+        # A field named like a Python keyword is written by `setattr`, the one call with three arguments.
+        put = (op := opcode.opname[code]) == "STORE_ATTR" or op == "CALL" and arg == 3
     how = "set" if put else "read"
     return _JsTypeError(f"Cannot {how} properties of {_js_str(this)} ({how}{'t' * put}ing '{name}')")
 
@@ -510,7 +452,7 @@ def _js_cls_invoke(receiver, name, args):
         while isinstance(at, _JsProxyBase):
             late = late or _js_in("get", at._px_handler)
             at = at._px_target
-        if type(at) is _js_types.FunctionType:
+        if _js_is_fn(at):
             at = _JS_FN_PROPS.get(at)
         late = late or isinstance(getattr(type(at), name, None), _js_b_property) or _js_b_hasattr(at, "_js_s_" + name)
         if type(at) is _JsObj:
@@ -567,7 +509,7 @@ def _js_cls_fn_base(fn):
             if key != "constructor" and key not in members:
                 members[key] = _js_cls_fn_accessor(prop) if prop.accessor else _JsClsMember(prop.value, bound)
         walk = walk._js_proto
-    code = fn.__code__
+    code = core["_js_fn_key"](fn)
 
     def init(self, *args):
         passed = {}

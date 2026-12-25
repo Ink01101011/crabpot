@@ -143,7 +143,7 @@ read of a function of that module. No code runs after a `def` and no registratio
 (this spec first sketched one, `_JS_FN_FACE` filled by `_js_fn_face` after every escaping `def`; the
 sidecar replaced it, J105-FMX m4). `_JsBound`, `_JsMethodValue`, `_JsBuiltin` and the resolving
 functions `await` hands a thenable (`_JsAdoptFn`) answer their own faces. A callable the table does not name (a hand-written Python function, a helper without a
-row, a mypyc nested function) keeps today's loud stop (`crabpot: reading 'name' of a function is
+row, a mypyc nested function without its module's `.py`, J105-MYC1) keeps today's loud stop (`crabpot: reading 'name' of a function is
 outside the subset`, runtime.py 734). FM2 measures what the registrations do to bantamkit's G6
 bytes; a change is proposed as a narrow G6 class under the MSX2 ruling, never widened silently.
 
@@ -391,7 +391,7 @@ C06b sentence of section 1.2.
 The source text (p61: `function add(a, b) { return a + b; }|() => 1`, MATCH today through DR20's
 sidecar, `src/fnsrc.rs` and `_js_function_source`). FM keeps it: a function expression, a nested
 function and an object-literal method that FM2 compiles get sidecar entries like declarations do;
-a function without an entry (a bound function, a mypyc nested function, a stale sidecar) keeps
+a function without an entry (a bound function, a stale sidecar) keeps
 DR20's uncatchable refusal. A bound function's `String()` is `function () { [native code] }` in
 Node, a builtin's `function parseInt() { [native code] }` (p83): FM3/FM4 may write these fixed
 texts for a `_JsBound` and a builtin value with a face; anything else without an entry is refused,
