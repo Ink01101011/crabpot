@@ -181,16 +181,17 @@ __all__ = [
 class _JsRegExpProgram:
     """DR1/DR10: what `new RegExp(source, flags)` compiles to, shared by every object of the same
     `(source, flags)`. `flags` are in `dgimsuvy` order; `ast` is the `_JsReRoot` the parser made of
-    `source`, `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
+    `source` (J105-GY4: of `pattern`, a literal's `\\p` written out, if set), `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
     pattern of the fast path (`_js_regexp_fast_plan`) or `None`; `engine` is the ECMAScript engine's
     program (`_js_re_compile`) when `fast` is `None`; `quick` is `fast` when the flags have no `g`
     and no `y` (a search from 0 that leaves `lastIndex` alone, J105-RX1; a sticky search reads it,
     J105-RXX), else `None`."""
 
-    __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine", "quick")
+    __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine", "quick", "pattern")
 
-    def __init__(self, source, flags, ast, fast, engine):
+    def __init__(self, source, flags, ast, fast, engine, pattern=None):
         self.source = source
+        self.pattern = pattern
         self.flags = flags
         self.ast = ast
         self.ncaps = ast.ncaps
@@ -212,24 +213,25 @@ _JS_REGEXP_PROGRAM_ENTRIES: _Final = 512
 _JS_REGEXP_PROGRAMS_LOCK: _Final = __import__("_thread").allocate_lock()
 
 
-def _js_regexp_program(source, flags, force_engine=False):
+def _js_regexp_program(source, flags, force_engine=False, pattern=None):
     """DR1: the shared program of `(source, flags)` (`flags` as `_js_regexp_flags` answers them):
     parsed once (a `SyntaxError` for an invalid pattern, a refusal for what DR4 defers), then planned
     from that same tree; a pattern the fast path does not take is compiled for the engine. The cache holds 512 entries and drops the oldest insertion. `force_engine`
     (test-only) skips the fast path and is never cached."""
-    key = (source, flags)
+    read = "u" in flags and pattern or source
+    key = (source, flags, pattern)
     if not force_engine:
         program = _JS_REGEXP_PROGRAMS.get(key)
         if program is not None:
             return program
     # The tree and the plan come from one parse: `_js_regexp_fast_plan` trusts that `ast` is the
-    # tree of `source`.
-    ast = _js_regexp_parse(source, flags)
-    text = None if force_engine else _js_regexp_fast_plan(source, flags, ast)
+    # tree of `read`.
+    ast = _js_regexp_parse(read, flags)
+    text = None if force_engine else _js_regexp_fast_plan(read, flags, ast)
     fast = None if text is None else _js_re.compile(text, _js_re.ASCII)
-    wide = not source.isascii() and max(_js_b_map(ord, source)) > 0xFF
+    wide = not read.isascii() and max(_js_b_map(ord, read)) > 0xFF
     engine = _js_re_compile(ast, flags, wide) if fast is None else None
-    program = _JsRegExpProgram(source, flags, ast, fast, engine)
+    program = _JsRegExpProgram(source, flags, ast, fast, engine, pattern)
     if not force_engine:
         with _JS_REGEXP_PROGRAMS_LOCK:
             # A racing thread may have built and cached the same key first: that program is the
@@ -269,14 +271,14 @@ def _js_regexp_fresh(program):
     return _JsRegExp(program)
 
 
-def _js_regexp_program_literal(source, flags):
+def _js_regexp_program_literal(source, flags, pattern=None):
     """DR8.2: the shared program of a regex literal, built when the module loads. The compiler has
     checked the literal with oxc, so a SyntaxError here is a disagreement between oxc and the
     runtime parser (AT2 keeps it empty); it becomes a loud refusal at load, never a catchable
     error. A pattern the runtime defers (a `crabpot:` refusal) is refused where the literal is
     evaluated (`_js_regexp_fresh`), so one such literal does not stop a module from loading."""
     try:
-        return _js_regexp_program(source, _js_regexp_flags(flags))
+        return _js_regexp_program(source, _js_regexp_flags(flags), 0, pattern)
     except _JsRegExpSyntaxError:
         raise TypeError(
             "crabpot: regex literal /" + source + "/" + flags + " rejected at load"
@@ -290,9 +292,10 @@ def _js_regexp_program_literal(source, flags):
 def _js_regexp_new(pattern=_JS_UNDEFINED, flags=_JS_UNDEFINED):
     """DR1: `new RegExp(pattern, flags)`. `undefined` is the empty pattern and no flags; a `_JsRegExp`
     pattern gives its source (and its flags when `flags` is `undefined`); anything else goes through
-    `_js_str`. A regex literal as the pattern is outside the subset."""
+    `_js_str`."""
+    read = None
     if isinstance(pattern, _JsRegExp):
-        source = pattern.program.source
+        source, read = pattern.program.source, pattern.program.pattern
         if flags is _JS_UNDEFINED:
             flag_text = pattern.program.flags
         else:
@@ -300,7 +303,7 @@ def _js_regexp_new(pattern=_JS_UNDEFINED, flags=_JS_UNDEFINED):
     else:
         source = "" if pattern is _JS_UNDEFINED else _js_str(pattern)
         flag_text = _js_regexp_flags(flags)
-    return _JsRegExp(_js_regexp_program(source, flag_text))
+    return _JsRegExp(_js_regexp_program(source, flag_text, 0, read))
 
 
 def _js_regexp_to_length(value):
@@ -745,7 +748,7 @@ def _js_regexp_split(text, r):
         flags += "y"
     elif not sticky and "g" not in flags:
         flags = "g" + flags if "d" not in flags else "dg" + flags[1:]
-    splitter = _JsRegExp(_js_regexp_program(program.source, flags))
+    splitter = _JsRegExp(_js_regexp_program(program.source, flags, 0, program.pattern))
     unicode = "u" in flags
     units = _js_code_units(text)
     size = len(units)
