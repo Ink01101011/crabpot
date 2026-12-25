@@ -12,8 +12,6 @@ const SITES: &[(&str, &str)] = &[
     ("global.Uint32Array.new", "return new Uint32Array(...a);"),
     ("uint8array.from", "return Uint8Array.from(...a);"),
     ("uint32array.from", "return Uint32Array.from(...a);"),
-    ("uint8array.of", "return Uint8Array.of(...a);"),
-    ("uint32array.of", "return Uint32Array.of(...a);"),
     ("global.ArrayBuffer.new", "return new ArrayBuffer(...a);"),
     ("global.DataView.new", "return new DataView(...a);"),
     ("arraybuffer.isView", "return ArrayBuffer.isView(...a);"),
@@ -72,7 +70,7 @@ const SITES: &[(&str, &str)] = &[
 
 #[test]
 fn a_spread_into_a_vr_row_is_never_a_c14_refusal() {
-    assert_eq!(SITES.len(), 40);
+    assert_eq!(SITES.len(), 38);
     for (row, body) in SITES {
         let src = format!(
             "export function main(): unknown {{\n  const a: any[] = [\"YQ==\"];\n  {body}\n}}\n"

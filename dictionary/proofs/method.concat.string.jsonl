@@ -7,3 +7,4 @@
 {"id": "astral", "receiver": "😄", "args": [{"$": "units", "v": [56832]}]}
 {"id": "object", "receiver": "o", "args": [{"a": 1}]}
 {"id": "off-any", "guard": false, "program": "const r: any = JSON.parse('\"a\"'); result = r.concat('b');", "note": "a receiver not proven a string takes method.concat"}
+{"id": "spread", "program": "const xs: any[] = ['p', 1]; result = 's'.concat(...xs);", "note": "J105-GY2: iterated as JS iterates it"}

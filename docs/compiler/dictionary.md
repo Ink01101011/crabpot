@@ -1321,7 +1321,9 @@ the base `_js_in` and `_js_delete` test for:
   dictionary row's guard holds here)`, worded as the phrase's own refusal (`builtin method .m`,
   `builtin call Ns.m`, `global g`, `new G`). The rows of such a phrase must agree on `callback`,
   else the site is refused. A spread argument is refused there (`spread argument`), as the
-  lowering's own global and builtin calls refuse it.
+  lowering's own global and builtin calls refuse it, unless every row of the phrase takes any number of
+  arguments (`arity = [n, "inf"]`, J105-GY2): then it is iterated as JS iterates it, for a static, a global or
+  a method (`Object.assign`, `String.fromCharCode`, `Math.hypot`, `Uint8Array.of`, `.concat`, `.unshift`).
 - **J105-GEX (J105-GER i1): a method row's own helper runs.** The lowering's own method code
   writes `_js_m_<name>` whatever the row says, so an unguarded method row whose `py` is another
   helper (a host override of a core row, a host-only method) is not handed back (`Pick::Base`):

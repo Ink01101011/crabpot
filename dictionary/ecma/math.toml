@@ -486,7 +486,6 @@ why     = "Math.atan2 as V8's own code answers it, to the last bit: the signs of
 [[meaning]]
 id      = "math.hypot"
 js      = "Math.hypot"
-when    = { spread = false }
 py      = "_js_mt_hypot"
 arity   = [0, "inf"]
 returns = "number"

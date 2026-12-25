@@ -11,3 +11,4 @@
 {"id": "string-object", "program": "const r: any = JSON.parse('\"a\"'); result = r.concat({});"}
 {"id": "null-receiver", "program": "const r: any = JSON.parse('null'); result = r.concat(1);", "note": "TypeError for the read"}
 {"id": "own-method", "program": "const r: any = { concat: (x: any) => 'own:' + x }; result = r.concat(1);", "note": "another receiver's own concat is called"}
+{"id": "spread", "program": "const f = (v: any, xs: any[]) => v.concat(...xs, 4); result = f(JSON.parse('[0]'), [[2], 3]);", "note": "J105-GY2: iterated as JS iterates it"}

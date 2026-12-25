@@ -12,6 +12,7 @@
 {"id": "string-object", "canon": "\"a[object Object]\""}
 {"id": "null-receiver", "canon": "throw(\"TypeError\",\"Cannot read properties of null (reading 'concat')\")"}
 {"id": "own-method", "canon": "\"own:1\""}
+{"id": "spread", "canon": "[0,2,3,4]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.concat is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.concat is not a function\")"}
 {"id": "gen.recv.2", "canon": "\"abc\""}

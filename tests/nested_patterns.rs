@@ -3,7 +3,10 @@ mod b3_support;
 
 /// The probe `name` of `tests/fixtures/nested_patterns`, in the split and in the inlined layout.
 fn answers_as_node(name: &str) {
-    let dir = format!("{}/tests/fixtures/nested_patterns/{name}", env!("CARGO_MANIFEST_DIR"));
+    let dir = format!(
+        "{}/tests/fixtures/nested_patterns/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let source = std::fs::read_to_string(format!("{dir}.ts")).unwrap();
     let node = std::fs::read_to_string(format!("{dir}.node.txt")).unwrap();
     let file = format!("src/{name}.ts");
@@ -25,6 +28,13 @@ fn a_callback_takes_any_pattern() {
 #[test]
 fn every_shape_is_worded_as_v8_words_it() {
     answers_as_node("shapes");
+}
+
+/// A spread anywhere among the arguments of a builtin of any number of arguments: `Object.assign` first of all.
+#[test]
+fn a_variadic_builtin_takes_a_spread() {
+    answers_as_node("spreads");
+    answers_as_node("spread_tick");
 }
 
 /// What a lambda's head binds stays a lambda.

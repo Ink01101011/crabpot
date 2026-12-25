@@ -7,3 +7,9 @@
 {"id": "returns-target", "program": "const t = {a: 1}; result = Object.assign(t, {b: 2}) === t;"}
 {"id": "null-target", "args": [null], "expect": "refused", "note": "Node: TypeError; the subset stops loudly"}
 {"id": "later-wins", "program": "result = Object.assign({}, {a: 1}, {a: 2}, {a: 3});"}
+{"id": "spread", "program": "const xs = [{ a: 1 }, null, { b: 2 }, undefined, { a: 3 }]; result = Object.assign({ z: 0 }, ...xs, { c: 4 });", "note": "J105-GY2: iterated as JS iterates it"}
+{"id": "spread-empty", "program": "const xs: any[] = []; const t = { a: 1 }; result = Object.assign(t, ...xs) === t;"}
+{"id": "spread-call", "program": "const f = (n: number) => [{ n }, { m: n + 1 }]; result = Object.assign({}, ...f(1));"}
+{"id": "spread-target", "program": "const xs: any[] = [{ a: 1 }, { b: 2 }]; result = [Object.assign(...(xs as [any])) === xs[0], xs[0]];"}
+{"id": "spread-null", "program": "const xs: any = null; try { Object.assign({}, ...xs); } catch (e: any) { result = e.message; }"}
+{"id": "spread-no-target", "program": "const xs: any[] = []; result = Object.assign(...(xs as [any]));", "expect": "refused", "note": "Node: TypeError: Cannot convert undefined or null to object; the subset stops loudly, as for a null target"}

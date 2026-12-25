@@ -10,6 +10,7 @@
 {"id": "fraction", "canon": "throw(\"RangeError\",\"Invalid code point 1.5\")"}
 {"id": "past-max", "canon": "throw(\"RangeError\",\"Invalid code point 1114112\")"}
 {"id": "nan", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}
+{"id": "spread", "canon": "[\"h\\ud83d\\ude00!\",\"\"]"}
 {"id": "gen.arg0.0", "canon": "\"\\u0001\""}
 {"id": "gen.arg0.1", "canon": "\"\\u0000\""}
 {"id": "gen.arg0.2", "canon": "throw(\"RangeError\",\"Invalid code point NaN\")"}

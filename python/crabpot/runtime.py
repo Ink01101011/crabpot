@@ -8418,7 +8418,7 @@ def _js_date_utc(value, part):
     raise TypeError("crabpot: Date.prototype.getUTC" + str(part) + " is outside the subset")
 
 
-def _js_object_assign(target, *sources):
+def _js_object_assign(target=_JS_UNDEFINED, *sources):
     """`Object.assign(target, ...sources)` onto a class instance (an Error), a plain object or
     (J105-PMX) a function: each source's own enumerable properties [[Set]] in key order (a
     function's are its expandos); `null`/`undefined` sources skipped."""

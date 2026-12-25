@@ -1659,11 +1659,9 @@ impl<'s> Lowerer<'s> {
         // index) as it declares (JS ignores the rest); any other value is refused, as there.
         // J105-DX2: the row's `callback` (`array.from`: 1).
         let callback = row.callback;
-        // J105-NG1: a console row (any number of arguments: `console.error('X', ...args)`) takes a
-        // spread one too, iterated as JS iterates it (`_js_spread_args`); its proofs hold spread
-        // cases. Other rows of any arity keep refusing one until theirs do.
-        let spread_ok = object == "console" && max == usize::MAX;
-        let Some(args) = self.args_py(&c.arguments, callback, spread_ok) else {
+        // J105-NG1, J105-GY2: a row of any number of arguments (`console.error('X', ...args)`, `Object.assign({}, ...xs)`)
+        // takes a spread one too, iterated as JS iterates it (`_js_spread_args`).
+        let Some(args) = self.args_py(&c.arguments, callback, max == usize::MAX) else {
             return Py::atom("None");
         };
         // J103-U2: under a fact the argument's type proves (a `typeof x === 'number'` split,

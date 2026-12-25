@@ -1955,7 +1955,9 @@ impl<'s> Lowerer<'s> {
                 };
                 // J105-TF2X: a statement's store (`xs.push(v);`) binds its proven float inline.
                 self.exit_walrus_args = as_statement && self.typed && self.exit_args.is_some();
-                let lowered = self.args_py(call_args, callback, method == "push" || splice_spread);
+                // J105-GY2: a row of any number of arguments takes a spread one (`a.unshift(...xs)`).
+                let lowered =
+                    self.args_py(call_args, callback, rows::variadic(&format!(".{method}")));
                 self.exit_args = None;
                 self.callback_this = None;
                 self.callback_sort = false;

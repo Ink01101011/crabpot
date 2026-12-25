@@ -1435,7 +1435,6 @@ why     = "Proxy.revocable(target, handler): { proxy, revoke }; revoke() makes e
 [[meaning]]
 id      = "process.nextTick"
 js      = "process.nextTick"
-when    = { spread = false }
 py      = "_js_node_defer"
 arity   = [1, "inf"]
 returns = "any"

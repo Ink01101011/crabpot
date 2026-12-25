@@ -4,3 +4,4 @@
 {"id": "empty", "program": "const a: number[] = []; const n = a.unshift('x'); result = [n, a];"}
 {"id": "array-element", "program": "const a = [1]; a.unshift([0]); result = a;"}
 {"id": "undefined", "program": "const a = [1]; a.unshift(undefined); result = a;"}
+{"id": "spread", "program": "const a = [1]; const xs = [2, 3]; const n = a.unshift(...xs, 4); a.unshift(...a); result = [n, a];", "note": "J105-GY2: iterated as JS iterates it"}

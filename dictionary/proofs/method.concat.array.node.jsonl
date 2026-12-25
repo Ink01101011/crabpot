@@ -9,6 +9,7 @@
 {"id": "fresh", "canon": "[[1],[1,2]]"}
 {"id": "nan-kept", "canon": "[NaN,-0]"}
 {"id": "off-any", "canon": "[1,2]"}
+{"id": "spread", "canon": "[[1,2,3],[1]]"}
 {"id": "gen.recv.0", "canon": "[1,2,3]"}
 {"id": "gen.recv.1", "canon": "[]"}
 {"id": "gen.recv.2", "canon": "[undefined]"}
