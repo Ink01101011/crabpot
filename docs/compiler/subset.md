@@ -1338,12 +1338,9 @@ J103's.
 | a host callback (a parameter of a module-level function or a method, called by compiled code, also from a closure) answering a Python coroutine or another awaitable that is not a JsPromise (J105-ASX, ASR M1) | `_js_host_answer` closes it and raises `TypeError: crabpot: a callback answered a Python coroutine ...` where the call answers, whatever JS then does with the value; only an untyped parameter or one annotated as a function answering `void`, `unknown` or a `Promise` is checked (a callback typed to answer `number`, an object or `any` is not: its typed code is unchanged); a callback read from an object or a collection (`opts.cb()`, `fns[0]()`) is not checked, and its coroutine is still seen loudly where it reaches `await`, `.then`, a combinator or `resolve` (`_js_p_foreign`) | as1_promises |
 | async recursion (J105-ASX, ASR M3) | each JS level is four Python frames (the function, `_js_async`, `_js_p_step`, the body), so under Python's default recursion limit (1000) a chain of awaited async calls passes 198 levels on 3.11 and 248 on 3.12 and 3.15, and one level more raises Python's `RecursionError` (loud, exit 1; a program entry ends with `crabpot: Python's recursion limit was reached ...`; Node passes at 3000). Sync recursion passes 995 levels. Measured by `J105-ASX-scripts/depth/find.py`; the frames are left as they are (the await path's cost is the owner's accepted one) | ASR depth probes |
 
-Still refused in package mode: an object written with a `[Symbol.asyncIterator]` or
-`[Symbol.iterator]` key and a read of `Symbol` (J105-RF's symbol keys; AS2's
-`_js_p_symbol_method` hook answers them once RF is in; AS0's g04, g05, g09), a `for await` head that
-is a nested pattern or not a `const` / `let` declaration;
-`process.nextTick` (NG); `Promise` itself as a value (`typeof Promise.try`,
-`Promise.prototype.then.call(...)`) and `class X extends Promise`. Two orders Node itself does not
+Still refused in package mode: a `for await` head that is a nested pattern or not a `const` / `let`
+declaration; `Promise` itself as a value (`typeof Promise.try`, `Promise.prototype.then.call(...)`)
+and `class X extends Promise`. Two orders Node itself does not
 fix (a `setTimeout(f, 0)` made in an immediate against the next immediate, two lists due in the
 same millisecond) follow the heap: due time, then creation.
 

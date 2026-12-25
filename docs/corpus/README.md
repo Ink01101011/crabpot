@@ -212,7 +212,7 @@ from Node. `trial_verdict.py --selftest` (cargo test `trial_verdict_is_red_on_an
 is the red proof.
 
 **G7 and G7b (`member_exworkflow.py`).** G7 compiles the 169-file closure and requires 0 refusals and every module
-importing (refusals are counted per class). G7b runs `scripts/adlc-b3-closure.py parity` (61 scenarios) and
+importing (refusals are counted per class). G7b runs `scripts/adlc-b3-closure.py parity` (61 scenarios) and `refuse` (an appended line must still be refused) and
 `scripts/dr-r16/run.sh` (72 cases and the R22 fingerprint) as they are, and the methodology driver:
 `members/exwf_methodologies.ts` replays scenarios (`members/exwf_methodologies_data.ts`) through ex-workflow's own
 `init`, `addItem`, `next`, `complete`, ceremonies and rules, for scrum, kanban, waterfall, investigation and

@@ -27,7 +27,7 @@ Re-recorded at the DR (#48) closing run (DR-T17). Since the previous record DR c
 | barrel-skipped inputs | **16** (83 = 67 + 16), listed below |
 | `async` functions in the closure | 0 (`async_count`) |
 | reproducibility (3 compiles, different hash seed, `TZ`, clock, staging path) | identical, 119 files, outputs sha256 `c287b14cf8c2f5a68b9a1d3750986c3ea9d75885f74ca5bbfb2f9c9efab27233` |
-| fail-closed (`refuse`: a loose-equality line appended to a copy) | exit 1, refused at `src/common/compare-runs.ts:309:50` (`unsupported loose equality other than == null`), output directory empty |
+| fail-closed (`refuse`: an `import(name)` line appended to a copy) | exit 1, refused at `src/common/compare-runs.ts:309:44` (`unsupported expression: import(name)`), output directory empty |
 | parity, Node 26.13.0 vs Python 3.15.2 | **61/61** scenarios matched, 0 mismatched |
 | Node output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` |
 | Python output sha256 | `362a43a623a9ce901732a2a70e6b2fd1325a2585f809750d9503c219b3b37dc7` (equal; the Python run is repeated under two hash seeds and must not differ) |
