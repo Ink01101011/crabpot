@@ -9,5 +9,9 @@
 {"id": "statement", "program": "let n = 0; const t = (): number => { n += 1; return n; }; Array(t(), t()); result = n;"}
 {"id": "new-form", "program": "result = [new Array(1, 2), Array(1, 2)];", "at": "Array(1, 2)]"}
 {"id": "off-one-argument", "program": "result = [Array(2).length, Array('x' as unknown as number)];", "guard": false, "note": "one argument is a length or an element: the lowering's own _js_array_holey"}
-{"id": "off-spread", "program": "const a = [1, 2]; result = Array(...a);", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "spread", "program": "const a = [1, 2]; result = Array(...a);", "note": "J105-GY5: iterated as JS iterates it"}
 {"id": "off-shadowed-name", "program": "const Array = (a: number, b: number) => a + b; result = Array(1, 2);", "guard": false, "note": "a local Array is the local function"}
+{"id": "spread-one", "program": "const a = [3]; const r = Array(...a); result = [r.length, 0 in r];", "note": "J105-GY5: one number is a length"}
+{"id": "spread-none", "program": "const a: any[] = []; result = Array(...a);"}
+{"id": "spread-string", "program": "const a: any[] = ['3']; result = [Array(...a), Array(...a, 1)];"}
+{"id": "spread-invalid-length", "program": "const a = [-1]; result = Array(...a);"}

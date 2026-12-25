@@ -89,6 +89,13 @@ fn a_catch_takes_a_pattern() {
     answers_as_node("catches");
 }
 
+/// `new Array(...xs)`: one number is a length, any other count the elements; a shadowed `Array` is the program's.
+#[test]
+fn an_array_is_constructed_from_a_spread() {
+    answers_as_node("array_spreads");
+    answers_as_node("array_shadowed");
+}
+
 /// What a lambda's head binds stays a lambda.
 #[test]
 fn a_flat_pattern_stays_a_lambda() {
