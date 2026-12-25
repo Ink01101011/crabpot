@@ -20,6 +20,13 @@ fn a_callback_takes_any_pattern() {
     answers_as_node("callbacks");
 }
 
+/// Defaulted, empty, computed-key, rest-only and number-key patterns nested at each place: V8's sentence for `null` and
+/// `undefined` at every level.
+#[test]
+fn every_shape_is_worded_as_v8_words_it() {
+    answers_as_node("shapes");
+}
+
 /// What a lambda's head binds stays a lambda.
 #[test]
 fn a_flat_pattern_stays_a_lambda() {

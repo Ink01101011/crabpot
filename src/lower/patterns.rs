@@ -38,6 +38,7 @@ use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
 use super::temps::{Place, place};
+use super::text::v8_render;
 use super::{Lowerer, Py, dict_read, is_literal, pad, printable_source, py_str, strip};
 use crate::types::Fact;
 
@@ -642,7 +643,7 @@ fn key_name(key: &PropertyKey<'_>, computed: bool) -> KeyName {
 
 /// `0`, `12`, `1.5`: a decimal literal JS prints as written (no exponent, sign, leading zero,
 /// separator or trailing fractional zero, fewer than 21 integer digits).
-fn canonical_number(raw: &str) -> bool {
+pub(super) fn canonical_number(raw: &str) -> bool {
     let (int, frac) = raw.split_once('.').unwrap_or((raw, ""));
     !int.is_empty()
         && int.len() < 21
@@ -654,7 +655,7 @@ fn canonical_number(raw: &str) -> bool {
 }
 
 /// A canonical array index (`0`, `10`): V8 leaves such a parent key out of its sentence.
-fn is_index(key: &str) -> bool {
+pub(super) fn is_index(key: &str) -> bool {
     (key == "0" || (!key.starts_with('0') && !key.is_empty()))
         && key.bytes().all(|b| b.is_ascii_digit())
         && key.parse::<u64>().is_ok_and(|n| n < 4_294_967_295)
@@ -717,13 +718,20 @@ fn object_guard(o: &ObjectAssignmentTarget<'_>, source: &str, at: &Guard) -> Str
         AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
             (KeyName::Name(p.binding.name.to_string()), p.init.is_some())
         }
-        AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => (
-            key_name(&p.name, p.computed),
-            matches!(
+        AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
+            let key = key_name(&p.name, p.computed);
+            // J105-GY2: an object pattern with a default: V8's text is the default's, wherever it stands.
+            if let (KeyName::Name(k), (AssignmentTarget::ObjectAssignmentTarget(_), Some(d))) =
+                (&key, maybe_default(&p.binding))
+            {
+                return guard(&v8_render(d), Some(k));
+            }
+            let default = matches!(
                 p.binding,
                 AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(_)
-            ),
-        ),
+            );
+            (key, default)
+        }
     };
     match key {
         KeyName::Name(k) if first_default => format!("_js_read_guard({source}, {})", py_str(&k)),
@@ -744,6 +752,8 @@ fn object_guard(o: &ObjectAssignmentTarget<'_>, source: &str, at: &Guard) -> Str
 /// is `{(intermediate value)}` (EXR m1); TypeScript's own syntax is erased first.
 fn v8_text(e: &Expression<'_>) -> Option<String> {
     match e {
+        // J105-GY2: an empty one is `{}`.
+        Expression::ObjectExpression(o) if o.properties.is_empty() => Some("{}".to_string()),
         Expression::ObjectExpression(_) => Some("{(intermediate value)}".to_string()),
         Expression::TSAsExpression(x) => v8_text(&x.expression),
         Expression::TSSatisfiesExpression(x) => v8_text(&x.expression),

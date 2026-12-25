@@ -235,20 +235,13 @@ impl<'s> Lowerer<'s> {
                 BindingPattern::BindingIdentifier(id) => {
                     self.bind(id.name.as_str(), Fact::default())
                 }
-                BindingPattern::ObjectPattern(o) => self.object_pattern_decl(
-                    o,
-                    PatternSource::Nested(
-                        &slot,
-                        if default.is_some() {
-                            Nest::Kind
-                        } else {
-                            Nest::Deep
-                        },
-                    ),
-                    o.span,
-                    inner,
-                    out,
-                ),
+                BindingPattern::ObjectPattern(o) => {
+                    if default.is_none() {
+                        self.nested_guard(o, Nest::Deep, &slot, None, inner, out);
+                    }
+                    let nested = PatternSource::Nested(&slot, Nest::Deep);
+                    self.object_pattern_decl(o, nested, o.span, inner, out);
+                }
                 BindingPattern::ArrayPattern(n) => self.array_pattern_decl(
                     n,
                     PatternSource::Nested(&slot, Nest::Kind),
@@ -345,13 +338,9 @@ impl<'s> Lowerer<'s> {
         let BindingPattern::ObjectPattern(o) = target else {
             return;
         };
-        let first = o.properties.first();
-        if first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
+        let FirstKey::Key(key) = first_key(o) else {
             return;
-        }
-        let key = first
-            .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
-            .map_or_else(|| "None".to_string(), |k| py_str(&k));
+        };
         let text = v8_render(default).map_or_else(|| "None".to_string(), |t| py_str(&t));
         out.push(format!(
             "{}_js_destructure_guard({slot}, {text}, {key})",
@@ -359,30 +348,36 @@ impl<'s> Lowerer<'s> {
         ));
     }
 
-    /// J105-SCX (SCR m1): an empty nested object pattern `{ a: {} }` reads nothing; V8 throws for
-    /// `null` / `undefined` worded with the enclosing declaration's initializer and the property
-    /// (`Cannot destructure property 'a' of 'src' as it is undefined.`), or in a parameter with
-    /// the value's kind (`of 'object null'`); deeper, as a property read with no property.
-    fn empty_nested_guard(
+    /// J105-SCX (SCR m1): a nested object pattern without a default that reads no named property first: an empty one
+    /// (`{ a: {} }`), J105-GY2: a computed first key, a rest alone. V8 throws for `null` / `undefined` worded with
+    /// the enclosing declaration's initializer and the property (`Cannot destructure property 'a' of 'src' as it is
+    /// undefined.`), in a parameter with the value's kind; deeper, in an array pattern and for a rest alone, as a
+    /// property read with no property. A source the subset does not print is a run-time refusal.
+    fn nested_guard(
         &mut self,
-        span: Span,
+        o: &ObjectPattern<'_>,
         nest: Nest<'_>,
         slot: &str,
         key: Option<&str>,
         indent: usize,
         out: &mut Vec<String>,
     ) {
-        // J105-SCX (SCR m1): a computed key V8 leaves out (`Cannot destructure '{}' as ...`).
-        let key = key.map_or_else(|| "None".to_string(), py_str);
+        if o.properties.first().is_some_and(|p| !p.computed) {
+            return;
+        }
+        // V8 leaves out a computed key (J105-SCX) and an index (`Cannot destructure 'src' as ...`).
+        let key = key
+            .filter(|k| !super::patterns::is_index(k))
+            .map_or_else(|| "None".to_string(), py_str);
         let line = match nest {
+            _ if o.properties.is_empty() && o.rest.is_some() => {
+                format!("_js_destructure_empty({slot})")
+            }
             Nest::Src(text) => format!("_js_destructure_guard({slot}, {}, {key})", py_str(text)),
             Nest::Param => format!("_js_destructure_param_guard({slot}, {key})"),
-            // Deeper V8 words it as a property read with no property: `Cannot read properties of
-            // undefined`.
             Nest::Deep => format!("_js_destructure_empty({slot})"),
             Nest::Kind | Nest::Unknown | Nest::ForOf => {
-                self.refuse(span, "nested object pattern with no property");
-                return;
+                format!("_js_destructure_guard({slot}, None, {key})")
             }
         };
         out.push(format!("{}{line}", pad(indent)));
@@ -470,21 +465,12 @@ impl<'s> Lowerer<'s> {
         };
         // J105-SC1: a nested object pattern reads its first property first, and that read raises
         // V8's TypeError on `undefined` / `null` (`Cannot read properties of undefined (reading
-        // 'k')`); with no property to read, V8 words it with the enclosing pattern's source, which
-        // the enclosing pattern guards where it can say it (`empty_nested_guard`, J105-SCX).
-        if let PatternSource::Nested(temp, nest) = source
+        // 'k')`); with no property to read, the enclosing pattern guards it (`nested_guard`,
+        // `nested_default_guard`).
+        if let PatternSource::Nested(..) = source
             && o.properties.is_empty()
             && o.rest.is_none()
         {
-            // After a default the enclosing pattern guards it (`nested_default_guard`); an
-            // element of an array pattern is V8's property read with no property.
-            match nest {
-                Nest::Kind => {}
-                Nest::Deep => out.push(format!("{}_js_destructure_empty({temp})", pad(indent))),
-                _ => {
-                    self.refuse(o.span, "nested object pattern with no property");
-                }
-            }
             return;
         }
         // J105-SCX: how V8 words what a nested pattern of this one reads (`Nest`).
@@ -497,7 +483,7 @@ impl<'s> Lowerer<'s> {
             (PatternSource::Init(_), None) => Nest::Unknown,
             (PatternSource::Param(_, true), _) => Nest::Src(PARAM_WITH_DEFAULT),
             (PatternSource::Param(..), _) => Nest::Param,
-            (PatternSource::ForOf(_), _) => Nest::Unknown,
+            (PatternSource::ForOf(_), _) => Nest::Src(".for"),
             (PatternSource::Nested(..), _) => Nest::Deep,
         };
         // ADLC B3 (#27), R2.12: `...rest` binds a plain identifier; `{ ...rest }` alone is fine.
@@ -524,6 +510,7 @@ impl<'s> Lowerer<'s> {
         {
             return;
         }
+        let mut guard = None;
         let source = match (init, source) {
             (Some(init), _) => {
                 let value = self.expr(init);
@@ -541,33 +528,23 @@ impl<'s> Lowerer<'s> {
                 // value (not the source) and the first property; with a default on that property
                 // V8 words it as a property read, which `_js_get` raises. J105-GF2: a parameter with a
                 // default is worded by the default V8 wrote for it, whatever the value is.
-                let first = o.properties.first();
-                if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
-                    let key = first
-                        .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
-                        .map_or_else(|| "None".to_string(), |k| py_str(&k));
-                    let guard = if has_default {
+                match first_key(o) {
+                    FirstKey::Key(key) if has_default => {
                         let text = py_str(PARAM_WITH_DEFAULT);
-                        format!("_js_destructure_guard({temp}, {text}, {key})")
-                    } else {
-                        format!("_js_destructure_param_guard({temp}, {key})")
-                    };
-                    out.push(format!("{}{guard}", pad(indent)));
+                        guard = Some(format!("_js_destructure_guard({temp}, {text}, {key})"));
+                    }
+                    FirstKey::Key(key) => {
+                        guard = Some(format!("_js_destructure_param_guard({temp}, {key})"));
+                    }
+                    FirstKey::Read => {}
                 }
                 temp.to_string()
             }
             (None, PatternSource::ForOf(temp)) => {
                 // V8 words a for-of item that is `undefined` / `null` with `.for` as its source
                 // text; with a default on the first property, as a property read (`_js_get`).
-                let first = o.properties.first();
-                if !first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
-                    let key = first
-                        .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
-                        .map_or_else(|| "None".to_string(), |k| py_str(&k));
-                    out.push(format!(
-                        "{}_js_destructure_guard({temp}, \".for\", {key})",
-                        pad(indent)
-                    ));
+                if let FirstKey::Key(key) = first_key(o) {
+                    guard = Some(format!("_js_destructure_guard({temp}, \".for\", {key})"));
                 }
                 temp.to_string()
             }
@@ -587,22 +564,27 @@ impl<'s> Lowerer<'s> {
             // `null` / `undefined` is a TypeError worded with the source text and the first
             // property, which V8 words differently when that property has a default (the read
             // `_js_get` raises as JS does).
-            let first = o.properties.first();
-            let defaulted =
-                first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_)));
-            if !defaulted {
-                let key = first
-                    .and_then(|p| pattern_key(&p.key).filter(|_| !p.computed))
-                    .map_or_else(|| "None".to_string(), |k| py_str(&k));
+            if let FirstKey::Key(key) = first_key(o) {
                 let text = printable_source(init)
                     .or_else(|| v8_render(init))
                     .map_or_else(|| "None".to_string(), |t| py_str(&t));
-                out.push(format!(
-                    "{}_js_destructure_guard({source}, {text}, {key})",
-                    pad(indent)
-                ));
+                guard = Some(format!("_js_destructure_guard({source}, {text}, {key})"));
             }
         }
+        // J105-GY2: a first property that is an object pattern with a default: V8 words its TypeError with that
+        // default's text, wherever the pattern stands (`Cannot destructure property 'a' of '{}' as it is null.`).
+        if !literal
+            && let Some(p) = o.properties.first().filter(|p| !p.computed)
+            && let BindingPattern::AssignmentPattern(d) = &p.value
+            && let (BindingPattern::ObjectPattern(_), Some(key)) = (&d.left, pattern_key(&p.key))
+        {
+            let text = v8_render(&d.right).map_or_else(|| "None".to_string(), |t| py_str(&t));
+            guard = Some(format!(
+                "_js_destructure_guard({source}, {text}, {})",
+                py_str(&key)
+            ));
+        }
+        out.extend(guard.map(|guard| format!("{}{guard}", pad(indent))));
         let mut computed_keys: Vec<String> = Vec::new();
         for property in &o.properties {
             // ADLC B3 (#27): `{ k = d }` / `{ k: x = d }`, a default: `d` evaluated, in order, only
@@ -659,19 +641,8 @@ impl<'s> Lowerer<'s> {
                         self.nested_default_guard(target, default, &tmp, indent, out);
                         Nest::Kind
                     } else {
-                        if let BindingPattern::ObjectPattern(n) = target
-                            && n.properties.is_empty()
-                            && n.rest.is_none()
-                        {
-                            self.empty_nested_guard(
-                                n.span,
-                                child,
-                                &tmp,
-                                key.as_deref(),
-                                indent,
-                                out,
-                            );
-                            continue;
+                        if let BindingPattern::ObjectPattern(n) = target {
+                            self.nested_guard(n, child, &tmp, key.as_deref(), indent, out);
                         }
                         child
                     };
@@ -912,6 +883,23 @@ fn unpack_target(names: &[String]) -> String {
     }
 }
 
+/// How V8 words an object pattern's `null` / `undefined` by the pattern's first property.
+enum FirstKey {
+    /// As the read of a name with a default, which `_js_get` raises.
+    Read,
+    /// With the source's text and this key (Python's text of it): `None` for a computed one, or none.
+    Key(String),
+}
+
+fn first_key(o: &ObjectPattern<'_>) -> FirstKey {
+    let first = o.properties.first().filter(|p| !p.computed);
+    if first.is_some_and(|p| matches!(p.value, BindingPattern::AssignmentPattern(_))) {
+        return FirstKey::Read;
+    }
+    let key = first.and_then(|p| pattern_key(&p.key));
+    FirstKey::Key(key.map_or_else(|| "None".to_string(), |k| py_str(&k)))
+}
+
 /// J105-SC1: the key a destructuring property reads: `property_key_name`'s, or a string literal
 /// key no identifier spells (`"~standard"`, `"a-b"`). Such a key can only be an own property
 /// a plain object or `_js_set` stored under its JS spelling, so `_js_get` reads it as JS does;
@@ -926,6 +914,10 @@ fn pattern_key(key: &PropertyKey<'_>) -> Option<String> {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
         }),
+        // J105-GY2: a number JS prints as it is written (`{ 0: a }`).
+        PropertyKey::NumericLiteral(n) => (n.raw.as_ref())
+            .map(|raw| raw.to_string())
+            .filter(|raw| super::patterns::canonical_number(raw)),
         _ => None,
     })
 }
