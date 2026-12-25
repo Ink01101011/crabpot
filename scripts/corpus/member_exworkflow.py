@@ -4,7 +4,8 @@ G7   stage the member (members/ex-workflow.toml: the 169-file closure of ex-work
      exsorted 1.2.3, manifest verified), compile it, and require 0 refusals and that every module imports (ONE fresh
      interpreter, the gate Python). Refusals are counted per class (classify.py).
 G7b  Node parity, three parts, each `pass` / `fail` / `refused` / `skipped`:
-       b3   scripts/adlc-b3-closure.py parity (the 61 scenarios; it insists on Python 3.15, so --b3-python);
+       b3   scripts/adlc-b3-closure.py parity (the 61 scenarios; it insists on Python 3.15, so --b3-python), then
+            refuse (one appended line must still be refused);
        r16  scripts/dr-r16/run.sh (72 cases and the R22 fingerprint; gate Python);
        meth the methodology driver tests/corpus/members/exwf_methodologies.ts: scenarios taken from ex-workflow's own
             tests (scrum, kanban, waterfall, investigation, experimentation). Node's answers are checked against the
@@ -113,16 +114,23 @@ def row_b3(args, crabpot, clones):
     if any(n not in clones for n in needed):
         return {"state": "skipped", "reason": "scripts/adlc-b3-closure.py needs --repo clones of ex-workflow, ex-flow and exsorted"}
     env = dict(os.environ, CRABPOT_PYTHON=args.b3_python)
-    done = subprocess.run([sys.executable, "-I", str(ROOT / "scripts/adlc-b3-closure.py"), "parity",
-                           "--ex-workflow", clones["ex-workflow"], "--ex-flow", clones["ex-flow"],
-                           "--exsorted", clones["exsorted"], "--compiler", str(crabpot)],
-                          capture_output=True, text=True, env=env, timeout=1800)
+
+    def closure(command):
+        return subprocess.run([sys.executable, "-I", str(ROOT / "scripts/adlc-b3-closure.py"), command,
+                               "--ex-workflow", clones["ex-workflow"], "--ex-flow", clones["ex-flow"],
+                               "--exsorted", clones["exsorted"], "--compiler", str(crabpot)],
+                              capture_output=True, text=True, env=env, timeout=1800)
+
+    done = closure("parity")
     try:
         report = json.loads(done.stdout)
     except ValueError:
         report = {}
     result = {"python": args.b3_python, "exit": done.returncode, "scenarios": report.get("scenarios"),
               "matched": report.get("matched"), "mismatched": report.get("mismatched")}
+    if done.returncode == 0 and report.get("parity") == "PASS":
+        done = closure("refuse")
+        result["exit"] = done.returncode
     if done.returncode == 0 and report.get("parity") == "PASS":
         result["state"] = "pass"
     else:
