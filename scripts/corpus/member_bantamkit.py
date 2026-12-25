@@ -2305,6 +2305,37 @@ def selftest_rethrow(allow, rules):
     return problems
 
 
+AFFIX_REF = """def f(name):
+    return name.startswith("a-") and (name.endswith(".b") if type(name) is str else _js_m_endsWith(name, ".b"))
+"""
+AFFIX_OUT = AFFIX_REF.replace('("a-")', '(("a-",))').replace('endswith(".b")', 'endswith((".b",))')
+
+
+def selftest_affix_tuple(allow, rules):
+    """J105-MYC2: `affix-tuple` explains only the one literal of a `startswith` / `endswith` written as a tuple of one, in a file
+    it names; another literal, a second one, the other method or another file is red."""
+    name = "affix-tuple"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(AFFIX_REF, AFFIX_OUT, rules, "skills.py")
+    if unexplained or name not in counts:
+        problems.append(f"the tuple is not explained: {counts} {unexplained}")
+    if not classify_file(AFFIX_REF, AFFIX_OUT, rules, "store.py")[1]:
+        problems.append("a file the class does not name is explained")
+    for out, label in (
+        (AFFIX_OUT.replace('("a-",)', '("b-",)'), "another literal"),
+        (AFFIX_OUT.replace('("a-",)', '("a-", "b-")'), "a second literal"),
+        (AFFIX_OUT.replace('("a-",)', "(name,)"), "a name for the literal"),
+        (AFFIX_OUT.replace("name.startswith", "name.endswith"), "the other method"),
+        (AFFIX_OUT.replace('(("a-",))', '(("a-",), 1)'), "an added position"),
+        (AFFIX_OUT.replace(" and ", " or "), "another change on the line"),
+    ):
+        if not classify_file(AFFIX_REF, out, rules, "skills.py")[1]:
+            problems.append(f"{label} is hidden")
+    return problems
+
+
 SWAPT_REF = """def gcd(a, b):
     while b:
         a, b = [b, _js_mod(a, b)]
@@ -2566,6 +2597,7 @@ def selftest(allow, rules):
             + selftest_sort_rows(allow, rules)
             + selftest_push(allow, rules) + selftest_receiver(allow, rules) + selftest_asked(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
+            + selftest_affix_tuple(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
             + selftest_proven_receiver_direct(allow, rules) + selftest_class_call_check(allow, rules)
             + selftest_kept_arrow_defaults(allow, rules)

@@ -1130,6 +1130,7 @@
    "selfupdatecore.py"
   ],
   "classes": {
+   "affix-tuple": 4,
    "arrow-param-defaults": 45,
    "b3-lowering": 58,
    "builtin-alias": 1,
