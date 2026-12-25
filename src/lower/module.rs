@@ -718,7 +718,7 @@ impl<'s> Lowerer<'s> {
             rest.append(&mut items);
             let mut body = String::new();
             for (i, (source, flags, expanded)) in self.regex_programs.iter().enumerate() {
-                body.push_str(&regex_properties::program_lines(
+                body.push_str(&regex_properties::program_line(
                     i,
                     source,
                     flags,
@@ -740,7 +740,7 @@ impl<'s> Lowerer<'s> {
         }
         let mut body = String::new();
         for (i, (source, flags, expanded)) in self.regex_programs.iter().enumerate() {
-            body.push_str(&regex_properties::program_lines(
+            body.push_str(&regex_properties::program_line(
                 i,
                 source,
                 flags,

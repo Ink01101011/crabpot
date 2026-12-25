@@ -6,7 +6,7 @@
 //! points, not a negated class: under `iu` a class matches a character when any character of the same case folding
 //! is in it, so `\P{Lu}` matches `A` (`a` is no `Lu`) where `[^\p{Lu}]` does not.
 //!
-//! The literal's `source` stays as it was written (`program_lines`).
+//! The literal's `source` stays as it was written (`program_line`).
 
 use crate::pyfmt::py_str;
 
@@ -115,28 +115,20 @@ pub(super) fn expand(source: &str) -> Option<String> {
     Some(out)
 }
 
-/// The module's lines that bind `_JS_REP_<index>`, the shared program of a literal. One whose properties were written
-/// out (`expanded`) runs the program of that pattern under its own `source`; one the runtime refuses stays the refusal.
-pub(super) fn program_lines(
+/// The module's line that binds `_JS_REP_<index>`, the shared program of a literal. One whose properties were written
+/// out (`expanded`) runs that pattern under its own `source`, and so does a copy the runtime makes of it (J105-GY4).
+pub(super) fn program_line(
     index: usize,
     source: &str,
     flags: &str,
     expanded: Option<&str>,
 ) -> String {
-    let name = format!("_JS_REP_{index}");
-    let mut lines = format!(
-        "{name} = _js_regexp_program_literal({}, {})\n",
-        py_str(expanded.unwrap_or(source)),
+    let pattern = expanded.map_or(String::new(), |p| format!(", {}", py_str(p)));
+    format!(
+        "_JS_REP_{index} = _js_regexp_program_literal({}, {}{pattern})\n",
+        py_str(source),
         py_str(flags)
-    );
-    if expanded.is_some() {
-        lines += &format!(
-            "if isinstance({name}, _JsRegExpProgram):\n    {name} = _JsRegExpProgram({}, {}, {name}.ast, {name}.fast, {name}.engine)\n",
-            py_str(source),
-            py_str(flags)
-        );
-    }
-    lines
+    )
 }
 
 #[cfg(test)]

@@ -2,7 +2,8 @@
 //! Appendix A), once as regex literals and once as `new RegExp(p, f)`. `rows.json` holds the probe
 //! bodies (`gen_rows.py` writes it), `rows.node.json` Node 26.13.0's answers (`pin_rows.mjs` writes
 //! it, one fresh Node process per body). An `answer` row is byte-identical to Node; a `refused` row
-//! (R10, and R18's `v` half) refuses: a literal at compile time, a dynamic pattern at run time.
+//! (R10, and R18's `v` half) refuses: a literal at compile time, a dynamic pattern at run time; J105-GY3: R10's literal
+//! answers.
 mod b3_support;
 mod dr_support;
 
@@ -33,7 +34,7 @@ fn research_rows() {
             let src = source(&body);
             let sources = [("src/row.ts", src.as_str())];
             let name = format!("dr-row-{}-{form}", id.to_lowercase());
-            if verdict == "answer" {
+            if verdict == "answer" || (id == "R10" && form == "literal") {
                 let got = b3_support::run(&name, &sources, "row");
                 let want = json_field(pinned, form).unwrap();
                 assert_eq!(got.trim_end(), want, "{id} {form}");
@@ -57,5 +58,5 @@ fn research_rows() {
             }
         }
     }
-    assert_eq!((answered, refused), (47, 4));
+    assert_eq!((answered, refused), (48, 3));
 }

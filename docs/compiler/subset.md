@@ -303,7 +303,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `a + b` | `_js_num(...)` of `a + b` when both are known numbers, `a + b` when both known strings (`_js_cat(a, b)` when neither edge is a known-safe literal, J86), else `_js_add(a, b)` | string concatenation via `String()` when either side is a string (two surrogate halves meeting form one character); numbers as doubles; two BigInts exactly |
 | `f(args)` (a module function or a local) | `f(args)` | |
 | `new Map(entries?)`, `new Set(items?)` | `_JsMap(...)`, `_JsSet(...)` | insertion order; SameValueZero keys, so `true` and `1` are different keys and `1.0` and `1` the same; a `-0` key or item is stored as `0`, as JS stores `+0` (J90-RF2) |
-| `/pattern/flags` (J86; ADLC DR, #48) | `_js_regexp_fresh(_JS_REP_<n>)`, `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)` (the J86 `_JS_RE_<n> = re.compile(<translated>, re.ASCII)` and `_JsGlobalRegExp` are retired) | flags `d g i m s u y`; every literal is a `_JsRegExp`, the fast path or the engine of *Dynamic RegExp* below decides how it matches, and `.test`, `.exec`, `lastIndex` and the properties answer as Node. A literal Node rejects is a compile-time syntax error; `v`, `\p` under `u` and nesting past 256 groups are refused at compile time (*Refusals, as emitted*). The J86 whitelist grammar (`translate_regex`) now serves only the fast path and the `{n}` template |
+| `/pattern/flags` (J86; ADLC DR, #48) | `_js_regexp_fresh(_JS_REP_<n>)`, `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)`, with a third argument, the pattern whose `\p{...}` are written out, when there is one (the J86 `_JS_RE_<n> = re.compile(<translated>, re.ASCII)` and `_JsGlobalRegExp` are retired) | flags `d g i m s u y`; every literal is a `_JsRegExp`, the fast path or the engine of *Dynamic RegExp* below decides how it matches, and `.test`, `.exec`, `lastIndex` and the properties answer as Node. A literal Node rejects is a compile-time syntax error; `v`, a `\p` under `u` that names what Node does not know and nesting past 256 groups are refused at compile time (*Refusals, as emitted*). The J86 whitelist grammar (`translate_regex`) now serves only the fast path and the `{n}` template |
 | an arrow used as a value (J88-2): passed to a function or method (`exclusive(p, (held) => {...})`), a block-bodied callback, or bound by `let` | a nested `def _js_fnN(p=_JS_UNDEFINED, ..., *_)` emitted just before the statement, closing over the enclosing locals (`nonlocal` for each it assigns) | a JS function called with fewer arguments sees `undefined`, with more ignores them; inside a loop it follows R2.9 (accepted when it captures nothing, or only per-iteration `const` / `let` bindings) and inside a concise callback, whose lambda such a `def` could not see, the callback becomes a `def` itself, as it does where it assigns a name (J105-OC1; so a block-bodied callback may stand in another callback, and in a module's or a static field's initializer). ADLC B3 (#27): in a module-level `const` / `let` initializer (an object literal's member or an array element, exsorted's `ERROR_MESSAGES`) it is a module-level `def` written before the binding; it reads module bindings when it is called and may not assign a module-level `let` (as any closure). Calling it as a property (`o.f(x)`) stays refused: bind it first (`const f = o.f; f(x)`) |
 | a module function named as a callback (J88-2, `rows.map(dumpsLine)`) | `lambda _js_a0=_JS_UNDEFINED, ..., *_: f(_js_a0, ...)` with as many arguments as `f` declares | JS binds the first N of `(item, index, array)` to a function of N parameters |
 | `(params) => expr` **as a callback argument** of the methods below | `lambda params, *_: expr` | JS passes `(item, index, array)`; extra arguments are absorbed. J86: a parameter may be an array pattern of names, `([k]) => e` is `lambda _js_argN, *_: (lambda k: e)(*_js_destructure(_js_argN, 1))` |
@@ -2484,7 +2484,7 @@ memoized and runs in linear time; the answer does not change.
 ### Verification
 
 `built-ins/RegExp` of test262 `2d7b22ad` was run against Node 26.13.0 (`docs/adlc/dr-test262.md`): no silent
-mismatch. Patterns with `\p{..}` made at run time, the flag `v`, subclassing, the `Symbol.*` protocol and property
+mismatch. Patterns with `\p{..}` made of a string at run time, the flag `v`, subclassing, the `Symbol.*` protocol and property
 descriptors are outside the subset. The `docs/adlc/dr-r16.md` replay and the B3 closure (`parity`, `evidence`) are the
 non-regression records.
 
@@ -2494,9 +2494,10 @@ non-regression records.
 property into the pattern, so the answer does not depend on Python's Unicode data. The tables
 (`src/lower/regex_properties.txt`, made by `scripts/gen-regex-properties.mjs`) are those of Node 26.13.0, Unicode 17.0: every
 `General_Category` value, `Script`, `Script_Extensions` and the binary properties, under each of their names. `source`,
-`toString` and `flags` show the literal as it was written. A pattern the runtime parses itself still refuses the escape
-(run time, below): `new RegExp(text, 'u')`, and also `new RegExp(literal)` and `s.split(literal)`, which parse the
-`source` of the literal again.
+`toString` and `flags` show the literal as it was written. A copy of the literal answers as Node too (J105-GY4):
+`new RegExp(literal)`, `new RegExp(literal, flags)` (without `u`, `\p` is the letter `p`, as in JS), a copy of a copy, and
+the splitter of `s.split(literal)`. A pattern made of a string still refuses the escape (run time, below):
+`new RegExp(text, 'u')`, `new RegExp(literal.source, 'u')`.
 
 ### Refusals, as emitted
 
@@ -2518,7 +2519,7 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | Cause | Refusal |
 |---|---|
 | the flag `v` | `crabpot: the RegExp flag v is outside the subset` |
-| `\p{...}` or `\P{...}` under `u`, in a pattern parsed at run time | `crabpot: a RegExp property escape \p{...} is outside the subset` |
+| `\p{...}` or `\P{...}` under `u`, in a pattern made of a string at run time | `crabpot: a RegExp property escape \p{...} is outside the subset` |
 | a pattern nested deeper than 256 groups | `crabpot: a RegExp nested deeper than 256 groups is outside the subset` |
 | a pattern nested too deeply for the matcher | `crabpot: a RegExp nested this deeply is outside the subset` |
 | lookarounds nested too deeply | `crabpot: a RegExp with lookarounds nested this deeply is outside the subset` |
@@ -2799,7 +2800,7 @@ function or a closure (J89-2, J105-MS1), the comma operator outside the forms th
 `for` whose init is not a `let` or `var` declaration or an expression (J105-MS1) or whose update is not an assignment (J87-3; J89-4a
 lowers a `continue`), a `for-in` whose head is a member or a pattern (J105-CF1 lowers the rest), a write of a non-number to a regex's `lastIndex` (ADLC DR, #48: a number is stored, as Node does),
 computed or integer-like object keys, tagged
-templates, non-finite number literals, a regex literal with the flag `v`, with `\p{...}` / `\P{...}` under `u`, or nested deeper than 256 groups, a regex literal Node rejects (a compile-time syntax error), `new RegExp` with a spread or more than two arguments, `RegExp(...)` called without `new`, and the run-time refusals listed under *Refusals, as emitted* in *Dynamic RegExp* below (J103-U6's `i`-only-on-ASCII, B3's `\B`, named groups, backreferences, lookbehind, empty-repeat and repeated-capture refusals for literals, and the `new RegExp`-template-only rule are lifted: those regexes run on the engine). The J86 `{n}` template keeps the whitelist grammar's compile-time refusals (`translate_regex`: its reason is in the line), and a repeat count above 65535 or a nesting deeper than 64 groups there,
+templates, non-finite number literals, a regex literal with the flag `v`, with a `\p{...}` / `\P{...}` under `u` that names what Node does not know, or nested deeper than 256 groups, a regex literal Node rejects (a compile-time syntax error), `new RegExp` with a spread or more than two arguments, `RegExp(...)` called without `new`, and the run-time refusals listed under *Refusals, as emitted* in *Dynamic RegExp* below (J103-U6's `i`-only-on-ASCII, B3's `\B`, named groups, backreferences, lookbehind, empty-repeat and repeated-capture refusals for literals, and the `new RegExp`-template-only rule are lifted: those regexes run on the engine). The J86 `{n}` template keeps the whitelist grammar's compile-time refusals (`translate_regex`: its reason is in the line), and a repeat count above 65535 or a nesting deeper than 64 groups there,
 the class members listed
 under Classes, `enum`, `namespace`, imports that resolve to no compiled module and no adapter,
 renamed re-exports other than those the *ADLC B3* section lists (R2.23), (J103-U6 lowers a renamed import, `import { a as b }`, to
