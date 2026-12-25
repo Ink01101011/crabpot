@@ -8237,25 +8237,26 @@ def _js_array_from(items, map_fn=_JS_UNDEFINED):
             out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
             index += 1
         return out
-    if type(items) is _JsObj and items._js_side is not None and _JS_SYM_ITERATOR in items._js_side.props:
-        # J105-RF1 (4.3): an own @@iterator method is iterated, not the array-like.
-        stepped = _js_ob_iterate(items)
-        if stepped is not None:
-            items = list(stepped)
-    elif isinstance(items, _JsProxyBase):
-        # J105-RFX (RFR B3): Node's trap sequence, mapped per step.
-        items = _js_px_iterate(items)
-        for index, value in enumerate(items):
-            out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
-        return out
-    if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)) or type(items) is list:
-        for index, value in enumerate(items):
-            out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
-        return out
-    if isinstance(items, (bool, int, float, _JsBigInt)):
-        return out
-    if not isinstance(items, dict):
-        raise TypeError(f"crabpot: Array.from of a {type(items).__name__} is outside the subset")
+    if type(items) is not dict:
+        if type(items) is _JsObj and items._js_side is not None and _JS_SYM_ITERATOR in items._js_side.props:
+            # J105-RF1 (4.3): an own @@iterator method is iterated, not the array-like.
+            stepped = _js_ob_iterate(items)
+            if stepped is not None:
+                items = list(stepped)
+        elif isinstance(items, _JsProxyBase):
+            # J105-RFX (RFR B3): Node's trap sequence, mapped per step.
+            items = _js_px_iterate(items)
+            for index, value in enumerate(items):
+                out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
+            return out
+        if isinstance(items, (str, _JsSet, _JsMap, _JS_ITER_TYPES)) or type(items) is list:
+            for index, value in enumerate(items):
+                out.append(value if map_fn is _JS_UNDEFINED else map_fn(value, index))
+            return out
+        if isinstance(items, (bool, int, float, _JsBigInt)):
+            return out
+        if not isinstance(items, dict):
+            raise TypeError(f"crabpot: Array.from of a {type(items).__name__} is outside the subset")
     length = _js_to_integer(_js_get(items, "length"))
     length = int(min(max(length, 0), 2**53 - 1))
     if length > 2**32 - 1:
