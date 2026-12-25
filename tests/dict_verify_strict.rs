@@ -223,7 +223,7 @@ fn a_row_chosen_beside_the_phrase_is_not_the_case() {
         (", \"at\": \"; result\"", false),
     ] {
         let cases: String = (0..5).map(|n| line(n, at)).collect();
-        let dir = proof("beside", &cases);
+        let dir = proof("host-beside", &cases);
         let out = verify(&tools, "global.BigInt.int", change, "", &dir);
         let missed = out.failures.iter().filter(|f| {
             f.case.starts_with('h') && f.reason.contains("the compiler did not select it")
@@ -255,7 +255,7 @@ fn a_general_row_beside_a_narrower_one_of_the_host_is_verified() {
     };
     let extra = row("math.f16round.number", "args = [\"number\"]")
         + &row("math.f16round.int", "args = [\"int\"]");
-    let dir = proof("host", "{\"id\": \"h\", \"args\": [0.5]}\n");
+    let dir = proof("beside", "{\"id\": \"h\", \"args\": [0.5]}\n");
     let same = ("_js_sign", "_js_sign");
     let out = verify(&tools, "math.f16round.number", same, &extra, &dir);
     assert!(out.cases > 10, "{out:?}");

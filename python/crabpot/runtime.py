@@ -3207,7 +3207,11 @@ def _js_loosen(function, count):
     # DR-T13: `function` as a callback slot that passes `count` arguments calls it (JS's own
     # arity rule, `_js_call_loose` once per slot instead of once per call): as it is when it takes
     # `count` or all (`_js_takes`), else wrapped to be padded with `undefined` or cut.
-    size = _js_takes(function)
+    if type(function) is _JS_FN:
+        code = function.__code__
+        size = None if code.co_flags & 4 else code.co_argcount
+    else:
+        size = _js_takes(function)
     if size is None or size == count:
         return function
     # J105-FM2 (FM1 spec 10.1): the cut is computed once per slot, not read again per call.
@@ -8497,6 +8501,11 @@ def _js_object_assign(target=_JS_UNDEFINED, *sources):
     if not isinstance(target, (_JS_OBJECT_CLASS, dict)) and not _js_is_fn(target):
         raise TypeError("crabpot: Object.assign onto anything but an object is outside the subset")
     for source in sources:
+        if type(source) is dict:
+            for key in _js_own_keys(source):
+                if key in source:
+                    _js_put(target, key, source[key])
+            continue
         if source is None or source is _JS_UNDEFINED:
             continue
         if isinstance(source, _JsProxyBase) or (
@@ -8511,10 +8520,7 @@ def _js_object_assign(target=_JS_UNDEFINED, *sources):
                 _js_ob_assign_from(target, _JS_FN_PROPS.get(source), source)
             continue
         for key in _js_own_property_names(source):
-            if type(source) is dict:
-                if key in source:
-                    _js_put(target, key, source[key])
-            elif isinstance(source, type) or _js_object_has_own(source, key):
+            if isinstance(source, type) or _js_object_has_own(source, key):
                 _js_put(target, key, _js_get(source, key))
     return target
 
