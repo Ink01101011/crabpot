@@ -36,6 +36,9 @@ impl<'s> Lowerer<'s> {
             }
             AssignmentTarget::ComputedMemberExpression(m) => {
                 self.note_computed_write(m);
+                if !self.never_object(&m.object) {
+                    self.note_keyed_data(&m.expression, &a.right);
+                }
                 self.note_keyed_write(m, a.span, true);
             }
             _ => {}

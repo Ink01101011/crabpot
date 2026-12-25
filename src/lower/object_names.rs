@@ -12,9 +12,11 @@ use std::collections::HashSet;
 
 use oxc_ast::ast::{
     Argument, ArrayExpressionElement, BinaryOperator, BindingPattern, CallExpression,
-    ComputedMemberExpression, Expression, VariableDeclaration, VariableDeclarationKind,
+    ComputedMemberExpression, Expression, ObjectPropertyKind, VariableDeclaration,
+    VariableDeclarationKind,
 };
 
+use super::object_methods::function_literal;
 use super::{Lowerer, ModuleCtx, is_method_row, strip};
 use crate::dictionary;
 use crate::dictverify::Json;
@@ -33,6 +35,9 @@ pub enum Owner {
     Late,
     /// J105-OC3: an instance of a class declared in a function, whose method another module may be handed.
     Local,
+    /// J105-OC11: a plain object given a `toString` the text does not show to be a function: a call of `toString` hands
+    /// the helper its callee's text, which V8's TypeError prints (`null_proto_text_arg`).
+    Data,
     /// A class's instances: a `get` / `set` member or a field (`Lowerer::note_own_names`).
     Instance,
     /// A class itself: a `static get` / `static set` member or a static field.
@@ -65,6 +70,7 @@ impl ModuleCtx {
             (Owner::Held, !object && noted(Owner::Held, name)),
             (Owner::Late, late),
             (Owner::Local, noted(Owner::Local, name)),
+            (Owner::Data, noted(Owner::Data, name)),
             (Owner::Instance, noted(Owner::Instance, name)),
             (Owner::Class, noted(Owner::Class, name)),
         ]
@@ -100,6 +106,24 @@ impl Lowerer<'_> {
         };
         if function {
             self.note_own_name(Owner::Held, name);
+        } else {
+            self.note_data(name);
+        }
+    }
+
+    /// J105-OC11: a property `name` of an object may hold no function.
+    pub(super) fn note_data(&mut self, name: &str) {
+        if name == "toString" {
+            self.note_own_name(Owner::Data, name);
+        }
+    }
+
+    /// The same of `[key]: value`, `o[key] = value` and a defined property.
+    pub(super) fn note_keyed_data(&mut self, key: &Expression<'_>, value: &Expression<'_>) {
+        if let Some(KeyText::Text(name)) = self.key_text(key)
+            && !function_literal(value)
+        {
+            self.note_data(&name);
         }
     }
 
@@ -166,6 +190,7 @@ impl Lowerer<'_> {
                     Json::Obj(members) => {
                         for (name, held) in members {
                             self.note_object_name(&name);
+                            self.note_data(&name);
                             left.push(held);
                         }
                     }
@@ -209,7 +234,23 @@ impl Lowerer<'_> {
         let at = |i: usize| c.arguments.get(i).and_then(Argument::as_expression);
         match method {
             "defineProperty" | "set" => match at(1) {
-                Some(key) => self.note_object_key(key),
+                Some(key) => {
+                    self.note_object_key(key);
+                    // `{ value: v }`, or what `Reflect.set` writes.
+                    match at(2).map(strip) {
+                        Some(Expression::ObjectExpression(o)) if method == "defineProperty" => {
+                            for property in &o.properties {
+                                if let ObjectPropertyKind::ObjectProperty(p) = property
+                                    && p.key.is_specific_static_name("value")
+                                {
+                                    self.note_keyed_data(key, &p.value);
+                                }
+                            }
+                        }
+                        Some(value) if method == "set" => self.note_keyed_data(key, value),
+                        _ => {}
+                    }
+                }
                 None => self.any_object_name = true,
             },
             "fromEntries" => {
