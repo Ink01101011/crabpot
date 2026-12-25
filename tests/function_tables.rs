@@ -16,11 +16,23 @@ fn spread_and_let_tables_answer_like_node() {
     let code = compile("m", SOURCE).code;
     let runtime = crabpot::runtime_single();
     assert_eq!(run("tables", runtime, &code, PROBE), NODE.trim_end());
-    // The table read once, at the function's start, not at each call.
-    let mutant = mutated(&code, "def probe():\n", "def probe():\n    first = held\n");
-    let mutant = mutated(&mutant, "held = ", "_unused = ");
-    assert_ne!(
-        run("tables-early", runtime, &mutant, PROBE),
-        NODE.trim_end()
+    // The `let` table read once, before the loop that reassigns it, not at each call.
+    let early = mutated(&code, "    i = 0\n", "    first = held\n    i = 0\n");
+    let early = mutated(
+        &early,
+        "_js_v4 = _js_call_member(held, ",
+        "_js_v4 = _js_call_member(first, ",
     );
+    assert_ne!(run("tables-early", runtime, &early, PROBE), NODE.trim_end());
+    // The spread as the object itself, not a copy of it.
+    let alias = mutated(
+        &code,
+        "spread: _JsAny = {**_js_spread(_base)}",
+        "spread: _JsAny = _base",
+    );
+    assert_ne!(run("tables-alias", runtime, &alias, PROBE), NODE.trim_end());
+    // Each mutant ran to an answer: a mutant that only crashes shows nothing.
+    for (test, mutant) in [("tables-early-ran", &early), ("tables-alias-ran", &alias)] {
+        assert!(run(test, runtime, mutant, PROBE).starts_with('['), "{test}");
+    }
 }
