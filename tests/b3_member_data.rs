@@ -45,6 +45,30 @@ fn map_get_read_as_value_fails_at_run_time() {
 }
 
 #[test]
+fn every_map_and_set_method_read_as_value_fails_at_run_time() {
+    // A name missing in the runtime's table would answer `undefined` in silence.
+    let map = [
+        "set", "has", "delete", "clear", "forEach", "keys", "values", "entries",
+    ];
+    for (at, method) in map.iter().enumerate() {
+        let name = format!("t04m{at}");
+        read_as_value_fails(
+            &name,
+            "Map<string, number>",
+            "new Map<string, number>()",
+            method,
+        );
+    }
+    let set = [
+        "add", "has", "delete", "clear", "forEach", "keys", "values", "entries",
+    ];
+    for (at, method) in set.iter().enumerate() {
+        let name = format!("t04s{at}");
+        read_as_value_fails(&name, "Set<string>", "new Set<string>()", method);
+    }
+}
+
+#[test]
 fn string_slice_read_as_value_fails_at_run_time() {
     read_as_value_fails("t04d", "string", "\"abc\"", "slice");
 }
