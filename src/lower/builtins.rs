@@ -644,7 +644,7 @@ impl<'s> Lowerer<'s> {
                 a.params.items[0].pattern,
                 BindingPattern::BindingIdentifier(_)
             )
-            && !assigns_a_name(body)
+            && !needs_def(body)
             && !text.contains("=>")
             && !text.contains("function")
             && !text.contains("class")
@@ -1997,8 +1997,9 @@ pub(super) fn is_legacy_html_method(name: &str) -> bool {
 }
 
 /// J105-OC1: a concise body that assigns a name (`(x) => (t += x)`, `() => n++`), or names by a pattern, itself or
-/// in an operand. A form not listed here is no error: the assignment in it stays refused.
-fn assigns_a_name(body: &Expression<'_>) -> bool {
+/// in an operand. J105-GY3: or that makes an object with a method or an accessor, which is a `def` before the
+/// statement. A form not listed here is no error: the assignment or the method in it stays refused.
+fn needs_def(body: &Expression<'_>) -> bool {
     match strip(body) {
         Expression::AssignmentExpression(a) => {
             matches!(
@@ -2006,30 +2007,36 @@ fn assigns_a_name(body: &Expression<'_>) -> bool {
                 AssignmentTarget::AssignmentTargetIdentifier(_)
                     | AssignmentTarget::ArrayAssignmentTarget(_)
                     | AssignmentTarget::ObjectAssignmentTarget(_)
-            ) || assigns_a_name(&a.right)
+            ) || needs_def(&a.right)
         }
         Expression::UpdateExpression(u) => matches!(
             &u.argument,
             SimpleAssignmentTarget::AssignmentTargetIdentifier(_)
         ),
-        Expression::LogicalExpression(l) => assigns_a_name(&l.left) || assigns_a_name(&l.right),
-        Expression::BinaryExpression(b) => assigns_a_name(&b.left) || assigns_a_name(&b.right),
+        Expression::LogicalExpression(l) => needs_def(&l.left) || needs_def(&l.right),
+        Expression::BinaryExpression(b) => needs_def(&b.left) || needs_def(&b.right),
         Expression::ConditionalExpression(c) => [&c.test, &c.consequent, &c.alternate]
             .into_iter()
-            .any(assigns_a_name),
-        Expression::SequenceExpression(s) => s.expressions.iter().any(assigns_a_name),
-        Expression::UnaryExpression(u) => assigns_a_name(&u.argument),
-        Expression::TemplateLiteral(t) => t.expressions.iter().any(assigns_a_name),
+            .any(needs_def),
+        Expression::SequenceExpression(s) => s.expressions.iter().any(needs_def),
+        Expression::UnaryExpression(u) => needs_def(&u.argument),
+        Expression::ObjectExpression(o) => o.properties.iter().any(|p| match p {
+            ObjectPropertyKind::ObjectProperty(p) => {
+                p.method || p.kind != PropertyKind::Init || needs_def(&p.value)
+            }
+            ObjectPropertyKind::SpreadProperty(s) => needs_def(&s.argument),
+        }),
+        Expression::TemplateLiteral(t) => t.expressions.iter().any(needs_def),
         Expression::ArrayExpression(a) => a
             .elements
             .iter()
             .filter_map(|e| e.as_expression())
-            .any(assigns_a_name),
+            .any(needs_def),
         Expression::CallExpression(c) => c
             .arguments
             .iter()
             .filter_map(Argument::as_expression)
-            .any(assigns_a_name),
+            .any(needs_def),
         _ => false,
     }
 }

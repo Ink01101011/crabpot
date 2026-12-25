@@ -1554,7 +1554,10 @@ impl<'s> Lowerer<'s> {
         // at call time would read a later iteration's function.
         if let Some(id) = &f.id
             && self.breaks.contains(&BreakTarget::Loop)
-            && word_count(&text, id.name.as_str()) > 1
+            && self
+                .places(f.span, std::iter::once(&id.name.to_string()))
+                .len()
+                > 1
         {
             self.refuse_loop_def(f.span, "it reads its own name");
             return Py::atom(name);

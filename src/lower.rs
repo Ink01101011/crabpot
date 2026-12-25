@@ -45,6 +45,7 @@ mod field_names;
 mod fn_arguments;
 mod functions;
 mod globals;
+mod hoisted_reads;
 mod imports;
 mod inline;
 mod literals;
@@ -65,6 +66,7 @@ mod reflect;
 pub mod reflect_flow;
 mod reflect_values;
 mod regex;
+mod regex_properties;
 mod rows;
 mod scope;
 mod static_methods;
@@ -745,8 +747,9 @@ pub struct Lowerer<'s> {
     pub refusals: Vec<Refusal>,
     /// Hoisted regex constants: translated pattern and whether it has the `g` flag, in first-use order.
     /// ADLC DR (#48, DR8.2): the literals that take the run-time RegExp path, `(source, flags)` in
-    /// `dgimsuvy` order, hoisted as `_JS_REP_<n>` and deduplicated.
-    regex_programs: Vec<(String, String)>,
+    /// `dgimsuvy` order, hoisted as `_JS_REP_<n>` and deduplicated; J105-GY3: with the pattern whose
+    /// properties are written out (`regex_properties`), if it has one.
+    regex_programs: Vec<(String, String, Option<String>)>,
     /// ADLC DR (#48, DR20.4a): each function value and class lowered to a `def` or `class`, as the
     /// sidecar of function source texts (`fnsrc.rs`) identifies it in the final module text.
     pub fn_sources: Vec<crate::fnsrc::FnRecord>,

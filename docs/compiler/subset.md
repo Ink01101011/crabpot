@@ -2103,7 +2103,7 @@ Where an earlier table above says "refused" for a form listed here, this section
 - **R2.7, object-literal method shorthand `{ name(p): T { ... } }` (ADLC B3, #27; `b3_object_method`).** Accepted when plain (not async, not
   a generator, no `this:` parameter) and its code names no `this`, `super`, `arguments` or `new.target`; it behaves as the property
   `name: (p) => { ... }` (callable, detached, listed by `Object.keys`, skipped by `JSON.stringify`, copied by spread, write-guarded
-  when frozen). Inside a loop it follows R2.9 (a method that captures nothing, or only per-iteration `const` / `let` bindings, is accepted and answers as Node); inside a callback lambda it is refused. Getters, setters, async and generator
+  when frozen). Inside a loop it follows R2.9 (a method that captures nothing, or only per-iteration `const` / `let` bindings, is accepted and answers as Node); a concise callback whose body holds one (a getter or setter too) becomes a `def` (J105-GY3). Getters, setters, async and generator
   methods stay refused. No run-time refusal.
 - **R2.8, computed property keys `{[expr]: v}` (ADLC B3, #27; `b3_computed_key`).** Keys and values are evaluated in source order; the key
   goes through ToPropertyKey at run time (a string as is, a number / boolean / `null` / `undefined` / BigInt as `String(key)`); a string literal
@@ -2484,9 +2484,19 @@ memoized and runs in linear time; the answer does not change.
 ### Verification
 
 `built-ins/RegExp` of test262 `2d7b22ad` was run against Node 26.13.0 (`docs/adlc/dr-test262.md`): no silent
-mismatch. Patterns with `\p{..}` or the flag `v`, subclassing, the `Symbol.*` protocol and property descriptors are
-outside the subset. The `docs/adlc/dr-r16.md` replay and the B3 closure (`parity`, `evidence`) are the
+mismatch. Patterns with `\p{..}` made at run time, the flag `v`, subclassing, the `Symbol.*` protocol and property
+descriptors are outside the subset. The `docs/adlc/dr-r16.md` replay and the B3 closure (`parity`, `evidence`) are the
 non-regression records.
+
+### Property escapes in a literal (J105-GY3)
+
+`\p{...}` and `\P{...}` in a `u` literal compile, inside a class or outside: the compiler writes the code points of the
+property into the pattern, so the answer does not depend on Python's Unicode data. The tables
+(`src/lower/regex_properties.txt`, made by `scripts/gen-regex-properties.mjs`) are those of Node 26.13.0, Unicode 17.0: every
+`General_Category` value, `Script`, `Script_Extensions` and the binary properties, under each of their names. `source`,
+`toString` and `flags` show the literal as it was written. A pattern the runtime parses itself still refuses the escape
+(run time, below): `new RegExp(text, 'u')`, and also `new RegExp(literal)` and `s.split(literal)`, which parse the
+`source` of the literal again.
 
 ### Refusals, as emitted
 
@@ -2495,7 +2505,7 @@ Compile time (the compiler's line is `<file>:<line>:<col>: unsupported <construc
 | Construct | Refusal |
 |---|---|
 | a regex literal with the flag `v` | `unsupported regex flag v` |
-| `\p{...}` or `\P{...}` in a `u` literal, naming a property oxc accepts (a name oxc rejects is a syntax error, below) | `unsupported regex property escape \p` |
+| `\p{...}` or `\P{...}` in a `u` literal, naming a script oxc accepts and Node does not (`Script=Hrkt`, `Katakana_Or_Hiragana`; a name oxc rejects is a syntax error, below) | `unsupported regex property escape \p` |
 | a literal nested deeper than 256 groups | `unsupported regex nesting deeper than 256 groups` |
 | `\c` before a non-letter in a `u` literal (Node: SyntaxError) | not an `unsupported` line but a compile-time `syntax error: <message>`: `/[\c_]/u` gives `syntax error: Invalid Unicode escape`; `/\c1/u`, `/\c/u` and `/a\|\c1/u` give `syntax error: Invalid regular expression: Could not parse the entire pattern`; `/(\c1)/u` gives `syntax error: Invalid regular expression: Unterminated capturing group` |
 | `new RegExp(...x)` | `unsupported new RegExp with a spread argument` |
@@ -2508,7 +2518,7 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | Cause | Refusal |
 |---|---|
 | the flag `v` | `crabpot: the RegExp flag v is outside the subset` |
-| `\p{...}` or `\P{...}` under `u` | `crabpot: a RegExp property escape \p{...} is outside the subset` |
+| `\p{...}` or `\P{...}` under `u`, in a pattern parsed at run time | `crabpot: a RegExp property escape \p{...} is outside the subset` |
 | a pattern nested deeper than 256 groups | `crabpot: a RegExp nested deeper than 256 groups is outside the subset` |
 | a pattern nested too deeply for the matcher | `crabpot: a RegExp nested this deeply is outside the subset` |
 | lookarounds nested too deeply | `crabpot: a RegExp with lookarounds nested this deeply is outside the subset` |
@@ -2646,8 +2656,10 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
   `let` / `class` of that body it reads is refused where it is first named
   (`function declaration used before a binding it reads is initialized (k)`, C09). JS reads the
   binding in its temporal dead zone if the call runs then (a catchable `ReferenceError`); Python
-  would read an unbound free variable (a `NameError` no `catch` sees). The scan is by text: a
-  refusal, never a different answer.
+  would read an unbound free variable (a `NameError` no `catch` sees). A read is a use of
+  the binding itself: an object key, a member name, or a parameter, local, loop or `catch` binding of the same
+  spelling is none (J105-GY3). The reads count wherever they stand in the function, run or not: a refusal, never
+  a different answer.
 - **`arguments`** (J105-FM2b, FM1 spec 5.5, strict: a module is). A function (a declaration, a
   nested declaration or a function expression) whose every `arguments` is its own (its text
   holds no other `function`, no `class`, no `super`; J105-FM3: `this` is allowed) takes its arguments as

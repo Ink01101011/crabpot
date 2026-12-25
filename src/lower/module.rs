@@ -717,11 +717,12 @@ impl<'s> Lowerer<'s> {
             let mut rest = Vec::new();
             rest.append(&mut items);
             let mut body = String::new();
-            for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
-                body.push_str(&format!(
-                    "_JS_REP_{i} = _js_regexp_program_literal({}, {})\n",
-                    py_str(source),
-                    py_str(flags)
+            for (i, (source, flags, expanded)) in self.regex_programs.iter().enumerate() {
+                body.push_str(&regex_properties::program_lines(
+                    i,
+                    source,
+                    flags,
+                    expanded.as_deref(),
                 ));
             }
             if !self.regex_programs.is_empty() {
@@ -738,11 +739,12 @@ impl<'s> Lowerer<'s> {
             return body;
         }
         let mut body = String::new();
-        for (i, (source, flags)) in self.regex_programs.iter().enumerate() {
-            body.push_str(&format!(
-                "_JS_REP_{i} = _js_regexp_program_literal({}, {})\n",
-                py_str(source),
-                py_str(flags)
+        for (i, (source, flags, expanded)) in self.regex_programs.iter().enumerate() {
+            body.push_str(&regex_properties::program_lines(
+                i,
+                source,
+                flags,
+                expanded.as_deref(),
             ));
         }
         if !self.regex_programs.is_empty() {
