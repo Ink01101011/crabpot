@@ -764,6 +764,13 @@ impl<'s> Lowerer<'s> {
         // that name may shadow (a field of that name in such a chain).
         let (define_fields, shadowed_accessors) = self.chain_clashes(&class_key);
         let saved_class = self.cur_class.replace(class_key.clone());
+        // J105-MYC1: how an async method names its class: a module's class by its name; one made in a
+        // function (another at each call) by `__class__`, which mypyc has not (it refuses such a class).
+        let class_owner = if self.scopes.is_empty() && saved_class.is_none() && !local {
+            name.clone()
+        } else {
+            "__class__".to_string()
+        };
         // J105-SYX (m2): an enclosing class's `super` is not this class's.
         let outer_super = self.static_super.take();
         let outer_instance_super = self.instance_super.take();
@@ -1388,9 +1395,14 @@ impl<'s> Lowerer<'s> {
             if pm {
                 self.pm_check_lambdas(&out[method_def_at..], m.span);
                 let wrapper = if agen {
-                    pm_agen_wrap(&mut out[method_def_at], &py, true)
+                    pm_agen_wrap(&mut out[method_def_at], &py, Some(&class_owner))
                 } else {
-                    pm_async_wrap(&mut out[method_def_at], &py, self.pm_yields > 0, true)
+                    pm_async_wrap(
+                        &mut out[method_def_at],
+                        &py,
+                        self.pm_yields > 0,
+                        Some(&class_owner),
+                    )
                 };
                 out.extend(wrapper);
             }
@@ -1542,7 +1554,12 @@ impl<'s> Lowerer<'s> {
             }
             if pm {
                 self.pm_check_lambdas(&out[def_at..], m.span);
-                let mut wrapper = pm_async_wrap(&mut out[def_at], &def, self.pm_yields > 0, true);
+                let mut wrapper = pm_async_wrap(
+                    &mut out[def_at],
+                    &def,
+                    self.pm_yields > 0,
+                    Some(&class_owner),
+                );
                 let kind = if static_this {
                     "_JsObStaticThis"
                 } else {
