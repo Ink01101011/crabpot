@@ -28,7 +28,20 @@ fn core_proofs() -> PathBuf {
 
 /// The row `id` of the core with `extra` (rows, TOML) added and `from` changed to `to` in the row, verified
 /// with the proofs below `dir`.
-fn verify(tools: &Tools, id: &str, (from, to): (&str, &str), extra: &str, dir: &Path) -> Outcome {
+fn verify(tools: &Tools, id: &str, change: (&str, &str), extra: &str, dir: &Path) -> Outcome {
+    let setup = Setup::core();
+    verify_on(tools, id, &[change], extra, dir, NodeSource::Fresh, setup)
+}
+
+fn verify_on(
+    tools: &Tools,
+    id: &str,
+    changes: &[(&str, &str)],
+    extra: &str,
+    dir: &Path,
+    source: NodeSource,
+    mut setup: Setup,
+) -> Outcome {
     let mut files: Vec<(&str, String)> = CORE_FILES
         .iter()
         .map(|(f, t)| (*f, t.to_string()))
@@ -38,19 +51,21 @@ fn verify(tools: &Tools, id: &str, (from, to): (&str, &str), extra: &str, dir: &
     let (_, text) = files.iter_mut().find(|(_, t)| t.contains(&head)).unwrap();
     let at = text.find(&head).unwrap();
     let end = text[at..].find("\n[[").map_or(text.len(), |n| at + n);
-    let row = text[at..end].to_string();
-    assert!(row.contains(from), "{id}: no {from} in {row}");
-    text.replace_range(at..end, &row.replacen(from, to, 1));
+    let mut row = text[at..end].to_string();
+    for (from, to) in changes {
+        assert!(row.contains(from), "{id}: no {from} in {row}");
+        row = row.replacen(from, to, 1);
+    }
+    text.replace_range(at..end, &row);
     let files: Vec<(&str, &str)> = files.iter().map(|(f, t)| (*f, t.as_str())).collect();
     let loaded = dictionary::load(&files, crabpot::runtime_single()).unwrap();
     let loaded: &'static dictionary::Dictionary = Box::leak(Box::new(loaded));
-    let mut setup = Setup::core();
     setup.host.dictionary = Some(HostLayer {
         dictionary: loaded,
         rows: Vec::new(),
     });
     let row = loaded.meanings.iter().find(|r| r.id == id).unwrap();
-    dictverify::verify_row_with(row, dir, tools, NodeSource::Fresh, &setup).unwrap()
+    dictverify::verify_row_with(row, dir, tools, source, &setup).unwrap()
 }
 
 /// `verify` of a changed core row with the core's own proof: some failure says `why`.
@@ -266,4 +281,126 @@ fn a_mutation_run_names_what_passes() {
     assert!(report.contains("mutants of helper: 0 pass"), "{report}");
     let unknown = mutate::run(&["math.nope".to_string()], &core_proofs(), &tools, 1);
     assert!(unknown.unwrap_err().contains("`math.nope`"));
+}
+
+/// J105-OC12: the core's proof and recording of `id` as `p`, with the proof's text passed through `edit` and
+/// `recorded` added to the recording.
+fn hosted(name: &str, id: &str, edit: impl Fn(String) -> String, recorded: &str) -> PathBuf {
+    let read = |end: &str| {
+        std::fs::read_to_string(core_proofs().join(format!("proofs/{id}{end}"))).unwrap()
+    };
+    let dir = proof(name, &edit(read(".jsonl")));
+    std::fs::write(dir.join("p.node.jsonl"), read(".node.jsonl") + recorded).unwrap();
+    dir
+}
+
+/// The outcome on a verifier that takes itself to be on `machine`.
+fn on(
+    tools: &Tools,
+    (id, dir): (&str, &Path),
+    py: &[(&str, &str)],
+    source: NodeSource,
+    machine: &str,
+) -> Outcome {
+    let change = format!("proofs/{id}.jsonl");
+    let mut changes = vec![(change.as_str(), "p.jsonl")];
+    changes.extend_from_slice(py);
+    let mut setup = Setup::core();
+    setup.machine = machine.to_string();
+    verify_on(tools, id, &changes, "", dir, source, setup)
+}
+
+fn reasons<'a>(out: &'a Outcome, case: &str) -> Vec<&'a str> {
+    let of_case = out.failures.iter().filter(|f| f.case == case);
+    of_case.map(|f| f.reason.as_str()).collect()
+}
+
+/// J105-OC12: a recording of another machine is not compared, and a wrong answer is still wrong there.
+#[test]
+fn a_recording_of_another_host_is_not_compared_and_python_still_is() {
+    let Some(tools) = tools() else { return };
+    let add = |p: String| p + "{\"id\": \"hosted\", \"args\": [-5], \"host\": \"darwin-arm64\"}\n";
+    let dir = hosted(
+        "host",
+        "math.sign",
+        add,
+        "{\"id\": \"hosted\", \"canon\": \"999\"}\n",
+    );
+    let row = ("math.sign", dir.as_path());
+    for source in [NodeSource::Live, NodeSource::Recorded] {
+        let there = on(&tools, row, &[], source, "linux-x64");
+        assert!(there.ok() && there.other_host == 1, "{source:?}: {there:?}");
+        let here = on(&tools, row, &[], source, "darwin-arm64");
+        assert!(
+            !reasons(&here, "hosted").is_empty() && here.other_host == 0,
+            "{here:?}"
+        );
+        let wrong = [("_js_sign", "_js_neg")];
+        let there = on(&tools, row, &wrong, source, "linux-x64");
+        assert_eq!(
+            reasons(&there, "hosted"),
+            ["mismatch"],
+            "{source:?}: {there:?}"
+        );
+    }
+    let (shown, _) =
+        dictverify::render(&[on(&tools, row, &[], NodeSource::Live, "linux-x64")], &[]);
+    assert!(
+        shown.contains("1 cases recorded on another host"),
+        "{shown}"
+    );
+    // Without Node nothing answers the case: counted, its recording not held against Python.
+    let none = Tools {
+        node: "/nonexistent/node".to_string(),
+        python: tools.python.clone(),
+    };
+    let there = on(&none, row, &[], NodeSource::Recorded, "linux-x64");
+    assert!(there.ok() && there.other_host == 1, "{there:?}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// J105-OC12: there the case may be refused; on its own machine it is as strict as a case without `host`.
+#[test]
+fn a_case_of_another_host_may_be_refused() {
+    let Some(tools) = tools() else { return };
+    let answered = |p: String| {
+        let from = "\"host\": \"darwin-arm64\", \"program\": \"result = Buffer.alloc(2 ** 40).length;\", \"expect\": \"refused\", ";
+        assert!(p.contains(from), "{p}");
+        p.replace(
+            from,
+            "\"host\": \"darwin-arm64\", \"program\": \"result = Buffer.alloc(2 ** 40).length;\", ",
+        )
+    };
+    let dir = hosted("refused", "buffer.alloc", answered, "");
+    let row = ("buffer.alloc", dir.as_path());
+    let there = on(&tools, row, &[], NodeSource::Fresh, "linux-x64");
+    assert!(reasons(&there, "too-big").is_empty(), "{there:?}");
+    let here = on(&tools, row, &[], NodeSource::Fresh, "darwin-arm64");
+    assert!(
+        reasons(&here, "too-big")[0].starts_with("a hand-written case was refused"),
+        "{here:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// J105-OC12: a `host` that names no machine fails the row.
+#[test]
+fn an_unknown_host_is_refused() {
+    let Some(tools) = tools() else { return };
+    let add = |p: String| p + "{\"id\": \"hosted\", \"args\": [-5], \"host\": \"macos\"}\n";
+    let dir = hosted("unknown", "math.sign", add, "");
+    let out = on(
+        &tools,
+        ("math.sign", &dir),
+        &[],
+        NodeSource::Fresh,
+        "linux-x64",
+    );
+    assert!(
+        reasons(&out, "-")
+            .iter()
+            .any(|r| r.contains("`host` is one of")),
+        "{out:?}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

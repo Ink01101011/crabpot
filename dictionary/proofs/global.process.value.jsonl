@@ -3,7 +3,7 @@
 {"id": "env-write-coerces", "program": "process.env.NG1_PROOF_N = 1 as unknown as string; process.env.NG1_PROOF_T = true as unknown as string; result = [typeof process, process.env.NG1_PROOF_N, typeof process.env.NG1_PROOF_N, process.env.NG1_PROOF_T];"}
 {"id": "env-delete", "program": "process.env.NG1_PROOF_D = ''; const had = 'NG1_PROOF_D' in process.env; delete process.env.NG1_PROOF_D; result = [typeof process, had, 'NG1_PROOF_D' in process.env, process.env.NG1_PROOF_D];"}
 {"id": "env-keys", "program": "process.env.NG1_PROOF_K = 'k'; result = [typeof process, Object.keys(process.env).includes('NG1_PROOF_K')];"}
-{"id": "platform-and-version", "program": "result = [process.platform, process.version, process.stdout.fd, process.stderr.fd];", "note": "process.version is the pinned v26.13.0 (owner ruling Q-P6-4); platform is the host's"}
+{"id": "platform-and-version", "host": "darwin-arm64", "program": "result = [process.platform, process.version, process.stdout.fd, process.stderr.fd];", "note": "process.version is the pinned v26.13.0 (owner ruling Q-P6-4); platform is the host's"}
 {"id": "pid", "program": "result = [typeof process, Number.isInteger(process.pid), process.pid > 0];"}
 {"id": "strings", "program": "result = [String(process), String(process.env), `${process}`];"}
 {"id": "argv-refused", "program": "result = process.argv.length;", "expect": "refused", "note": "the Node command line: a Python caller has none"}
