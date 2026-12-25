@@ -132,6 +132,7 @@ fn declares(owner: Owner, first: &str, object: &str, method: &str, dispatched: b
         Owner::Instance | Owner::Local => {
             format!("{name} in _js_class_names(type({first}), \"_js_own\")")
         }
+        Owner::Data => unreachable!("asked for by `null_proto_text_arg` alone"),
         Owner::Class => format!(
             "isinstance({first}, type) and hasattr({object}, {})",
             py_str(&format!("_js_s_{method}"))
@@ -147,12 +148,12 @@ pub(super) fn dispatch_with_text(
     receiver: &str,
     method: &str,
     helper: &str,
-    text: &str,
+    (text, kinds): (&str, &str),
     args: &[String],
 ) -> String {
     let name = py_str(method);
     format!(
-        "(lambda _js_o: (lambda *_js_a: {helper}(_js_o, *_js_a, {text})) if type(_js_o) in (_JsObj, _JsNullProto) else lambda *_js_a: _js_dispatch(_js_o, {name}, {helper}, *_js_a))({receiver})({})",
+        "(lambda _js_o: (lambda *_js_a: {helper}(_js_o, *_js_a, {text})) if type(_js_o) in ({kinds}) else lambda *_js_a: _js_dispatch(_js_o, {name}, {helper}, *_js_a))({receiver})({})",
         args.join(", ")
     )
 }
@@ -327,7 +328,8 @@ impl Lowerer<'_> {
         // Where a class declares the name, the dispatch asks for an object's own function.
         let dispatched = builtin(&receiver.code, &[]).starts_with("_js_dispatch(");
         owners.retain(|o| {
-            *o != Owner::Local && (*o != Owner::Held || !dispatched && stops_at_objects(method))
+            !matches!(o, Owner::Local | Owner::Data)
+                && (*o != Owner::Held || !dispatched && stops_at_objects(method))
         });
         if owners.is_empty() {
             return None;

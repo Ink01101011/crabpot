@@ -158,7 +158,6 @@ __all__ = [
     "_js_ob_rule_r",
     "_js_ob_call",
     "_js_ob_text",
-    "_js_ob_builtin_text",
     "_js_ob_ctor_text",
     "_js_ob_key",
     "_js_ob_key_text",
@@ -461,27 +460,28 @@ def _js_ob_call(fn, this, args):
 
 
 def _js_ob_text(value):
-    """How V8 prints a value inside a descriptor TypeError (`Getter must be a function: <text>`)."""
+    """How V8 prints a value inside a TypeError (`Getter must be a function: <text>`), none of its code run. J105-OC11: an
+    Error is its `name: message`, an object whose `toString` is not `Object.prototype`'s `[object <tag>]`. A builtin the
+    subset has not recorded stops loudly rather than print another name."""
     if type(value) is _JsSymbol:
         return _js_symbol_text(value)
     if isinstance(value, list):
         return "[object Array]"
-    if isinstance(value, dict):
-        return "#<Object>"
-    if isinstance(value, _JS_OBJECT_CLASS):
-        return f"#<{value._js_name}>"
     if _js_is_primitive(value):
         return _js_str(value)
-    return _js_ob_builtin_text(value)
-
-
-def _js_ob_builtin_text(value):
-    """`#<Map>` and the like: how V8 names a builtin object in a TypeError; one the subset has not
-    recorded stops loudly rather than print another name."""
-    for kind, name in ((_JsMap, "Map"), (_JsSet, "Set"), (_JsWeakMap, "WeakMap"), (_JsWeakSet, "WeakSet")):
-        if isinstance(value, kind):
-            return f"#<{name}>"
-    raise TypeError(f"crabpot: naming a {type(value).__name__} in a TypeError is outside the subset")
+    if isinstance(value, _JS_ERROR_CLASS):
+        return _js_error_text_quiet(value)
+    if isinstance(value, (dict, _JS_OBJECT_CLASS)):
+        own = "toString" in _js_class_names(type(value), "_js_own")
+        if isinstance(value, dict):
+            own = _js_ob_chain_find(value, "toString") or not _js_ob_chain_ends_at_object(value)
+        return (_js_ob_tag_text if own else _js_ob_ctor_text)(value)
+    name = type(value).__name__
+    if name == "_JsDate":
+        return "[object Date]"
+    if name in ("_JsMap", "_JsSet", "_JsWeakMap", "_JsWeakSet"):
+        return f"#<{name[3:]}>"
+    raise TypeError(f"crabpot: naming a {name} in a TypeError is outside the subset")
 
 
 def _js_ob_ctor_text(obj):

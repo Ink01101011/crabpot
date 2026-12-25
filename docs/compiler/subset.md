@@ -2956,7 +2956,7 @@ The following differences are accepted limitations for 1.0.0, not completed pari
 - J105-GF2: a pattern with its own `Symbol.split` family made by another compile that shares the runtime, applied to a receiver proven a string, gives the string rule's answer (docs/compiler/dictionary.md 2.7).
 - J105-OC8: an argument that calls a function by name which replaces the method being called (`o.send(change(o))`, where `change` writes `o.send`) calls the new one; Node calls the old one. A replacement written in the argument itself is read as Node reads it.
 - J105-GF6: `this` in a callback of a sloppy script is `undefined`; Node gives `globalThis`.
-- Error texts that differ: `o.toString is not a function` is worded `{(intermediate value)}.toString ...`; the `RangeError` of `with` prints the index's value where V8 prints `#<Object>`.
+- Error texts that differ: `o.toString is not a function` is worded `{(intermediate value)}.toString ...` where no text of the compile gives an object a `toString` that may be no function (J105-OC11): an object from outside, or from `JSON.parse` of a text not written there.
 - `eval(...)` and `new Function(...)` throw the `EvalError` Node throws under `--disallow-code-generation-from-strings`, not what Node does by default.
 
 ### ADLC B3 (#27): where Node answers and this subset refuses

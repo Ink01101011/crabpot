@@ -3,6 +3,7 @@
 use super::object_methods::{
     SlotCall, dispatch_with_text, function_literal, is_data_literal, may_be_object,
 };
+use super::object_names::Owner;
 use super::static_methods::{StaticCallee, apart_def};
 use super::*;
 use crate::dictionary::{ArgSite, Meaning, Position, Site, Status, V_ALL, V_INDEX, V_INT};
@@ -2170,6 +2171,7 @@ impl<'s> Lowerer<'s> {
                     None => code,
                 };
                 let text = self.null_proto_text_arg(method, &receiver, &c.callee);
+                let worded = self.data_text(class_method, method, &text);
                 // J105-LM7c: the receiver may be an object that declares the name itself.
                 let own = self.object_method_call(
                     (&c.callee, &c.arguments),
@@ -2178,6 +2180,9 @@ impl<'s> Lowerer<'s> {
                     (row.own_args, row.own_partly()),
                     (&args, written.as_deref()),
                     |object, args| {
+                        if let Some(text) = &worded {
+                            return dispatch_with_text(object, method, row.helper(), *text, args);
+                        }
                         let mut all = vec![object.to_string()];
                         if class_method {
                             all.extend([py_str(method), row.helper().to_string()]);
@@ -2210,7 +2215,13 @@ impl<'s> Lowerer<'s> {
                     // answer is the method's, not always a string, so the site claims no `str`.
                     let code = match text {
                         Some(text) if arg_count(&c.arguments) >= 0 && args.len() <= max => {
-                            dispatch_with_text(&receiver.code, method, row.helper(), &text, &args)
+                            dispatch_with_text(
+                                &receiver.code,
+                                method,
+                                row.helper(),
+                                (&text, self.text_kinds(method)),
+                                &args,
+                            )
                         }
                         _ => {
                             let mut all =
@@ -2892,6 +2903,30 @@ pub(super) fn arg_count(args: &[Argument]) -> i64 {
     }
 }
 impl Lowerer<'_> {
+    /// J105-OC11: a plain object of the program may hold a `method` (`toString` alone) that is no function.
+    fn data_method(&self, method: &str) -> bool {
+        self.ctx.owners_of(method, false).contains(&Owner::Data)
+    }
+
+    /// The callee's text and `text_kinds` for a dispatched call that may reach such an object.
+    pub(super) fn data_text<'t>(
+        &self,
+        dispatched: bool,
+        method: &str,
+        text: &'t Option<String>,
+    ) -> Option<(&'t str, &'static str)> {
+        let text = text.as_deref()?;
+        (dispatched && self.data_method(method)).then(|| (text, self.text_kinds(method)))
+    }
+
+    /// The kinds of receiver whose own `method` the helper calls by the callee's text.
+    pub(super) fn text_kinds(&self, method: &str) -> &'static str {
+        match self.data_method(method) {
+            true => "dict, _JsObj, _JsNullProto",
+            false => "_JsObj, _JsNullProto",
+        }
+    }
+
     /// J105-RFX (RFR B6): `_js_text="<callee>"` for a call of an `Object.prototype` method name in
     /// a module that can make a null-prototype object, when the receiver is not proven a value
     /// whose prototype chain has the method (a primitive, an array, a Map, a plain dict).
@@ -2901,7 +2936,9 @@ impl Lowerer<'_> {
         receiver: &Py,
         callee: &Expression<'_>,
     ) -> Option<String> {
-        if !self.null_proto_text
+        // J105-OC11: a plain object may hold a `toString` that is no function.
+        let data = self.data_method(method);
+        if !(self.null_proto_text || data)
             || !matches!(
                 method,
                 "toString"
@@ -2914,10 +2951,13 @@ impl Lowerer<'_> {
             return None;
         }
         let fact = receiver.fact();
-        if fact.str_ || fact.num || fact.bool_ || fact.list || fact.map || fact.dict_ {
+        if fact.str_ || fact.num || fact.bool_ || fact.list || fact.map || fact.dict_ && !data {
             return None;
         }
-        callee_text(callee).map(|text| format!("_js_text={}", py_str(&text)))
+        let chain = || callee_text_opt(callee).filter(|_| data);
+        callee_text(callee)
+            .or_else(chain)
+            .map(|text| format!("_js_text={}", py_str(&text)))
     }
 }
 

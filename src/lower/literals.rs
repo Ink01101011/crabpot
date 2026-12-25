@@ -212,6 +212,7 @@ impl<'s> Lowerer<'s> {
                         key => {
                             if let Some(key) = key.as_expression() {
                                 self.note_object_key(key);
+                                self.note_keyed_data(key, &p.value);
                             }
                         }
                     }

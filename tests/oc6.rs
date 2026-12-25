@@ -81,3 +81,38 @@ fn an_async_method_as_a_value_names_the_way_out() {
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
+
+/// J105-OC11: the parameter of another module's function is given an object whose `toString` is no function: V8 names
+/// the callee there, and a compile without such an object writes the plain call.
+#[test]
+fn a_to_string_that_is_no_function_is_named_in_another_module() {
+    let python = std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".to_string());
+    let lib = "export function q1(q: any): any { return q.toString(); }\nexport function q2(q: any): any { return q.a.b.toString(); }\n";
+    let main = |held: &str| {
+        format!(
+            "import {{ q1, q2 }} from './lib.ts';\nconst er = (f: any) => {{ try {{ return f(); }} catch (e: any) {{ return e.message; }} }};\nconsole.log([er(() => q1({{ toString: {held} }})), er(() => q2({{ a: {{ b: {{ toString: {held} }} }} }})), q1(5), q1({{}}), q1([1])].join('|'));\n"
+        )
+    };
+    for (held, node, worded) in [
+        (
+            "1",
+            "q.toString is not a function|q.a.b.toString is not a function|5|[object Object]|1\n",
+            true,
+        ),
+        ("() => 'f'", "f|f|5|[object Object]|1\n", false),
+    ] {
+        let dir = folder(&format!("two-{worded}"), &main(held));
+        std::fs::write(dir.join("lib.ts"), lib).unwrap();
+        let out = run(
+            env!("CARGO_BIN_EXE_crabpot"),
+            &["main.ts", "lib.ts", "--out-dir", "pkg"],
+            &dir,
+        );
+        assert!(out.status.success(), "{out:?}");
+        let code = std::fs::read_to_string(dir.join("pkg/lib.py")).unwrap();
+        assert_eq!(code.contains("_js_text="), worded, "{code}");
+        let out = run(&python, &["-m", "pkg.main"], &dir);
+        assert_eq!(String::from_utf8_lossy(&out.stdout), node, "{out:?}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

@@ -823,7 +823,13 @@ impl Lowerer<'_> {
                             && !spread
                             && args.len() <= row.min_max().1 =>
                     {
-                        Some(dispatch_with_text(&all[0], m, py, text, &codes))
+                        Some(dispatch_with_text(
+                            &all[0],
+                            m,
+                            py,
+                            (text, self.text_kinds(m)),
+                            &codes,
+                        ))
                     }
                     _ => None,
                 };
