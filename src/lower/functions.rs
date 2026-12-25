@@ -934,8 +934,8 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// The lines that take a parameter's temporary apart.
-    fn param_pattern(
+    /// The lines that take a pattern's source apart (a parameter's temporary).
+    pub(super) fn param_pattern(
         &mut self,
         pattern: &BindingPattern<'_>,
         source: PatternSource<'_, '_>,
@@ -947,7 +947,7 @@ impl<'s> Lowerer<'s> {
         let saved_pre = std::mem::take(&mut self.pre);
         let saved_indent = std::mem::replace(&mut self.cur_indent, indent);
         let start = out.len();
-        self.pattern_ids.clear();
+        let saved_ids = std::mem::take(&mut self.pattern_ids);
         binding_ids(pattern, &mut self.pattern_ids);
         match pattern {
             BindingPattern::ObjectPattern(o) => {
@@ -958,6 +958,7 @@ impl<'s> Lowerer<'s> {
             }
             _ => {}
         }
+        self.pattern_ids = saved_ids;
         self.cur_indent = saved_indent;
         let pre = std::mem::replace(&mut self.pre, saved_pre);
         out.splice(start..start, pre);

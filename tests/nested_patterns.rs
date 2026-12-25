@@ -42,6 +42,7 @@ fn a_variadic_builtin_takes_a_spread() {
 fn a_for_of_head_takes_a_pattern_without_a_declaration() {
     answers_as_node("heads");
     answers_as_node("heads_generators");
+    answers_as_node("heads_closing");
 }
 
 /// `(...[a, { b }]) =>`: a rest parameter that is a pattern, in every kind of function.
@@ -50,6 +51,42 @@ fn a_rest_parameter_takes_a_pattern() {
     answers_as_node("rests");
     answers_as_node("rests_closures");
     answers_as_node("rests_dead_zone");
+}
+
+/// Any pattern in a module-level `const`, `let` or `var`: a function a default calls finds the name in its dead zone.
+#[test]
+fn a_module_level_declaration_takes_any_pattern() {
+    answers_as_node("modules_forms");
+    answers_as_node("modules_order");
+    answers_as_node("modules_dead_zone");
+    answers_as_node("modules_throws");
+    answers_as_node("modules_closures");
+    answers_as_node("modules_names");
+    answers_as_node("modules_var");
+    answers_as_node("modules_await");
+}
+
+/// The names a module's pattern binds are exported as any other, a `let` live.
+#[test]
+fn a_module_exports_what_its_patterns_bind() {
+    let main = include_str!("fixtures/nested_patterns/exports/main.ts");
+    let a = include_str!("fixtures/nested_patterns/exports/a.ts");
+    let got =
+        b3_support::try_run_split("exports", &[("src/main.ts", main), ("src/a.ts", a)], "main");
+    let node = include_str!("fixtures/nested_patterns/exports/main.node.txt");
+    assert_eq!(got.as_deref(), Ok(node));
+}
+
+/// A `var` pattern writes the function's one binding, and its defaults may read it.
+#[test]
+fn a_var_takes_a_pattern() {
+    answers_as_node("vars");
+}
+
+/// `catch ({ message, cause: { code } })`: bindings of the handler's block, worded with `.catch`.
+#[test]
+fn a_catch_takes_a_pattern() {
+    answers_as_node("catches");
 }
 
 /// What a lambda's head binds stays a lambda.

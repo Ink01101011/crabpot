@@ -11,13 +11,6 @@ fn options() -> crabpot::Options {
     }
 }
 
-fn refused(sources: &[(&str, &str)]) -> Vec<String> {
-    match crabpot::compile_modules(sources, &options()) {
-        Ok(_) => panic!("compiled, not refused"),
-        Err(lines) => lines,
-    }
-}
-
 /// Compile `sources` into one package, run `pkg.<entry>.probe()` and return what it printed.
 fn run(name: &str, sources: &[(&str, &str)], entry: &str) -> String {
     let modules = crabpot::compile_modules(sources, &options())
@@ -116,12 +109,4 @@ fn a_module_level_function_binding_keeps_its_rules() {
     )
     .unwrap_or_else(|lines| panic!("refused: {lines:?}"));
     assert!(!modules[0].code.contains("def f("), "{}", modules[0].code);
-    // A destructuring module `let` stays refused.
-    let lines = refused(&[("src/m.ts", "export let { a } = { a: 1 };\n")]);
-    assert!(
-        lines
-            .iter()
-            .any(|l| l.contains("destructuring declaration")),
-        "{lines:?}"
-    );
 }

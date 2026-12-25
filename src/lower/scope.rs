@@ -976,7 +976,8 @@ impl<'s> Lowerer<'s> {
             // J105-FX1 row 7: a class line (`class ｌｅｎ(_JsObject):`) reads its bases, not its
             // own name; read whole, the name counted as a read before the declaration.
             head.push(
-                bind.strip_prefix(&format!("{py} = "))
+                bind.trim_start()
+                    .strip_prefix(&format!("{py} = "))
                     .or_else(|| bind.strip_prefix(&format!("class {py}")))
                     .unwrap_or(bind)
                     .to_string(),
@@ -1169,10 +1170,11 @@ impl<'s> Lowerer<'s> {
             Statement::TryStatement(t) => {
                 self.collect_block(&t.block.body, stack, all);
                 if let Some(handler) = &t.handler {
-                    if let Some(param) = &handler.param
-                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
-                        && is_mapped_global(id.name.as_str())
-                    {
+                    let mut ids = Vec::new();
+                    if let Some(param) = &handler.param {
+                        pattern_idents(&param.pattern, &mut ids);
+                    }
+                    for id in ids.iter().filter(|id| is_mapped_global(id.name.as_str())) {
                         self.collect_ranges.push((
                             handler.span.start,
                             handler.span.end,
@@ -1185,11 +1187,8 @@ impl<'s> Lowerer<'s> {
                     // J105-SC1: the catch binding is a binding of the handler's scope, so a
                     // declaration of its name in a block inside shadows it (`rename_shadows`).
                     let depth = self.collect_catches.len();
-                    if let Some(param) = &handler.param
-                        && let BindingPattern::BindingIdentifier(id) = &param.pattern
-                    {
-                        self.collect_catches.push(id.name.to_string());
-                    }
+                    let caught = ids.iter().map(|id| id.name.to_string());
+                    self.collect_catches.extend(caught);
                     self.collect_block(&handler.body.body, stack, all);
                     self.collect_catches.truncate(depth);
                 }
@@ -1298,10 +1297,19 @@ impl<'s> Lowerer<'s> {
         stack: &mut [HashSet<String>],
         all: &mut HashSet<String>,
     ) {
-        let BindingPattern::BindingIdentifier(id) = pattern else {
-            self.refuse(pattern.span(), "destructuring var declaration");
-            return;
-        };
+        let mut ids = Vec::new();
+        pattern_idents(pattern, &mut ids);
+        for id in ids {
+            self.declare_var_ident(id, stack, all);
+        }
+    }
+
+    fn declare_var_ident(
+        &mut self,
+        id: &BindingIdentifier<'_>,
+        stack: &mut [HashSet<String>],
+        all: &mut HashSet<String>,
+    ) {
         let name = id.name.to_string();
         if self.collect_module_stmt || self.collect_var_names.contains(&name) {
             return;
@@ -1849,6 +1857,35 @@ pub(super) fn binding_ids(p: &BindingPattern<'_>, out: &mut Vec<(u32, String)>) 
     }
 }
 
+/// The names `p` binds.
+pub fn pattern_names(p: &BindingPattern<'_>) -> Vec<String> {
+    let mut names = Vec::new();
+    binding_names(p, &mut names);
+    names
+}
+
+/// J105-GY5: `binding_ids`' identifiers.
+pub(super) fn pattern_idents<'b, 'a>(
+    p: &'b BindingPattern<'a>,
+    out: &mut Vec<&'b BindingIdentifier<'a>>,
+) {
+    match p {
+        BindingPattern::BindingIdentifier(id) => out.push(id),
+        BindingPattern::AssignmentPattern(a) => pattern_idents(&a.left, out),
+        BindingPattern::ArrayPattern(a) => {
+            let elements = a.elements.iter().flatten();
+            elements.for_each(|e| pattern_idents(e, out));
+            a.rest.iter().for_each(|r| pattern_idents(&r.argument, out));
+        }
+        BindingPattern::ObjectPattern(o) => {
+            o.properties
+                .iter()
+                .for_each(|p| pattern_idents(&p.value, out));
+            o.rest.iter().for_each(|r| pattern_idents(&r.argument, out));
+        }
+    }
+}
+
 fn units_name(name: &str) -> String {
     format!("_jsu_{name}")
 }
@@ -2013,9 +2050,7 @@ pub(super) fn statement_vars<'b, 'a>(
     let decl = |v: &'b VariableDeclaration<'a>, out: &mut Vec<&'b BindingIdentifier<'a>>| {
         if v.kind == VariableDeclarationKind::Var {
             for d in &v.declarations {
-                if let BindingPattern::BindingIdentifier(id) = &d.id {
-                    out.push(id);
-                }
+                pattern_idents(&d.id, out);
             }
         }
     };

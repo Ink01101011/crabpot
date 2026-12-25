@@ -464,7 +464,9 @@ impl<'s> Lowerer<'s> {
         let p = pad(indent);
         for d in &v.declarations {
             let BindingPattern::BindingIdentifier(id) = &d.id else {
-                self.refuse(d.span, "destructuring var declaration");
+                self.note_var_writes(&d.id);
+                let source = PatternSource::Init(d.init.as_ref());
+                self.held_pattern(&d.id, source, Hold::Var, indent, out);
                 continue;
             };
             let Some(init) = &d.init else { continue };
@@ -476,6 +478,15 @@ impl<'s> Lowerer<'s> {
                 self.bind(id.name.as_str(), Fact::default());
             }
             out.push(format!("{p}{} = {}", target.code, value.code));
+        }
+    }
+
+    /// J105-GY5: the bindings a `var` pattern writes, as `local_target` notes one (`global` at module level).
+    pub(super) fn note_var_writes(&mut self, pattern: &BindingPattern<'_>) {
+        let mut ids = Vec::new();
+        pattern_idents(pattern, &mut ids);
+        for id in ids {
+            self.local_target(id.name.as_str(), id.span);
         }
     }
 
