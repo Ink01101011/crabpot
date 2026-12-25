@@ -1,0 +1,10 @@
+{"id": "dash", "receiver": ["a", "b"], "args": ["-"]}
+{"id": "empty-separator", "receiver": [1, 2, 3], "args": [""]}
+{"id": "nullish", "receiver": [1, null, {"$": "undefined"}, 2], "args": ["|"]}
+{"id": "nested", "receiver": [[1, 2], [3]], "args": [";"]}
+{"id": "numbers", "receiver": [0.1, 1e+21, {"$": "-0"}, {"$": "NaN"}], "args": [" "]}
+{"id": "empty", "receiver": [], "args": ["x"]}
+{"id": "hole", "receiver": [1, {"$": "hole"}, 3], "args": ["-"]}
+{"id": "astral", "receiver": ["a", "b"], "args": ["😀"]}
+{"id": "off-undefined", "receiver": [1, 2], "args": [{"$": "undefined"}], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('[1,2]'); result = r.join('-');", "guard": false}

@@ -1,16 +1,13 @@
 {"node": "26.13.0", "flags": []}
-{"id": "int", "canon": "1n"}
 {"id": "string", "canon": "12n"}
 {"id": "string-spaces", "canon": "12n"}
 {"id": "string-hex", "canon": "16n"}
 {"id": "empty-string", "canon": "0n"}
 {"id": "boolean", "canon": "1n"}
 {"id": "bigint", "canon": "5n"}
-{"id": "fraction", "canon": "throw(\"RangeError\",\"The number 1.5 cannot be converted to a BigInt because it is not an integer\")"}
 {"id": "not-a-number-string", "canon": "throw(\"SyntaxError\",\"Cannot convert abc to a BigInt\")"}
-{"id": "nan", "canon": "throw(\"RangeError\",\"The number NaN cannot be converted to a BigInt because it is not an integer\")"}
-{"id": "huge", "canon": "1000000000000000000000n"}
 {"id": "null-arg", "canon": "throw(\"TypeError\",\"Cannot convert null to a BigInt\")"}
+{"id": "unproven-number", "canon": "[1n,0n,9007199254740992n]"}
 {"id": "gen.arg0.0", "canon": "1n"}
 {"id": "gen.arg0.1", "canon": "0n"}
 {"id": "gen.arg0.2", "canon": "throw(\"SyntaxError\",\"Cannot convert abc to a BigInt\")"}

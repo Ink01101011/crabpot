@@ -1,0 +1,7 @@
+{"id": "epoch", "program": "const d = new Date(0); result = d.toISOString();"}
+{"id": "ms", "program": "const d = new Date(1700000000123); result = d.toISOString();"}
+{"id": "before-epoch", "program": "const d = new Date(-1); result = d.toISOString();"}
+{"id": "leap-day", "program": "const d = new Date(Date.UTC(2020, 1, 29)); result = d.toISOString();"}
+{"id": "invalid", "program": "let r: unknown = 'none'; try { const d = new Date(NaN); r = d.toISOString(); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "far-year", "program": "const d = new Date(Date.UTC(10000, 0, 1)); result = d.toISOString();"}
+{"id": "off-argument", "program": "const d = new Date(0); result = (d as unknown as { toISOString(x: number): string }).toISOString(1);", "guard": false, "note": "one argument: the row (no argument) does not answer; the lowering's own code does"}

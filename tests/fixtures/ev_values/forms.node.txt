@@ -1,0 +1,24 @@
+indirect 3
+const eval 3
+const Function 3
+new const 3
+globalThis.eval 3
+globalThis.Function 3
+new globalThis.Function 3
+field 3
+new field 3
+static 3
+argument 3
+new argument 3
+default 3
+literal constructor 3
+named constructor 3
+class constructor 3
+new constructor 3
+generator 3
+its prototype 3
+a,b,EvalError,c,EvalError,EvalError
+true,true,true,true,false
+true,true,false,false
+function,function,eval,Function,1,true
+GeneratorFunction,true

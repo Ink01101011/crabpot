@@ -1,0 +1,1 @@
+export function probe(): string { return JSON.stringify([globalThis.String(6), globalThis.Number('7'), globalThis.Boolean(''), globalThis.parseInt('12px', 10), globalThis.parseFloat('1.5x'), globalThis.isNaN(NaN), globalThis.isFinite(3)]); }

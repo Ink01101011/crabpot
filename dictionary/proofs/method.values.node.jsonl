@@ -19,6 +19,9 @@
 {"id": "index-0", "canon": "undefined"}
 {"id": "slice-on", "canon": "throw(\"TypeError\",\"v.slice is not a function\")"}
 {"id": "to-array", "canon": "[1,2]"}
+{"id": "own-method-object", "canon": "{\"length\":\"mine\"}"}
+{"id": "own-method-primitive", "canon": "1"}
+{"id": "own-method-used", "canon": "[\"mine\",\"mine\",false,false,\"number\",2]"}
 {"id": "gen.recv.0", "canon": "Iterator{}"}
 {"id": "gen.recv.1", "canon": "Iterator{}"}
 {"id": "gen.recv.2", "canon": "Iterator{}"}

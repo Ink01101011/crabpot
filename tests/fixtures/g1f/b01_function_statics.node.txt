@@ -1,0 +1,12 @@
+call=ar
+make=3
+self=D
+own=ownar
+field=a2
+many=5
+early=late
+missing=!TypeError: D.nope is not a function
+notfn=!TypeError: D.k is not a function
+override=changed
+expando=2
+name=DD

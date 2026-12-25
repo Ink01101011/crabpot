@@ -1,0 +1,30 @@
+const T = [];
+const S = (v) => typeof v === 'string' ? v : v === undefined ? 'undefined' : JSON.stringify(v);
+const t = (n, f) => { T.push([n, f]); };
+function run(i) { const [n, f] = T[i]; let r; try { r = S(f()); } catch (e) { r = '!' + e.name + ': ' + e.message; } return n + '=' + r; }
+t('brief', () => { function f(o = { f: () => b }, b = 2) { return o.f() + b; } return [f(), f(undefined, 5), f({ f: () => 9 }, 1)]; });
+t('arrow', () => { const f = (o = { f: () => b }, b = 2) => o.f(); return [f(), f(undefined, 5)]; });
+t('method', () => { const f = (o = { f() { return b; } }, b = 2) => o.f(); return [f(), f(undefined, 5)]; });
+t('getter', () => { const f = (o = { get v() { return b; } }, b = 2) => o.v; return [f(), f(undefined, 5)]; });
+t('fnexpr', () => { const f = (o = { f: function () { return b; } }, b = 2) => o.f(); return f(); });
+t('array', () => { const f = (o = [() => b, 1], b = 2) => o[0](); return f(); });
+t('nested', () => { const f = (o = { a: { g: [() => b] } }, b = 2) => o.a.g[0](); return f(); });
+t('own', () => { const f = (o = { f: () => o.x, x: 3 }) => o.f(); return f(); });
+t('nodefault', () => { const f = (o = { f: () => b }, b) => o.f(); return [f(), f(undefined, 5)]; });
+t('write', () => { const f = (o = { f: () => b, s: (v) => { b = v; } }, b = 2) => { o.s(7); const x = b; b = 9; return [x, o.f()]; }; return f(); });
+t('mutate', () => { const f = (o = { f: () => b }, b = [1]) => { b.push(2); return o.f(); }; return f(); });
+t('cond', () => { const f = (a, o = a ? { f: () => b } : { f: () => -1 }, b = 2) => o.f(); return [f(1), f(0)]; });
+t('logic', () => { const f = (a, o = a || { f: () => b }, b = 2) => o.f(); return f(0); });
+t('two', () => { const f = (o = { f: () => b + c }, b = 2, c = 1) => o.f(); return f(); });
+t('twoinert', () => { const f = (o = { f: () => [b, c] }, b = 2, c = [b]) => o.f(); return f(); });
+t('loop', () => { const out = []; for (let i = 0; i < 3; i++) { const f = (o = { f: () => b }, b = i) => o; out.push(f()); } return out.map((o) => o.f()); });
+t('rec', () => { const f = (n, o = { f: () => b }, b = n) => n ? [o.f(), ...f(n - 1)] : [o.f()]; return f(2); });
+t('sib', () => { { const f = (o = { f: () => b }, b = 1) => o.f(); if (f() !== 1) return 'no'; } { const f = (o = { f: () => b }, b = 'x') => o.f(); return f(); } });
+t('ctor', () => { class C { constructor(o = { f: () => b }, b = 2) { this.v = o.f(); } m(o = { f: () => b }, b = 3) { return o.f(); } } const c = new C(); return [c.v, c.m()]; });
+t('shadow', () => { const b = 'out'; const f = (o = { f: (b) => b }, b = 2) => o.f(4) + b; return f() + b; });
+t('body', () => { const f = (o = { f: () => b }, b = 2) => { const g = o.f; { const b = 8; return [g(), b]; } }; return f(); });
+t('typeofb', () => { const f = (o = { f: () => b }, b = 's') => typeof o.f() + (o.f() === 's' ? 1 : 0); return [f(), f(undefined, 1)]; });
+t('pat', () => { const f = ({ x }, o = { f: () => b }, b = 2) => [x, o.f()]; return f({ x: 1 }); });
+t('patown', () => { const f = ({ x }, g = () => b, b = 2) => [x, g()]; return f({ x: 1 }); });
+t('shadowArray', () => { const f = (Array = { f: () => String }, String = 2) => Array.f(); return f(); });
+export function probe() { return T.map((_, i) => run(i)).join('\n'); }

@@ -164,13 +164,10 @@ fn p14_call_unassigned() {
     answers_as_node("p14_call_unassigned");
 }
 
-/// Row 1: a member named like a static method stays refused.
+/// Row 1: a member named like a static method is apart from it (J105-OC3).
 #[test]
 fn p18_static_same_name() {
-    refused(
-        "p18_static_same_name",
-        "this.make for a member the class does not declare",
-    );
+    answers_as_node("p18_static_same_name");
 }
 
 /// Row 1: members holding instances, arrays and Maps keep their typeof and methods.
@@ -283,10 +280,10 @@ fn p17_shadow_external_call() {
     );
 }
 
-/// Row 3: a method read as a value stays refused at run time.
+/// Row 3: a method read as a value (refused at run time until J105-OC5).
 #[test]
 fn p22_string_mention() {
-    loud("p22_string_mention", "reading the method");
+    answers_as_node("p22_string_mention");
 }
 
 /// Row 3: hasOwnProperty of a shadowing member (J105-RF2: row method.hasOwnProperty; it was
@@ -308,14 +305,10 @@ fn p09_error_inherit_order() {
     answers_as_node("p09_error_inherit_order");
 }
 
-/// Row 4: a subclass member named like a base method stays refused (J105-SY2: the base's method
-/// is known to the subclass now, so its read as a value is what is refused).
+/// Row 4: a subclass member named like a base method (J105-OC6: the read answers what was assigned).
 #[test]
 fn p20_sub_shadows_base_method() {
-    refused(
-        "p20_sub_shadows_base_method",
-        "method .info read as a value (a method may only be called directly)",
-    );
+    answers_as_node("p20_sub_shadows_base_method");
 }
 
 /// Row 4: a subclass of an Error class imported from another module reads its base member.

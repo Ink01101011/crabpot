@@ -3,6 +3,6 @@
 {"id": "name", "program": "result = Date.name;"}
 {"id": "length", "program": "result = Date.length;"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Date) === Date;"}
-{"id": "new", "program": "const f = Date; result = [new f(5).getTime(), new f(Date.UTC(2020, 1, 3)).toISOString()];"}
+{"id": "new", "program": "const f = Date; result = [new f(5).getTime(), new f(Date.UTC(2020, 1, 3)).toISOString()];", "at": "Date; result"}
 {"id": "statics", "program": "const f = Date; result = [f.UTC(2020, 0), f.parse('2020-01-01T00:00:00Z')];"}
 {"id": "off-shadowed-name", "program": "const Date = 5; result = Date;", "guard": false, "note": "a binding of the name never reaches the value row"}

@@ -1,6 +1,8 @@
 {"id": "infinity", "args": ["Infinity"], "note": "the guard holds: the constant"}
 {"id": "in-program", "program": "const x = Number(\"Infinity\");\nresult = [x, 1 / x, x === Infinity];"}
 {"id": "negated", "program": "result = -Number(\"Infinity\");"}
+{"id": "in-a-condition", "program": "result = Number(\"Infinity\") > 1 ? \"more\" : \"less\";"}
+{"id": "in-a-loop", "program": "const out: number[] = [];\nfor (let i = 0; i < 2; i++) { out.push(i - Number(\"Infinity\")); }\nresult = out;"}
 {"id": "off-other-string", "args": ["5"], "guard": false, "note": "another literal: the core row"}
 {"id": "off-minus", "args": ["-Infinity"], "guard": false}
 {"id": "off-not-literal", "program": "const s = \"Infin\" + \"ity\";\nresult = Number(s);", "guard": false, "note": "not a literal: the core row"}

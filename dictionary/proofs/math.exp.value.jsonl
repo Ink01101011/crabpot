@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Math.exp;"}
+{"id": "identity", "program": "const a = Math.exp; result = [a === Math.exp, Math.exp === Math.exp];"}
+{"id": "name", "program": "result = Math.exp.name;"}
+{"id": "length", "program": "result = Math.exp.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.exp) === Math.exp;"}
+{"id": "call", "program": "const f = Math.exp; result = [f(0.5), f(2, 7), f('0.25' as any), (f as any)()];"}
+{"id": "member", "program": "const o = { f: Math.exp }; result = o.f(1, 2);"}
+{"id": "off-shadowed-name", "program": "const Math = { exp: 1 }; result = Math.exp;", "guard": false, "note": "a binding of the name never reaches the value row"}

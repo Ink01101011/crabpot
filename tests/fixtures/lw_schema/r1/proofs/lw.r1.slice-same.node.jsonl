@@ -1,0 +1,48 @@
+{"node": "26.13.0", "flags": []}
+{"id": "tail", "canon": "\"bc\""}
+{"id": "range", "canon": "\"el\""}
+{"id": "negative", "canon": "\"lo\""}
+{"id": "empty", "canon": "\"\""}
+{"id": "whole", "canon": "\"xyz\""}
+{"id": "surrogate", "canon": "\"\\ude04a\""}
+{"id": "concat", "canon": "\"cdefab\""}
+{"id": "off-array", "canon": "[2,3]"}
+{"id": "gen.recv.0", "canon": "\"abc\""}
+{"id": "gen.recv.1", "canon": "\"\""}
+{"id": "gen.recv.2", "canon": "\"\\ud83d\\ude04\""}
+{"id": "gen.recv.3", "canon": "\"\\ud800\""}
+{"id": "gen.recv.4", "canon": "\"\\udc00\""}
+{"id": "gen.recv.5", "canon": "\" \\t\\n\\u00a0\\ufeff\""}
+{"id": "gen.recv.6", "canon": "\"\\u00df\""}
+{"id": "gen.arg0.0", "canon": "\"bc\""}
+{"id": "gen.arg0.1", "canon": "\"abc\""}
+{"id": "gen.arg0.2", "canon": "\"abc\""}
+{"id": "gen.arg0.3", "canon": "\"abc\""}
+{"id": "gen.arg0.4", "canon": "\"bc\""}
+{"id": "gen.arg0.5", "canon": "\"abc\""}
+{"id": "gen.arg0.6", "canon": "\"abc\""}
+{"id": "gen.arg0.7", "canon": "\"abc\""}
+{"id": "gen.arg0.8", "canon": "\"abc\""}
+{"id": "gen.arg0.9", "canon": "\"abc\""}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "\"abc\""}
+{"id": "gen.arg0.13", "canon": "\"abc\""}
+{"id": "gen.arg0.14", "canon": "\"abc\""}
+{"id": "gen.arg0.15", "canon": "\"abc\""}
+{"id": "gen.arg1.0", "canon": "\"\""}
+{"id": "gen.arg1.1", "canon": "\"\""}
+{"id": "gen.arg1.2", "canon": "\"\""}
+{"id": "gen.arg1.3", "canon": "\"\""}
+{"id": "gen.arg1.4", "canon": "\"\""}
+{"id": "gen.arg1.5", "canon": "\"\""}
+{"id": "gen.arg1.6", "canon": "\"\""}
+{"id": "gen.arg1.7", "canon": "\"\""}
+{"id": "gen.arg1.8", "canon": "\"\""}
+{"id": "gen.arg1.9", "canon": "\"\""}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg1.12", "canon": "\"\""}
+{"id": "gen.arg1.13", "canon": "\"\""}
+{"id": "gen.arg1.14", "canon": "\"bc\""}
+{"id": "gen.arg1.15", "canon": "\"\""}

@@ -1,0 +1,11 @@
+{"id": "v0", "args": [1e-10]}
+{"id": "v1", "args": [1]}
+{"id": "v2", "args": [-1]}
+{"id": "v3", "args": [-2]}
+{"id": "v4", "args": [10000000000.0]}
+{"id": "negative-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "text", "args": ["0.5"], "note": "ToNumber"}
+{"id": "use", "program": "const f = (v: number) => Math.log1p(v) + 1; result = [f(1), Math.log1p(1) > 0.5, [0, 1].map((v) => Math.log1p(v))];"}
+{"id": "bigint", "program": "const v: any = 1n; try { Math.log1p(v); } catch (e) { result = String(e); }"}
+{"id": "off-shadowed", "program": "const Math: any = { log1p: (v: number) => 'mine' + v }; result = Math.log1p(4);", "guard": false}

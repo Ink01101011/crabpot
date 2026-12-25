@@ -1,0 +1,7 @@
+{"id": "objects", "program": "const a = { n: 'a' }, b = { n: 'b' }; const m = Map.groupBy([1, 2, 3], (x) => (x < 3 ? a : b)); result = [m.get(a), m.get(b), m.size];"}
+{"id": "zeros", "program": "result = [...Map.groupBy([0, -0], (x) => x)].map(([k, v]) => [Object.is(k, 0), v.length]);"}
+{"id": "nan", "program": "result = Map.groupBy([1, 2], () => NaN).get(NaN);"}
+{"id": "text", "program": "result = [...Map.groupBy('aba', (c) => c)].map(([k, v]) => k + v.length);"}
+{"id": "order", "program": "result = [...Map.groupBy([3, 1, 2], (x) => x).keys()];"}
+{"id": "null", "program": "const n: any = null; result = Map.groupBy(n, (x) => x);"}
+{"id": "off-shadowed", "program": "const Map: any = { groupBy: (x: any) => 'mine' + x }; result = Map.groupBy(1);", "guard": false}

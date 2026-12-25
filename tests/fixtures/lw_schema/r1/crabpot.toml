@@ -1,0 +1,56 @@
+# J105-LM0a (R1, docs/compiler/dictionary.md 2.1 `returns`): host rows whose `returns` is one of the
+# kinds R1 adds. Each narrows a core row (`override = true`, a more specific guard) and names the core
+# row's helper, so only the facts its site carries change. `tests/lw_schema.rs` loads it; its proofs'
+# Node answers are recorded by `crabpot dict verify --config <this file> --record-node`.
+
+[[meaning]]
+id       = "lw.r1.clear-map"
+js       = ".clear"
+when     = { receiver = "map" }
+py       = "_js_m_clear"
+arity    = [0, 0]
+returns  = "undefined"
+node     = "26.13.0"
+proof    = "proofs/lw.r1.clear-map.jsonl"
+status   = "verified"
+override = true
+why      = "Map.prototype.clear of a proven Map: empties it and answers undefined"
+
+[[meaning]]
+id       = "lw.r1.as-int-n"
+js       = "BigInt.asIntN"
+when     = { args = ["int", "bigint"], spread = false }
+py       = "_js_bigint_as_int_n"
+arity    = [2, 2]
+returns  = "bigint"
+node     = "26.13.0"
+proof    = "proofs/lw.r1.as-int-n.jsonl"
+status   = "verified"
+override = true
+why      = "BigInt.asIntN of a proven integer width and a proven BigInt: a BigInt (the core row claims nothing of its answer)"
+
+[[meaning]]
+id       = "lw.r1.proto-object"
+js       = "Object.getPrototypeOf"
+when     = { args = ["object"] }
+py       = "_js_get_prototype_of"
+arity    = [1, 1]
+returns  = "proto"
+node     = "26.13.0"
+proof    = "proofs/lw.r1.proto-object.jsonl"
+status   = "verified"
+override = true
+why      = "the prototype of a proven plain object: Object.prototype, an object"
+
+[[meaning]]
+id       = "lw.r1.slice-same"
+js       = ".slice"
+when     = { receiver = "string" }
+py       = "_js_m_slice"
+arity    = [0, 2]
+returns  = "same"
+node     = "26.13.0"
+proof    = "proofs/lw.r1.slice-same.jsonl"
+status   = "verified"
+override = true
+why      = "String.prototype.slice of a proven string: a string, as its receiver"

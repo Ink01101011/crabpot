@@ -1,0 +1,63 @@
+[ [ 3, 0, '$' ], '$', true, 5, 'function' ]
+$ { v: 2 }
+[ [ 3, 1, '$Reg' ], '$Reg', true, 5, 'function' ]
+$Reg { v: 2 }
+[ [ 3, 2, 'None' ], 'None', true, 5, 'function' ]
+None { v: 2 }
+[ [ 3, 3, 'match' ], 'match', true, 5, 'function' ]
+match { v: 2 }
+[ [ 3, 4, 'type' ], 'type', true, 5, 'function' ]
+type { v: 2 }
+[ [ 3, 5, 'len' ], 'len', true, 5, 'function' ]
+len { v: 2 }
+[ [ 3, 6, 'TimeoutError' ], 'TimeoutError', true, 5, 'function' ]
+TimeoutError { v: 2 }
+[ [ 3, 7, 'self' ], 'self', true, 5, 'function' ]
+self { v: 2 }
+[ [ 3, 8, 'JsObject' ], 'JsObject', true, 5, 'function' ]
+JsObject { v: 2 }
+[ [ 3, 9, 'ClassVar' ], 'ClassVar', true, 5, 'function' ]
+ClassVar { v: 2 }
+[ [ 3, 10, '_Node' ], '_Node', true, 5, 'function' ]
+_Node { v: 2 }
+[ [ 3, 11, '__x' ], '__x', true, 5, 'function' ]
+__x { v: 2 }
+[ [ 3, 12, '__all__' ], '__all__', true, 5, 'function' ]
+__all__ { v: 2 }
+[ [ 3, 13, 'Abc' ], 'Abc', true, 5, 'function' ]
+Abc { v: 2 }
+[ [ 3, 14, 'ﬁx' ], 'ﬁx', true, 5, 'function' ]
+ﬁx { v: 2 }
+[ [ 3, 15, '゛x' ], '゛x', true, 5, 'function' ]
+゛x { v: 2 }
+[ [ 3, 16, 'x‍y' ], 'x‍y', true, 5, 'function' ]
+x‍y { v: 2 }
+[ [ 3, 17, 'คำ' ], 'คำ', true, 5, 'function' ]
+คำ { v: 2 }
+[ [ 3, 18, '𞓐' ], '𞓐', true, 5, 'function' ]
+𞓐 { v: 2 }
+[ [ 4, 1, '$Reg', 9 ], true, true, 'Sub' ]
+Sub { v: 3 }
+[
+  $ { v: 1 },
+  len { v: 2 },
+  _Node { v: 3 },
+  __x { v: 4 },
+  self { v: 5 }
+]
+[ 5, 'Maker', '$Reg', 'None', 6 ]
+[ '$Reg', 'len', [ 8, 0, '$' ], true ]
+[
+  '$',            '$Other',
+  '$Reg',         'Abc',
+  'Again',        'ClassVar',
+  'JsObject',     'Maker',
+  'None',         'Sub',
+  'TimeoutError', '_Node',
+  '__all__',      '__x',
+  'len',          'match',
+  'self',         'type',
+  'x‍y',           'คำ',
+  '゛x',          '𞓐',
+  'ﬁx'
+]

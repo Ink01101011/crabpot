@@ -1,0 +1,7 @@
+{"id": "array", "receiver": [1, 2, 3]}
+{"id": "empty", "receiver": []}
+{"id": "nested", "receiver": [[1, 2], [3]]}
+{"id": "undefined-elem", "receiver": [{"$": "undefined"}]}
+{"id": "strings", "receiver": ["a", "b"]}
+{"id": "after-push", "program": "const xs = [1]; xs.push(2); xs.push(3); result = xs.length;", "note": "the same array, longer"}
+{"id": "off-string", "guard": false, "receiver": "abc", "note": "a string takes the lowering's read"}

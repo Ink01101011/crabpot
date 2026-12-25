@@ -311,7 +311,8 @@ fn frozen_module_array_unpacks_and_an_escaped_one_does_not() {
         "tag, pattern, firsts = _js_r1 if type(_js_r1) is list and len(_js_r1) == 3 else _js_row(_js_r1, 3, (0, 1, 2))",
     );
     lacks(loose, "for tag, pattern, firsts in _SHARED:");
-    has(loose, "_js_m_includes(firsts, ");
+    // J105-LMF5: nothing proves `firsts` defined, and the argument reads an index.
+    has(loose, "_js_m_includes(firsts if firsts is not None and ");
     has(loose, "_js_m_test(pattern, value)");
     assert_eq!(
         run(&module, "null"),
@@ -464,30 +465,6 @@ fn data_field_named_like_a_method_reads_as_data_where_declared() {
     );
     has(def_of(&module, "_read_map"), "return _js_get(x, \"map\")");
     assert_eq!(run(&module, "null"), r###"[5,5,"m",7,["l"],"m"]"###);
-}
-
-/// Without a declared type that makes the member data, the name still decides (J86-R finding 3).
-#[test]
-fn a_method_name_without_a_declared_data_field_stays_refused() {
-    // B3-T4: a name no class declares as a method is data; only a typed method stays refused.
-    // J105-FM2b row 1 (FM1 spec 6.1): an untyped receiver (`const o: any = new K()`) reads through
-    // `_js_get`, which stops loudly at run time on the instance's method. J105-FM3: a receiver
-    // declared as the class reads the method as a value (FM1 spec 3.6, `tests/fm3_this.rs`); on
-    // `this` it stays refused here.
-    let cases = [("return this.get;", "method .get read as a value")];
-    for (body, construct) in cases {
-        let source = format!(
-            "export class K {{\n  get(): number {{\n    return 1;\n  }}\n  probe(): unknown {{\n    {body}\n  }}\n}}\n"
-        );
-        let lines = crabpot::compile(&source, "refused.ts", &crabpot::Options::default())
-            .err()
-            .unwrap_or_else(|| panic!("accepted:\n{source}"));
-        assert!(
-            lines.iter().any(|l| l.contains(construct)),
-            "{source}\n{}",
-            lines.join("\n")
-        );
-    }
 }
 
 /// A function with a typed body is lowered twice; each offence is still reported once.

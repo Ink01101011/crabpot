@@ -1,0 +1,10 @@
+{"id": "found", "receiver": "abcabc", "args": ["c"]}
+{"id": "from", "receiver": "abcabc", "args": ["c", 3]}
+{"id": "not-found", "receiver": "abc", "args": ["z"]}
+{"id": "after-astral", "receiver": "😀b", "args": ["b"]}
+{"id": "empty-past-end", "receiver": "abc", "args": ["", 9]}
+{"id": "negative-from", "receiver": "abc", "args": ["a", -5]}
+{"id": "nan-from", "receiver": "abc", "args": ["a", {"$": "NaN"}]}
+{"id": "trail", "receiver": "😀", "args": [{"$": "units", "v": [56832]}]}
+{"id": "off-number", "receiver": "a1", "args": [1], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('\"abc\"'); result = r.indexOf('b');", "guard": false}

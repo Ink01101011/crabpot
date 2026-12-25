@@ -6,3 +6,4 @@
 {"id": "primitive", "program": "result = Object.getOwnPropertyDescriptor(1, 'x') === undefined;"}
 {"id": "null", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.getOwnPropertyDescriptor(null, 'a'));"}
 {"id": "accessor", "program": "const d = (o: any, k: any) => { const x: any = Object.getOwnPropertyDescriptor(o, k); return x === undefined ? 'none' : Object.keys(x).map((n) => n + '=' + (typeof x[n] === 'function' ? 'fn' : String(x[n]))).join(','); }; const o: any = {}; Object.defineProperty(o, 'g', { get: () => 1 }); result = d(o, 'g');"}
+{"id": "itself-there", "args": [{"a": 1}, "a"]}

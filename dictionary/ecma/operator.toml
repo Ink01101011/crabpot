@@ -51,6 +51,18 @@ proof   = "proofs/op.loose-eq.same-boolean.jsonl"
 status  = "verified"
 why     = "two proven booleans compare by value in both languages"
 
+# J105-LM5b (M22): `x == null`, `x == undefined`, either side; its helper takes the tested value only.
+[[meaning]]
+id      = "op.loose-eq.null"
+js      = "op:=="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+py      = "_js_is_nullish"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-eq.null.jsonl"
+status  = "verified"
+why     = "IsLooselyEqual against null or undefined: true of the two themselves and of nothing else (0, '', false, NaN, [] are not); != null is its negation"
+
 [[meaning]]
 id      = "op.loose-ne"
 js      = "op:!="
@@ -100,6 +112,18 @@ why     = "two proven booleans compare by value in both languages"
 # ---- unary + (ToNumber) and void ---------------------------------------------------------------
 
 [[meaning]]
+id      = "op.loose-ne.null"
+js      = "op:!="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+emit    = "not"
+py      = "_js_is_nullish"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.loose-ne.null.jsonl"
+status  = "verified"
+why     = "not of IsLooselyEqual against null or undefined: false of the two themselves, true of every other value (0, '', false, NaN, [])"
+
+[[meaning]]
 id      = "op.unary-plus"
 js      = "op:unary+"
 py      = "_js_pos"
@@ -123,8 +147,8 @@ why     = "the operand is evaluated (its effects kept), then the answer is undef
 # ---- truthiness (ToBoolean) --------------------------------------------------------------------
 # The lowering writes this row's meaning itself (`lower.rs` `truthy`): a proven boolean as it is, a
 # proven string as `s != ""`, a proven number named once as `n != 0 and n == n` (both languages
-# agree there; spec 2.3 has no emit form for them), and `_js_truthy` for anything else. A more
-# specific row (a host override) is written by the dictionary.
+# agree there; spec 2.3 has no emit form for them), and `_js_truthy` for anything else. Any other
+# row (a host's) is written by the dictionary, at every site that tests a value (`truth_row`).
 
 [[meaning]]
 id      = "op.truthy"
@@ -135,6 +159,17 @@ node    = "26.13.0"
 proof   = "proofs/op.truthy.jsonl"
 status  = "verified"
 why     = "ToBoolean: false, 0, -0, NaN, '', null and undefined are falsy; every object ([] and {} too) truthy, a BigInt falsy only as 0n"
+
+[[meaning]]
+id      = "op.not"
+js      = "op:!"
+emit    = "not"
+py      = "_js_truthy"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.not.jsonl"
+status  = "verified"
+why     = "not of ToBoolean: true of false, 0, -0, NaN, '', null, undefined and 0n only; an object is never falsy; the site is not of what the op:truthy row says there"
 
 # ---- ** (Number::exponentiate, BigInt::exponentiate) ---------------------------------------------
 
@@ -147,3 +182,954 @@ node    = "26.13.0"
 proof   = "proofs/op.pow.jsonl"
 status  = "verified"
 why     = "J105-BIX (owner ruling 2026-12-22): ToNumeric of each operand; two numbers as V8's math::pow (NaN exponent and (+-1) ** +-Infinity NaN, x ** 2 is x * x, x ** 0.5 is sqrt(x + 0), else the host's C pow, as Node's std::pow), proven on 1,816,907 double pairs by bits; two BigInts exactly (Exponent must be positive, Maximum BigInt size exceeded up front); a BigInt with anything else the mixing TypeError"
+
+# ---- instanceof (InstanceofOperator) -----------------------------------------------------------
+# J105-LM5 (M21): one row per builtin constructor whose instances the subset makes, chosen by the right
+# operand's name; `bind` is the right operand as the row's helper takes it: `_js_instanceof` the builtin's
+# runtime class, `_js_instanceof_builtin` its name, `_js_is_date` nothing. The unguarded row is a
+# right operand the program computes. A builtin with no row here (`Uint16Array`, `Promise`) is refused.
+
+[[meaning]]
+id      = "op.instanceof"
+js      = "op:instanceof"
+py      = "_js_ob_instance_of"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.jsonl"
+status  = "verified"
+why     = "InstanceofOperator at run time: Symbol.hasInstance, else the prototype chain; a right operand that is no function is a TypeError"
+
+[[meaning]]
+id      = "op.instanceof.Object"
+js      = "op:instanceof"
+when    = { right = "Object" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Object"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Object.jsonl"
+status  = "verified"
+why     = "every object but one with a null prototype; no primitive"
+
+[[meaning]]
+id      = "op.instanceof.Function"
+js      = "op:instanceof"
+when    = { right = "Function" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Function"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Function.jsonl"
+status  = "verified"
+why     = "every function and every class, builtin or not, and nothing else"
+
+[[meaning]]
+id      = "op.instanceof.String"
+js      = "op:instanceof"
+when    = { right = "String" }
+py      = "_js_instanceof_builtin"
+bind    = ['"String"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.String.jsonl"
+status  = "verified"
+why     = "a String object only: a primitive string is no instance"
+
+[[meaning]]
+id      = "op.instanceof.Number"
+js      = "op:instanceof"
+when    = { right = "Number" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Number"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Number.jsonl"
+status  = "verified"
+why     = "a Number object only: a primitive number is no instance"
+
+[[meaning]]
+id      = "op.instanceof.Boolean"
+js      = "op:instanceof"
+when    = { right = "Boolean" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Boolean"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Boolean.jsonl"
+status  = "verified"
+why     = "a Boolean object only: a primitive boolean is no instance"
+
+[[meaning]]
+id      = "op.instanceof.Array"
+js      = "op:instanceof"
+when    = { right = "Array" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Array"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Array.jsonl"
+status  = "verified"
+why     = "every array, a match array included; no array-like"
+
+[[meaning]]
+id      = "op.instanceof.Map"
+js      = "op:instanceof"
+when    = { right = "Map" }
+py      = "_js_instanceof"
+bind    = ["_JsMap"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Map.jsonl"
+status  = "verified"
+why     = "every Map is a _JsMap; a plain object, a Set and a string are none"
+
+[[meaning]]
+id      = "op.instanceof.Set"
+js      = "op:instanceof"
+when    = { right = "Set" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Set"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Set.jsonl"
+status  = "verified"
+why     = "every Set is an instance; no Map, no array"
+
+[[meaning]]
+id      = "op.instanceof.Date"
+js      = "op:instanceof"
+when    = { right = "Date" }
+py      = "_js_is_date"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Date.jsonl"
+status  = "verified"
+why     = "every Date is a _JsTimeBase; a number and a string are none"
+
+[[meaning]]
+id      = "op.instanceof.RegExp"
+js      = "op:instanceof"
+when    = { right = "RegExp" }
+py      = "_js_instanceof"
+bind    = ["_JsRegExp"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.RegExp.jsonl"
+status  = "verified"
+why     = "every RegExp, a literal's too, is a _JsRegExp"
+
+[[meaning]]
+id      = "op.instanceof.Error"
+js      = "op:instanceof"
+when    = { right = "Error" }
+py      = "_js_instanceof"
+bind    = ["_JsError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Error.jsonl"
+status  = "verified"
+why     = "every Error the runtime makes, a compiled subclass of Error included"
+
+[[meaning]]
+id      = "op.instanceof.TypeError"
+js      = "op:instanceof"
+when    = { right = "TypeError" }
+py      = "_js_instanceof"
+bind    = ["_JsTypeError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.TypeError.jsonl"
+status  = "verified"
+why     = "a TypeError, thrown by the runtime or made by the program"
+
+[[meaning]]
+id      = "op.instanceof.RangeError"
+js      = "op:instanceof"
+when    = { right = "RangeError" }
+py      = "_js_instanceof"
+bind    = ["_JsRangeError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.RangeError.jsonl"
+status  = "verified"
+why     = "a RangeError, thrown by the runtime or made by the program"
+
+[[meaning]]
+id      = "op.instanceof.SyntaxError"
+js      = "op:instanceof"
+when    = { right = "SyntaxError" }
+py      = "_js_instanceof"
+bind    = ["_JsSyntaxError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.SyntaxError.jsonl"
+status  = "verified"
+why     = "a SyntaxError, that of new RegExp and JSON.parse included"
+
+[[meaning]]
+id      = "op.instanceof.EvalError"
+js      = "op:instanceof"
+when    = { right = "EvalError" }
+py      = "_js_instanceof"
+bind    = ["_JsEvalError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.EvalError.jsonl"
+status  = "verified"
+why     = "an EvalError, that of new Function included"
+
+[[meaning]]
+id      = "op.instanceof.ReferenceError"
+js      = "op:instanceof"
+when    = { right = "ReferenceError" }
+py      = "_js_instanceof"
+bind    = ["_JsReferenceError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.ReferenceError.jsonl"
+status  = "verified"
+why     = "a ReferenceError the program or the runtime made; no other Error"
+
+[[meaning]]
+id      = "op.instanceof.URIError"
+js      = "op:instanceof"
+when    = { right = "URIError" }
+py      = "_js_instanceof"
+bind    = ["_JsUriError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.URIError.jsonl"
+status  = "verified"
+why     = "a URIError, that of decodeURIComponent included; no other Error"
+
+[[meaning]]
+id      = "op.instanceof.AggregateError"
+js      = "op:instanceof"
+when    = { right = "AggregateError" }
+py      = "_js_instanceof"
+bind    = ["_JsAggregateError"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.AggregateError.jsonl"
+status  = "verified"
+why     = "an AggregateError the program or the runtime made; no other Error"
+
+[[meaning]]
+id      = "op.instanceof.ArrayBuffer"
+js      = "op:instanceof"
+when    = { right = "ArrayBuffer" }
+py      = "_js_instanceof_builtin"
+bind    = ['"ArrayBuffer"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.ArrayBuffer.jsonl"
+status  = "verified"
+why     = "an ArrayBuffer, that of a typed array included; no view"
+
+[[meaning]]
+id      = "op.instanceof.DataView"
+js      = "op:instanceof"
+when    = { right = "DataView" }
+py      = "_js_instanceof_builtin"
+bind    = ['"DataView"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.DataView.jsonl"
+status  = "verified"
+why     = "every DataView is an instance; no typed array, no ArrayBuffer"
+
+[[meaning]]
+id      = "op.instanceof.Uint8Array"
+js      = "op:instanceof"
+when    = { right = "Uint8Array" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Uint8Array"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Uint8Array.jsonl"
+status  = "verified"
+why     = "a Uint8Array and its subclass Buffer; no other view"
+
+[[meaning]]
+id      = "op.instanceof.Uint32Array"
+js      = "op:instanceof"
+when    = { right = "Uint32Array" }
+py      = "_js_instanceof_builtin"
+bind    = ['"Uint32Array"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Uint32Array.jsonl"
+status  = "verified"
+why     = "every Uint32Array is an instance; no other view, no ArrayBuffer"
+
+[[meaning]]
+id      = "op.instanceof.URL"
+js      = "op:instanceof"
+when    = { right = "URL" }
+py      = "_js_instanceof"
+bind    = ["_JsURL"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.URL.jsonl"
+status  = "verified"
+why     = "every URL is a _JsURL; no string, no URLSearchParams, no object with an href"
+
+[[meaning]]
+id      = "op.instanceof.URLSearchParams"
+js      = "op:instanceof"
+when    = { right = "URLSearchParams" }
+py      = "_js_instanceof"
+bind    = ["_JsURLSearchParams"]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.URLSearchParams.jsonl"
+status  = "verified"
+why     = "every URLSearchParams, that of url.searchParams included, is a _JsURLSearchParams"
+
+[[meaning]]
+id      = "op.instanceof.File"
+js      = "op:instanceof"
+when    = { right = "File" }
+py      = "_js_instanceof_builtin"
+bind    = ['"File"']
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.File.jsonl"
+status  = "verified"
+why     = "false: no value of the subset is a File (making one is refused); a Proxy's getPrototypeOf trap runs"
+
+# ---- typeof, delete, unary - and ~ -------------------------------------------------------------
+# J105-LM5 (M23). The lowering keeps the forms that read no value or fuse the read: `typeof` of an unresolvable
+# name or of a member named like a method (`_js_typeof_get`), `typeof x === "string"`, a signed numeric
+# literal. `!x` has no row: it is Python's `not` of `op.truthy`.
+
+[[meaning]]
+id      = "op.typeof"
+js      = "op:typeof"
+py      = "_js_typeof"
+returns = "string"
+narrows = { arg = 0, to = "typeof" }
+node    = "26.13.0"
+proof   = "proofs/op.typeof.jsonl"
+status  = "verified"
+why     = "the eight answers of typeof: null is 'object', a boolean never 'number', a function or class 'function', a BigInt 'bigint', undefined 'undefined'"
+
+[[meaning]]
+id      = "op.delete"
+js      = "op:delete"
+py      = "_js_delete"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.delete.jsonl"
+status  = "verified"
+why     = "[[Delete]] of an own key: true, there or not; a re-added key goes last; a nullish receiver and, in strict code, a non-configurable key are a TypeError"
+
+[[meaning]]
+id      = "op.unary-minus"
+js      = "op:unary-"
+py      = "_js_neg"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.unary-minus.jsonl"
+status  = "verified"
+why     = "ToNumeric, then the negation: -0 of 0 and 0 of -0, NaN of undefined, '3' as 3; a BigInt met at run time is negated exactly"
+
+[[meaning]]
+id      = "op.unary-minus.bigint"
+js      = "op:unary-"
+when    = { operand = "bigint" }
+py      = "_js_neg"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.unary-minus.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::unaryMinus: exact, and 0n has no negative zero"
+
+[[meaning]]
+id      = "op.bitwise-not"
+js      = "op:~"
+py      = "_js_bnot"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-not.jsonl"
+status  = "verified"
+why     = "ToNumeric, ToInt32, then the complement: NaN and Infinity as 0, 2**32 wraps; a BigInt met at run time is complemented exactly"
+
+[[meaning]]
+id      = "op.bitwise-not.bigint"
+js      = "op:~"
+when    = { operand = "bigint" }
+py      = "_js_big_not"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-not.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseNOT: -x - 1n, exact at any size"
+
+# ---- strict equality: === and !== (IsStrictlyEqual) --------------------------------------------
+# J105-LM5b (M22). `null` and `undefined` written as such are asked for on the right (`null === x` is the site
+# `x === null`: reading the literal has no effect). `a !== b` is `not` of the `op:===` row (`op.strict-ne`,
+# `emit = "not"`), but for the guarded `op:!==` rows.
+# One proven string is enough for Python's `==` here (J105-LM5d), never for `op:==` (`"1" == 1`); the row is asked
+# with the string on the right, whichever side it stands on.
+
+[[meaning]]
+id      = "op.strict-eq"
+js      = "op:==="
+py      = "_js_strict_eq"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.jsonl"
+status  = "verified"
+why     = "IsStrictlyEqual: no conversion; NaN equals nothing, -0 equals 0, a BigInt no number, true not 1; strings by code unit, objects by identity"
+
+[[meaning]]
+id      = "op.strict-eq.null"
+js      = "op:==="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+emit    = "binop"
+py      = "is"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.null.jsonl"
+status  = "verified"
+why     = "null is the one None: true exactly of a value that is null; undefined, 0, '' and false are not null"
+
+[[meaning]]
+id      = "op.strict-eq.undefined"
+js      = "op:==="
+when    = { args = ["any", "undefined"] }
+emit    = "binop"
+py      = "is"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.undefined.jsonl"
+status  = "verified"
+why     = "undefined is the one _JS_UNDEFINED: true exactly of a value that is undefined; null is not undefined"
+
+[[meaning]]
+id      = "op.strict-eq.same-string"
+js      = "op:==="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS === is Python == on the same code units"
+
+[[meaning]]
+id      = "op.strict-eq.same-boolean"
+js      = "op:==="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans: JS === is equality of the two values, as Python == of two bools"
+
+[[meaning]]
+id      = "op.strict-eq.string"
+js      = "op:==="
+when    = { args = ["any", "string"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.string.jsonl"
+status  = "verified"
+why     = "one proven string, on either side: JS === finds a string equal to a string of the same code units only; Python == never equates a str with a value of another type"
+
+[[meaning]]
+id      = "op.strict-eq.same-number"
+js      = "op:==="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "=="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-eq.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS === is IEEE equality (NaN unequal to itself, -0 equal to 0), as Python == of two doubles"
+
+[[meaning]]
+id      = "op.strict-ne"
+js      = "op:!=="
+emit    = "not"
+py      = "_js_strict_eq"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.jsonl"
+status  = "verified"
+why     = "not of IsStrictlyEqual, as JS defines !==: NaN !== NaN, -0 not !== 0, no conversion; the site is not of what the op:=== row says there"
+
+[[meaning]]
+id      = "op.strict-ne.null"
+js      = "op:!=="
+when    = { literal = [{ arg = 1, kind = "null" }] }
+emit    = "binop"
+py      = "is not"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.null.jsonl"
+status  = "verified"
+why     = "null is the one None: true exactly of a value that is not null; undefined, 0, '' and false are not null"
+
+[[meaning]]
+id      = "op.strict-ne.undefined"
+js      = "op:!=="
+when    = { args = ["any", "undefined"] }
+emit    = "binop"
+py      = "is not"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.undefined.jsonl"
+status  = "verified"
+why     = "undefined is the one _JS_UNDEFINED: true exactly of a value that is not undefined; null is not undefined"
+
+[[meaning]]
+id      = "op.strict-ne.same-string"
+js      = "op:!=="
+when    = { args = ["string", "string"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings: JS !== is Python != on the same code units"
+
+[[meaning]]
+id      = "op.strict-ne.same-boolean"
+js      = "op:!=="
+when    = { args = ["boolean", "boolean"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.same-boolean.jsonl"
+status  = "verified"
+why     = "two proven booleans: JS !== is inequality of the two values, as Python != of two bools"
+
+[[meaning]]
+id      = "op.strict-ne.string"
+js      = "op:!=="
+when    = { args = ["any", "string"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.string.jsonl"
+status  = "verified"
+why     = "one proven string, on either side: JS !== finds a string unequal to a string of the same code units only; Python != never equates a str with a value of another type"
+
+[[meaning]]
+id      = "op.strict-ne.same-number"
+js      = "op:!=="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "!="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.strict-ne.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS !== is IEEE inequality (NaN unequal to itself, -0 equal to 0), as Python != of two doubles"
+
+# ---- ?? && || ----------------------------------------------------------------------------------
+# J105-LM5b (M22). The helper is given the left operand and a function of no arguments for the right one. For the
+# core's own rows the lowering also writes the same meaning without the function: `<helper>_value` where the right
+# side has no effect, a conditional expression where it assigns or awaits, Python's `and` / `or` of two booleans.
+
+[[meaning]]
+id      = "op.coalesce"
+js      = "op:??"
+py      = "_js_coalesce"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.coalesce.jsonl"
+status  = "verified"
+why     = "the right operand, evaluated only then, where the left is null or undefined; 0, '', NaN and false stay"
+
+[[meaning]]
+id      = "op.and"
+js      = "op:&&"
+py      = "_js_and"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.and.jsonl"
+status  = "verified"
+why     = "the left operand where it is falsy (0, -0, NaN, '', null, undefined, 0n, false), else the right one, evaluated only then"
+
+[[meaning]]
+id      = "op.or"
+js      = "op:||"
+py      = "_js_or"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.or.jsonl"
+status  = "verified"
+why     = "the left operand where it is truthy ([] and {} are), else the right one, evaluated only then"
+
+# ---- relational comparison: < <= > >= (IsLessThan) ---------------------------------------------
+# J105-LM10 (M24). A `binop` row's operands are read as doubles (`_js_num` where one is not proven to be one).
+# Known gap of `_js_le` and `_js_gt`, no case shows it: they convert the RIGHT operand first (two `valueOf` run in the
+# wrong order).
+
+[[meaning]]
+id      = "op.lt"
+js      = "op:<"
+py      = "_js_lt"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.lt.jsonl"
+status  = "verified"
+why     = "IsLessThan for less than: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.lt.same-number"
+js      = "op:<"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "<"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.lt.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS < is IEEE comparison (false with a NaN, -0 equal to 0), as Python < of two doubles"
+
+[[meaning]]
+id      = "op.le"
+js      = "op:<="
+py      = "_js_le"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.le.jsonl"
+status  = "verified"
+why     = "IsLessThan for less than or equal to: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.le.same-number"
+js      = "op:<="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "<="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.le.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS <= is IEEE comparison (false with a NaN, -0 equal to 0), as Python <= of two doubles"
+
+[[meaning]]
+id      = "op.gt"
+js      = "op:>"
+py      = "_js_gt"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.gt.jsonl"
+status  = "verified"
+why     = "IsLessThan for greater than: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.gt.same-number"
+js      = "op:>"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = ">"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.gt.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS > is IEEE comparison (false with a NaN, -0 equal to 0), as Python > of two doubles"
+
+[[meaning]]
+id      = "op.ge"
+js      = "op:>="
+py      = "_js_ge"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.ge.jsonl"
+status  = "verified"
+why     = "IsLessThan for greater than or equal to: two strings by UTF-16 code unit, anything else through ToPrimitive (hint number) and ToNumeric; false wherever a NaN is met; a BigInt and a number by exact value"
+
+[[meaning]]
+id      = "op.ge.same-number"
+js      = "op:>="
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = ">="
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.ge.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: JS >= is IEEE comparison (false with a NaN, -0 equal to 0), as Python >= of two doubles"
+
+# ---- + - * / % ----------------------------------------------------------------------------------
+# J105-LM10 (M24). The row says the operator or the helper; the number model around it is the lowering's: an answer
+# int-when-exact (`_js_num(a + b)`), native where an operand is a proven float or both are indices, `/` native beside a
+# divisor that is not zero, `+` native where no surrogate pair can meet.
+
+[[meaning]]
+id      = "op.add"
+js      = "op:+"
+py      = "_js_add"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.add.jsonl"
+status  = "verified"
+why     = "ToPrimitive (hint default) of each, left first; with a string on either side the two texts joined, else ToNumeric and the sum: 1 + '2' is '12', null + 1 is 1, [] + {} is '[object Object]'; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.add.same-number"
+js      = "op:+"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "+"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.add.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE sum, Python + of two doubles; the number model spells it (an integral sum as an int)"
+
+[[meaning]]
+id      = "op.add.same-string"
+js      = "op:+"
+when    = { args = ["string", "string"] }
+py      = "_js_cat"
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/op.add.same-string.jsonl"
+status  = "verified"
+why     = "two proven strings joined; a lead surrogate ending the left one and a trail surrogate starting the right one become one character"
+
+[[meaning]]
+id      = "op.sub"
+js      = "op:-"
+py      = "_js_sub"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.sub.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE difference: '12' - 1 is 11, undefined - 1 NaN; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.sub.same-number"
+js      = "op:-"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "-"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.sub.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE difference, Python - of two doubles; the number model spells it (an integral difference as an int)"
+
+[[meaning]]
+id      = "op.mul"
+js      = "op:*"
+py      = "_js_mul"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.mul.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE product; two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.mul.same-number"
+js      = "op:*"
+when    = { args = ["number", "number"] }
+emit    = "binop"
+py      = "*"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.mul.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE product, Python * of two doubles; the number model spells it (an integral answer as an int unless an operand is a proven float)"
+
+[[meaning]]
+id      = "op.div"
+js      = "op:/"
+py      = "_js_div"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.div.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE quotient (a zero divisor a signed Infinity, 0 / 0 NaN); two BigInts exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.div.same-number"
+js      = "op:/"
+when    = { args = ["number", "number"] }
+py      = "_js_fdiv"
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/op.div.same-number.jsonl"
+status  = "verified"
+why     = "two proven numbers: the IEEE quotient, Python / of two doubles but for a zero divisor, a signed Infinity or NaN; the number model spells it (an integral answer as an int unless an operand is a proven float)"
+
+[[meaning]]
+id      = "op.mod"
+js      = "op:%"
+py      = "_js_mod"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.mod.jsonl"
+status  = "verified"
+why     = "ToNumeric of each, left first, then the IEEE remainder with the dividend's sign (-7 % 2 is -1, -4 % 2 is -0, x % 0 NaN); two BigInts exactly, a BigInt and a number a TypeError"
+
+# ---- & | ^ << >> >>> ----------------------------------------------------------------------------
+# J105-LM10 (M24). Two small integer literals are folded by the lowering.
+
+[[meaning]]
+id      = "op.bitwise-and"
+js      = "op:&"
+py      = "_js_band"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-and.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their AND; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.bitwise-or"
+js      = "op:|"
+py      = "_js_bor"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-or.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their OR; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.bitwise-xor"
+js      = "op:^"
+py      = "_js_bxor"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-xor.jsonl"
+status  = "verified"
+why     = "ToInt32 of each, then their XOR; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-left"
+js      = "op:<<"
+py      = "_js_shl"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-left.jsonl"
+status  = "verified"
+why     = "ToInt32 of the left, shifted by the right's low five bits, wrapped to Int32; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-right"
+js      = "op:>>"
+py      = "_js_sar"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right.jsonl"
+status  = "verified"
+why     = "ToInt32 of the left, shifted right by the right's low five bits, its sign kept; NaN and the infinities as 0; two BigInts met at run time exactly, a BigInt and a number a TypeError"
+
+[[meaning]]
+id      = "op.shift-right-zero"
+js      = "op:>>>"
+py      = "_js_ushr"
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right-zero.jsonl"
+status  = "verified"
+why     = "ToUint32 of the left, shifted right by the right's low five bits: from 0 to 2^32 - 1; NaN and the infinities as 0; a BigInt met at run time has no unsigned shift: a TypeError"
+
+# ---- + ** & | ^ << >> >>> with a proven BigInt --------------------------------------------------
+# J105-LM10 (M24). Where one operand only is proven a BigInt the general row answers, in the helper's words of
+# the BigInt row for `& | ^ << >> >>>`: the other operand is a BigInt too, or the operator throws.
+
+[[meaning]]
+id      = "op.add.bigint"
+js      = "op:+"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_add"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.add.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::add: the exact sum of the two integers at any size, with no rounding past 2^53"
+
+[[meaning]]
+id      = "op.pow.bigint"
+js      = "op:**"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_pow"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.pow.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::exponentiate: exact at any size up to V8's limit (Maximum BigInt size exceeded), a negative exponent a RangeError"
+
+[[meaning]]
+id      = "op.bitwise-and.bigint"
+js      = "op:&"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_and"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-and.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseAND: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.bitwise-or.bigint"
+js      = "op:|"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_or"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-or.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseOR: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.bitwise-xor.bigint"
+js      = "op:^"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_xor"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.bitwise-xor.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::bitwiseXOR: exact at any size, a negative BigInt read as two's complement of unbounded width"
+
+[[meaning]]
+id      = "op.shift-left.bigint"
+js      = "op:<<"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_shl"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.shift-left.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::leftShift: exact, the count not taken mod 32; a negative count shifts right (rounding down)"
+
+[[meaning]]
+id      = "op.shift-right.bigint"
+js      = "op:>>"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_sar"
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right.bigint.jsonl"
+status  = "verified"
+why     = "BigInt::signedRightShift: rounds down, the count not taken mod 32; a negative count shifts left"
+
+[[meaning]]
+id      = "op.shift-right-zero.bigint"
+js      = "op:>>>"
+when    = { args = ["bigint", "bigint"] }
+py      = "_js_big_ushr"
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/op.shift-right-zero.bigint.jsonl"
+status  = "verified"
+why     = "a BigInt has no unsigned right shift: always a TypeError"

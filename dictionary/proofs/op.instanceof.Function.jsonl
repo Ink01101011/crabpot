@@ -1,0 +1,8 @@
+{"id": "v0", "program": "const v: any = () => 1; result = v instanceof Function;"}
+{"id": "v1", "program": "const v: any = parseInt; result = v instanceof Function;"}
+{"id": "v2", "program": "const v: any = Math.max; result = v instanceof Function;"}
+{"id": "v3", "program": "const v: any = function g() {}; result = v instanceof Function;"}
+{"id": "v4", "program": "const v: any = [1]; result = v instanceof Function;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Function;"}
+{"id": "null", "program": "result = (null as any) instanceof Function;"}
+{"id": "shadowed", "program": "class K {} const f = (Function: any, v: any) => v instanceof Function; result = [f(K, new K()), f(K, {})];", "guard": false}

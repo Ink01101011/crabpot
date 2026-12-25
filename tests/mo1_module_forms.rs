@@ -106,6 +106,11 @@ fn run_with(case: &str, options: &crabpot::Options) -> String {
         // `pkg._crabpot_runtime._JsTypeError: m` is Node's `TypeError: m`.
         let err = String::from_utf8_lossy(&out.stderr).to_string();
         let last = err.trim_end().lines().last().unwrap_or("").to_string();
+        // Python 3.15 prints its own guess after an uncaught NameError; the error's message has none.
+        let last = match last.split_once(". Did you mean: ") {
+            Some((said, _)) => said.to_string(),
+            None => last,
+        };
         let shown = match last.split_once(": ") {
             Some((class, message)) => {
                 let class = class.rsplit('.').next().unwrap_or(class);

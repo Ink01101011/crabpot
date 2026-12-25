@@ -3,3 +3,4 @@
 {"id": "not-url", "program": "result = (URLSearchParams as unknown) === (URL as unknown);"}
 {"id": "typeof-guard", "program": "result = typeof URLSearchParams !== 'undefined';"}
 {"id": "new-form", "guard": false, "program": "result = new URLSearchParams('a=1').get('a');", "note": "new URLSearchParams(...) is another row"}
+{"id": "name", "program": "result = (URLSearchParams as any).name;"}

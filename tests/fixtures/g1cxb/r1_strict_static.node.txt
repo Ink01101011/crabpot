@@ -1,0 +1,1 @@
+["animal","animalanimal","TypeError: Cannot assign to read only property 'a' of object '#<C>'","TypeError: Cannot add property zz, object is not extensible","TypeError: Cannot add property _ev, object is not extensible","TypeError: no new","E:3"]

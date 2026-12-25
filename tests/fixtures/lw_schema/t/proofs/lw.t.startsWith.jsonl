@@ -1,0 +1,7 @@
+{"id": "yes", "receiver": "abc", "args": ["ab"]}
+{"id": "no", "receiver": "abc", "args": ["b"]}
+{"id": "empty-needle", "receiver": "", "args": [""]}
+{"id": "astral", "receiver": "😀a", "args": ["a"]}
+{"id": "longer", "receiver": "a", "args": ["ab"]}
+{"id": "sum", "program": "const a = 'x', b = 'y'; result = (a + b).startsWith('xy');", "note": "the receiver is parenthesized"}
+{"id": "off-non-ascii", "guard": false, "receiver": "éa", "args": ["é"]}

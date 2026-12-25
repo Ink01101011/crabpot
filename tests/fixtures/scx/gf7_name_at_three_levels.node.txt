@@ -1,0 +1,21 @@
+outer
+9
+2-3
+8
+3
+2
+3
+3
+22
+3
+8
+31
+4
+5
+2
+5
+6-7
+Cannot access 'r' before initialization
+5ReferenceError
+outer
+changed

@@ -1,0 +1,47 @@
+{"node": "26.13.0", "flags": []}
+{"id": "texts", "canon": "[\"125\",\"3\"]"}
+{"id": "bad-text", "canon": "\"x1\""}
+{"id": "null-undefined", "canon": "NaN"}
+{"id": "booleans", "canon": "2"}
+{"id": "bigints", "canon": "[5n,18446744073709551617n]"}
+{"id": "mix-bigint-number", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "mix-number-bigint", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "special", "canon": "[NaN,Infinity,Infinity,0,0,-0,5,Infinity]"}
+{"id": "objects", "canon": "[10,10,\"3\",\"83\",\"[object Object]1\"]"}
+{"id": "order", "canon": "[9,[\"l\",\"r\"]]"}
+{"id": "number-text", "canon": "\"12\""}
+{"id": "text-null", "canon": "\"anull\""}
+{"id": "text-bigint", "canon": "\"a1\""}
+{"id": "numbers", "canon": "[3,0.30000000000000004,9007199254740992,Infinity,1.5]"}
+{"id": "date", "canon": "[\"[object Object]\",\"12\",\"string\"]"}
+{"id": "gen.arg0.0", "canon": "2"}
+{"id": "gen.arg0.1", "canon": "1"}
+{"id": "gen.arg0.2", "canon": "\"abc1\""}
+{"id": "gen.arg0.3", "canon": "\"1\""}
+{"id": "gen.arg0.4", "canon": "2"}
+{"id": "gen.arg0.5", "canon": "1"}
+{"id": "gen.arg0.6", "canon": "\"1,2,31\""}
+{"id": "gen.arg0.7", "canon": "\"1\""}
+{"id": "gen.arg0.8", "canon": "\"[object Object]1\""}
+{"id": "gen.arg0.9", "canon": "\"[object Object]1\""}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.12", "canon": "\"[object Map]1\""}
+{"id": "gen.arg0.13", "canon": "\"[object Map]1\""}
+{"id": "gen.arg0.14", "canon": "NaN"}
+{"id": "gen.arg0.15", "canon": "1"}
+{"id": "gen.arg1.1", "canon": "1"}
+{"id": "gen.arg1.2", "canon": "\"1abc\""}
+{"id": "gen.arg1.3", "canon": "\"1\""}
+{"id": "gen.arg1.4", "canon": "2"}
+{"id": "gen.arg1.5", "canon": "1"}
+{"id": "gen.arg1.6", "canon": "\"11,2,3\""}
+{"id": "gen.arg1.7", "canon": "\"1\""}
+{"id": "gen.arg1.8", "canon": "\"1[object Object]\""}
+{"id": "gen.arg1.9", "canon": "\"1[object Object]\""}
+{"id": "gen.arg1.10", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg1.11", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg1.12", "canon": "\"1[object Map]\""}
+{"id": "gen.arg1.13", "canon": "\"1[object Map]\""}
+{"id": "gen.arg1.14", "canon": "NaN"}
+{"id": "gen.arg1.15", "canon": "1"}

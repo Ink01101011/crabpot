@@ -1,0 +1,12 @@
+{"id": "own-member", "receiver": {"length": "1"}}
+{"id": "no-member", "receiver": {"a": 1}}
+{"id": "number", "receiver": 5}
+{"id": "null", "receiver": null}
+{"id": "unproven", "program": "const xs: any[] = [\"ab\", [1, 2, 3], { length: 7 }, 5]; const out: any[] = []; for (const x of xs) { out.push(x.length); } result = out;"}
+{"id": "recursion", "program": "const f = (x: any, n: number): any => n === 0 ? x.length : f([x], n - 1); result = [f(\"abc\", 0), f(\"abc\", 2)];"}
+{"id": "mutated-reference", "program": "const o: any = { length: 1 }; const p = o; p.length = 2; result = [o.length, p.length];"}
+{"id": "off-string", "program": "const s = \"abc\"; result = s.length;", "guard": false, "note": "a proven string: the typed row answers"}
+{"id": "off-array", "program": "const xs = [1, 2]; result = xs.length;", "guard": false, "note": "a proven array: the typed row answers"}
+{"id": "class", "program": "class Q { get length() { return 'len'; } } const q: any = new Q(); result = q.length;"}
+{"id": "optimistic", "program": "const f = (n: number): any => { let v: any = 'ab'; let last: any = 0; for (let i = 0; i < n; i++) { last = v.length; v = [i]; } return last; }; result = [f(1), f(2), f(3)];"}
+{"id": "match", "program": "const m = /(a)(b)?/.exec('a')!; const ms = 'aXa'.match(/a/g)!; result = [m.length, ms.length];"}

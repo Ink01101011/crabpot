@@ -1,0 +1,10 @@
+{"id": "typeof", "program": "const g = eval; result = [typeof eval, typeof g];"}
+{"id": "identity", "program": "const g = eval; result = [g === eval, eval === eval, (eval as unknown) === Function];"}
+{"id": "name-length", "program": "result = [eval.name, eval.length];"}
+{"id": "text", "program": "result = String(eval);"}
+{"id": "call", "program": "const g = eval; try { g('2+2'); result = 'no error'; } catch (e) { result = [e instanceof EvalError, (e as Error).name, (e as Error).message]; }"}
+{"id": "indirect", "program": "try { (0, eval)('2+2'); result = 'no error'; } catch (e) { result = [e instanceof EvalError, (e as Error).name, (e as Error).message]; }"}
+{"id": "non-string", "program": "const log: string[] = []; const g: any = eval; try { g({ toString() { log.push('read'); return '1'; } }); } catch (e) { log.push((e as Error).name); } result = log;", "note": "eval never converts its argument"}
+{"id": "effects-then-throw", "program": "const log: string[] = []; const g: any = eval; try { g((log.push('a'), '1'), log.push('b')); } catch (e) { log.push((e as Error).name); } result = log;"}
+{"id": "passed", "program": "const h = (f: any): string => { try { return typeof f('1'); } catch (e) { return (e as Error).name; } }; result = [h(eval), h(eval)];"}
+{"id": "off-shadowed-name", "program": "const o = { eval: 5 }; result = o.eval;", "guard": false, "note": "a property of the name never reaches the value row"}

@@ -1,0 +1,1 @@
+[[["string",false,1,"7!!"],"7,own,1"],[["string",false,1,"7!!"],"7,own,1"],[["string",false,1,"def7!"],"7"],[["string",false,1,"acc7!"],"read,7"],[["TypeError"],"7"],[["TypeError"],""],[["TypeError"],""],[["object",false,1,"obj"],"7"],[["TypeError"],"7"],[["TypeError"],"7"]]

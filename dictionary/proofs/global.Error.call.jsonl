@@ -11,14 +11,18 @@
 {"id": "lone-surrogate-message", "args": [{"$": "units", "v": [55296]}]}
 {"id": "array-message", "args": [[1, [2, 3]]], "note": "ToString of an array joins with commas"}
 {"id": "object-message", "args": [{"a": 1}], "note": "ToString of a plain object"}
-{"id": "fields", "program": "const e = Error('m'); const f = new Error('m'); result = [e.name, e.message, String(e), e instanceof Error, f.name, f.message, String(f), f instanceof Error, e instanceof Error, f instanceof Error];"}
+{"id": "fields", "program": "const e = Error('m'); const f = new Error('m'); result = [e.name, e.message, String(e), e instanceof Error, f.name, f.message, String(f), f instanceof Error, e instanceof Error, f instanceof Error];", "at": "Error('m'); const f"}
 {"id": "fields-no-message", "program": "const e = Error(); result = [e.name, e.message, String(e), e instanceof Error];"}
 {"id": "undefined-null-messages", "program": "result = [Error(undefined).message, Error(null).message, String(Error()), String(Error(undefined))];"}
 {"id": "thrown-and-caught", "program": "const t = (): never => { throw Error('x'); }; try { t(); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message, String(e), e instanceof Error]; }"}
 {"id": "caught-twice-same-object", "program": "const t = (): never => { throw Error('x'); }; let a: unknown = 0; let b: unknown = 1; try { t(); } catch (e) { a = e; try { throw e; } catch (f) { b = f; } } result = a === b;"}
 {"id": "error-is-not-a-string", "program": "const e = Error('s'); result = [typeof e, e === e, Error('s') === Error('s')];", "note": "two errors are two objects"}
 {"id": "stack-read", "program": "const e = Error('s'); result = typeof e.stack;", "expect": "refused", "note": "Node: 'string'; the stack text is the host's"}
-{"id": "cause-argument", "program": "result = Error('s', { cause: 1 }).message;", "expect": "refused", "note": "a second argument (options) is refused by arity"}
+{"id": "cause-argument", "program": "const c = { a: 1 }; const e: any = Error('s', { cause: c }); result = [e.message, e.cause === c, 'cause' in e, Object.hasOwn(e, 'cause'), Object.keys(e), JSON.stringify(e)];", "note": "a second argument's cause is own and not enumerable"}
+{"id": "cause-undefined", "program": "const e: any = Error('s', { cause: undefined }); result = ['cause' in e, e.cause === undefined, Object.hasOwn(e, 'cause')];", "note": "own, its value undefined"}
+{"id": "options-without-cause", "program": "const f = (o: any): any => Error('s', o); result = [undefined, null, 5, 'cause', {}, [1]].map((o) => ['cause' in f(o), f(o).cause === undefined, f(o).message]);", "note": "an options value that is no object, or has no cause, makes none"}
+{"id": "cause-order", "program": "const log: string[] = []; const m: any = { toString() { log.push('message'); return 'm'; } }; const o: any = { get cause() { log.push('cause'); return 1; } }; const e: any = Error(m, o); result = [log, e.message, e.cause];", "note": "ToString of the message, then the read of options.cause"}
+{"id": "cause-write", "program": "const e: any = Error('s', { cause: 1 }); e.cause = 2; const f: any = Error('s'); f.cause = 3; result = [e.cause, Object.keys(e), f.cause, Object.keys(f)];", "note": "a write keeps the option's own property not enumerable; without one it makes an ordinary property"}
 {"id": "message-write", "program": "const e = Error('s'); e.message = 't'; result = String(e);"}
 {"id": "instanceof-itself-and-siblings", "program": "const e = Error('m'); result = [e instanceof Error, e instanceof Error, e instanceof TypeError, e instanceof RangeError, e instanceof SyntaxError];"}
 {"id": "off-other-form", "program": "const e = new Error('m'); result = [e.name, e.message, String(e), e instanceof Error];", "guard": false, "note": "the new form is not this row"}

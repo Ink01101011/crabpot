@@ -6,11 +6,11 @@
 
 ## Status
 
-CrabPot 0.1.0 is in development. It is a standalone Rust crate and CLI, with an embedded standard-library-only Python runtime. It supports an explicit TypeScript subset, not the entire language. No package or binary has been published.
+CrabPot 1.0.0 is a release candidate. It is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md). No package or binary has been published.
 
 ## Build and try
 
-Use Rust 1.100.1, Node 26.13.0 and Python 3.14 or 3.15 for development validation.
+Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.11: 2,381 passed, 0 failed, 2 ignored; Python 3.12: 2,376 passed, 0 failed, 2 ignored.
 
 ```sh
 cargo build --locked
@@ -19,7 +19,7 @@ cargo run --locked -- examples/add.ts -o /tmp/add.py
 python3 -c 'import sys; sys.path.insert(0, "/tmp"); from add import add; print(add(20, 22))'
 ```
 
-The generated module contains the runtime by default. See the [CLI contract](docs/compiler/cli.md), [supported subset and limitations](docs/compiler/subset.md), [generic adapters](docs/compiler/adapters.md), and [lowering rules](docs/compiler/rules.md).
+The generated module contains the runtime by default; modules of one `--out-dir` run that import each other share one, written beside them. See the [CLI contract](docs/compiler/cli.md), [supported subset and limitations](docs/compiler/subset.md), [generic adapters](docs/compiler/adapters.md), and [lowering rules](docs/compiler/rules.md).
 
 ## Development
 

@@ -143,6 +143,8 @@ def run_package(spec, crabpot, work, rename_js, raw_dir):
         "complete": spec.get("complete", True),
         "dependencies": {"packages": len(maps), "files": len(rels) - own,
                          "loc": sum(count_lines(w / r) for r in rels[own:])},
+        # J105-G1B: the `--package` mappings of the compile, which diff.py's case programs need too.
+        "package_maps": maps,
     }
 
 

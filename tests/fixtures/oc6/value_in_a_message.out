@@ -1,0 +1,19 @@
+TypeError: Getter must be a function: #<F> ; 1
+TypeError: Getter must be a function: #<Object> ; 1
+TypeError: Getter must be a function: #<Object> ; 1
+TypeError: Getter must be a function: [object Object] ; 1
+TypeError: Getter must be a function: [object Array] ; 1
+TypeError: Getter must be a function: #<K> ; 1
+TypeError: Getter must be a function: [object Object] ; 1
+TypeError: Getter must be a function: a ; TypeError: Object prototype may only be an Object or null: a
+TypeError: Getter must be a function: 5 ; TypeError: Object prototype may only be an Object or null: 5
+TypeError: Getter must be a function: true ; TypeError: Object prototype may only be an Object or null: true
+TypeError: Getter must be a function: null ; 1
+TypeError: Getter must be a function: [object Date] ; 1
+TypeError: Getter must be a function: Error: m ; 1
+TypeError: Getter must be a function: #<Map> ; 1
+TypeError: Getter must be a function: #<Set> ; 1
+TypeError: Getter must be a function: #<WeakMap> ; 1
+TypeError: Getter must be a function: #<WeakSet> ; 1
+TypeError: Getter must be a function: [object Object] ; 1
+TypeError: Getter must be a function: [object Object] ; 1

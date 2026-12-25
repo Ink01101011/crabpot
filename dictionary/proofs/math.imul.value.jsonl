@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Math.imul;"}
+{"id": "identity", "program": "const a = Math.imul; result = [a === Math.imul, Math.imul === Math.imul];"}
+{"id": "name", "program": "result = Math.imul.name;"}
+{"id": "length", "program": "result = Math.imul.length;"}
+{"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Math.imul) === Math.imul;"}
+{"id": "call", "program": "const f = Math.imul; result = [f(3, 4), f(3), f(0xffffffff, 5, 7)];"}
+{"id": "member", "program": "const o = { f: Math.imul }; result = o.f(1, 2);"}
+{"id": "off-shadowed-name", "program": "const Math = { imul: 1 }; result = Math.imul;", "guard": false, "note": "a binding of the name never reaches the value row"}

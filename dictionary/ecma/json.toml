@@ -13,6 +13,19 @@ proof   = "proofs/json.stringify.jsonl"
 status  = "verified"
 why     = "JSON.stringify without replacer or indent: NaN and Infinity are null, -0 is 0, undefined members vanish and undefined elements are null, integer keys come first, lone surrogates are escaped, U+2028 is not; a BigInt is refused loudly."
 
+# J105-LM3 (M18): the replacer and the space (formerly an arm of `static_call`).
+[[meaning]]
+id      = "json.stringify.with"
+js      = "JSON.stringify"
+when    = { arity = [2, 3] }
+py      = "_js_json_stringify_with"
+arity   = [2, 3]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/json.stringify.with.jsonl"
+status  = "verified"
+why     = "JSON.stringify with a replacer (a function called with key, value and the holder as this) and a space (a count clamped to 10, a string's first 10 units); null or undefined is no replacer, any other replacer (a list of keys) is refused at run time"
+
 [[meaning]]
 id      = "json.parse"
 js      = "JSON.parse"
@@ -23,3 +36,16 @@ node    = "26.13.0"
 proof   = "proofs/json.parse.jsonl"
 status  = "verified"
 why     = "JSON.parse: numbers (-0, exponents, 1e400 is Infinity, big integers round), duplicate keys keep the last value, __proto__ is an ordinary key, escapes and surrogate escapes; a SyntaxError is thrown for bad text (its name is proven, V8's message is refused loudly)."
+
+# J105-OC2.
+[[meaning]]
+id      = "json.parse.reviver"
+js      = "JSON.parse"
+when    = { arity = [2, 2] }
+py      = "_js_md_json_revive"
+arity   = [2, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/json.parse.reviver.jsonl"
+status  = "verified"
+why     = "JSON.parse with a reviver: each value after its members, in Node's key order; an undefined answer removes a member. A reviver that takes a third argument or reads `this`, or removes an array's element is refused."

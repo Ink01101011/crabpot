@@ -1,0 +1,9 @@
+{"id": "words", "program": "result = Object.groupBy(['ab', 'c', 'de'], (s) => s.length);"}
+{"id": "no-prototype", "program": "const g = Object.groupBy([1], () => 'k'); result = [Object.getPrototypeOf(g) === null, 'toString' in g];"}
+{"id": "index", "program": "result = Object.groupBy([5, 6, 7], (x, i) => (i % 2 ? 'odd' : 'even'));"}
+{"id": "key-order", "program": "result = Object.keys(Object.groupBy([3, 1, 'a', 2], (x) => x));"}
+{"id": "set", "program": "result = Object.groupBy(new Set([1, 2, 3]), (x) => (x > 1 ? 'big' : 'small'));"}
+{"id": "null", "program": "const n: any = null; result = Object.groupBy(n, (x) => 'k');"}
+{"id": "read-missing", "program": "const g = Object.groupBy([1], () => 'a'); result = [g.a?.length, g.b?.length ?? 0];"}
+{"id": "entries", "program": "result = Object.entries(Object.groupBy([1, 2, 3], (x) => (x % 2 ? 'odd' : 'even'))).map(([k, v]) => `${k}:${v!.length}`);"}
+{"id": "off-shadowed", "program": "const Object: any = { groupBy: (x: any) => 'mine' + x }; result = Object.groupBy(1);", "guard": false}

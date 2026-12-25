@@ -1,0 +1,2 @@
+export const run = (q: any, v: any) => q.find(v); export const sl = (q: any) => q.slice(1); export const inl = (q: any) => q.map((x: any) => x + 1); export const th = (q: any, f: any, t: any) => q.some(f, t); export const has = (q: any) => q.indexOf('b') >= 0; export const st = (q: any) => q.startsWith('a'); export const push = (q: any, v: any) => q.push(v); export const tst = (q: any) => q.test('x');
+export function every(xs: any[], f: any) { return xs.every(f); }

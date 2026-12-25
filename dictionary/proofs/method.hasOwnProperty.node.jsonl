@@ -10,6 +10,7 @@
 {"id": "nullish", "canon": "\"Cannot read properties of null (reading 'hasOwnProperty')\""}
 {"id": "null-proto", "canon": "\"o.hasOwnProperty is not a function\""}
 {"id": "off-spread", "canon": "true"}
+{"id": "own-method", "canon": "\"mine\""}
 {"id": "gen.recv.0", "canon": "false"}
 {"id": "gen.recv.1", "canon": "false"}
 {"id": "gen.recv.2", "canon": "false"}

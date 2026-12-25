@@ -1,0 +1,8 @@
+jp-assign [3,{"a":1,"b":2,"h":3},3]
+jp-define [{"2":[1,{"b":2}],"c":3},["2","c"],2,true,{"2":[1,{"b":2}],"c":3},3,"Cannot assign to read only property '~s' of object '#<Object>'"]
+jp-direct [2,{"a":1}]
+jp-either [0,["n"],10,["n"],4,["n"]]
+jp-plain [{"a":1,"k":1},[1],2]
+jp-proto [["__proto__","a"],true,6,["a"],false,{"a":1}]
+jp-shadow x11
+jp-symbol [6,{"a":2},true,1,true]

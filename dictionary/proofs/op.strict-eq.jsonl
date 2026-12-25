@@ -1,0 +1,10 @@
+{"id": "nan", "program": "const f = (x: any, y: any) => x === y; const n: any = [NaN][0]; result = [f(n, n), f(NaN, NaN), f(n, 1)];"}
+{"id": "neg-zero", "program": "const f = (x: any, y: any) => x === y; result = [f(-0, 0), f(0, -0), f(-0, -0)];"}
+{"id": "built-strings", "program": "const f = (x: any, y: any) => x === y; const a = [\"ab\", \"c\"].join(\"\"); const b = [\"a\", \"bc\"].join(\"\"); result = [f(a, b), f(a, \"abc\"), f(a, a + \"\"), f(a, \"abd\")];"}
+{"id": "null-undefined", "program": "const f = (x: any, y: any) => x === y; result = [f(null, undefined), f(undefined, null), f(null, null), f(undefined, undefined)];"}
+{"id": "no-conversion", "program": "const f = (x: any, y: any) => x === y; result = [f(1, \"1\"), f(1, true), f(0, false), f(0, \"\"), f(null, 0), f(1, 1n), f(1n, 1n), f(2, 2.5)];"}
+{"id": "big-numbers", "program": "const f = (x: any, y: any) => x === y; const a: any = 2 ** 53; result = [f(a, a + 1), f(a, 9007199254740993), f(Infinity, Infinity), f(Infinity, -Infinity)];"}
+{"id": "objects", "program": "const f = (x: any, y: any) => x === y; const o: any = {}; const p = o; const xs: any = [1]; result = [f(o, p), f(o, {}), f(xs, xs), f(xs, [1])]; p.k = 1; "}
+{"id": "loop", "program": "const f = (x: any, y: any) => x === y; const out: boolean[] = []; const seen: any = {}; for (const v of [seen, {}, seen, \"a\", null]) { const x: any = v; out.push(f(x, seen)); out.push(x === seen); } result = out;"}
+{"id": "switch", "program": "const f = (x: any) => { switch (x) { case null: return \"n\"; case undefined: return \"u\"; case NaN: return \"nan\"; case 0: return \"0\"; case \"0\": return \"s\"; default: return \"d\"; } }; result = [f(null), f(undefined), f(NaN), f(-0), f(\"0\"), f(false)];", "at": "NaN: return"}
+{"id": "negated", "program": "const f = (x: any, y: any) => x !== y; const n: any = [NaN][0]; result = [f(n, n), f(-0, 0), f(null, undefined), f(\"ab\", [\"a\", \"b\"].join(\"\")), f(1n, 1), f({}, {})];"}

@@ -5,3 +5,5 @@
 {"id": "empty-match", "program": "const m = /x*/.exec('abc'); result = m === null ? null : [m[0], m.index];"}
 {"id": "lastindex-reset", "program": "const r = /a/g; r.exec('aa'); r.exec('aa'); r.exec('aa'); result = r.lastIndex;"}
 {"id": "named-group", "program": "const m = /(?<y>\\d{4})/.exec('in 2024'); result = m === null || m.groups === undefined ? null : m.groups.y;"}
+{"id": "itself", "program": "const r = /b(c)?/; result = r.exec('ab');"}
+{"id": "itself-null", "program": "const r = /b/; result = r.exec('ac');"}

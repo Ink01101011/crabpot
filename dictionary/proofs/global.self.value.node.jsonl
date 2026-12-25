@@ -5,4 +5,5 @@
 {"id": "arguments-not-reached", "canon": "1"}
 {"id": "typeof", "canon": "\"undefined\""}
 {"id": "off-shadowed-name", "canon": "5"}
+{"id": "in-a-function", "canon": "\"ReferenceError\""}
 {"id": "gen.min-arity", "canon": "throw(\"ReferenceError\",\"self is not defined\")"}

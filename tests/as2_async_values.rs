@@ -15,8 +15,6 @@ mod b3_support;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-static RUN: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 fn python() -> String {
     std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into())
 }
@@ -66,6 +64,34 @@ fn node_answer(text: &str) -> (&str, &str, i32) {
     (stdout, stderr, code)
 }
 
+/// A clock of its own for every program (J105-LM7c, J105-TST), read by Python before the program starts:
+/// every read of the time takes 20 microseconds and a sleep takes exactly what it asks for, and no real
+/// time. The programs compare the order of their callbacks; on the machine's clock a loaded machine makes
+/// a 1 ms timer and a 10 ms one due in one phase, and the order changes, as Node's would. The machine's
+/// own clock is `a_python_caller_drives_the_timers`'s and `awaiting_a_js_promise_lets_asyncio_tasks_run`'s.
+const CLOCK: &str = r#"import time
+
+
+class _Clock:
+    ns = 0
+
+
+def _read():
+    _Clock.ns += 20_000
+    return _Clock.ns
+
+
+def _sleep(seconds):
+    _Clock.ns += round(seconds * 1e9)
+
+
+time.monotonic_ns = _read
+time.monotonic = lambda: _read() / 1e9
+time.time_ns = lambda: 1_700_000_000_000_000_000 + _read()
+time.time = lambda: time.time_ns() / 1e9
+time.sleep = _sleep
+"#;
+
 /// Runs the fixture `name` as a program entry and compares it with Node: the same stdout, the
 /// same exit status, and on a failing exit a last stderr line that is one of Node's lines.
 fn agree(name: &str) {
@@ -75,15 +101,15 @@ fn agree(name: &str) {
     let (stdout, stderr, code) = node_answer(&node);
     let path = format!("src/{name}.mjs");
     let (dir, modules) = package(name, &[(&path, &src)]);
-    // One fixture runs at a time: the timer programs compare order, and their margins (a few
-    // milliseconds against tens) assume a machine that is not running nine of them at once.
-    let guard = RUN.lock().unwrap_or_else(|e| e.into_inner());
+    let site = dir.join("clock");
+    std::fs::create_dir_all(&site).unwrap();
+    std::fs::write(site.join("sitecustomize.py"), CLOCK).unwrap();
     let out = Command::new(python())
         .current_dir(&dir)
         .args(["-m", &format!("pkg.{}", modules[0])])
+        .env("PYTHONPATH", &site)
         .output()
         .unwrap();
-    drop(guard);
     std::fs::remove_dir_all(&dir).unwrap();
     let got = String::from_utf8_lossy(&out.stdout);
     let err = String::from_utf8_lossy(&out.stderr);

@@ -1,0 +1,1 @@
+Error/l/true|TypeError/l/false|SyntaxError/l/false|URIError/l/false|EvalError/l/false|ReferenceError/l/false|Error/m/true|Error/a/true|Error/p/true|Error/al/true|Error//true|Error/5/true|!TypeError: CreateListFromArrayLike called on non-object|!TypeError: Class constructor MyError cannot be invoked without 'new'|qzfalse

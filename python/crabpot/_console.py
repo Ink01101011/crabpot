@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_console` (J105-RTS): `console.log` and its siblings as Node v26.13.0 writes them (format, colors on a
+
 # TTY, `console.dir`), and the program's exit status.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
 # this file only when one of these helpers runs. Every name here is also a name of the core (`__all__`).
@@ -10,6 +11,7 @@ from .runtime import (  # noqa: F401
     _js_int_to_radix,
     _js_math,
     _js_module_getattr,
+    _js_call_this,
     _js_num_str,
     _js_os,
     _js_symbol_text,
@@ -26,11 +28,19 @@ __all__ = [
     "_js_console_prim",
     "_js_console_format",
     "_js_console_write",
+    "_js_console_line",
+    "_JS_CONSOLE_OWN",
+    "_js_console_own",
     "_js_console_log",
     "_js_console_info",
     "_js_console_debug",
     "_js_console_error",
     "_js_console_warn",
+    "_js_console_raw_log",
+    "_js_console_raw_info",
+    "_js_console_raw_debug",
+    "_js_console_raw_error",
+    "_js_console_raw_warn",
     "_js_console_dir",
     "_JS_PROGRAM_STATUS",
     "_js_program_end",
@@ -178,39 +188,85 @@ def _js_console_write(stream, text):
     buffer.flush()
 
 
-def _js_console_log(*args):
-    """`console.log(...)`: one line on stdout (`_js_console_format`)."""
-    stream = _js_sys.stdout
+def _js_console_line(stream, args):
+    """The one line each `console.<method>(...args)` below writes to `stream`."""
     _js_console_write(stream, _js_console_format(args, stream))
     return _JS_UNDEFINED
+
+
+# J105-G1C row 5: what `console.<method> = fn` assigned (`_node`'s `_JsNodeConsole`), by method name: each
+# method below calls it first, so a static `console.warn(...)` meets the assignment.
+_JS_CONSOLE_OWN: _Final = {}
+
+
+def _js_console_own(key, args):
+    """`console.<key>(...args)` after `console.<key> = fn`: `fn` called with `console` as `this`."""
+    return _js_call_this(_JS_CONSOLE_OWN[key], _js_module_getattr("_JS_NODE_CONSOLE"), list(args))
+
+
+def _js_console_log(*args):
+    """`console.log(...)`: one line on stdout (`_js_console_format`)."""
+    if _JS_CONSOLE_OWN and "log" in _JS_CONSOLE_OWN:
+        return _js_console_own("log", args)
+    return _js_console_line(_js_sys.stdout, args)
 
 
 def _js_console_info(*args):
     """`console.info(...)`: `console.log`'s line on stdout."""
-    stream = _js_sys.stdout
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
+    if _JS_CONSOLE_OWN and "info" in _JS_CONSOLE_OWN:
+        return _js_console_own("info", args)
+    return _js_console_line(_js_sys.stdout, args)
 
 
 def _js_console_debug(*args):
     """`console.debug(...)`: `console.log`'s line on stdout."""
-    stream = _js_sys.stdout
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
+    if _JS_CONSOLE_OWN and "debug" in _JS_CONSOLE_OWN:
+        return _js_console_own("debug", args)
+    return _js_console_line(_js_sys.stdout, args)
 
 
 def _js_console_error(*args):
     """`console.error(...)`: one line on stderr (`_js_console_format`)."""
-    stream = _js_sys.stderr
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
+    if _JS_CONSOLE_OWN and "error" in _JS_CONSOLE_OWN:
+        return _js_console_own("error", args)
+    return _js_console_line(_js_sys.stderr, args)
 
 
 def _js_console_warn(*args):
     """`console.warn(...)`: `console.error`'s line on stderr."""
-    stream = _js_sys.stderr
-    _js_console_write(stream, _js_console_format(args, stream))
-    return _JS_UNDEFINED
+    if _JS_CONSOLE_OWN and "warn" in _JS_CONSOLE_OWN:
+        return _js_console_own("warn", args)
+    return _js_console_line(_js_sys.stderr, args)
+
+
+# J105-G1CY (G1CR B3): the methods `console.<method>` read as a value hands out (`_node`'s `_JsNodeConsole`): the
+# original methods, which never call an assignment, so `const orig = console.warn; console.warn = function () {
+# ...; orig.apply(console, arguments) }` prints once, as in Node. The static calls above keep the assignment check.
+
+
+def _js_console_raw_log(*args):
+    """`console.log` read as a value: its line on stdout, whatever `console.log` holds now."""
+    return _js_console_line(_js_sys.stdout, args)
+
+
+def _js_console_raw_info(*args):
+    """`console.info` read as a value: its line on stdout, whatever `console.info` holds now."""
+    return _js_console_line(_js_sys.stdout, args)
+
+
+def _js_console_raw_debug(*args):
+    """`console.debug` read as a value: its line on stdout, whatever `console.debug` holds now."""
+    return _js_console_line(_js_sys.stdout, args)
+
+
+def _js_console_raw_error(*args):
+    """`console.error` read as a value: its line on stderr, whatever `console.error` holds now."""
+    return _js_console_line(_js_sys.stderr, args)
+
+
+def _js_console_raw_warn(*args):
+    """`console.warn` read as a value: its line on stderr, whatever `console.warn` holds now."""
+    return _js_console_line(_js_sys.stderr, args)
 
 
 def _js_console_dir(value=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):

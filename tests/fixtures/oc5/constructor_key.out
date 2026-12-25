@@ -1,0 +1,6 @@
+2 true [ 'constructor' ] {"constructor":{"value":2}}
+text { toString: 1 } 4 true true number
+1 [ 'constructor', '__proto__' ] {"constructor":{"prototype":{"x":1}},"__proto__":5}
+{"a":"1","constructor":{"value":"2","inner":{"value":"3"}}} 3 2
+3 {"constructor":2} [ [ 'constructor', 2 ] ]
+true function false

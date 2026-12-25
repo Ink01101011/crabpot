@@ -8,3 +8,6 @@
 {"id": "longer-needle", "receiver": "ab", "args": ["abc"]}
 {"id": "array-nan", "receiver": [1, {"$": "NaN"}], "args": [{"$": "NaN"}]}
 {"id": "regex-needle-one-arg", "program": "result = 'a/a/'.includes(/a/ as any);", "note": "TypeError, not a search for the text /a/"}
+{"id": "own-method-object", "program": "const o: any = { includes: () => ({ length: 'mine' }) }; result = o.includes('a');", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { includes: () => 1 }; result = o.includes('a');"}
+{"id": "own-method-used", "program": "const o: any = { includes: () => ({ length: 'mine' }) }; const one: any = { includes: () => 1 }; const r = o.includes('a'); result = [r.length, o.includes('a').length, one.includes('a') === true, !one.includes('a'), typeof one.includes('a'), one.includes('a') + 1];"}

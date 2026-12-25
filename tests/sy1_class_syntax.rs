@@ -144,13 +144,10 @@ fn r2_static_keys_loud() {
     answers_as_node("r2_static_keys_loud");
 }
 
-/// A static field holding an arrow stays refused (an arrow value, FM's).
+/// A static field holding an arrow: its `this` is the class (J105-OC1).
 #[test]
 fn r2_static_arrow() {
-    refused(
-        "r2_static_arrow",
-        "arrow function outside a callback argument",
-    );
+    answers_as_node("r2_static_arrow");
 }
 
 /// Computed keys that are string literals: fields, static fields, methods, getters.

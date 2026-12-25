@@ -19,6 +19,7 @@ baseline records. Python 3.11+, stdlib only.
 """
 
 import argparse
+import ast
 import bisect
 import collections
 import difflib
@@ -36,6 +37,9 @@ import importlib.util  # noqa: E402
 _spec = importlib.util.spec_from_file_location("corpus_member_lib", HERE / "member_lib.py")
 lib = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lib)
+_spec = importlib.util.spec_from_file_location("corpus_weak_claim", HERE / "weak_claim.py")
+weak_claim = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(weak_claim)
 
 ROOT = lib.ROOT
 ALLOW = ROOT / "tests" / "corpus" / "members" / "bantamkit-allow.toml"
@@ -131,7 +135,8 @@ def undo_import_order(ref_text, out_text):
 
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
-         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head")
+         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once",
+         "receiver-first", "own-method-asked", "weak-claim")
 PLACEHOLDER = "\u00a7"
 # J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
 # allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
@@ -186,7 +191,8 @@ def load_allow(path):
         elif kind == "def-arity-head":
             item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
         elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "sort-rows", "swap-tuple",
-                          "destructure-guard"):
+                          "destructure-guard", "push-bound", "push-general", "isinteger-once", "receiver-first",
+                          "own-method-asked", "weak-claim"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -942,12 +948,461 @@ def undo_sort_rows(ref_text, out_text):
     return "\n".join(lines) + ("\n" if ref_text.endswith("\n") else "")
 
 
+PUSH_BIND = re.compile(r"^( *)(_js_v\d+) = (.+)$")
+PUSH_CALL = re.compile(r"^( *)_js_m_push\((\w+), (.+)\)$")
+INT_BOUND = re.compile(r"\(type\((_js_v\d+) := (\w+\[\d+\])\) is int and -2\*\*53 <= \1 <= 2\*\*53 or _js_number_is_integer\(\1\)\)")
+INT_HELPER = re.compile(r"(?<![\w.])(?<! or )_js_number_is_integer\((\w+\[\d+\])\)")
+FUNCTION = re.compile(r"^(\s*)(?:async )?def (\w+)\((.*)\).*:$")
+
+
+def _function_of(lines, at):
+    """(first line, line after the last) of the innermost `def` block that holds line `at`; the module's lines outside one."""
+    indent = len(lines[at]) - len(lines[at].lstrip())
+    for k in range(at - 1, -1, -1):
+        line = lines[k]
+        own = len(line) - len(line.lstrip())
+        if not line.strip() or own >= indent:
+            continue
+        indent = own
+        if FUNCTION.match(line):
+            return k, _block_end(lines, k)
+    return 0, len(lines)
+
+
+def _uses(lines, name):
+    return sum(len(re.findall(rf"(?<!\w){re.escape(name)}(?!\w)", line)) for line in lines)
+
+
+class _Bindings(ast.NodeVisitor):
+    """How often each scope of a module binds each name, every form of binding counted: a parameter, `=`, `+=`, `:=`, `for`,
+    `with .. as`, `*out`, a tuple of any of these, `import`, `def`, `del`. A nested `nonlocal` or `global` binds the outer one."""
+
+    def __init__(self, text):
+        self.scopes = []  # (first line, last line, kind, parent, names)
+        self.outer = {}  # (scope, name) -> "nonlocal" | "global"
+        self.at = self._open(ast.parse(text), "module", None)
+
+    def _open(self, node, kind, parent):
+        self.scopes.append((getattr(node, "lineno", 0), getattr(node, "end_lineno", sys.maxsize), kind, parent, collections.Counter()))
+        outside, self.at = getattr(self, "at", None), len(self.scopes) - 1
+        opened = self.at
+        for child in ast.iter_child_nodes(node):
+            self.visit(child)
+        self.at = outside
+        return opened
+
+    def _bind(self, name, at=None):
+        at = self.at if at is None else at
+        way = self.outer.get((at, name))
+        if way == "global":
+            at = 0
+        elif way == "nonlocal":
+            at = self._up(at)
+            while self.scopes[at][3] is not None and not self.scopes[at][4][name]:
+                at = self._up(at)
+        self.scopes[at][4][name] += 1
+
+    def _up(self, at):
+        """The scope a name `at` does not bind is looked up in: a class's names are not seen from its methods."""
+        at = self.scopes[at][3]
+        while self.scopes[at][2] == "class":
+            at = self.scopes[at][3]
+        return at
+
+    def visit_Global(self, node):
+        self.outer.update({(self.at, name): "global" for name in node.names})
+
+    def visit_Nonlocal(self, node):
+        self.outer.update({(self.at, name): "nonlocal" for name in node.names})
+
+    def visit_Name(self, node):
+        if not isinstance(node.ctx, ast.Load):
+            self._bind(node.id)
+
+    def visit_NamedExpr(self, node):
+        # In a comprehension it binds the name of the function around it.
+        at = self.at
+        while self.scopes[at][2] == "comprehension":
+            at = self.scopes[at][3]
+        self._bind(node.target.id, at)
+        self.visit(node.value)
+
+    def visit_arg(self, node):
+        self._bind(node.arg)
+
+    def visit_alias(self, node):
+        self._bind((node.asname or node.name).split(".")[0])
+
+    def visit_ExceptHandler(self, node):
+        if node.name:
+            self._bind(node.name)
+        self.generic_visit(node)
+
+    def visit_FunctionDef(self, node):
+        self._bind(node.name)
+        self._open(node, "def", self.at)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ClassDef(self, node):
+        self._bind(node.name)
+        self._open(node, "class", self.at)
+
+    def visit_Lambda(self, node):
+        self._open(node, "lambda", self.at)
+
+    def visit_ListComp(self, node):
+        self._open(node, "comprehension", self.at)
+
+    visit_SetComp = visit_DictComp = visit_GeneratorExp = visit_ListComp
+
+    def assigned(self, line, name):
+        """The binding `name` read by the statement at `line` (from 1) is assigned after its declaration: the innermost `def`
+        that binds it (or the module) binds it at least twice."""
+        at = max((k for k, scope in enumerate(self.scopes) if scope[0] <= line <= scope[1] and scope[2] in ("module", "def", "class")),
+                 key=lambda k: (self.scopes[k][0], k))
+        while not self.scopes[at][4][name] and self.scopes[at][3] is not None:
+            at = self._up(at)
+        return self.scopes[at][4][name] >= 2
+
+
+RECEIVER_OPEN = re.compile(r"(?<![\w.])(?:_js_m_(\w+)|_js_invoke|_js_dispatch)\($")
+RECEIVER_BOUND = re.compile(r"(?<![\w.])(_js_o\d+) if \(\1 := ")
+RECEIVER_NAME = re.compile(r"(?<![\w.])([A-Za-z_]\w*) if \1 is not None and \1 is not _JS_UNDEFINED else _js_get\(\1, \"([\w$]+)\"\)")
+RECEIVER_CALL = re.compile(r"(?<![\w.])_js_recv\(")
+RECEIVER_STMT = re.compile(r"^( *)if (\w+) is None or \2 is _JS_UNDEFINED:$")
+RECEIVER_IMPORTS = ("_js_get", "_JS_UNDEFINED", "_js_recv")
+# the compiler's `TOTAL` helpers (src/lower/receiver.rs): a call of one runs nothing of the program and cannot throw
+STILL_CALL = re.compile(r"(?<![\w.])(?:_js_is_nullish|_js_regexp_fresh|_js_strict_eq|_js_truthy|_js_typeof|len|ord|type)\(")
+
+
+def _acts(item):
+    """Evaluating the argument `item` calls, reads a member or indexes, so it can run code of the program or throw."""
+    bare = STILL_CALL.sub("(", re.sub(r'"(?:[^"\\]|\\.)*"', '""', item))
+    return not item.startswith("lambda ") and bool(re.search(r"\w[(\[]|[)\]][(\[]|\w\.[A-Za-z_]", bare))
+
+
+def _receiver_check(line, scope):
+    """(start, end, receiver) of the first check in `line` that its call explains, or None. A check is one of the compiler's three
+    expression forms, whole; its call opens right before it, calls the method the check names, and has an argument that acts."""
+    found = []
+    for m in RECEIVER_NAME.finditer(line):
+        found.append((m.start(), m.end(), m[1], m[2]))
+    for m in RECEIVER_BOUND.finditer(line):
+        open_at = line.index("(", m.start())
+        span = _call_span(line, open_at)
+        rest = span and re.compile(re.escape(f" is not None and {m[1]} is not _JS_UNDEFINED else _js_get({m[1]}, ") + r'"([\w$]+)"\)').match(line, span[0])
+        if rest and _uses(scope, m[1]) == 4:
+            found.append((m.start(), rest.end(), line[m.end() : span[0] - 1], rest[1]))
+    for m in RECEIVER_CALL.finditer(line):
+        span = _call_span(line, m.end() - 1)
+        if span and len(span[1]) == 2:
+            receiver, key = (line[a:b].strip() for a, b in span[1])
+            found.append((m.start(), span[0], receiver, key.strip('"')))
+    for start, end, receiver, name in sorted(found):
+        head = RECEIVER_OPEN.search(line, 0, start)
+        span = head and _call_span(line, start - 1)
+        if not span or span[1][0] != (start, end):
+            continue
+        items = [line[a:b].strip() for a, b in span[1][1:]]
+        if head[1] is None:
+            if not items or items[0] != f'"{name}"':
+                continue
+            items = items[1:]
+        elif head[1] != name:
+            continue
+        if any(_acts(item) for item in items):
+            return start, end, receiver
+    return None
+
+
+def undo_receiver(ref_text, out_text, rules):
+    """J105-LMF5b, `receiver-first` (driver ruling 2026-12-24): JS reads `v.m` before it runs an argument of `v.m(ARGS)`, so a
+    nullish `v` throws first; the reference's compiler ran the arguments first. The check goes back to the receiver alone, only
+    where it is the first argument of the call it belongs to: the same receiver in each of its reads (a `_js_oN` is read by its
+    check alone), the same method name in the check and in the call, and an argument that acts. The statement form is undone
+    only right before the bound item and the guarded store of a loop's `push` to the same name. An imported name that only
+    the checks needed goes with them. -> (text, the output line number of each of its lines, {class: checks undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "receiver-first"), None)
+    lines = out_text.splitlines()
+    if cls is None:
+        return out_text, list(range(1, len(lines) + 1)), {}
+    text, origin, undone, i = [], [], 0, 0
+    while i < len(lines):
+        line = lines[i]
+        m = RECEIVER_STMT.match(line)
+        if m and i + 6 < len(lines) and lines[i + 1] == f'{m[1]}    _js_get({m[2]}, "push")':
+            bound = PUSH_BIND.match(lines[i + 2])
+            if bound and bound[1] == m[1] and _acts(bound[3]) and lines[i + 3 : i + 7] == _guarded_store(m[1], m[2], bound[2]):
+                undone += 1
+                i += 2
+                continue
+        lo, hi = _function_of(lines, i) if "_js_o" in line else (0, 0)
+        while check := _receiver_check(line, lines[lo:hi]):
+            line = line[: check[0]] + check[2] + line[check[1] :]
+            undone += 1
+        text.append(line)
+        origin.append(i + 1)
+        i += 1
+    if not undone:
+        return out_text, list(range(1, len(lines) + 1)), {}
+    block = [f"    {name}," for name in RECEIVER_IMPORTS]
+    held = split_import_block(ref_text)[1]
+    produced = split_import_block("\n".join(text))
+    drop = {entry for entry in produced[1] if entry in block and entry not in held
+            and not _uses([line for _, line in produced[0]], entry.strip(" ,"))}
+    kept = [(line, no) for line, no in zip(text, origin) if line not in drop]
+    return "\n".join(line for line, _ in kept) + ("\n" if out_text.endswith("\n") else ""), [no for _, no in kept], {cls: undone}
+
+
+# the names a plain object inherits (dictionary/ecma/object.toml, `object-prototype`) that a call can name here: a plain
+# object is asked for its own key of one, so the question has another test (src/lower/object_methods.rs `declares`)
+OBJECT_PROTOTYPE = ("hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf")
+ASKED_OPEN = re.compile(r'\(_js_call_member\((\w+), "([\w$]+)", ("(?:[^"\\]|\\.)*"), (-?\d+)\)\(')
+ASKED_LAMBDA = re.compile(r'\(lambda _js_o: _js_call_member\(_js_o, "([\w$]+)", ("(?:[^"\\]|\\.)*"), (-?\d+)\) if ')
+
+
+def _asked_test(name, first, key):
+    if key in OBJECT_PROTOTYPE:
+        return f'("{key}" in {name} if type({first}) is dict else isinstance({name}, dict))'
+    return f"isinstance({first}, dict)"
+
+
+def _checked(name, first, key):
+    return f'{name} if {first} is not None and {name} is not _JS_UNDEFINED else _js_get({name}, "{key}")'
+
+
+def _named_for(text, count, key, args):
+    """The error text ends in the method's name, and the count is that of the arguments (-1: a spread)."""
+    return text[1:-1].split(".")[-1] == key and int(count) == (-1 if any(a.startswith("*") for a in args) else len(args))
+
+
+def _items(line, open_at):
+    span = _call_span(line, open_at)
+    return (span[0], [line[a:b].strip() for a, b in span[1] if line[a:b].strip()]) if span else (len(line) + 1, [])
+
+
+def _question(line, scope):
+    """(start, end, the plain call) of the first question in `line` that its own plain call explains, or None."""
+    for m in ASKED_OPEN.finditer(line):
+        name, key, text, count = m.groups()
+        end, _ = _items(line, m.start())
+        at, args = _items(line, m.end() - 1)
+        if end > len(line) or not _named_for(text, count, key, args) or not line.startswith(" if ", at):
+            continue
+        at += len(" if ")
+        first = name
+        if re.fullmatch(r"_js_o\d+", name):
+            bind = re.search(rf"\({name} := ", line[at:end])
+            opened = at + bind.start() if bind else None
+            first = line[opened + 1 : _items(line, opened)[0] - 1] if bind else ""
+            if not first or _uses(scope, name) != _uses([line[m.start() : end]], name):
+                continue
+        test = _asked_test(name, first, key) + " else "
+        if not line.startswith(test, at):
+            continue
+        at += len(test)
+        head = re.compile(rf"(_js_m_{re.escape(key)}|_js_dispatch|_js_fn_{re.escape(key)})\(").match(line, at)
+        if not head:
+            continue
+        close, items = _items(line, head.end() - 1)
+        extra = {"_js_dispatch": [f'"{key}"', f"_js_m_{key}"], f"_js_fn_{key}": [text]}.get(head[1], [])
+        checked = items and items[0] == _checked(name, name, key)
+        if close != end - 1 or not items or not (checked or items[0] == name) or items[1:] != extra + args:
+            continue
+        if checked and not any(_acts(a) for a in args):
+            continue
+        value = first.removeprefix(f"{name} := ")
+        receiver = _checked(name, f"({first})", key) if checked and first != name else items[0] if checked else value
+        return m.start(), end, f"{head[1]}({', '.join([receiver, *items[1:]])})"
+    for m in ASKED_LAMBDA.finditer(line):
+        key, text, count = m.groups()
+        for helper, extra in ((f"_js_m_{key}", ""), ("_js_dispatch", f'"{key}", _js_m_{key}, '), (f"_js_fn_{key}", f"{text}, ")):
+            rest = f"{_asked_test('_js_o', '_js_o', key)} else lambda *_js_a: {helper}(_js_o, {extra}*_js_a))("
+            if not line.startswith(rest, m.end()):
+                continue
+            at, receiver = _items(line, m.end() + len(rest) - 1)
+            end, args = _items(line, at) if line.startswith("(", at) else (len(line) + 1, [])
+            if end <= len(line) and len(receiver) == 1 and _named_for(text, count, key, args):
+                return m.start(), end, f"{helper}({receiver[0]}, {extra}{', '.join(args)})"
+    return None
+
+
+def undo_asked(ref_text, out_text, rules):
+    """J105-LMF6b, `own-method-asked` (driver ruling 2026-12-24): JS looks `v.m` up on `v` first, so where an object of the
+    compile may have an own `m` that the builtin's helper would not call as JS does, `v` is asked at run time and an own method
+    is called itself; the reference's compiler called the helper alone. The question goes back to the plain call it holds, only
+    where the receiver, the method's name and the arguments of both its calls are the same and its test is the compiler's, whole;
+    a `_js_oN` it binds is read by it alone. `_js_call_member` leaves the imports when only questions read it.
+    -> (text, the output line number of each of its lines, {class: questions undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "own-method-asked"), None)
+    lines, undone = out_text.splitlines(), 0
+    for i, line in enumerate(lines):
+        if "_js_call_member(" not in line:
+            continue
+        lo, hi = _function_of(lines, i)
+        while cls and (asked := _question(line, lines[lo:i] + [line] + lines[i + 1 : hi])):
+            line = line[: asked[0]] + asked[2] + line[asked[1] :]
+            undone += 1
+        lines[i] = line
+    origin = list(range(1, len(lines) + 1))
+    if not undone:
+        return out_text, origin, {}
+    entry = "    _js_call_member,"
+    produced = split_import_block("\n".join(lines))
+    if entry not in split_import_block(ref_text)[1] and not _uses([line for _, line in produced[0]], "_js_call_member"):
+        kept = [(line, no) for line, no in zip(lines, origin) if line != entry]
+        lines, origin = [line for line, _ in kept], [no for _, no in kept]
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), origin, {cls: undone}
+
+
+def undo_rewrites(ref_text, out_text, rules):
+    """`undo_asked`, `undo_receiver` on what it leaves (the plain call of a question holds its receiver's check), then `undo_push`
+    (a receiver's check stands inside or before the push it belongs to), then `undo_weak_claim`."""
+    text, asked, questions = undo_asked(ref_text, out_text, rules)
+    text, first, receivers = undo_receiver(ref_text, text, rules)
+    text, second, pushes = undo_push(ref_text, text, rules)
+    text, third, weak = undo_weak_claim(ref_text, text, rules)
+    return text, [asked[first[second[no - 1] - 1] - 1] for no in third], {**questions, **receivers, **pushes, **weak}
+
+
+def undo_weak_claim(ref_text, out_text, rules):
+    """J105-LM8c, `weak-claim` (weak_claim.py): the careful text of the output goes back to the reference's. -> (text, the
+    output line number of each of its lines, {class: places undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "weak-claim"), None)
+    if cls is None:
+        return out_text, list(range(1, len(out_text.splitlines()) + 1)), {}
+    general = [r for r in rules if r.get("only_files") is None and r["kind"] != "pair"]
+    bases = set(re.findall(r"(?<![\w])_?(\w+?)__typed\b", ref_text + "\n" + out_text))
+    memo = {}
+
+    def normal(text):
+        if text not in memo:
+            memo[text] = normalise(text, general, bases)[0]
+        return memo[text]
+
+    seen_through = {name for r in general if r["kind"] == "unwrap" for name in r["names"]}
+    lines = weak_claim.Lines(normal, seen_through.__contains__)
+    text, numbers, undone = weak_claim.undo(ref_text, out_text, lines, def_blocks)
+    return (text, numbers, {cls: undone}) if undone else (out_text, list(range(1, len(out_text.splitlines()) + 1)), {})
+
+
+def undo_push(ref_text, out_text, rules):
+    """J105-LMF2b (driver ruling 2026-12-24): JS evaluates the items of a `push` before `push` tests the array, and reads an
+    element once under `Number.isInteger`; the reference's compiler did neither. Each class undoes exactly its own rewrite in
+    the OUTPUT, only where the class's condition holds there, and the per-line and order checks then judge what is left, so
+    another item, receiver, element or place is still unexplained. -> (text, the output line number of each of its lines,
+    {class: output lines undone}).
+
+    push-bound-first: `_js_vN = ITEM` right before the push that reads it goes back into the push: `R.append(_js_vN)` /
+      `R.extend(_js_vN)` after its frozen test, or a loop's four-line guarded store. `_js_vN` is read nowhere else in its `def`,
+      and nothing assigns `R` after its declaration.
+    push-general: `_js_m_push(R, ITEMS)` goes back to the fast form the reference's compiler writes, only where `R` is assigned
+      after its declaration.
+    isinteger-once: the element bound by `:=` in the inline integer test, `_js_vN` read by that test alone, or the bare helper
+      `_js_number_is_integer(E)`, goes back to the test that reads `E` three times, where the reference holds that test."""
+    kinds = {r["kind"]: r["class"] for r in rules if r["kind"] in ("push-bound", "push-general", "isinteger-once")}
+    lines = out_text.splitlines()
+    held = {line.strip() for line in ref_text.splitlines()}
+    text, origin, counts = [], [], collections.Counter()
+    bindings = []
+
+    def assigned(at, name):
+        if not bindings:
+            bindings.append(_Bindings(out_text))
+        return bindings[0].assigned(at + 1, name)
+
+    def put(new, at, cls, taken):
+        text.extend(new)
+        origin.extend([at + 1] * len(new))
+        counts[cls] += taken
+
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = PUSH_BIND.match(line) if "push-bound" in kinds else None
+        if m:
+            pad, temp, item = m.groups()
+            lo, hi = _function_of(lines, i)
+            uses = _uses(lines[lo:hi], temp)
+            after = lines[i + 1 : i + 5]
+            plain = len(after) > 1 and re.fullmatch(re.escape(pad) + rf"(\w+)\.(append|extend)\({temp}\)", after[1])
+            if plain and uses == 2 and after[0] == f"{pad}_JS_FROZEN and _js_frozen_write({plain[1]}, len({plain[1]}))" and not assigned(i, plain[1]):
+                put([after[0], f"{pad}{plain[1]}.{plain[2]}({item})"], i, kinds["push-bound"], 3)
+                i += 3
+                continue
+            store = len(after) == 4 and re.fullmatch(re.escape(pad) + rf"    (\w+)\.append\({temp}\)", after[1])
+            if store and uses == 3 and not assigned(i, store[1]) and after == _guarded_store(pad, store[1], temp):
+                put(_guarded_store(pad, store[1], item), i, kinds["push-bound"], 5)
+                i += 5
+                continue
+        m = PUSH_CALL.match(line) if "push-general" in kinds else None
+        if m and not _store_else(lines, i) and assigned(i, m.group(2)):
+            pad, name, items = m.groups()
+            new = _fast_push(held, pad, name, items)
+            if new:
+                put(new, i, kinds["push-general"], 1)
+                i += 1
+                continue
+        if "isinteger-once" in kinds:
+            back = _read_again(lines, i, ref_text)
+            if back is not None:
+                put([back], i, kinds["isinteger-once"], 1)
+                i += 1
+                continue
+        put([line], i, "", 0)
+        i += 1
+    counts.pop("", None)
+    return "\n".join(text) + ("\n" if out_text.endswith("\n") else ""), origin, dict(counts)
+
+
+def _guarded_store(pad, name, item):
+    return [f"{pad}if type({name}) is list and not (_JS_FROZEN and id({name}) in _JS_FROZEN):", f"{pad}    {name}.append({item})",
+            f"{pad}else:", f"{pad}    _js_m_push({name}, {item})"]
+
+
+def _store_else(lines, at):
+    """Line `at` is the last line of a loop's guarded store."""
+    return at >= 3 and lines[at - 1].strip() == "else:" and lines[at - 3].strip().startswith("if type(")
+
+
+def _fast_push(held, pad, name, items):
+    """The fast form of `_js_m_push(name, items)` whose push line the reference holds, or None."""
+    several = len(_top_items(items) or []) > 1
+    push = f"{name}.extend(({items},))" if several else f"{name}.append({items})"
+    if push not in held:
+        return None
+    store = _guarded_store(pad, name, items)
+    if not several and store[3].strip() in held and held & {store[0].strip(), f"if type({name}) is list:"}:
+        return store
+    return [f"{pad}_JS_FROZEN and _js_frozen_write({name}, len({name}))", pad + push]
+
+
+def _read_again(lines, at, ref_text):
+    """Line `at` with each integer test that reads its element once written as the test that reads it three times, or None."""
+    lo, hi = _function_of(lines, at)
+
+    def test(x):
+        return f"(type({x}) is int and -2**53 <= {x} <= 2**53 or _js_number_is_integer({x}))"
+
+    def bound(m):
+        return test(m.group(2)) if _uses(lines[lo:hi], m.group(1)) == 3 else m.group(0)
+
+    def helper(m):
+        return test(m.group(1)) if test(m.group(1)) in ref_text else m.group(0)
+
+    back = INT_BOUND.sub(bound, INT_HELPER.sub(helper, lines[at]))
+    return back if back != lines[at] else None
+
+
 def classify_text(ref_text, out_text, rules, order_class=None, name=None):
     """-> (classes, unexplained, import block differs, order-unchecked lines, identical once the import order is undone) of one
     changed file: the `import-order` class (`undo_import_order`) first, then the per-line rule on what is left."""
+    produced = out_text
+    out_text, origin, pushes = undo_rewrites(ref_text, out_text, rules)
     canonical = undo_import_order(ref_text, out_text) if order_class else None
     if canonical is not None:
-        if canonical == ref_text:
+        if canonical == ref_text and out_text == produced:
             return {order_class: 1}, [], False, 0, True
         out_text = canonical
     sort_class = next((r["class"] for r in rules if r["kind"] == "sort-rows"), None)
@@ -960,6 +1415,10 @@ def classify_text(ref_text, out_text, rules, order_class=None, name=None):
         counts[order_class] = 1
     if undone is not None:
         counts[sort_class] = counts.get(sort_class, 0) + 1
+    counts.update(pushes)
+    unexplained = [(side, origin[no - 1] if side == "added" else no, text) for side, no, text in unexplained]
+    # J105-LM8c: a name whose import is gone (LMR6 m1).
+    unexplained += [("added", no, f"{own} is imported nowhere") for no, own in weak_claim.unbound(ref_text, produced)]
     return counts, unexplained, block, unchecked_lines(ref_text, out_text, rules), False
 
 
@@ -1030,6 +1489,15 @@ def classify(out, reference, allow, rules):
             files[name] = {"status": "changed", "classes": {whole[name]: 1}}
             per_class[whole[name]]["files"] += 1
             per_class[whole[name]]["hunks"] += 1
+            continue
+        # J105-LMF2b, J105-LMF5b: a file only the push, integer-test and receiver rewrites changed: identical once they are undone
+        undone, _, pushes = undo_rewrites(ref_text, out_text, rules)
+        if pushes and undone == ref_text:
+            undone_only.append(name)
+            files[name] = {"status": "changed", "classes": pushes}
+            for cls, lines in pushes.items():
+                per_class[cls]["files"] += 1
+                per_class[cls]["hunks"] += lines
             continue
         alone = next((c for c in undo_classes if undo_class_text(out_text, rules, c) == ref_text), None)
         if alone:
@@ -1450,6 +1918,330 @@ def selftest_sort_rows(allow, rules):
     return problems
 
 
+PUSH_REF = """def f(xs, u, facts):
+    out = []
+    bucket = _js_m_get(facts, u)
+    if bucket is _JS_UNDEFINED:
+        bucket = []
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.append(read(u))
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.extend((read(u), 1,))
+    for x in xs:
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(read(x))
+        else:
+            _js_m_push(xs, read(x))
+        if type(bucket) is list and not (_JS_FROZEN and id(bucket) in _JS_FROZEN):
+            bucket.append(read(x))
+        else:
+            _js_m_push(bucket, read(x))
+    _JS_FROZEN and _js_frozen_write(bucket, len(bucket))
+    bucket.append(read(facts))
+    if (type(u[1]) is int and -2**53 <= u[1] <= 2**53 or _js_number_is_integer(u[1])):
+        return out
+    return all((type(r[3]) is int and -2**53 <= r[3] <= 2**53 or _js_number_is_integer(r[3])) for r in xs)
+"""
+PUSH_OUT = """def f(xs, u, facts):
+    out = []
+    bucket = _js_m_get(facts, u)
+    if bucket is _JS_UNDEFINED:
+        bucket = []
+    _js_v1 = read(u)
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.append(_js_v1)
+    _js_v2 = (read(u), 1,)
+    _JS_FROZEN and _js_frozen_write(out, len(out))
+    out.extend(_js_v2)
+    for x in xs:
+        _js_v3 = read(x)
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(_js_v3)
+        else:
+            _js_m_push(xs, _js_v3)
+        _js_m_push(bucket, read(x))
+    _js_m_push(bucket, read(facts))
+    if (type(_js_v4 := u[1]) is int and -2**53 <= _js_v4 <= 2**53 or _js_number_is_integer(_js_v4)):
+        return out
+    return all(_js_number_is_integer(r[3]) for r in xs)
+"""
+
+
+def selftest_push(allow, rules):
+    """J105-LMF2b: `push-bound-first`, `push-general` and `isinteger-once` (`undo_push`) give the reference's bytes back; without
+    each class's rule, and on each wrong neighbour, the file is red."""
+    kinds = {"push-bound": "push-bound-first", "push-general": "push-general", "isinteger-once": "isinteger-once"}
+    problems = [f"no `{k}` rule of class {c} in the allow-list" for k, c in kinds.items()
+                if not any(r["kind"] == k and r["class"] == c for r in rules)]
+    if problems:
+        return problems
+    text, _, lines = undo_push(PUSH_REF, PUSH_OUT, rules)
+    if text != PUSH_REF or lines != {"push-bound-first": 11, "push-general": 2, "isinteger-once": 2}:
+        problems.append(f"the push and integer-test rewrites are not undone to the reference's bytes: {lines}")
+    for kind, cls in kinds.items():
+        counts, unexplained, _, _, _ = classify_text(PUSH_REF, PUSH_OUT, [r for r in rules if r["kind"] != kind])
+        if not unexplained:
+            problems.append(f"without the {kind} rule the change is hidden: {counts}")
+    fixed = "    bucket = _js_m_get(facts, u)\n    if bucket is _JS_UNDEFINED:\n        bucket = []\n"
+    once = "    bucket = _js_m_get(facts, u)\n"
+    first = "    _js_v1 = read(u)\n"
+    guard = "    _JS_FROZEN and _js_frozen_write(out, len(out))\n    out.append(_js_v1)\n"
+    store = "        _js_v3 = read(x)\n"
+    made = "    out = []\n"
+
+    def after(line):
+        return PUSH_REF.replace(made, made + line), PUSH_OUT.replace(made, made + line)
+
+    own = "    bucket = _js_m_get(facts, u)\n    def g():\n        bucket = 1\n        return bucket\n"
+    for ref, out, label in (
+        (*after("    xs and (out := xs)\n"), "an item bound first for an array `:=` rebinds"),
+        (*after("    with u as out:\n        pass\n"), "an item bound first for an array `with` rebinds"),
+        (*after("    for (a, out) in xs:\n        pass\n"), "an item bound first for an array a `for` over pairs rebinds"),
+        (*after("    out += xs\n"), "an item bound first for an array `+=` rebinds"),
+        (*after("    a, *out = xs\n"), "an item bound first for an array a starred target rebinds"),
+        (PUSH_REF.replace("out.append(read(u))", "out.append(read((out := u)))"), PUSH_OUT.replace("_js_v1 = read(u)", "_js_v1 = read((out := u))"),
+         "an item bound first that rebinds its array"),
+        (PUSH_REF.replace(fixed, own), PUSH_OUT.replace(fixed, own), "a general push to an array only a nested `def` has a namesake of"),
+        (PUSH_REF, PUSH_OUT.replace("_js_v1 = read(u)", "_js_v1 = read(xs)"), "another item bound first"),
+        (PUSH_REF, PUSH_OUT.replace("_js_v2 = (read(u), 1,)", "_js_v2 = (1, read(u),)"), "the items of one push exchanged"),
+        (PUSH_REF, PUSH_OUT.replace("        return out\n", "        return _js_v1\n"), "a bound item read again"),
+        (PUSH_REF, PUSH_OUT.replace("out.extend(_js_v2)", "out.extend(_js_v1)"), "a push that reads another push's item"),
+        (PUSH_REF, PUSH_OUT.replace("out.append(_js_v1)", "xs.append(_js_v1)"), "a push to another array than the one tested"),
+        (PUSH_REF, PUSH_OUT.replace(first + guard, guard.split("\n")[0] + "\n" + first + guard.split("\n")[1] + "\n"), "an item bound after the frozen test"),
+        (PUSH_REF, PUSH_OUT.replace(store, store.replace("read(x)", "read(u)")), "another item of the guarded store"),
+        (PUSH_REF.replace("    out = []\n", "    out = []\n    out = xs\n"), PUSH_OUT.replace("    out = []\n", "    out = []\n    out = xs\n"),
+         "an item bound first for an array whose name is assigned"),
+        (PUSH_REF.replace(fixed, once), PUSH_OUT.replace(fixed, once), "a general push to an array nothing assigns"),
+        (PUSH_REF, PUSH_OUT.replace("_js_m_push(bucket, read(facts))", "_js_m_push(bucket, read(u))"), "another item of a general push"),
+        (PUSH_REF, PUSH_OUT.replace("_js_m_push(bucket, read(facts))", "_js_m_push(bucket, read(facts), 1)"), "one more item of a general push"),
+        (PUSH_REF, PUSH_OUT.replace("_js_v4 := u[1]", "_js_v4 := u[2]"), "the integer test of another element"),
+        (PUSH_REF, PUSH_OUT.replace("-2**53 <= _js_v4 <= 2**53", "-2**53 <= _js_v4 <= 2**31"), "another range of the integer test"),
+        (PUSH_REF, PUSH_OUT.replace("        return out\n", "        return _js_v4\n"), "a tested element read again"),
+        (PUSH_REF, PUSH_OUT.replace("_js_number_is_integer(r[3]) for", "_js_number_is_integer(r[2]) for"), "the helper given another element"),
+        (PUSH_REF, PUSH_OUT.replace("    _js_m_push(bucket, read(facts))\n", ""), "a push left out"),
+    ):
+        if (ref, out) == (PUSH_REF, PUSH_OUT):
+            problems.append(f"{label}: the near miss is the good text")
+            continue
+        counts, unexplained, _, _, _ = classify_text(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(1 <= no <= len((out if side == "added" else ref).splitlines()) for side, no, _ in unexplained):
+            problems.append(f"{label}: an unexplained line carries no line number of its file")
+    return problems
+
+
+RECEIVER_REF = """from ._ts2py_runtime import (
+    _js_m_slice,
+)
+
+
+def f(v, o, xs, u):
+    a = _js_m_slice(v, read(u))
+    b = _js_m_slice((o["b"] if "b" in o else None), read(u), 2)
+    c = _js_invoke(host(o), "save", read(u))
+    d = _js_m_concat(_js_m_slice(o["s"], read(1)), _js_m_slice(v, read(2)))
+    e = [_js_m_indexOf(x, 1) for x in _js_m_concat(o["l"], read(u))]
+    for x in u:
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(read(x))
+        else:
+            _js_m_push(xs, read(x))
+    return _js_m_slice(o["s"], 1)
+"""
+RECEIVER_OUT = """from ._ts2py_runtime import (
+    _JS_UNDEFINED,
+    _js_get,
+    _js_m_slice,
+    _js_recv,
+)
+
+
+def f(v, o, xs, u):
+    a = _js_m_slice(v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "slice"), read(u))
+    b = _js_m_slice(_js_o1 if (_js_o1 := (o["b"] if "b" in o else None)) is not None and _js_o1 is not _JS_UNDEFINED else _js_get(_js_o1, "slice"), read(u), 2)
+    c = _js_invoke(_js_o2 if (_js_o2 := host(o)) is not None and _js_o2 is not _JS_UNDEFINED else _js_get(_js_o2, "save"), "save", read(u))
+    d = _js_m_concat(_js_o4 if (_js_o4 := _js_m_slice(_js_o3 if (_js_o3 := o["s"]) is not None and _js_o3 is not _JS_UNDEFINED else _js_get(_js_o3, "slice"), read(1))) is not None and _js_o4 is not _JS_UNDEFINED else _js_get(_js_o4, "concat"), _js_m_slice(v, read(2)))
+    e = [_js_m_indexOf(x, 1) for x in _js_m_concat(_js_recv(o["l"], "concat"), read(u))]
+    for x in u:
+        if xs is None or xs is _JS_UNDEFINED:
+            _js_get(xs, "push")
+        _js_v1 = read(x)
+        if type(xs) is list and not (_JS_FROZEN and id(xs) in _JS_FROZEN):
+            xs.append(_js_v1)
+        else:
+            _js_m_push(xs, _js_v1)
+    return _js_m_slice(o["s"], 1)
+"""
+
+
+def selftest_receiver(allow, rules):
+    """J105-LMF5b: `receiver-first` (`undo_receiver`) gives the reference's bytes back in each of its four forms, the names it
+    imports included; without its rule, and on each wrong neighbour, the file is red."""
+    if not any(r["kind"] == "receiver-first" and r["class"] == "receiver-first" for r in rules):
+        return ["no `receiver-first` rule of class receiver-first in the allow-list"]
+    problems = []
+    ref, good = RECEIVER_REF, RECEIVER_OUT
+    text, _, lines = undo_rewrites(ref, good, rules)
+    if text != ref or lines != {"receiver-first": 7, "push-bound-first": 5}:
+        problems.append(f"the receiver checks are not undone to the reference's bytes: {lines}")
+    counts, unexplained, _, _, _ = classify_text(ref, good, [r for r in rules if r["kind"] != "receiver-first"])
+    if not unexplained:
+        problems.append(f"without the receiver-first rule the change is hidden: {counts}")
+    name = 'v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "slice")'
+    bound = '_js_o2 if (_js_o2 := host(o)) is not None and _js_o2 is not _JS_UNDEFINED else _js_get(_js_o2, "save")'
+    stmt = '        if xs is None or xs is _JS_UNDEFINED:\n            _js_get(xs, "push")\n'
+    item = "        _js_v1 = read(x)\n"
+    swaps = (
+        (f"({name}, read(u))", '(u if u is not None and u is not _JS_UNDEFINED else _js_get(u, "slice"), read(u))', "a check of another receiver"),
+        (name, name.replace("v is not None", "u is not None"), "a check that tests another name for null"),
+        (name, name.replace("v is not _JS", "u is not _JS"), "a check that tests another name for undefined"),
+        (name, name.replace("_js_get(v,", "_js_get(u,"), "a check that throws for another name"),
+        (name, name.replace('"slice"', '"splice"'), "a check that names another method"),
+        (name, name.replace("v is not None and v", "v is not None or v"), "a check with another operator"),
+        (f"({name}, read(u))", f"(v, {name}, read(u))", "a check after the receiver"),
+        (f"({name}, read(u))", f"(read(u), {name})", "a check after an argument"),
+        (f"({name}, read(u))", f"({name}, read(v))", "another argument"),
+        (f"({name}, read(u))", f"({name}, u)", "a check before an argument that does nothing"),
+        ("read(u), 2)", "2, read(u))", "two arguments exchanged"),
+        (bound, bound.replace("_js_o2 is not _JS", "_js_o1 is not _JS"), "a check of another temporary"),
+        (bound, bound.replace("_js_get(_js_o2", "_js_get(_js_o1"), "a check that throws for another temporary"),
+        (bound, bound.replace("host(o)", "host(u)"), "another receiver bound"),
+        (bound, bound.replace('"save"', '"load"'), "a bound check that names another method"),
+        ('"save", read(u))', '"load", read(u))', "a call of another method than its check names"),
+        ('    return _js_m_slice(o["s"], 1)', "    return _js_m_slice(_js_o2, 1)", "a bound receiver read again"),
+        ('_js_recv(o["l"], "concat")', '_js_recv(o["l"], "slice")', "the helper given another method name"),
+        ('_js_recv(o["l"], "concat")', '_js_recv(o["m"], "concat")', "the helper given another receiver"),
+        ('return _js_m_slice(o["s"], 1)', 'return _js_m_slice(_js_recv(o["s"], "slice"), 1)', "an extra check no argument needs"),
+        ("_js_m_slice(v, read(2))", f"_js_m_slice(u, read(2)) if ({name}) else None", "a check outside a call"),
+        (stmt, stmt.replace('"push"', '"splice"'), "a statement that names another method"),
+        (stmt, stmt.replace("xs", "u"), "a statement that tests another name"),
+        (stmt + item, item + stmt, "a statement after the item"),
+        (stmt, stmt + stmt, "a statement written twice"),
+        (stmt, stmt.replace("_js_get(xs", "_js_get(u"), "a statement that throws for another name"),
+        ("    _js_get,\n", "    _js_get,\n    _js_put,\n", None),
+    )
+    for old, new, label in swaps:
+        out = good.replace(old, new, 1)
+        if out == good:
+            problems.append(f"{label}: the near miss is the good text")
+            continue
+        if label is None:
+            # the import block is its own class's: this one drops only the names its checks needed
+            if "    _js_put,\n" not in undo_rewrites(ref, out, rules)[0]:
+                problems.append("an imported name no check needs is dropped")
+            continue
+        if undo_rewrites(ref, out, rules)[0] == ref:
+            problems.append(f"{label} is undone to the reference")
+        counts, unexplained, _, _, _ = classify_text(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(1 <= no <= len((out if side == "added" else ref).splitlines()) for side, no, _ in unexplained):
+            problems.append(f"{label}: an unexplained line carries no line number of its file")
+    # a check left out where the compiler writes one is the reference's own line: nothing changed, so nothing to explain
+    return problems
+
+
+ASKED_REF = """from ._ts2py_runtime import (
+    _js_m_toString,
+)
+
+
+def f(v, o, xs, u):
+    a = _js_m_toString(v, 16)
+    b = _js_m_trim(_js_m_toString(host(o), "hex", u))
+    c = _js_m_toString(o["n"], read(u))
+    d = _js_dispatch(v, "toString", _js_m_toString, 2)
+    _js_m_push(xs, *read(u))
+    _js_m_push(o["l"], *read(u))
+    e = _js_fn_call(v, "v.call", None, 1)
+    return _js_m_toString(u, 8)
+"""
+ASKED_OUT = """from ._ts2py_runtime import (
+    _JS_UNDEFINED,
+    _js_call_member,
+    _js_get,
+    _js_m_toString,
+)
+
+
+def f(v, o, xs, u):
+    a = (_js_call_member(v, "toString", "v.toString", 1)(16) if ("toString" in v if type(v) is dict else isinstance(v, dict)) else _js_m_toString(v, 16))
+    b = _js_m_trim((_js_call_member(_js_o1, "toString", "host(...).toString", 2)("hex", u) if ("toString" in _js_o1 if type(_js_o1 := host(o)) is dict else isinstance(_js_o1, dict)) else _js_m_toString(_js_o1, "hex", u)))
+    c = (_js_call_member(_js_o2, "toString", "o.n.toString", 1)(read(u)) if ("toString" in _js_o2 if type(_js_o2 := o["n"]) is dict else isinstance(_js_o2, dict)) else _js_m_toString(_js_o2 if _js_o2 is not None and _js_o2 is not _JS_UNDEFINED else _js_get(_js_o2, "toString"), read(u)))
+    d = (_js_call_member(v, "toString", "v.toString", 1)(2) if ("toString" in v if type(v) is dict else isinstance(v, dict)) else _js_dispatch(v, "toString", _js_m_toString, 2))
+    (_js_call_member(xs, "push", "xs.push", -1)(*read(u)) if isinstance(xs, dict) else _js_m_push(xs if xs is not None and xs is not _JS_UNDEFINED else _js_get(xs, "push"), *read(u)))
+    (lambda _js_o: _js_call_member(_js_o, "push", "o.l.push", -1) if isinstance(_js_o, dict) else lambda *_js_a: _js_m_push(_js_o, *_js_a))(_js_o3 if (_js_o3 := o["l"]) is not None and _js_o3 is not _JS_UNDEFINED else _js_get(_js_o3, "push"))(*read(u))
+    e = (_js_call_member(v, "call", "v.call", 2)(None, 1) if isinstance(v, dict) else _js_fn_call(v, "v.call", None, 1))
+    return _js_m_toString(u, 8)
+"""
+
+
+def selftest_asked(allow, rules):
+    """J105-LMF6b: `own-method-asked` (`undo_asked`) gives the reference's bytes back in each of its forms, with the receiver's
+    check in it and the import it needs; without its rule, and on each wrong neighbour, the file is red."""
+    if not any(r["kind"] == "own-method-asked" and r["class"] == "own-method-asked" for r in rules):
+        return ["no `own-method-asked` rule of class own-method-asked in the allow-list"]
+    problems = []
+    ref, good = ASKED_REF, ASKED_OUT
+    text, _, lines = undo_rewrites(ref, good, rules)
+    if text != ref or lines != {"own-method-asked": 7, "receiver-first": 3}:
+        problems.append(f"the questions are not undone to the reference's bytes: {lines}")
+    counts, unexplained, _, _, _ = classify_text(ref, good, [r for r in rules if r["kind"] != "own-method-asked"])
+    if not unexplained:
+        problems.append(f"without the own-method-asked rule the change is hidden: {counts}")
+    test = '("toString" in v if type(v) is dict else isinstance(v, dict))'
+    swaps = (
+        ("_js_call_member(v,", "_js_call_member(u,", "an own method of another receiver"),
+        ("_js_m_toString(v, 16))", "_js_m_toString(u, 16))", "a plain call of another receiver"),
+        (test, test.replace("in v", "in u"), "a test of another object's keys"),
+        (test, test.replace("type(v)", "type(u)"), "a test of another object's type"),
+        (test, test.replace("isinstance(v", "isinstance(u"), "a test of another object's class"),
+        (test, test.replace('"toString"', '"valueOf"'), "a test for another name"),
+        (test, test.replace(" in ", " not in "), "a test turned round"),
+        (test, "isinstance(v, dict)", "the test of the other names"),
+        (test, "isinstance(v, list)", "a test of another type"),
+        ('"toString", "v.toString", 1)(16)', '"valueOf", "v.toString", 1)(16)', "an own method of another name"),
+        ('"v.toString", 1)(16)', '"v.valueOf", 1)(16)', "an error text of another method"),
+        ("1)(16)", "2)(16)", "another count of arguments"),
+        ("1)(16)", "1)(8)", "another argument of the own method"),
+        ("_js_m_toString(v, 16))", "_js_m_toString(v, 8))", "another argument of the plain call"),
+        ("_js_m_toString(v, 16))", "_js_m_valueOf(v, 16))", "a plain call of another method"),
+        ("_js_m_toString(v, 16))", "_js_m_toString(v, 16) + 1)", "more than the plain call"),
+        ('("hex", u) if', '(u, "hex") if', "two arguments exchanged"),
+        ("(_js_o1 := host(o))", "(_js_o1 := host(u))", "another receiver bound"),
+        ("isinstance(_js_o1,", "isinstance(_js_o2,", "a test of another temporary"),
+        ("    return _js_m_toString(u, 8)", "    return _js_m_toString(_js_o1, 8)", "a bound receiver read again"),
+        ('_js_get(_js_o2, "toString")', '_js_get(_js_o2, "valueOf")', "a receiver's check that names another method"),
+        ('_js_dispatch(v, "toString", _js_m_toString, 2)', '_js_dispatch(v, "toString", _js_m_trim, 2)', "a dispatch to another helper"),
+        ('_js_dispatch(v, "toString",', '_js_dispatch(v, "valueOf",', "a dispatch of another name"),
+        ('_js_fn_call(v, "v.call", None', '_js_fn_call(v, "u.call", None', "a plain call with another error text"),
+        ("lambda *_js_a: _js_m_push(", "lambda *_js_a: _js_m_unshift(", "a bound question of another method"),
+        ("(_js_o3 := o[", "(_js_o3 := u[", "a bound question of another receiver"),
+        ("isinstance(_js_o, dict)", "not isinstance(_js_o, dict)", "a bound question turned round"),
+        ("return _js_m_toString(u, 8)", 'return _js_call_member(u, "toString", "u.toString", 1)(8)', "an own method called unasked"),
+        ("    _js_get,\n", "    _js_get,\n    _js_put,\n", None),
+    )
+    for old, new, label in swaps:
+        out = good.replace(old, new, 1)
+        if out == good:
+            problems.append(f"{label}: the near miss is the good text")
+            continue
+        if label is None:
+            # the import block is its own class's: this one drops only the names its questions needed
+            if "    _js_put,\n" not in undo_rewrites(ref, out, rules)[0]:
+                problems.append("an imported name no question needs is dropped")
+            continue
+        if undo_rewrites(ref, out, rules)[0] == ref:
+            problems.append(f"{label} is undone to the reference")
+        counts, unexplained, _, _, _ = classify_text(ref, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+        elif not all(1 <= no <= len((out if side == "added" else ref).splitlines()) for side, no, _ in unexplained):
+            problems.append(f"{label}: an unexplained line carries no line number of its file")
+    return problems
+
+
 HOLE_REF = """def f(rec):
     _, root = install(rec)
     return root
@@ -1472,6 +2264,42 @@ def selftest_hole_name(allow, rules):
         (HOLE_OUT.replace("    return root\n", "    return _js_hole\n"), "the hole name read as a value"),
     ):
         counts, unexplained, _ = classify_file(HOLE_REF, out, rules)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+RETHROW_REF = """def load(path):
+    _js_caught0 = None
+    try:
+        rec = parse(path)
+    except Exception as _js_error1:
+        _js_caught0 = _js_catch(_js_error1)
+    if _js_caught0 is not None:
+        if not known(_js_caught0):
+            raise _js_caught0
+        raise fail(path)
+    return rec
+"""
+RETHROW_OUT = RETHROW_REF.replace("raise _js_caught0", "raise _js_throw(_js_caught0)")
+
+
+def selftest_rethrow(allow, rules):
+    """J105-GF3: `rethrow-value` explains only `raise <caught>` written `raise _js_throw(<the same caught>)`."""
+    if "rethrow-value" not in {c["name"] for c in allow["class"]}:
+        return ["no class rethrow-value in the allow-list"]
+    problems = []
+    counts, unexplained, _ = classify_file(RETHROW_REF, RETHROW_OUT, rules)
+    if unexplained or "rethrow-value" not in counts:
+        problems.append(f"the rethrow is not explained: {counts} {unexplained}")
+    for out, label in (
+        (RETHROW_OUT.replace("_js_throw(_js_caught0)", "_js_throw(rec)"), "another value"),
+        (RETHROW_OUT.replace("raise fail(path)", "raise _js_throw(fail(path))"), "a wrapped throw that is no rethrow"),
+        (RETHROW_OUT.replace("_js_throw(_js_caught0)", "_js_throw(_js_caught0, path)"), "a second argument"),
+        (RETHROW_OUT.replace("raise _js_throw(_js_caught0)", "_js_throw(_js_caught0)"), "a rethrow that raises nothing"),
+        (RETHROW_OUT.replace("known(_js_caught0)", "known(_js_throw(_js_caught0))"), "a wrap outside `raise`"),
+    ):
+        counts, unexplained, _ = classify_file(RETHROW_REF, out, rules)
         if not unexplained:
             problems.append(f"{label} is hidden: {counts}")
     return problems
@@ -1645,6 +2473,66 @@ def selftest_proven_receiver_direct(allow, rules):
     return problems
 
 
+def selftest_class_call_check(allow, rules):
+    """J105-G1IN item 2: `class-call-check` explains the question before a call of a name that may hold a class, only in the
+    file it names; another callee, another name in the question, a turned test or another argument are red."""
+    if "class-call-check" not in {c["name"] for c in allow["class"]}:
+        return ["no class class-call-check in the allow-list"]
+    problems = []
+    own = [r for r in rules if r["class"] == "class-call-check"]
+    if not own or any(r.get("only_files") is None for r in own):
+        problems.append("a class-call-check rule names no files (`only_files`)")
+    named = min((f for r in own for f in r.get("only_files") or ()), default="shiftworkcore.py")
+    ref = "def check(shape, other, doc):\n    schema = shape(doc)\n    return schema\n"
+    ask = (
+        '(shape if not isinstance(shape, type) or shape is _JS_ERROR_CLASS or "_js_own_methods" not in shape.__dict__ '
+        "else lambda *_, _js_c=shape: _js_ob_reflect_apply(_js_c, None, []))"
+    )
+    good = ref.replace("shape(doc)", ask + "(doc)")
+    counts, unexplained, _ = classify_file(ref, good, rules, named)
+    if unexplained or "class-call-check" not in counts:
+        problems.append(f"the checked call is not explained: {counts} {unexplained}")
+    for out, name, label in (
+        (good, "other.py", "a file the class does not name"),
+        (good.replace("(shape if", "(other if"), named, "another callee"),
+        (good.replace("_js_c=shape", "_js_c=other"), named, "another class in the fallback"),
+        (good.replace("not isinstance", "isinstance"), named, "a turned test"),
+        (good.replace("))(doc)", "))(other)"), named, "another argument"),
+    ):
+        counts, unexplained, _ = classify_file(ref, out, rules, name)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+def selftest_kept_arrow_defaults(allow, rules):
+    """J105-OC3 item 2c: `kept-arrow-defaults` explains the default of a lambda's one parameter in a dispatched call, only in the
+    file it names; another call, another body, another parameter or another default are red."""
+    if "kept-arrow-defaults" not in {c["name"] for c in allow["class"]}:
+        return ["no class kept-arrow-defaults in the allow-list"]
+    problems = []
+    if any(r.get("only_files") is None for r in rules if r["class"] == "kept-arrow-defaults"):
+        problems.append("a kept-arrow-defaults rule names no files (`only_files`)")
+    ref = 'def f(doc):\n    return _js_dispatch(_js_get(doc, "omissions"), "find", _js_m_find, lambda o, *_: _js_get(o, "subject") == CAP)\n'
+    good = ref.replace("lambda o,", "lambda o=_JS_UNDEFINED,")
+    counts, unexplained, _ = classify_file(ref, good, rules, "docread.py")
+    if unexplained or "kept-arrow-defaults" not in counts:
+        problems.append(f"the kept arrow's default is not explained: {counts} {unexplained}")
+    plain = 'def f(doc):\n    return _js_m_find(doc, lambda o, *_: o == CAP)\n'
+    for before, out, name, label in (
+        (ref, good, "other.py", "a file the class does not name"),
+        (ref, good.replace("== CAP", "!= CAP"), "docread.py", "another body"),
+        (ref, good.replace("lambda o=", "lambda p="), "docread.py", "another parameter"),
+        (ref, good.replace("o=_JS_UNDEFINED", "o=None"), "docread.py", "another default"),
+        (ref, good.replace("_js_m_find", "_js_m_filter"), "docread.py", "another helper"),
+        (plain, plain.replace("lambda o,", "lambda o=_JS_UNDEFINED,"), "docread.py", "a call no class may answer"),
+    ):
+        counts, unexplained, _ = classify_file(before, out, rules, name)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest(allow, rules):
     """The red proof of the per-line rule (J105-CGR B1) on a tiny module, with the real allow-list: the allowed wrapper changes
     are explained; the same change plus ONE flipped comparison on a neighbouring line is not, and names that line."""
@@ -1676,9 +2564,35 @@ def selftest(allow, rules):
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
             + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
             + selftest_sort_rows(allow, rules)
+            + selftest_push(allow, rules) + selftest_receiver(allow, rules) + selftest_asked(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
-            + selftest_proven_receiver_direct(allow, rules))
+            + selftest_proven_receiver_direct(allow, rules) + selftest_class_call_check(allow, rules)
+            + selftest_kept_arrow_defaults(allow, rules)
+            + selftest_weak_claim(allow, rules) + selftest_rethrow(allow, rules))
+
+
+def selftest_weak_claim(allow, rules):
+    """J105-LM8c: the cases of weak_claim_cases.py, red with the rule taken away, and the imports `receiver-first` lost (LMR6 m1)."""
+    spec = importlib.util.spec_from_file_location("corpus_weak_claim_cases", HERE / "weak_claim_cases.py")
+    cases = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cases)
+    order = next((r["class"] for r in rules if r["kind"] == "import-order"), None)
+    problems = cases.selftest(lambda ref, out: classify_text(ref, out, rules, order)[:2])
+    without = [r for r in rules if r["kind"] != "weak-claim"]
+    if not classify_text(cases.REF, cases.OUT, without, order)[1]:
+        problems.append("weak-claim: the careful output is explained without the class")
+    head = "from ._ts2py_runtime import (\n    _JS_UNDEFINED,\n    _js_get,\n    _js_m_slice,\n    _js_recv,\n)\n\n\ndef f(v, o, u):\n"
+    ref = head.replace("    _JS_UNDEFINED,\n    _js_get,\n", "").replace("    _js_recv,\n", "") + "    return _js_m_slice(v, read(u))\n"
+    ref += '\n\ndef g(o):\n    return _js_m_slice(o["l"], read(o))\n'
+    out = head + '    return _js_m_slice(v if v is not None and v is not _JS_UNDEFINED else _js_get(v, "slice"), read(u))\n'
+    out += '\n\ndef g(o):\n    return _js_m_slice(_js_recv(o["l"], "slice"), read(o))\n'
+    if classify_text(ref, out, rules, order)[1]:
+        problems.append(f"receiver-first with its imports is not explained: {classify_text(ref, out, rules, order)[1]}")
+    for name in ("_js_get", "_JS_UNDEFINED", "_js_recv"):
+        if not classify_text(ref, out.replace(f"    {name},\n", "", 1), rules, order)[1]:
+            problems.append(f"receiver-first: the dropped import of {name} is hidden")
+    return problems
 
 
 def f_is_sidecar(entry):

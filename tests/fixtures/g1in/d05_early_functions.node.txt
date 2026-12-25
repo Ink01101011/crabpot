@@ -1,0 +1,9 @@
+p0 ReferenceError Cannot access 'b' before initialization
+p1 ReferenceError Cannot access 'b' before initialization
+p2 ReferenceError Cannot access 'b' before initialization
+p4 ReferenceError Cannot access 'b' before initialization
+p5 ReferenceError Cannot access 'b' before initialization
+p6 ReferenceError Cannot access 'b' before initialization
+p7 ReferenceError Cannot access 'b' before initialization
+p8 ReferenceError Cannot access 'b' before initialization
+p9 ReferenceError Cannot access 'b' before initialization

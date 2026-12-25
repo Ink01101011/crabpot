@@ -1,0 +1,28 @@
+{"node": "26.13.0", "flags": []}
+{"id": "v0", "canon": "0.5493061443340548"}
+{"id": "v1", "canon": "-1.4722194895832204"}
+{"id": "v2", "canon": "Infinity"}
+{"id": "v3", "canon": "-Infinity"}
+{"id": "v4", "canon": "NaN"}
+{"id": "negative-zero", "canon": "-0"}
+{"id": "nan", "canon": "NaN"}
+{"id": "text", "canon": "0.5493061443340548"}
+{"id": "use", "canon": "[Infinity,true,[0,Infinity]]"}
+{"id": "bigint", "canon": "\"TypeError: Cannot convert a BigInt value to a number\""}
+{"id": "off-shadowed", "canon": "\"mine4\""}
+{"id": "gen.arg0.0", "canon": "Infinity"}
+{"id": "gen.arg0.1", "canon": "0"}
+{"id": "gen.arg0.2", "canon": "NaN"}
+{"id": "gen.arg0.3", "canon": "0"}
+{"id": "gen.arg0.4", "canon": "Infinity"}
+{"id": "gen.arg0.5", "canon": "0"}
+{"id": "gen.arg0.6", "canon": "NaN"}
+{"id": "gen.arg0.7", "canon": "0"}
+{"id": "gen.arg0.8", "canon": "NaN"}
+{"id": "gen.arg0.9", "canon": "NaN"}
+{"id": "gen.arg0.10", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.11", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}
+{"id": "gen.arg0.12", "canon": "NaN"}
+{"id": "gen.arg0.13", "canon": "NaN"}
+{"id": "gen.arg0.14", "canon": "NaN"}
+{"id": "gen.arg0.15", "canon": "0"}

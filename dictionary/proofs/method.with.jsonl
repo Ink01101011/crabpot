@@ -1,0 +1,9 @@
+{"id": "copy", "program": "const a = [1, 2, 3]; result = [a.with(1, 9), a];"}
+{"id": "negative", "program": "result = [1, 2, 3].with(-1, 0);"}
+{"id": "past-the-end", "program": "result = [1, 2].with(5, 0);"}
+{"id": "before-the-start", "program": "result = [1, 2].with(-3, 0);"}
+{"id": "infinite", "program": "result = [1, 2].with(Infinity, 0);"}
+{"id": "text-index", "program": "const i: any = '1'; result = [1, 2].with(i, 0);"}
+{"id": "fraction", "program": "result = [1, 2].with(1.7, 9);"}
+{"id": "nan", "program": "result = [1, 2].with(NaN, 9);"}
+{"id": "own", "program": "class V { x = 1; with(k: string, v: number) { return k + v; } } const v: any = new V(); result = v.with('x', 2);"}

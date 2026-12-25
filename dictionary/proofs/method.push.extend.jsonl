@@ -1,0 +1,10 @@
+{"id": "two", "program": "const xs = [1]; xs.push(2, 3); result = xs;"}
+{"id": "four", "program": "const xs: unknown[] = []; xs.push(1, 'a', null, undefined); result = xs;"}
+{"id": "nested", "program": "const xs: unknown[] = [0]; xs.push([1, 2], [3]); result = xs;", "note": "an array item stays one element"}
+{"id": "length-read-first", "program": "const xs = [1]; xs.push(xs.length, xs.length); result = xs;", "note": "the items are read before any is appended"}
+{"id": "order", "program": "const log: string[] = []; const f = (s: string) => { log.push(s); return s; }; const xs = ['z']; xs.push(f('a'), f('b'), f('c')); result = [xs, log];", "at": "xs.push("}
+{"id": "frozen", "program": "const xs = [1]; Object.freeze(xs); let e = ''; try { xs.push(2, 3); } catch (x) { e = (x as Error).name + (x as Error).message; } result = [e, xs];"}
+{"id": "off-one", "program": "const xs = [1]; xs.push(2); result = xs;", "guard": false}
+{"id": "quiet-items", "program": "const xs: any[] = [1]; const a = 'q); z'; xs.push(a, [a, 1], null); result = xs;"}
+{"id": "item-freezes", "program": "const xs = [1]; const f = (): number => { Object.freeze(xs); return 2; }; let e = ''; try { xs.push(f(), 3); } catch (x) { e = (x as Error).name; } result = [e, xs];", "note": "J105-LMF2: Node evaluates every item before it tests the array"}
+{"id": "off-item-reassigns", "program": "let xs = [1]; const old = xs; const f = (): number => { xs = [9]; return 2; }; xs.push(f(), 3); result = [xs, old];", "guard": false, "note": "J105-LMF2: a receiver something assigns takes method.push.array"}

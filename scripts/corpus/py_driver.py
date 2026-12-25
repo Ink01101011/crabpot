@@ -3,19 +3,22 @@
     python3 -I py_driver.py <plan.json>
 
 plan.json: {"parent": dir holding the compiled package, "package": its name, "cases": [{"key", "module", "call",
-"py_call", "args", "new", "program"}]}. For each case this prints `<key>\\t<canonical text>`, the same grammar as
-node_driver.mjs. Python builds are expected to differ from JS only where the compiled code is wrong, so the printer
+"py_call", "args", "new", "program"}]}. For each case this prints `<key>\\t<canonical text>` (to the
+file `"answers"` of the plan, if it has one), the same grammar as node_driver.mjs. Python builds are expected to differ from JS only where the compiled code is wrong, so the printer
 knows only the shapes JS can print and marks anything else `<unknown:Type>`, which never equals Node's text.
 """
 
 import decimal
 import importlib
 import json
+import os
 import math
 import re
 import sys
 
 plan = json.load(open(sys.argv[1], encoding="utf-8"))
+# J105-LM2b: `crabpot dict verify` reads the answers from a file, for a case may write to stdout itself.
+answers = open(plan["answers"], "w", encoding="utf-8", newline="", buffering=1) if "answers" in plan else sys.stdout
 sys.path.insert(0, plan["parent"])
 try:
     runtime = importlib.import_module(plan["package"] + "._crabpot_runtime")
@@ -148,8 +151,9 @@ def canon(v, seen=()):
         return "Map[" + ",".join(f"[{canon(k, seen)},{canon(x, seen)}]" for k, x in v) + "]"
     if isinstance(v, runtime._JsSet):  # J105-DX3a: `Set[v,...]` in insertion order
         return "Set[" + ",".join(canon(x, seen) for x in v) + "]"
-    if type(v) in (runtime._JsWeakSet, runtime._JsWeakMap):  # J105-NG1: no own keys, as Node's driver prints one
-        return ("WeakSet" if type(v) is runtime._JsWeakSet else "WeakMap") + "{}"
+    # J105-NG1: no own keys, as Node's driver prints one. J105-LM2c: and a WeakRef.
+    if type(v) in (runtime._JsWeakSet, runtime._JsWeakMap, runtime._JsWeakRef):
+        return type(v).__name__.removeprefix("_Js") + "{}"
     if isinstance(v, runtime._JsLiveIter):  # J105-DX3b: `m.keys()` and `matchAll` print as Node's iterator does
         return "Iterator{}"
     if isinstance(v, runtime._JsPrototype):  # J105-DX3b: a prototype stand-in prints as Node prints that prototype
@@ -198,6 +202,8 @@ def decode(a):
                 return runtime._js_dt_new(float(a["v"]) if isinstance(a["v"], str) else a["v"])
             if tag == "local":  # J105-DT1: [year, monthIndex, day, ...] in local time (TZ)
                 return runtime._js_dt_new(*a["v"])
+            if tag == "bigint":  # J105-G1B: decimal digits, as node_driver.mjs reads it (`BigInt(a.v)`)
+                return runtime._js_bigint(a["v"])
             raise RuntimeError("corpus harness: unsupported argument tag " + tag)
         return {k: decode(x) for k, x in a.items()}
     if isinstance(a, float) and a.is_integer() and abs(a) <= 2**53:
@@ -217,6 +223,11 @@ def js_name(exc):
 
 
 for c in plan["cases"]:
+    if plan.get("streams"):
+        # J105-LMF3: a mark on both streams, so that what a case writes to them is told apart.
+        for stream in (sys.stdout, sys.stderr):
+            stream.flush()
+            os.write(stream.fileno(), f"\0{c['key']}\0".encode())
     try:
         module = importlib.import_module(plan["package"] + "." + c["module"])
         if c.get("program"):
@@ -231,6 +242,10 @@ for c in plan["cases"]:
                 # picomatch's `module.exports = picomatch` with `picomatch.isMatch`).
                 if type(target) is dict:
                     target = target[part]
+                elif type(target) is getattr(runtime, "_JsObj", None):
+                    # J105-G1C: a promoted object (rule P: semver's index in a unit that names
+                    # `Symbol`) reads its property as JS does.
+                    target = runtime._js_get(target, part)
                 elif type(target).__name__ == "function" and not hasattr(target, part):
                     target = runtime._js_get(target, part)
                 else:
@@ -248,9 +263,9 @@ for c in plan["cases"]:
             value = value.result()
         text = canon(value)
     except BaseException as exc:  # noqa: BLE001 - every outcome is data
-        if type(exc).__name__ == "JsRejected":
-            # A rejection with a value that is not an Error: node_driver.mjs's `throw(typeof, String)`.
-            reason = exc.reason
+        if type(exc).__name__ in ("JsRejected", "_JsThrownValue"):
+            # A rejection with, or a throw of (J105-GF3), no Error: node_driver.mjs's `throw(typeof, String)`.
+            reason = exc.reason if type(exc).__name__ == "JsRejected" else exc.value
             text = f"throw({escape(runtime._js_typeof(reason))},{escape(runtime._js_str(reason))})"
         elif isinstance(exc, (AttributeError, ImportError, RuntimeError)) and not isinstance(exc, runtime._JsError):
             text = f"harness-error({escape(type(exc).__name__ + ': ' + str(exc))})"
@@ -262,4 +277,4 @@ for c in plan["cases"]:
                 # reading it stops loudly, so the case is a refusal, not a crash of the harness.
                 name, message = "TypeError", str(refusal)
             text = f"throw({escape(name)},{escape(message)})"
-    sys.stdout.write(c["key"] + "\t" + text + "\n")
+    answers.write(c["key"] + "\t" + text + "\n")

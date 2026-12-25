@@ -1,0 +1,7 @@
+3|12|1-2|2:9|11|4|T
+2|3|3|1:9|10|6|T
+2|a|a|1:9|10|NaN|T
+no|no|no|no|no|no|F
+3|78|7-8|2:9|11|10|T
+no|no|no|no|no|no|F
+no|no|no|no|no|no|F

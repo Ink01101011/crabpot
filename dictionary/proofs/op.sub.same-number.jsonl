@@ -1,0 +1,10 @@
+{"id": "ints", "args": [7, 2]}
+{"id": "negative", "args": [-7, 2]}
+{"id": "fractions", "args": [0.1, 0.2]}
+{"id": "zero-right", "args": [1, 0]}
+{"id": "past-2-53", "args": [9007199254740992, 1]}
+{"id": "huge", "args": [1e+308, 10]}
+{"id": "neg-zero", "program": "const z = 0.5 * -0; result = [z - 0, 0 - z, z - z];"}
+{"id": "inf", "program": "const n = 0.5 * Infinity; result = [n - n, n - 1, 1 - n];"}
+{"id": "lengths", "program": "const out: number[] = []; for (const s of [\"\", \"abc\"]) { out.push(s.length - 1); out.push(1.5 - s.length); } result = out;"}
+{"id": "number-text", "args": [1, "1"], "guard": false}

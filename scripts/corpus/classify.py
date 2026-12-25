@@ -107,6 +107,19 @@ NAMED = [
      "an exported or default class, or a class imported under another name, whose Python name (in NFKC) is a Python "
      "builtin (`len`, `ｌｅｎ`, `sum`): the class keeps its spelling, so it would shadow the builtin the generated "
      "code calls in its module"),
+    # J105-GF4: a refusal it adds, named here at the merge of J105-SZ3 (ngx_findings c14).
+    ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
+     r"^arrow function a method may keep, inside a callback in a loop",
+     "an arrow that reads a loop's binding, handed to a method that may keep it, where no `def` can stand: kept, it "
+     "would see the binding's last value"),
+    # J105-OC8: two refusals it adds, named at its merge.
+    ("C04 private #fields, TS declare namespace, other class syntax",
+     r"^super\.m\(\.\.\.\) in a static getter or setter",
+     "`super.m()` in a static accessor: the accessor does not get the class it was read on, so the method would see "
+     "the writing class as `this`"),
+    ("C07 operator & expression semantics (==, unary +, void, compound/chained/in-expression assignment, ++ as value)",
+     r"^a call whose argument writes the called member",
+     "`w.q.push(o.push = 3)` on a receiver not proven a builtin: JS reads the member before the arguments run"),
     # J105-FX1 row 8 (NKR c): a refusal older than 0.2.0 that had no row, so it read as C14.
     ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
      r"^class name that is a Python keyword",
@@ -143,6 +156,17 @@ NAMED = [
      "instanceof, extends)", r"^expression: new\.target",
      "`new.target` where FM2 does not compile it (a function's is `undefined`, a constructor's `new.target.name` "
      "is J103-U4's)"),
+    # J105-G1X (G1R B2): named from the start (no corpus line): a sloppy function's mapped arguments object.
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
+     "instanceof, extends)", r"^the arguments object of a sloppy function that assigns a parameter \(mapped arguments\)",
+     "the arguments object read as a value in a sloppy function with simple parameters that may assign one: it is "
+     "made when the call starts and would not follow the write (its five forms read the parameters)"),
+    # J105-G1B (row 1): a method of `Array.prototype` the value table does not list, read as a value through
+    # `Array.prototype` or a module alias of it; named from the start (no corpus line).
+    ("C06 function objects / prototype model (this outside class, function expressions, dynamic new, expando props, "
+     "instanceof, extends)", r"^Array\.prototype\.[A-Za-z]+ read as a value",
+     "`Array.prototype.m` (or `arrayProto.m`, a module alias only read through) read as a value where `m` is not "
+     "slice, splice or push (`_JS_XP_ARRAY_METHODS`): the stand-in would answer nothing, so it is refused by name"),
     # J105-FM2b: probe p48, named from the start.
     ("C09 block scoping & bindings (redeclared names, shadowing, const-in-block leak, destructuring forms, _js prefix)",
      r"^function declaration used before a binding it reads is initialized",
@@ -191,6 +215,23 @@ NAMED = [
      r"^assignment to a catch binding from a nested function",
      "a function made in a catch block assigns the catch binding: the local that holds what was caught is not the "
      "function's to rebind"),
+    # J105-G1K: five refusals no corpus line has, which read as C14.
+    ("C04 private #fields, TS declare namespace, other class syntax", r"^(enum: |declaration: (namespace|module) )",
+     "an `enum`, or a `namespace` that holds code: TypeScript-only declarations that emit code"),
+    ("C07 operator & expression semantics (==, unary +, void, compound/chained/in-expression assignment, ++ as value)",
+     r"^tagged template: ",
+     "a tagged template (`String.raw`, `tag`): a call with the array of the strings, the same one each time, which is "
+     "not modelled"),
+    ("C10 control flow (for-in, labels, switch fallthrough, for-of on existing binding)",
+     r"^(yield: |return with a value in a generator function)",
+     "a `yield` read as a value (`next(v)`), or a `return v` in a generator: the generator is a Python iterator, which "
+     "hands neither value over"),
+    # J105-GTP: the two CommonJS spellings of TypeScript, refused since before and read as C14.
+    ("C01 CommonJS (require / module.exports)", r"^statement: export = ",
+     "`export = a` in a .ts file: TypeScript's spelling of `module.exports = a`, not an ES module form"),
+    ("C02 ESM forms (export default expr, import * as, export * as, renamed export, default-import mismatch, import cycles)",
+     r"^declaration: import [\w$]+ = require\(",
+     "`import x = require('y')` in a .ts file: TypeScript's import of a CommonJS export, not an ES module import"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

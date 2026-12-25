@@ -1,0 +1,86 @@
+ssplit_own ["a,b","u",true]
+ssplit_lit ["a,b","mine"]
+ssplit_proto "Ka"
+ssplit_undef [["a","b"]]
+ssplit_null [["a,",""]]
+ssplit_getter ["a1",1]
+ssplit_later "Lq"
+ssplit_order ["get","str"]
+ssplit_nullrecv ["TypeError: Cannot read properties of null (reading 'split')"]
+ssplit_loop ["a0","a1","a2"]
+ssplit_proxy "Pa"
+ssplit_plain [["a","b"]]
+ssplit_ret undefined
+ssplit_throw ["RangeError: boom"]
+smatch_own ["a,b","u",true]
+smatch_lit ["a,b","mine"]
+smatch_proto "Ka"
+smatch_getter ["a1",1]
+smatch_later "Lq"
+smatch_loop ["a0","a1","a2"]
+smatch_proxy "Pa"
+smatch_ret undefined
+smatch_throw ["RangeError: boom"]
+smatchAll_own ["a,b","u",true]
+smatchAll_lit ["a,b","mine"]
+smatchAll_proto "Ka"
+smatchAll_undef [1]
+smatchAll_null [1]
+smatchAll_getter ["a1",1]
+smatchAll_later "Lq"
+smatchAll_order ["get","str"]
+smatchAll_loop ["a0","a1","a2"]
+smatchAll_proxy "Pa"
+smatchAll_plain [1]
+smatchAll_ret undefined
+smatchAll_throw ["RangeError: boom"]
+sreplace_own ["a,b","z",true]
+sreplace_lit ["a,b","mine"]
+sreplace_proto "Ka"
+sreplace_undef ["azb"]
+sreplace_null ["a,z"]
+sreplace_getter ["a1",1]
+sreplace_later "Lq"
+sreplace_order ["get","str"]
+sreplace_loop ["a0","a1","a2"]
+sreplace_proxy "Pa"
+sreplace_plain ["azb"]
+sreplace_ret undefined
+sreplace_throw ["RangeError: boom"]
+sreplaceAll_own ["a,b","z",true]
+sreplaceAll_lit ["a,b","mine"]
+sreplaceAll_proto "Ka"
+sreplaceAll_undef ["azb"]
+sreplaceAll_null ["a,z"]
+sreplaceAll_getter ["a1",1]
+sreplaceAll_later "Lq"
+sreplaceAll_order ["get","str"]
+sreplaceAll_loop ["a0","a1","a2"]
+sreplaceAll_proxy "Pa"
+sreplaceAll_plain ["azb"]
+sreplaceAll_ret undefined
+sreplaceAll_throw ["RangeError: boom"]
+ssearch_own ["a,b","u",true]
+ssearch_lit ["a,b","mine"]
+ssearch_proto "Ka"
+ssearch_undef [1]
+ssearch_null [2]
+ssearch_getter ["a1",1]
+ssearch_later "Lq"
+ssearch_order ["get","str"]
+ssearch_loop ["a0","a1","a2"]
+ssearch_proxy "Pa"
+ssearch_plain [1]
+ssearch_ret undefined
+ssearch_throw ["RangeError: boom"]
+sm_matchAll_flag ["a!",["m","r"]]
+sm_replaceAll_flag ["a!",["m","r"]]
+sshadow1 ["a,b"]
+sshadow2 "Sa,b"
+srec ["qr3","qr2","qr1"]
+ssib ["p1","p2"]
+smisc [["a","b"],["a","b"],["a","b"],["a","b"],"a1b","a[2]"]
+smap [["a","b"],"x",0]
+ssplit_lim ["a,b",1]
+ssplit_limobj ["a,b","object"]
+sre_match ["a","a","a"]

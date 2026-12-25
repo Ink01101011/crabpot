@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_proxy` (J105-RF2, C12b; docs/compiler/object-model.md 7.1): `Proxy`, as Node v26.13.0
+
 # answers it. `new Proxy(target, handler)` is a `_JsPxObject` (a `_JsPxFunction` when the target is callable, so that
 # `typeof` is 'function'). Each internal method is ECMA-262 10.5's algorithm taken literally (the order traps run in
 # is observable): the trap when the handler has one, its invariants checked against the target with V8's texts, else
@@ -8,19 +9,27 @@
 # proxy's own `_px_*` method, so no other value pays for it. Every top-level name here is also a name of the core
 # (`__all__`).
 from .runtime import (  # noqa: F401
+    _js_b_hasattr,
+    _js_b_map,
+    _js_b_next,
+    _js_b_slice,
     _js_symbol_text,
     _JS_OB_ABSENT,
     _JS_OB_BUILTIN_METHODS,
+    _JS_PROXY_KINDS,
     _JS_SYM_ITERATOR,
     _JS_SYM_TO_PRIMITIVE,
     _JS_UNDEFINED,
+    _JsMap,
     _JsNullProto,
     _JsObDesc,
     _JsObProp,
     _JsObj,
     _JsProxyBase,
+    _JsSet,
     _JsSymbol,
     _JsTypeError,
+    _js_builtin_prototype,
     _js_call_loose,
     _js_call_this,
     _js_get,
@@ -29,8 +38,10 @@ from .runtime import (  # noqa: F401
     _js_is_primitive,
     _js_json,
     _js_json_quote,
+    _js_ob_class_proto,
     _js_ob_define,
     _js_ob_is_extensible,
+    _js_ob_issubclass,
     _js_ob_is_object,
     _js_ob_key,
     _js_ob_key_text,
@@ -43,11 +54,17 @@ from .runtime import (  # noqa: F401
     _js_ob_same_value,
     _js_ob_to_descriptor,
     _js_ob_validate_and_apply,
+    _js_outside,
     _js_str,
     _js_to_length,
     _js_to_primitive,
     _js_truthy,
     _js_with_this,
+    _JS_BUILTIN_VALUES,
+    _JS_SYM_IS_CONCAT_SPREADABLE,
+    _js_helper,
+    _js_holes_outside,
+    _js_ob_array_method,
 )
 
 __all__ = [
@@ -61,9 +78,14 @@ __all__ = [
     "_js_px_holder",
     "_JsPxObject",
     "_JsPxArray",
+    "_js_px_no_slots",
     "_js_px_iterate",
     "_js_px_array_steps",
+    "_js_px_base",
     "_js_px_array_method",
+    "_JsPxView",
+    "_js_px_view",
+    "_js_px_apply",
     "_JsPxFunction",
     "_js_px_new",
     "_js_px_revocable",
@@ -183,12 +205,12 @@ class _JsPxObject(_JsProxyBase):
             raise _JsTypeError(f"Cannot perform '{operation}' on a proxy that has been revoked")
         return handler, self._px_target
 
-    def _px_proto(self):
-        """[[GetPrototypeOf]] (10.5.1)."""
+    def _px_proto(self, bare=_js_get_prototype_of):
+        """[[GetPrototypeOf]] (10.5.1); with no trap, `bare` of the target."""
         handler, target = self._px_parts("getPrototypeOf")
         trap = _js_px_trap(handler, "getPrototypeOf")
         if trap is None:
-            return _js_get_prototype_of(target)
+            return bare(target)
         proto = _js_px_call(trap, handler, [target])
         if proto is not None and not _js_ob_is_object(proto):
             raise _JsTypeError("'getPrototypeOf' on proxy: trap returned neither object nor null")
@@ -199,6 +221,16 @@ class _JsPxObject(_JsProxyBase):
                 "'getPrototypeOf' on proxy: proxy target is non-extensible but the trap did not return its actual prototype"
             )
         return proto
+
+    def _px_instance(self, test, kind):
+        """OrdinaryHasInstance (7.3.21) of a proxy (J105-G1RT2): with no `getPrototypeOf` trap `test` of the target;
+        else whether the trap's answer is the prototype of `kind` (a class, or a builtin's name) or inherits from it."""
+        found = self._px_proto(test)
+        if found is None or type(found) is bool:
+            return found is True
+        if type(kind) is type and not _js_ob_issubclass(kind):
+            kind = kind.__name__.removeprefix("_Js")
+        return found is (_js_builtin_prototype(kind) if type(kind) is str else _js_ob_class_proto(kind)) or test(found)
 
     def _px_is_extensible(self):
         """[[IsExtensible]] (10.5.3)."""
@@ -296,22 +328,18 @@ class _JsPxObject(_JsProxyBase):
                     f"'defineProperty' on proxy: trap returned truish for adding property '{text}' "
                     " to the non-extensible proxy target"
                 )
-            if config_false:
-                raise _JsTypeError(
-                    f"'defineProperty' on proxy: trap returned truish for defining non-configurable property '{text}'"
-                    " which is either non-existent or configurable in the proxy target"
-                )
-            return True
-        if not _js_px_compatible(extensible, desc, current, key):
+        elif not _js_px_compatible(extensible, desc, current, key):
             raise _JsTypeError(
                 f"'defineProperty' on proxy: trap returned truish for adding property '{text}' "
                 " that is incompatible with the existing property in the proxy target"
             )
-        if config_false and current.configurable:
+        if config_false and (current is None or current.configurable):
             raise _JsTypeError(
                 f"'defineProperty' on proxy: trap returned truish for defining non-configurable property '{text}'"
                 " which is either non-existent or configurable in the proxy target"
             )
+        if current is None:
+            return True
         if not current.accessor and not current.configurable and current.writable and desc.writable is False:
             raise _JsTypeError(
                 f"'defineProperty' on proxy: trap returned truish for defining non-configurable property '{text}'"
@@ -454,17 +482,11 @@ class _JsPxObject(_JsProxyBase):
         if extensible and not fixed:
             return keys
         unchecked = dict.fromkeys(keys)
-        for key in fixed:
+        for key in fixed if extensible else fixed + loose:
             if key not in unchecked:
                 raise _JsTypeError(f"'ownKeys' on proxy: trap result did not include '{_js_ob_key_text(key)}'")
             del unchecked[key]
-        if extensible:
-            return keys
-        for key in loose:
-            if key not in unchecked:
-                raise _JsTypeError(f"'ownKeys' on proxy: trap result did not include '{_js_ob_key_text(key)}'")
-            del unchecked[key]
-        if unchecked:
+        if unchecked and not extensible:
             raise _JsTypeError("'ownKeys' on proxy: trap returned extra keys but proxy target is non-extensible")
         return keys
 
@@ -474,12 +496,12 @@ class _JsPxObject(_JsProxyBase):
         keys = [k for k in self._px_own_keys() if type(k) is str]
         return [k for k in keys if (prop := self._px_own(k)) is not None and prop.enumerable]
 
-    def _px_enumerable_entries(self):
+    def _px_enumerable_entries(self, taken=()):
         """CopyDataProperties / EnumerableOwnProperties(key+value): each own key's
         [[GetOwnProperty]] and, when enumerable, its [[Get]] at once (spread, `Object.entries`)."""
         out = []
         for key in self._px_own_keys():
-            prop = self._px_own(key)
+            prop = None if key in taken else self._px_own(key)
             if prop is not None and prop.enumerable:
                 out.append((key, self._px_get(key, self)))
         return out
@@ -553,10 +575,31 @@ class _JsPxArray(_JsPxObject):
     __slots__ = ()
 
 
+def _js_px_no_slots(proxy, name=None):
+    """J105-G1RT2: V8's TypeError for the Map or Set method `name` (`None`: the iterator) called on a proxy of one: a
+    proxy has no entries of its own. Nothing when a `get` trap sees the method read, or the target is another value."""
+    target = proxy
+    while isinstance(target, _JsProxyBase):
+        handler, target = target._px_parts("get")
+        if _js_px_trap(handler, "get") is not None:
+            return
+    if isinstance(target, _JsMap):
+        kind, own = "Map", ("get", "set")
+    elif isinstance(target, _JsSet):
+        kind, own = "Set", ("add",)
+        name = "values" if name == "keys" else name or "values"
+    else:
+        return
+    name = name or "entries"
+    if name in own or name in ("has", "delete", "clear", "keys", "values", "entries", "forEach"):
+        raise _JsTypeError(f"Method {kind}.prototype.{name} called on incompatible receiver #<{kind}>")
+
+
 def _js_px_iterate(proxy):
     """GetIterator of a proxy (7.4.3): its @@iterator through [[Get]]. An array target's own
     (`Array.prototype[Symbol.iterator]`) walks it as %ArrayIteratorPrototype%.next does, each step
     a [[Get]] of `length` and then of the index (J105-RFX, RFR B3); any other is outside the subset."""
+    _js_px_no_slots(proxy)
     method = proxy._px_get(_JS_SYM_ITERATOR, proxy)
     if method is not _JS_OB_BUILTIN_METHODS.get("Array.prototype[Symbol.iterator]"):
         raise TypeError("crabpot: iterating a proxy that is not an array's is outside the subset")
@@ -570,31 +613,143 @@ def _js_px_array_steps(proxy):
         index += 1
 
 
+def _js_px_base(proxy):
+    """The value under `proxy`, or under the proxies it wraps (J105-G6E)."""
+    while isinstance(proxy, _JsProxyBase):
+        proxy = proxy._px_parts("get")[1]
+    return proxy
+
+
 def _js_px_array_method(proxy, name, args):
-    """`p.push(...)` / `p.pop()` on a proxy of an array: Array.prototype's generic algorithm
-    (23.1.3.23 / 23.1.3.22) on the proxy, each [[Get]], [[Set]] and [[Delete]] through its traps in
-    Node's order (J105-RFX, RFR B3). The method itself is read with [[Get]] first, which the subset
-    can answer only when no `get` trap sees it (the target's own method is not a value it hands
-    out); any other array method on a proxy stops loudly where it is called."""
-    handler, target = proxy._px_parts("get")
-    if _js_px_trap(handler, "get") is not None or isinstance(target, _JsProxyBase):
-        raise TypeError(f"crabpot: .{name}() of a proxy with a 'get' trap is outside the subset")
-    length = _js_to_length(proxy._px_get("length", proxy))
-    if name == "push":
-        for item in args:
-            proxy._px_set(str(length), item, proxy, True)
-            length += 1
-        proxy._px_set("length", length, proxy, True)
-        return length
-    if length == 0:
-        proxy._px_set("length", 0, proxy, True)
-        return _JS_UNDEFINED
-    index = str(length - 1)
-    element = proxy._px_get(index, proxy)
-    if not proxy._px_delete(index):
-        raise TypeError("crabpot: .pop() of a proxy whose delete fails is outside the subset")
-    proxy._px_set("length", length - 1, proxy, True)
-    return element
+    """`p.name(...)` of a builtin's name: the method read with [[Get]] (an array's own is a value, `_js_px_apply`), then
+    called; none stops loudly."""
+    _js_px_no_slots(proxy, name)
+    fn = _js_get(proxy, name)
+    if callable(fn) and not isinstance(fn, type):
+        return _js_call_this(fn, proxy, args)
+    raise _js_outside(name, proxy)
+
+
+class _JsPxView(list):
+    """J105-G1RT4: a proxied array as the list the core's array methods read and write: each step is the proxy's own
+    [[Get]], [[HasProperty]], [[Set]] or [[Delete]], in the order of Array.prototype's algorithms, so the traps run as
+    in Node. The length is read once (an iterator's, `None` here, at each step); a missing index is a loud stop. With
+    name "" it is an argument `concat` spreads; with `None` an element `flat` spreads, a missing index skipped
+    (J105-GF8)."""
+
+    __slots__ = ("_px", "_px_name", "_px_n")
+
+    def __init__(self, proxy, name):
+        if name == "copyWithin" or not isinstance(_js_px_base(proxy), list):
+            raise _js_outside(name, proxy)
+        self._px = proxy
+        self._px_name = name
+        self._px_n = None
+        reads = ["length"]
+        if name in ("keys", "values", "entries"):
+            return
+        if name in ("map", "filter", "slice", "splice", "flat", "flatMap"):
+            reads = ["length", "constructor"]
+        elif name in ("concat", ""):
+            reads = ["constructor", _JS_SYM_IS_CONCAT_SPREADABLE, "length"][not name :]
+        for key in reads:
+            value = proxy._px_get(key, proxy)
+            if key == "length":
+                self._px_n = _js_to_length(value)
+            elif value is not _JS_UNDEFINED and value is not _JS_BUILTIN_VALUES["Array"]:
+                raise _js_outside(name, proxy)
+
+    def __len__(self):
+        return _js_to_length(self._px._px_get("length", self._px)) if self._px_n is None else self._px_n
+
+    def __bool__(self):
+        return True
+
+    def __iter__(self):
+        for index in range(self._px_n):
+            if self._px_name is not None or self._px._px_has(str(index)):
+                yield self[index]
+
+    def __getitem__(self, key):
+        if type(key) is _js_b_slice:
+            return [self[index] for index in range(self._px_n)[key]]
+        proxy = self._px
+        if (
+            self._px_n is not None
+            # These read an index without asking for it first; `None` asks in `__iter__`.
+            and self._px_name
+            not in (None, "find", "findIndex", "includes", "join", "at", "toSorted", "toReversed", "toSpliced", "with")
+            and not proxy._px_has(str(key))
+        ):
+            raise _js_holes_outside(f".{self._px_name}()")
+        return proxy._px_get(str(key), proxy)
+
+    def __setitem__(self, key, value):
+        proxy = under = self._px
+        if type(key) is not _js_b_slice:
+            proxy._px_set(str(key), value, proxy, True)
+            return
+        start, size = key.start or 0, self._px_n
+        by = start + len(value) - key.stop
+        if by:
+            for index in range(key.stop, size) if by < 0 else range(size - 1, key.stop - 1, -1):
+                self[index + by] = self[index]
+        # With no trap to see the deletes, writing the length drops the elements (a `set` trap that keeps it: loud).
+        while isinstance(under, _JsProxyBase) and _js_px_trap(under._px_handler, "deleteProperty") is None:
+            under = under._px_target
+        if under is not _js_px_base(proxy):
+            for index in range(size - 1, size + by - 1, -1):
+                proxy._px_delete_strict(str(index))
+        for index, item in enumerate(value, start):
+            self[index] = item
+        if self._px_name not in ("sort", "fill"):
+            self._px_n = size + by
+            try:
+                self["length"] = size + by
+            finally:
+                if under is _js_px_base(proxy) and by < 0 and len(under) > size + by:
+                    raise TypeError(f"crabpot: .{self._px_name}() of a proxy whose 'set' trap keeps the length is outside the subset")
+
+    def extend(self, values):
+        self[self._px_n : self._px_n] = values
+
+    def pop(self, index=-1):
+        if not self._px_n:
+            self["length"] = 0
+            return _JS_UNDEFINED
+        index %= self._px_n
+        value = self._px._px_get(str(index), self._px)
+        self[index : index + 1] = ()
+        return value
+
+    def reverse(self):
+        for low in range(self._px_n // 2):
+            high = self._px_n - 1 - low
+            first, last = self[low], self[high]
+            self[low], self[high] = last, first
+
+
+def _js_px_view(proxy, name):
+    """The receiver of the core's array method `name` called on `proxy`: the method is read first; one that a trap
+    replaced stops loudly. `flat`'s stack: an element it meets, itself when it is no array; the arrays
+    being walked stop at the length they have before a trap can run."""
+    if type(name) is list:
+        name[:] = [(_js_b_map(_js_b_next, [i] * i.__length_hint__()) if _js_b_hasattr(i, "__length_hint__") else i, n) for i, n in name]
+        return _JsPxView(proxy, None) if proxy._px_is_array() else proxy
+    if proxy._px_get(name, proxy) is not _js_ob_array_method(name):
+        raise _js_outside(name, proxy)
+    return _JsPxView(proxy, name)
+
+
+def _js_px_apply(proxy, name, args):
+    """`Array.prototype.name` (a value already read) called with `this` = `proxy`. A callback would be handed the view
+    for the array: a loud stop."""
+    if args and callable(args[0]) and name not in ("push", "includes", "concat", "unshift", "indexOf"):
+        raise _js_outside(name, proxy)
+    view = _JsPxView(proxy, name)
+    helper = "_js_includes_from" if name == "includes" and len(args) > 1 else "_js_m_" + name
+    out = _js_call_loose(_js_helper(helper), (view, *args))
+    return proxy if out is view else out
 
 
 class _JsPxFunction(_JsPxObject):
@@ -614,15 +769,14 @@ class _JsPxFunction(_JsPxObject):
         return _js_px_call(trap, handler, [target, this, list(args)])
 
     def _px_construct(self, args, new_target):
-        target = self._px_target
-        if not (isinstance(target, type) or (isinstance(target, _JsPxFunction) and target._px_constructs())):
+        if not self._px_constructs():
             raise _JsTypeError("(intermediate value) is not a constructor")
         handler, target = self._px_parts("construct")
         trap = _js_px_trap(handler, "construct")
         if trap is None:
             if isinstance(target, _JsPxFunction):
                 return target._px_construct(args, new_target)
-            return _js_ob_reflect_construct(target, list(args), _JS_UNDEFINED)
+            return _js_ob_reflect_construct(target, list(args))
         made = _js_px_call(trap, handler, [target, list(args), new_target])
         if not _js_ob_is_object(made):
             raise _JsTypeError(f"'construct' on proxy: trap returned non-object ('{_js_px_value_text(made)}')")
@@ -633,13 +787,16 @@ class _JsPxFunction(_JsPxObject):
         return isinstance(target, type) or (isinstance(target, _JsPxFunction) and target._px_constructs())
 
 
+_JS_PROXY_KINDS.update((_JsPxObject, _JsPxArray, _JsPxFunction))
+
+
 def _js_px_new(target=_JS_UNDEFINED, handler=_JS_UNDEFINED):
     """`new Proxy(target, handler)` (ProxyCreate, 10.5.14)."""
     if not _js_ob_is_object(target) or not _js_ob_is_object(handler):
         raise _JsTypeError("Cannot create proxy with a non-object as target or handler")
     if callable(target):
         return _JsPxFunction(target, handler)
-    array = target._px_is_array() if isinstance(target, _JsProxyBase) else type(target) is list or isinstance(target, list)
+    array = target._px_is_array() if isinstance(target, _JsProxyBase) else isinstance(target, list)
     return (_JsPxArray if array else _JsPxObject)(target, handler)
 
 

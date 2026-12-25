@@ -1,0 +1,34 @@
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Constructor Map requires 'new'
+TypeError: Cannot convert object to primitive value
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+TypeError: Class constructor C cannot be invoked without 'new'
+{"toJSON":5}
+TypeError: Cannot convert object to primitive value
+NaN
+{"a":{}}
+TypeError: Cannot convert object to primitive value
+v
+Error: a,Error: b
+true
+m

@@ -245,14 +245,15 @@ fn j103_u2_the_split_and_its_fast_paths_are_taken_and_the_twins_keep_the_general
         assert!(!g.contains("is float:"), "the twin split:\n{g}");
     }
     let pos = def_of(&module, "pos_split");
+    // J105-LMF2: a `push` item that runs code is bound on the line before.
     // int_: finite, integral, its own Math.trunc, BigInt inline; f64: isfinite, helpers kept.
     assert!(
         pos.contains("out.extend((True, True, x, x == 1, x == 0.5,))"),
         "{pos}"
     );
-    assert!(pos.contains("out.append(_JsBigInt(x))"), "{pos}");
-    assert!(pos.contains("out.extend((_js_math.isfinite(x), (type(x) is int and -2**53 <= x <= 2**53 or _js_number_is_integer(x)), _js_trunc(x), x == 1, x == 0.5,))"), "{pos}");
-    assert!(pos.contains("out.append(_js_bigint(x))"), "{pos}");
+    assert!(pos.contains(" = _JsBigInt(x)\n"), "{pos}");
+    assert!(pos.contains(" = (_js_math.isfinite(x), (type(x) is int and -2**53 <= x <= 2**53 or _js_number_is_integer(x)), _js_trunc(x), x == 1, x == 0.5,)\n"), "{pos}");
+    assert!(pos.contains(" = _js_bigint(x)\n"), "{pos}");
     assert!(
         pos.contains("out.extend((x < y, x <= y, x > y, x >= y, x == y, y, True,))"),
         "{pos}"

@@ -1,0 +1,7 @@
+{"id": "typeof", "program": "result = typeof Function.prototype;"}
+{"id": "of-a-function", "program": "const f: any = (x: any) => x; result = Object.getPrototypeOf(f) === Function.prototype;"}
+{"id": "identity", "program": "const a: any = Function.prototype; result = [a === Function.prototype, a === null];"}
+{"id": "not-object-s", "program": "const a: any = Function.prototype; const b: any = Object.prototype; result = a === b;"}
+{"id": "called", "program": "const p: any = Function.prototype; result = p();"}
+{"id": "in-a-loop", "program": "const f: any = () => 1; let n = 0; for (const v of [f, {}, f] as any[]) if (Object.getPrototypeOf(v) === Function.prototype) n++; result = n;"}
+{"id": "off-shadowed-name", "program": "const f = (Function: any): any => Function.prototype; result = f({ prototype: \"mine\" });", "guard": false}

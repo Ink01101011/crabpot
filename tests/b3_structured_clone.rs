@@ -56,12 +56,6 @@ fn an_options_argument_is_refused_at_compile_time() {
 }
 
 #[test]
-fn other_uses_of_global_this_stay_refused() {
-    let source = "export function probe(): string { return String(globalThis.parseInt(\"1\")); }\n";
-    b3_support::refused(&[("src/t22f.ts", source)], "globalThis");
-}
-
-#[test]
 fn deep_nesting_is_cloned_as_node_does() {
     const DEEP: &str = include_str!("fixtures/b3/t22_structured_clone_deep.ts");
     const DEEP_NODE: &str = include_str!("fixtures/b3/t22_structured_clone_deep.node.txt");

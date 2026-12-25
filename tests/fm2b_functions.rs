@@ -45,8 +45,8 @@ fn a_field_named_like_a_method_is_the_field() {
 }
 
 /// Row 1: what stays refused or stops. On `this` the read is refused where it is written; on a
-/// receiver that is not proven, a method a class instance or an array carries stops loudly when
-/// read (never a different answer). (On a receiver proven an instance of a compiled class with
+/// receiver that is not proven, a class's method is a value (J105-OC5: `tests/oc5.rs`) and its
+/// source text stops loudly. (On a receiver proven an instance of a compiled class with
 /// that method the read was refused here until J105-FM3 made it a method value:
 /// `tests/fm3_this.rs`.)
 #[test]
@@ -54,7 +54,7 @@ fn a_method_read_as_a_value_still_refuses_or_stops() {
     b3_support::refused(
         &[(
             "src/t.ts",
-            "export class K { m(): number { return 1; } g(): unknown { return this.m; } }",
+            "export class K { async m(): Promise<number> { return 1; } g(): unknown { return this.m; } }",
         )],
         "unsupported method .m read as a value",
     );
@@ -63,14 +63,26 @@ fn a_method_read_as_a_value_still_refuses_or_stops() {
         "class K { at(i: number): number { return i; } } \
          function read(x: any): unknown { return x.at; } \
          export function probe(): string { return String(read(new K())); }",
-        "reading the method 'at' as a value is outside the subset",
+        "String() of a function whose source text is not known is outside the subset",
     );
     stops(
         "array_method_untyped",
         "class K { at(i: number): number { return i; } } \
          function read(x: any): unknown { return x.at; } \
          export function probe(): string { new K().at(1); return String(read([1, 2])); }",
-        "reading the method 'at' as a value is outside the subset",
+        "String() of a function whose source text is not known is outside the subset",
+    );
+}
+
+/// J105-LMX3: `name` and `String(f)` where the source's letters are not Python's (NFKC folds them, or no Python name
+/// holds them), or are written as an escape.
+#[test]
+fn a_name_python_spells_otherwise_is_the_sources() {
+    agrees(
+        "names",
+        "ts",
+        fixture!("names.ts"),
+        fixture!("names.node.txt"),
     );
 }
 
@@ -118,7 +130,10 @@ fn arguments_read_otherwise_is_refused() {
     for (i, src) in [
         "function f() { return arguments.caller; }",
         "const f = () => arguments.length;",
-        "function f() { const g = function () { return 1; }; return g() + arguments.length; }",
+        // J105-G1B (row 2): `function f() { const g = function () { return 1; }; return g() +
+        // arguments.length; }` reads its own `arguments` beside a nested function that reads none;
+        // it now compiles (`fn_arguments::own_reads`; tests/g1b_package_rows.rs,
+        // `r2_outer_reads_beside_nested`).
     ]
     .iter()
     .enumerate()

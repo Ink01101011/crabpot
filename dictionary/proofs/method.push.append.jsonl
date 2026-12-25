@@ -1,0 +1,14 @@
+{"id": "one", "program": "const xs = [1]; xs.push(2); result = xs;"}
+{"id": "loop", "program": "const xs: unknown[] = []; for (let i = 0; i < 3; i++) { xs.push(i); xs.push([i]); } result = xs;"}
+{"id": "second-name", "program": "const xs = [1]; const ys = xs; xs.push(ys.length); result = [ys, xs === ys, xs.length];", "note": "the array under another name"}
+{"id": "undefined", "program": "const xs: unknown[] = []; xs.push(undefined); xs.push(null); result = xs;"}
+{"id": "itself-read", "program": "const xs = [1, 2]; xs.push(xs[0] + xs.length); result = xs;"}
+{"id": "frozen", "program": "const xs = [1]; Object.freeze(xs); let e = ''; try { xs.push(2); } catch (x) { e = (x as Error).name + (x as Error).message; } result = [e, xs];"}
+{"id": "sibling-blocks", "program": "const out: unknown[] = []; { const xs = ['a']; xs.push('b'); out.push(xs); } { const xs = [1]; xs.push(2); out.push(xs); } result = out;"}
+{"id": "off-literal-receiver", "program": "let n = 0; [1].push(++n); result = n;", "guard": false, "note": "a receiver not read twice takes method.push.array"}
+{"id": "off-any", "program": "const r: any = JSON.parse('[1]'); r.push(2); result = r;", "guard": false}
+{"id": "item-freezes", "program": "const xs = [1]; const f = (): number => { Object.freeze(xs); return 2; }; let e = ''; try { xs.push(f()); } catch (x) { e = (x as Error).name + (x as Error).message; } result = [e, xs];", "note": "J105-LMF2: Node evaluates the item before it tests the array"}
+{"id": "item-effect-on-frozen", "program": "let n = 0; const xs = [1]; Object.freeze(xs); let e = ''; try { xs.push(++n); } catch (x) { e = (x as Error).name; } result = [e, xs, n];", "note": "J105-LMF2: Node evaluates the item before it tests the array"}
+{"id": "item-throws-on-frozen", "program": "const xs = [1]; Object.freeze(xs); const f = (): number => { throw new RangeError('item'); }; let e = ''; try { xs.push(f()); } catch (x) { e = (x as Error).name; } result = [e, xs];", "note": "J105-LMF2: Node evaluates the item before it tests the array"}
+{"id": "item-in-display", "program": "const xs: any[] = [1]; const f = (): number => { Object.freeze(xs); return 2; }; let e = ''; try { xs.push([f()]); } catch (x) { e = (x as Error).name; } result = [e, xs];", "note": "J105-LMF2: Node evaluates the item before it tests the array"}
+{"id": "off-item-reassigns", "program": "let xs = [1]; const old = xs; const f = (): number => { xs = [9]; return 2; }; xs.push(f()); result = [xs, old];", "guard": false, "note": "the receiver is read first: a name something assigns takes method.push.array"}

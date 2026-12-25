@@ -1,0 +1,9 @@
+{"id": "v0", "args": [4294967295, 5]}
+{"id": "v1", "args": [2, "4"]}
+{"id": "v2", "args": [2.9, -3.9]}
+{"id": "v3", "args": [2147483648, 2]}
+{"id": "v4", "args": [65537, 65537]}
+{"id": "v5", "args": [{"$": "NaN"}, 3]}
+{"id": "v6", "args": [-5, 12]}
+{"id": "hash", "program": "let h = 2166136261; for (const c of 'hello') { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } result = [h, h >>> 0];"}
+{"id": "off-shadowed", "program": "const Math: any = { imul: (a: number, b: number) => a + '|' + b }; result = Math.imul(4, 5);", "guard": false}

@@ -1,0 +1,11 @@
+{"id": "v0", "args": [1]}
+{"id": "v1", "args": [-0.3]}
+{"id": "v2", "args": [30]}
+{"id": "v3", "args": [{"$": "Infinity"}]}
+{"id": "v4", "args": [1e-10]}
+{"id": "negative-zero", "args": [{"$": "-0"}]}
+{"id": "nan", "args": [{"$": "NaN"}]}
+{"id": "text", "args": ["0.5"], "note": "ToNumber"}
+{"id": "use", "program": "const f = (v: number) => Math.tanh(v) + 1; result = [f(1), Math.tanh(1) > 0.5, [0, 1].map((v) => Math.tanh(v))];"}
+{"id": "bigint", "program": "const v: any = 1n; try { Math.tanh(v); } catch (e) { result = String(e); }"}
+{"id": "off-shadowed", "program": "const Math: any = { tanh: (v: number) => 'mine' + v }; result = Math.tanh(4);", "guard": false}

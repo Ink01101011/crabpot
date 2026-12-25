@@ -8,14 +8,11 @@
 mod b3_support;
 mod dr_support;
 
-use dr_support::{case_lines, exec_cases_memo, expects_refused, json_field, lines_of, rt};
+use dr_support::{case_lines, exec_cases_cpu, exec_cases_memo, json_field, rt};
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dr");
 const ROWS: &str = include_str!("fixtures/dr/rows.json");
-const BUDGET: &str = include_str!("fixtures/dr/budget_cases.json");
-const BUDGET_NODE: &str = include_str!("fixtures/dr/budget_cases.node.jsonl");
 const MEMO: &str = include_str!("fixtures/dr/memo_cases.json");
 const MEMO_NODE: &str = include_str!("fixtures/dr/memo_cases.node.jsonl");
 const EQUIV: &str = include_str!("fixtures/dr/memo_equiv.json");
@@ -83,9 +80,12 @@ fn run_row(name: &str, body: &str, mode: u8) -> String {
 /// answers `(lines, cases in scope, cases that compile)`. A case that does not compile (a SyntaxError
 /// or a refusal at construction) has no program, so it is in no scope and is not counted.
 fn differential(label: &str, path: &str) -> (usize, usize, usize) {
-    let off = exec_cases_memo(path, 0, false);
-    for mode in [1, 2] {
-        let other = exec_cases_memo(path, mode, false);
+    let [off, auto, always] = std::thread::scope(|scope| {
+        [0, 1, 2]
+            .map(|mode| scope.spawn(move || exec_cases_memo(path, mode, false)))
+            .map(|run| run.join().unwrap())
+    });
+    for (mode, other) in [(1, auto), (2, always)] {
         assert_eq!(off.len(), other.len(), "{label}: line counts differ");
         if let Some(at) = (0..off.len()).find(|&at| off[at] != other[at]) {
             panic!(
@@ -146,9 +146,12 @@ fn memo_never_changes_answers() {
                 continue;
             };
             let name = format!("{}-{form}", id.to_lowercase());
-            let off = run_row(&name, &body, 0);
-            assert_eq!(off, run_row(&name, &body, 1), "{id} {form} mode 1");
-            assert_eq!(off, run_row(&name, &body, 2), "{id} {form} mode 2");
+            // mode 1, the default, is `dr_rows.rs`'s run of the same probes, against Node
+            let (off, always) = std::thread::scope(|scope| {
+                let off = scope.spawn(|| run_row(&name, &body, 0));
+                (run_row(&name, &body, 2), off.join().unwrap())
+            });
+            assert_eq!(off, always, "{id} {form} mode 2");
             rows += 1;
         }
     }
@@ -234,9 +237,10 @@ on (?:a{2,5}b)*c (0, 0) (2, 2)
 #[test]
 fn ceiling_unchanged() {
     // E19.4 / DR19.7: `dr_budget`'s ceiling cases give the same verdict under modes 0 and 2: the three
-    // inputs of `backtrack_cap` (the third refuses at the ceiling), the three refused counts of
-    // `counts_node_cannot_run_are_refused` and the cases of `huge_counts_cost_nothing`, and a run just
-    // under the ceiling (a million `ab`, anchored, as `backtrack_cap` anchors it) that answers.
+    // inputs of `backtrack_cap` (the third refuses at the ceiling), and a run just under the ceiling (a
+    // million `ab`, anchored, as `backtrack_cap` anchors it) that answers. The counts of `budget_cases.json`
+    // (refused, huge and long) are `memo_never_changes_answers`'s (modes 0, 1 and 2 alike) and `dr_budget`'s
+    // (mode 1 against Node), so they do not run a third time here (J105-TST).
     let run = |mode: u8| {
         rt(&format!(
             r#"
@@ -264,32 +268,6 @@ print(verdict("^(?:a|b)*c", "ab" * 1_000_000 + "c"))
         off,
         "None\nNone\ncrabpot: a RegExp that backtracks this deep is outside the subset\nanswer 0 2000001\n"
     );
-    let cases = case_lines(BUDGET);
-    let node: Vec<&str> = BUDGET_NODE.lines().collect();
-    let path = format!("{DIR}/budget_cases.json");
-    let (planned, forced) = (
-        exec_cases_memo(&path, 0, false),
-        exec_cases_memo(&path, 2, false),
-    );
-    let total: usize = cases.iter().map(|case| lines_of(case)).sum();
-    assert_eq!((total, total), (planned.len(), forced.len()));
-    let mut compared = [0; 3];
-    for (at, case) in cases.iter().enumerate() {
-        for (slot, tag) in ["range", "zero", "long"].iter().enumerate() {
-            if !case.contains(&format!("\"t\": \"{tag}\"")) {
-                continue;
-            }
-            assert_eq!(planned[at], forced[at], "{case}");
-            if expects_refused(case) {
-                assert_eq!(forced[at], "{\"refused\":true}", "must refuse: {case}");
-            } else {
-                assert_eq!(forced[at], node[at], "{case}");
-            }
-            compared[slot] += 1;
-        }
-    }
-    assert_eq!(compared[0], 3);
-    assert!(compared[1] >= 90 && compared[2] >= 60, "{compared:?}");
 }
 
 #[test]
@@ -308,23 +286,16 @@ fn quote(pattern: &str) -> String {
 #[test]
 fn catastrophic_as_node() {
     // E19.2: mode 1 (the default) answers every line of `memo_cases.json` (the DR-T15 set and the B19.2
-    // patterns at n of 8, 16 and 24, failing and matching) as Node does, in 1 s for the whole file, and
-    // each B19.2 pattern at n = 100,000 answers what Node gives for its linear equivalent.
+    // patterns at n of 8, 16 and 24, failing and matching) as Node does, and each B19.2 pattern at n = 100,000
+    // answers what Node gives for its linear equivalent. J105-TST: the first file takes 0.02 s of CPU time and
+    // 171 s without memoization (n = 24), the second 4 s; the limits are 10 s and 100 s.
     let cases = case_lines(MEMO);
     let node: Vec<&str> = MEMO_NODE.lines().collect();
-    let started = Instant::now();
-    let got = exec_cases_memo(&format!("{DIR}/memo_cases.json"), 1, false);
-    let took = started.elapsed();
+    let got = exec_cases_cpu(&format!("{DIR}/memo_cases.json"), 10);
     assert_eq!((got.len(), cases.len()), (node.len(), node.len()));
     for at in 0..got.len() {
         assert_eq!(got[at], node[at], "{}", cases[at]);
     }
-    assert!(
-        took < Duration::from_secs(1),
-        "{} cases took {took:?}",
-        cases.len()
-    );
-    println!("{} cases, {took:?}", cases.len());
     let equiv = case_lines(EQUIV);
     let node: Vec<&str> = EQUIV_NODE.lines().collect();
     assert_eq!(equiv.len(), node.len());
@@ -344,13 +315,7 @@ fn catastrophic_as_node() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("equiv.json");
     std::fs::write(&path, format!("[\n{}\n]\n", swapped.join(",\n"))).unwrap();
-    let started = Instant::now();
-    let got = exec_cases_memo(path.to_str().unwrap(), 1, false);
-    println!(
-        "{} cases at n = 100,000, {:?}",
-        got.len(),
-        started.elapsed()
-    );
+    let got = exec_cases_cpu(path.to_str().unwrap(), 100);
     let _ = std::fs::remove_dir_all(&dir);
     assert_eq!(got.len(), node.len());
     for at in 0..got.len() {
@@ -361,29 +326,31 @@ fn catastrophic_as_node() {
 #[test]
 fn g_loop_linear() {
     // E19.5 / DR19.6: `(a|b)+?c` with `g` over 200,000 units holding 50,000 matches, on the engine: the
-    // same JSON in modes 0 and 1, and mode 1 takes at most 1.5x mode 0's time (median of 3).
+    // same JSON in modes 0 and 1. J105-TST: eight times the matches cost about 8 times the CPU time, and 51
+    // times when each search reads the whole subject again (`_js_re_data` keeps the last one). The limit
+    // that stood here, mode 1 within 1.5x of mode 0, could not fail: memoizing from the first state is 1.2x.
     let out = rt(r#"
 import time
-def run(mode):
+def run(mode, count, repeats):
     rt._JS_RE_MEMO_MODE[0] = mode
     r = rt._JsRegExp(rt._js_regexp_program("(a|b)+?c", rt._js_regexp_flags("g"), True))
-    subject = "abac" * 50000
+    subject = "abac" * count
     times = []
-    for _ in range(3):
-        started = time.perf_counter()
+    for _ in range(repeats):
+        started = time.process_time()
         answer = rt._js_json_stringify(rt._js_array_from(rt._js_m_matchAll(subject, r)))
-        times.append(time.perf_counter() - started)
-    return len(subject), answer, sorted(times)[1]
-off = run(0)
-auto = run(1)
-print(off[0], off[1].count("],["), off[1] == auto[1], auto[2] / off[2])
+        times.append(time.process_time() - started)
+    return len(subject), answer, min(times)
+growth = run(1, 8000, 3)[2] / run(1, 1000, 3)[2]
+if growth >= 24:
+    sys.exit(f"eight times the matches take {growth:.1f}x the CPU time")
+off = run(0, 50000, 1)
+auto = run(1, 50000, 1)
+print(off[0], off[1].count("],["), off[1] == auto[1])
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     let fields: Vec<&str> = out.split_whitespace().collect();
-    assert_eq!(&fields[..3], ["200000", "49999", "True"], "{out}");
-    let ratio: f64 = fields[3].parse().unwrap();
-    println!("mode 1 / mode 0: {ratio:.2}");
-    assert!(ratio <= 1.5, "mode 1 takes {ratio:.2}x of mode 0");
+    assert_eq!(fields, ["200000", "49999", "True"], "{out}");
 }
 
 /// Python for the next tests: `attempt(mode, pattern, subject)` runs one failing attempt at 0 on the

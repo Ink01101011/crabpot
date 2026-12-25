@@ -1,0 +1,12 @@
+# J105-LM0b (P, docs/compiler/dictionary.md 2.7): a host row of a property read (`js = ".k"` at
+# `position = "value"`): `.lwLegacy`, a refusal by name. The rows this form was first proven with
+# (`.length` of any receiver and of a proven string, `.size`) are core rows since J105-LM4.
+# `tests/lw_schema.rs` loads it.
+
+[[meaning]]
+id      = "lw.p.legacy"
+js      = ".lwLegacy"
+when    = { position = "value", receiver = "array" }
+arity   = [0, 0]
+status  = "refuse"
+why     = "the legacy member .lwLegacy of an array"

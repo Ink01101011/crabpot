@@ -7,6 +7,7 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 | `src/main.rs`, `src/cli.rs` | executable, arguments, input/output, exit status |
 | `src/lib.rs` | parse, compile and coordinate modules |
 | `src/lower.rs`, `src/types.rs` | AST lowering and conservative type facts |
+| `src/lower/*.rs` | the lowering groups (J105-LS); for history before the split, use `git log 364aca03^ -- src/lower.rs` |
 | `src/dictionary.rs`, `dictionary/` | the meaning dictionary: what a builtin JS phrase means and which runtime helper says it, as embedded TOML rows (`docs/compiler/dictionary.md`) |
 | `src/lower/rows.rs` | the selection step (J105-GE1): at each dictionary site of the lowering (a method, `Ns.name` or global call or statement, `new` of a global, a global or `Ns.name` read as a value) it gathers what the site proves and asks `Dictionary::select` for the most specific row whose guard holds, then writes the row, refuses the site (`status = "refuse"`) or hands it back to the lowering's own code for the unguarded row (`dictionary.md` 5.4d) |
 | `src/pyfmt.rs` | emitted Python formatting |
@@ -18,7 +19,7 @@ CrabPot is a **single Rust crate** with a library and CLI at repository root. A 
 
 The parser is OXC. Only the documented subset is lowered; unsupported syntax is a diagnostic, never a speculative translation. Node is the semantic oracle for the fixtures. No consuming application is needed to build the compiler or run its tests.
 
-The source tree is the development package for 0.1.0. Cargo publication is intentionally disabled; npm/native artifact distribution remains gated.
+The source tree is the development package for 1.0.0. Cargo publication is intentionally disabled; npm/native artifact distribution remains gated.
 
 ## The runtime's submodules (J105-HP3, owner ruling Q1)
 
@@ -29,7 +30,10 @@ the core's for `toLowerCase()` and `normalize()`, loaded on a Python whose Unico
 (J105-VR3), `_date` (J105-DT1), `_url` (J105-NG2) and `_async` (J105-AS1) below; `_class` (J105-SY2): `super.x` and
 run-time heritage of a class that extends a compiled class; `_object` (J105-RF1: descriptors, symbol keys, Reflect) and
 `_proxy` (J105-RF2: Proxy, docs/compiler/object-model.md 7.1); `_node` comes with the job that adds its code; and the
-six of J105-RTS below: `_hostloop`, `_console`, `_scope`, `_pattern`, `_rare`, `_numeric`). A program that never needs a
+six of J105-RTS below: `_hostloop`, `_console`, `_scope`, `_pattern`, `_rare`, `_numeric`); and the two of J105-OC2: `_math` (`Math.sqrt`, `cbrt`, `hypot`, `imul`, `exp`, the
+logarithms, trigonometry and hyperbolic functions, as V8 computes them, and each as a value (`_js_mt_value`); its arm64 and x64 builds differ in some last bits, and `_math` answers as
+the Node of the machine it runs on) and `_modern` (`toSorted`, `toReversed`, `toSpliced`, `with`, `findLast`, `findLastIndex`,
+`reduceRight`, `groupBy`, the Set operations, `toPrecision`, the reviver of `JSON.parse`). A program that never needs a
 submodule never loads it. Limits (`tests/dr_budget.rs`: `runtime_size`, `shipped_size`, `submodule_sizes`, `total_size`,
 `shipped_total_size`; `scripts/corpus/gate.py` `LIMITS`): core 455,000 B source / 309,000 B shipped, each submodule
 150,000 B source, all files together 1,500,000 B source and 1,000,000 B shipped (owner ruling 2026-12-22 "total runtime
@@ -57,8 +61,7 @@ the core (`_js_then_of`, `_JsBigIntPrototype`, `_JsBigIntFunction`, `_js_bigint_
 `_object` or `_proxy` loads nothing new; only `_node` imports `_console` (its `console` object), which is why `_console`
 comes before `_node` in the index (inlined, the bodies run in index order). Each index entry's prefixes name only names
 of its own file (exact names where a shorter prefix would also match a core name). What raises `_JsReferenceError` stays in the core
-(`_js_tdz`, `_js_tdz_put`, `_js_cycle_get`, `_js_cycle_getattr`, `_JsPendingModule`, `_js_not_defined`,
-`_js_make_reference_error`): it is a `NameError` whose `name` is `"ReferenceError"`, and from 3.14 an uncaught one's
+(`_js_tdz`, `_js_tdz_put`, `_js_cycle_get`, `_js_cycle_getattr`, `_JsPendingModule`, `_js_not_defined`): it is a `NameError` whose `name` is `"ReferenceError"`, and from 3.14 an uncaught one's
 last line gains "Did you mean: '_JsReferenceError'?" when the raising frame's module has fewer than 750 names (the
 core has more; `names.txt` pins each raise site in a submodule as a `nameerror` line: only `_node`'s, which predates
 the split).
@@ -104,7 +107,9 @@ the core, as before (`from ._ts2py_runtime import (_js_regexp_new, ...)`).
 - Package (`--runtime-module crabpot_runtime`): the wheel holds `crabpot_runtime/__init__.py` (the core),
   `crabpot_runtime/_regex.py`, `crabpot_runtime/_unidata.py` (`from . import (`) and `py.typed`. `RUNTIME_SHA256` is the sha256 of the core's
   source followed by each submodule's source, in index order (`crabpot::runtime_sha256`).
-- Inlined (no `--runtime-module`): the runtime is pasted into the module as one text, `crabpot::runtime_single()`:
+- Inlined (no `--runtime-module`, except for the modules of an `--out-dir` run that import each other, for which
+  crabpot writes one shared `_crabpot_runtime.py` and its submodules into the output directory, J105-GF1): the
+  runtime is pasted into the module as one text, `crabpot::runtime_single()`:
   the core, then each submodule's body (its import line and `__all__` left out), then a line that marks it
   loaded. Tests that write the runtime as one file use the same text.
 - mypyc (the core and its submodules compiled in one group, as bantamkit's build compiles every file of
@@ -203,7 +208,7 @@ subset stops loudly rather than exhaust the host).
 with its reactions, the statics and combinators, `_js_async` / `_js_p_step` (an async body is a generator), the
 checkpoint, `run_loop`, a program entry's `_js_p_main` and the exit note. A module compiled with a host file never names
 it; a package-mode module loads it at the first promise form it runs. The core keeps two hooks: `_JsThrownValue` (a
-non-Error rejection reason thrown into a body, which `_js_catch` refuses) and the `_js_face` lookup of
+thrown value that is no Error, which `_js_catch` unwraps) and the `_js_face` lookup of
 `_js_function_face` (the resolving functions' `name` and `length`).
 
 ### `_date`: the Date value (J105-DT1, C12c `Date`)

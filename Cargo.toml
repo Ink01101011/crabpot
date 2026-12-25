@@ -1,6 +1,6 @@
 [package]
 name = "crabpot"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 publish = false
 description = "A standalone TypeScript-to-Python compiler for an explicit, tested language subset."
@@ -9,7 +9,7 @@ readme = "README.md"
 license = "MIT"
 # The frozen test corpus (vendored third-party npm sources, THIRD_PARTY_NOTICES.md "Test corpus") is never
 # distributed in the crate.
-exclude = ["tests/corpus/**", "tests/corpus_classify.rs", "tests/corpus_harness.rs", "tests/corpus_gate.rs", "scripts/corpus/**", "docs/corpus/**"]
+exclude = ["tests/corpus/**", "tests/corpus_classify.rs", "tests/corpus_harness.rs", "tests/corpus_gate.rs", "tests/ordinary.rs", "scripts/corpus/**", "docs/corpus/**"]
 
 [[bin]]
 name = "crabpot"

@@ -229,20 +229,41 @@ fn every_list_fact_source_through_every_inline_sink_answers_as_node_or_is_refuse
     }
 }
 
-/// Each inline path `lower.rs` guards with a list fact by method or member name is a sink of the
-/// table above, so a new one must join it (and answer as Node or be refused for a holey array).
+/// Each row whose guard is an array writes an inline path: its method is a sink of the table above, so a new one
+/// must join it (and answer as Node or be refused for a holey array).
 #[test]
 fn the_rule_table_covers_every_named_list_sink() {
-    let lower = std::fs::read_to_string("src/lower.rs").unwrap();
+    // J105-LS: the lowering is src/lower.rs and its submodules src/lower/*.rs.
+    let mut paths = vec![std::path::PathBuf::from("src/lower.rs")];
+    let mut subs: Vec<_> = std::fs::read_dir("src/lower")
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "rs"))
+        .collect();
+    subs.sort();
+    paths.extend(subs);
+    let lower: String = paths
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    // J105-LM8: a method's inline path is a row whose guard is an array, so the row names the sink.
     let mut named = Vec::new();
-    for owner in ["receiver", "object"] {
-        let guard = format!("\" if {owner}.is_list");
-        for (at, _) in lower.match_indices(&guard) {
-            let start = lower[..at].rfind('"').unwrap() + 1;
-            named.push(lower[start..at].to_string());
+    for (_, text) in crabpot::dictionary::CORE_FILES {
+        let file: toml::Table = text.parse().unwrap();
+        for row in file
+            .get("meaning")
+            .and_then(|m| m.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let guard = row.get("when").and_then(|when| when.get("receiver"));
+            if guard.and_then(|g| g.as_str()) == Some("array") {
+                named.push(row["js"].as_str().unwrap()[1..].to_string());
+            }
         }
     }
-    assert!(!named.is_empty());
+    assert!(named.iter().any(|name| name == "slice"));
     for name in &named {
         assert!(
             SINKS.contains(&name.as_str()),

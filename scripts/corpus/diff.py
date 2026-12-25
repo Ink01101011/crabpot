@@ -187,12 +187,16 @@ def compile_unit(run, crabpot, work, unit, spec, programs):
             return info
         out = root / "out"
         rels = sorted(p.relative_to(root).as_posix() for p in (root / "pkg").rglob("*") if p.is_file())
+        # J105-G1B: the package's own `--package` mappings (a sibling package such as p-limit's yocto-queue), so a
+        # case program compiles the package as run.py compiled it.
+        maps = [arg for m in row.get("package_maps", []) for arg in ("--package", m)]
     else:
         info["exit"] = 0
         root.mkdir(parents=True)
         (root / "pkg").mkdir()
         (root / "out").mkdir()
         rels = []
+        maps = []
         out = root / "out"
     info["out"] = out
     if programs:
@@ -205,7 +209,7 @@ def compile_unit(run, crabpot, work, unit, spec, programs):
         out_b.mkdir()
         cmd = [str(crabpot), *rels, *prels, "--out-dir", "out-programs", "--runtime-module",
                "crabpot_runtime" if os.environ.get("CRABPOT_RUNTIME_PACKAGE") else "._crabpot_runtime",
-               "--package-root", "pkg"]
+               "--package-root", "pkg", *maps]
         p = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
         if p.returncode == 0:
             info["out_programs"] = out_b
@@ -219,7 +223,7 @@ def compile_unit(run, crabpot, work, unit, spec, programs):
             info["program_ok"] = {}
             info["program_refusals"] = []
             tail = ["--runtime-module", "crabpot_runtime" if os.environ.get("CRABPOT_RUNTIME_PACKAGE") else "._crabpot_runtime",
-                    "--package-root", "pkg"]
+                    "--package-root", "pkg", *maps]
             for i, rel in enumerate(prels):
                 one = root / f"out-program-{i}"
                 one.mkdir()

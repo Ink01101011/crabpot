@@ -1,0 +1,8 @@
+exit 1
+
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+{ e: 'in' }
+
+Node.js v26.13.0

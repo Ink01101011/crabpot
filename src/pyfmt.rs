@@ -67,7 +67,16 @@ const RUNTIME_BUILTINS: &[&str] = &[
 /// method's local or parameter `self` (or `ｓｅｌｆ`, which Python reads as `self`) replaced the
 /// instance, and a module-level `self` was hidden inside every method. No emitted code binds `cls`
 /// (a static method is a `@staticmethod`), so `cls` stays free.
-const RESERVED: &[&str] = &["self"];
+///
+/// J105-LMF7: and the runtime's four public names. In a one-file output a source `function runLoop` or
+/// `class JsRejected` replaced the runtime's, which its event loop calls and catches.
+const RESERVED: &[&str] = &[
+    "self",
+    "JsNeverSettles",
+    "JsRejected",
+    "JsUnhandledRejection",
+    "run_loop",
+];
 
 /// `camelCase` / `PascalCase` to `snake_case`. An all-caps name (`MAX_WIDTH`) is kept as written;
 /// an acronym run stays one word (`parseJSONValue` -> `parse_json_value`).
@@ -297,12 +306,8 @@ pub fn is_py_keyword(name: &str) -> bool {
 /// J105-NK1: each test reads the name as Python does, in NFKC (`py_key`): `_ｊｓ_get` is `_js_get`
 /// to Python, `ｌｅｎ` is `len` and `Ｎｏｎｅ` is `None`. An ASCII name is its own key.
 pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
-    // J105-NGX (driver gate, semver `($0, from, ...) => ...`): `$` is a JavaScript identifier character and no
-    // Python one. A name holding one is spelled `_jsx_` and the hex of its UTF-8 bytes (`$0` -> `_jsx_2430`):
-    // one spelling per name, in the reserved `_js` space no other source name reaches.
-    if name.contains('$') {
-        let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
-        return format!("_jsx_{hex}");
+    if !py_spellable(name) {
+        return hex_name(name);
     }
     let mut out = snake_case(name);
     if py_key(name).to_ascii_lowercase().starts_with("_js") {
@@ -312,9 +317,104 @@ pub fn py_name(name: &str, module_level: bool, private: bool) -> String {
         out.insert(0, '_');
     }
     let _ = module_level;
+    reserve(&mut out);
     let key = py_key(&out);
     if KEYWORDS.contains(&key.as_str())
         || RUNTIME_BUILTINS.contains(&key.as_str())
+        || RESERVED.contains(&key.as_str())
+    {
+        out.push('_');
+    }
+    out
+}
+
+/// J105-NGX (driver gate, semver `($0, from, ...) => ...`): `$` is a JavaScript identifier character and no
+/// Python one. A name holding one is spelled `_jsx_` and the hex of its UTF-8 bytes (`$0` -> `_jsx_2430`):
+/// one spelling per name, in the reserved `_js` space no other source name reaches.
+fn hex_name(name: &str) -> String {
+    let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+    format!("_jsx_{hex}")
+}
+
+/// J105-LMF7: every character of the source name `name` is one the floor Python (3.11) takes in an
+/// identifier. `$`, U+200D, `゛` and the letters of a Unicode newer than 14.0 are not: written as they
+/// stand they were a Python SyntaxError. The characters come from `scripts/gen-idchars.mjs`.
+fn py_spellable(name: &str) -> bool {
+    if name.is_ascii() {
+        return !name.contains('$');
+    }
+    let table = idchars();
+    let held =
+        |ranges: &[(char, char)], c: char| ranges.iter().any(|(a, b)| (*a..=*b).contains(&c));
+    !name.contains('$')
+        && !name.chars().any(|c| held(&table.1, c))
+        && !name.chars().next().is_some_and(|c| held(&table.0, c))
+}
+
+/// The ranges of `src/pyfmt/idchars.txt`: rejected as the first character, rejected after it.
+type IdChars = (Vec<(char, char)>, Vec<(char, char)>);
+
+fn idchars() -> &'static IdChars {
+    static TABLE: std::sync::OnceLock<IdChars> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut table = (Vec::new(), Vec::new());
+        let ch = |t: &str| {
+            u32::from_str_radix(t, 16)
+                .ok()
+                .and_then(char::from_u32)
+                .expect("a code point in idchars.txt")
+        };
+        for line in include_str!("pyfmt/idchars.txt").lines() {
+            match line.split(' ').collect::<Vec<_>>()[..] {
+                ["s", first, last] => table.0.push((ch(first), ch(last))),
+                ["c", first, last] => table.1.push((ch(first), ch(last))),
+                _ => {}
+            }
+        }
+        table
+    })
+}
+
+/// The runtime's names that do not start `_js` (in any case). `reserve` reads them here, so that a program with no
+/// `_js` name does not pay for the scan of the runtime's text (`runtime_names`).
+const RUNTIME_PLAIN: &[&str] = &["_ClassVar", "_Final", "_mypyc_attr"];
+
+/// J105-LMF7: moves the Python name `out` into the reserved `_jsv` space when, as written, it is not the
+/// source name's own to every reader:
+/// - a name of the runtime (`const js_get` is `_js_get`, `class ClassVar` is `_ClassVar`), which the
+///   generated code (and, in a one-file output, the runtime itself) would read instead of its own;
+/// - a name with two leading underscores: inside a `class` body Python reads `__x` as `_C__x`
+///   (`class _Node` was `__Node`), and `__name__`, `__all__`, `__class__`, `__debug__` are Python's.
+fn reserve(out: &mut String) {
+    let key = py_key(out);
+    if key.starts_with("__")
+        || RUNTIME_PLAIN.contains(&key.as_str())
+        || (key.len() > 3
+            && key.is_char_boundary(3)
+            && key[..3].eq_ignore_ascii_case("_js")
+            && crate::is_runtime_name(&key))
+    {
+        out.insert_str(0, "_jsv");
+    }
+}
+
+/// A class's Python name: as written when exported, `_` + name otherwise (J86). J105-LMF7: a name Python
+/// cannot spell, or reads as something else, is respelled as a function's is (`py_name`): `$Reg` is
+/// `_jsx_24526567`, an exported `None`, `len` or `self` is `None_`, `len_`, `self_`. What JS sees
+/// (`_js_name`) stays the source's name.
+pub fn class_py_name(name: &str, exported: bool) -> String {
+    if !py_spellable(name) {
+        return hex_name(name);
+    }
+    let mut out = if exported {
+        name.to_string()
+    } else {
+        format!("_{name}")
+    };
+    reserve(&mut out);
+    let key = py_key(&out);
+    if KEYWORDS.contains(&key.as_str())
+        || PY_BUILTINS.contains(&key.as_str())
         || RESERVED.contains(&key.as_str())
     {
         out.push('_');
@@ -368,13 +468,57 @@ pub fn py_key(py: &str) -> String {
     out.into_iter().collect()
 }
 
+/// J105-LMX3: the identifier `py` as Python keeps it, in NFKC (a function's `__qualname__`): `py_key` with every
+/// pair composed that Unicode composes.
+pub fn py_nfkc(py: &str) -> String {
+    if py.is_ascii() {
+        return py.to_string();
+    }
+    let tables = nfkc_tables();
+    let mut out: Vec<char> = Vec::with_capacity(py.len());
+    // The last starter in `out`, and the class of the character after it that was kept last (0: none is between).
+    let mut starter: Option<usize> = None;
+    let mut before = 0;
+    for c in py_key(py).chars() {
+        let class = tables.combining_class(c);
+        if let Some(at) = starter
+            && (before < class || before == 0 && at + 1 == out.len())
+            && let Some(composed) = tables.compose(out[at], c)
+        {
+            out[at] = composed;
+            continue;
+        }
+        if class == 0 {
+            starter = Some(out.len());
+        }
+        before = class;
+        out.push(c);
+    }
+    out.into_iter().collect()
+}
+
 struct NfkcTables {
     decomposition: std::collections::HashMap<char, Vec<char>>,
+    /// The pairs that compose.
+    pairs: std::collections::HashMap<(char, char), char>,
     /// `(first, last, class)`, sorted, for every code point whose combining class is not 0.
     classes: Vec<(u32, u32, u8)>,
 }
 
 impl NfkcTables {
+    fn compose(&self, first: char, second: char) -> Option<char> {
+        // Unicode 3.12: a leading and a vowel jamo, or a syllable without a trailing one and that.
+        let (a, b) = (first as u32, second as u32);
+        if (0x1100..0x1113).contains(&a) && (0x1161..0x1176).contains(&b) {
+            return char::from_u32(0xAC00 + ((a - 0x1100) * 21 + b - 0x1161) * 28);
+        }
+        let open = (0xAC00..0xD7A4).contains(&a) && (a - 0xAC00).is_multiple_of(28);
+        if open && (0x11A8..0x11C3).contains(&b) {
+            return char::from_u32(a + b - 0x11A7);
+        }
+        self.pairs.get(&(first, second)).copied()
+    }
+
     fn combining_class(&self, c: char) -> u8 {
         let cp = c as u32;
         let i = self.classes.partition_point(|&(_, last, _)| last < cp);
@@ -393,6 +537,7 @@ fn nfkc_tables() -> &'static NfkcTables {
         let ch = |t: &str| char::from_u32(hex(t)).expect("a code point in nfkc.txt");
         let mut tables = NfkcTables {
             decomposition: std::collections::HashMap::new(),
+            pairs: std::collections::HashMap::new(),
             classes: Vec::new(),
         };
         for line in include_str!("pyfmt/nfkc.txt").lines() {
@@ -407,6 +552,11 @@ fn nfkc_tables() -> &'static NfkcTables {
                     let last = hex(fields.next().expect("a last code point"));
                     let class = fields.next().expect("a class").parse().expect("a class");
                     tables.classes.push((first, last, class));
+                }
+                Some("p") => {
+                    let mut next = || ch(fields.next().expect("a code point"));
+                    let pair = (next(), next());
+                    tables.pairs.insert(pair, next());
                 }
                 _ => {}
             }
@@ -479,6 +629,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn runtime_plain_lists_every_runtime_name_without_the_prefix() {
+        let plain: Vec<&str> = crate::runtime_names()
+            .into_iter()
+            .filter(|n| !n.to_ascii_lowercase().starts_with("_js"))
+            .collect();
+        assert_eq!(plain, [RUNTIME_PLAIN, &RESERVED[1..]].concat());
+    }
+
+    #[test]
+    fn class_names() {
+        for (name, exported, private) in [
+            ("Store", "Store", "_Store"),
+            ("$Reg", "_jsx_24526567", "_jsx_24526567"),
+            ("None", "None_", "_None"),
+            ("Ｎｏｎｅ", "Ｎｏｎｅ_", "_Ｎｏｎｅ"),
+            ("len", "len_", "_len"),
+            ("TimeoutError", "TimeoutError_", "_TimeoutError"),
+            ("self", "self_", "_self"),
+            ("match", "match", "_match"),
+            ("_Node", "_Node", "_jsv__Node"),
+            ("__x", "_jsv__x", "_jsv___x"),
+            ("JsObject", "JsObject", "_jsv_JsObject"),
+            ("_JsObject", "_jsv_JsObject", "_jsv__JsObject"),
+            ("ClassVar", "ClassVar", "_jsv_ClassVar"),
+            ("JsonStore", "JsonStore", "_JsonStore"),
+            ("JsRejected", "JsRejected_", "_JsRejected"),
+        ] {
+            assert_eq!(class_py_name(name, true), exported);
+            assert_eq!(class_py_name(name, false), private);
+        }
+    }
+
+    #[test]
     fn snake() {
         assert_eq!(snake_case("touchesRefusal"), "touches_refusal");
         assert_eq!(snake_case("plan"), "plan");
@@ -506,6 +689,18 @@ mod tests {
         assert_eq!(py_name("ｌｅｎ", false, false), "ｌｅｎ_");
         assert_eq!(py_name("Ｎｏｎｅ", false, false), "Ｎｏｎｅ_");
         assert_eq!(py_name("ﬁx", false, false), "ﬁx");
+        // J105-LMF7: what Python cannot spell, mangles in a class body, or finds in the runtime.
+        assert_eq!(py_name("$0", false, false), "_jsx_2430");
+        assert_eq!(py_name("x\u{200d}y", false, false), "_jsx_78e2808d79");
+        assert_eq!(py_name("\u{309b}x", true, true), "_jsx_e3829b78");
+        assert_eq!(py_name("ำ", false, false), "_jsx_e0b8b3");
+        assert_eq!(py_name("คำ", false, false), "คำ");
+        assert_eq!(py_name("__x", false, false), "_jsv__x");
+        assert_eq!(py_name("__name__", true, false), "_jsv__name__");
+        assert_eq!(py_name("js_get", true, true), "_jsv_js_get");
+        assert_eq!(py_name("js_get", true, false), "js_get");
+        assert_eq!(py_name("mypyc_attr", true, true), "_jsv_mypyc_attr");
+        assert_eq!(py_name("jsonStore", true, true), "_json_store");
     }
 
     #[test]

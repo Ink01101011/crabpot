@@ -93,6 +93,7 @@ impl Lowerer<'_> {
     /// side's value (the object itself). Refused where a walrus cannot stand.
     pub(super) fn destructure_expr(&mut self, a: &AssignmentExpression<'_>) -> Py {
         if !self.walrus_ok() {
+            self.wants_def |= self.in_callback > 0;
             return self.refuse(a.span, VALUE_REFUSAL);
         }
         let mut pat = Pat {
@@ -482,6 +483,10 @@ impl Lowerer<'_> {
             }
         }
         let target = self.local_target(name, id.span).code;
+        let get = match self.early_check(name, id.span.start) {
+            Some(check) => format!("[{get}, {check}][0]"),
+            None => get,
+        };
         match default {
             None => pat.steps.push(Step::Bind(target, get)),
             Some(d) if is_literal(strip(d)) => {
@@ -514,6 +519,7 @@ impl Lowerer<'_> {
         let put = self.write_helper("_js_put", target.span().start);
         let (write, object, key) = match place(target) {
             Place::Static(m) if !m.optional => {
+                self.note_object_name(m.property.name.as_str()); // J105-LMF6
                 if matches!(strip(&m.object), Expression::ThisExpression(_)) {
                     // The declared-member check, as the statement makes it.
                     self.this_member(m.property.name.as_str(), m.span);
@@ -529,6 +535,8 @@ impl Lowerer<'_> {
                 }
             }
             Place::Computed(m) if !m.optional => {
+                self.note_computed_write(m); // J105-LMF6
+                self.note_keyed_write(m, m.span, false);
                 let (write, o) = match self.typed_array(&m.object) {
                     Some(name) => ("_js_ta_put", self.local_py(&name)),
                     None => {

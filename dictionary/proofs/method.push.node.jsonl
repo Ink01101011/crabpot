@@ -6,6 +6,7 @@
 {"id": "undefined-element", "canon": "2"}
 {"id": "mutates", "canon": "[4,[1,2,3,4]]"}
 {"id": "same-array", "canon": "[1,2]"}
+{"id": "own-method", "canon": "\"mine\""}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.push is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.push is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".push is not a function\")"}

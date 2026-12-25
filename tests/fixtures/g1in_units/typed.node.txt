@@ -1,0 +1,4 @@
+param=!TypeError: Class constructor C cannot be invoked without 'new'
+anylocal=!TypeError: Class constructor C cannot be invoked without 'new'
+typed=!TypeError: Class constructor C cannot be invoked without 'new'
+fn=f1

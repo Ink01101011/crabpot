@@ -1,0 +1,11 @@
+{"node": "26.13.0", "flags": []}
+{"id": "there", "canon": "[true,{\"b\":2}]"}
+{"id": "missing", "canon": "[true,{\"a\":1}]"}
+{"id": "computed", "canon": "[true,{\"a\":1}]"}
+{"id": "readded", "canon": "[\"b\",\"a\"]"}
+{"id": "nested", "canon": "[true,{\"c\":2},{\"a\":{\"c\":2}}]"}
+{"id": "loop", "canon": "[{\"b\":2},{\"a\":1}]"}
+{"id": "nullish", "canon": "\"TypeError\""}
+{"id": "frozen", "canon": "[[\"TypeError\",\"Cannot delete property 'a' of #<Object>\"],1]"}
+{"id": "order", "canon": "[true,[\"o\",\"k\"],{}]"}
+{"id": "itself", "canon": "true"}

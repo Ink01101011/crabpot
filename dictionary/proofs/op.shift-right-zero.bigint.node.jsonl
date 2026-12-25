@@ -1,0 +1,15 @@
+{"node": "26.13.0", "flags": []}
+{"id": "small", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "negative-left", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "negative-right", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "zero", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "large", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "caught", "canon": "[[\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\"],6n,3n]"}
+{"id": "mix", "canon": "throw(\"TypeError\",\"Cannot mix BigInt and other types, use explicit conversions\")"}
+{"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "gen.arg0.3", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "gen.arg1.1", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "gen.arg1.2", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}
+{"id": "gen.arg1.3", "canon": "throw(\"TypeError\",\"BigInts have no unsigned right shift, use >> instead\")"}

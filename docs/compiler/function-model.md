@@ -72,7 +72,7 @@ values, builtin functions and constructors read as values, `x.constructor`,
 | `new (x.constructor)(...)` where `x`'s constructor is not proven | today's `new (x.constructor)` | C06b | — |
 | an expando: `f.x = v` on a function (p65) | `property assignment on a function (expando)` (new, compile time where `f` is proven a function; the run-time stop `property assignment on a non-object` stays for the rest) | C06b | 0 refused today; 34 source lines in the corpus (`expandos-dd41886.txt`: picomatch 11, yaml 11, lodash 5, uuid 4, events 3), none in a G1 candidate |
 | a sloppy-mode CommonJS module | MS's `global module (a CommonJS module without a 'use strict' directive runs in sloppy mode, which the subset does not compile)` | C01 | 0 (every CommonJS file of the corpus has the directive, MEASURED) |
-| `Function`, `globalThis`, `Reflect`, `Proxy` read as values; a well-known symbol (`Symbol.toStringTag`) | today's `global <name>` / `new Proxy` | VR2 eval-class / C12b | 7 + 6 |
+| `Function` (a value since J105-EV), `globalThis`, `Reflect`, `Proxy` read as values; a well-known symbol (`Symbol.toStringTag`) | today's `global <name>` / `new Proxy` | VR2 eval-class / C12b | 7 + 6 |
 | an object-literal getter or setter | today's `object method or accessor` | C04 | (C04's) |
 | a getter's or setter's own function (`Object.getOwnPropertyDescriptor(o, 'x').get`, p06) | today's builtin-call refusal | C12b | — |
 | `arguments` read as anything but `arguments.length`, `arguments[i]`, `...arguments`, `Array.from(arguments)` or `Array.prototype.slice.call(arguments, ...)` | `arguments read as a value` (new) | C06 | 0 (`arguments-newtarget-dd41886.txt`: 5 source lines, all in events) |
@@ -256,6 +256,17 @@ anywhere in its module has the same parameters, and its `def` head also gets `*_
 dropped, as in JavaScript (FMR a08 and r49, FM4 fm4_38). A function that is only ever called
 directly keeps the head it was written with, so it costs nothing.
 
+Arity of a constructor (J105-G1CXd). A JavaScript class's `__init__` gives every parameter
+`=_JS_UNDEFINED`. A TypeScript one does so only where some code of the compile unit may construct the
+class with fewer arguments than it requires (`lib.rs` `short_constructors`, from the names each
+module's `reflect_flow.rs` walk saw): the class is read as a value (passed, stored, aliased, imported
+under any name; not the callee of a `new`, the right side of `instanceof`, a heritage, an export or a
+member read), a `new` of its name passes too few, a subclass with no constructor of its own is such a
+class, or the unit constructs through a `.constructor` value or a static method's `this` (then every
+class). A class declared in a function always does. `C.length` stays JS's (`_js_length`). Not covered:
+a TypeScript class exported to code compiled in another unit that constructs it short is Python's
+TypeError.
+
 ### 3.6 A compiled-class method read as a value and called later
 
 `_js_method_of(K, "m")` is a `_JsMethodValue` holding `K.m` (the Python function, `self` first).
@@ -417,6 +428,17 @@ function; in a class constructor today's `new.target.name` rule stays. Today the
 a G1 candidate (`expandos-dd41886.txt`). FM2 adds the compile-time C06b sentence where the target
 is proven a function.
 
+J105-G1A (row 2): a call of a function's expando whose name a builtin method row shares
+(`picomatch.test(s, re)`, the `test` of a function value) with a number of arguments no row of the
+name takes, on a receiver name nothing proves a string, number, boolean, array, `Map`, match or
+BigInt (an imported function, a local bound to a call result, a plain object), is the property's
+call with JS's arity rule (`_js_call_member`, 3.2): missing parameters `undefined` (a destructured
+one with a default takes it; without one it is V8's TypeError), extras dropped, `this` the
+receiver; a builtin's method reached so (a RegExp nothing proved) stops loudly at run time
+(`reading the method 'test' as a value is outside the subset`). A count a row takes still goes
+to the row; its fallback `_js_chain_method` calls a function's own expando of the name (`tool.has(k)`).
+A proven builtin receiver keeps the refusal (`argument count for .split`). Fixtures `g1a/fn01`-`fn13`.
+
 ---
 
 ## 6. Methods read as values
@@ -568,7 +590,9 @@ compiled as the TypeError (C09's const-assignment path).
 ### 9.1 Computed callees and IIFEs
 
 `o[k](x)` with a string key is `_js_call_key(o, k, text, n)(x)` (section 3.2; p55: a field holding an arrow, a
-compiled-class method and an array's `at`: `2,4,8`). An IIFE `(function () { ... })()` and
+compiled-class method and an array's `at`: `2,4,8`). J105-G1C: on a string, a method that reads no argument
+(`toLowerCase`, `toUpperCase`, `trim`, `trimEnd`, `trimStart`; lodash's `createCaseFirst`: `chr[methodName]()`) is
+its call row's helper, any argument ignored; any other string method by a key stays refused at run time. An IIFE `(function () { ... })()` and
 `((x) => x * 2)(4)` are a `def` (or `lambda`) followed by its call (p56: `2,8,3`); its closure
 keeps its locals. `(0, o.m)()` and any other callee expression: its value, then
 `_js_call_value(value, text, *args)`.

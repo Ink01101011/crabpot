@@ -1,53 +1,53 @@
 {"node": "26.13.0", "flags": []}
-{"id": "string", "canon": "undefined"}
-{"id": "two-strings", "canon": "undefined"}
-{"id": "no-argument", "canon": "undefined"}
-{"id": "mixed-primitives", "canon": "undefined"}
-{"id": "negative-zero", "canon": "undefined"}
-{"id": "nan-and-infinities", "canon": "undefined"}
-{"id": "big-number", "canon": "undefined"}
-{"id": "bigint", "canon": "undefined"}
-{"id": "astral", "canon": "undefined"}
-{"id": "lone-surrogate", "canon": "undefined"}
-{"id": "percent-alone", "canon": "undefined"}
-{"id": "percent-in-later-argument", "canon": "undefined"}
-{"id": "object", "canon": "undefined"}
-{"id": "array", "canon": "undefined"}
-{"id": "format-specifier", "canon": "undefined"}
-{"id": "percent-percent", "canon": "undefined"}
-{"id": "function-refused", "canon": "undefined"}
+{"id": "string", "canon": "undefined", "stdout": "hello\n"}
+{"id": "two-strings", "canon": "undefined", "stdout": "a b\n"}
+{"id": "no-argument", "canon": "undefined", "stdout": "\n"}
+{"id": "mixed-primitives", "canon": "undefined", "stdout": "a \u001b[33m1\u001b[39m \u001b[33mtrue\u001b[39m \u001b[1mnull\u001b[22m \u001b[90mundefined\u001b[39m\n"}
+{"id": "negative-zero", "canon": "undefined", "stdout": "\u001b[33m-0\u001b[39m\n"}
+{"id": "nan-and-infinities", "canon": "undefined", "stdout": "\u001b[33mNaN\u001b[39m \u001b[33mInfinity\u001b[39m \u001b[33m-Infinity\u001b[39m\n"}
+{"id": "big-number", "canon": "undefined", "stdout": "\u001b[33m1e+21\u001b[39m \u001b[33m5e-324\u001b[39m \u001b[33m0.1\u001b[39m\n"}
+{"id": "bigint", "canon": "undefined", "stdout": "\u001b[33m123n\u001b[39m\n"}
+{"id": "astral", "canon": "undefined", "stdout": "😄\n"}
+{"id": "lone-surrogate", "canon": "undefined", "stdout": "�\n"}
+{"id": "percent-alone", "canon": "undefined", "stdout": "100%\n"}
+{"id": "percent-in-later-argument", "canon": "undefined", "stdout": "a %s\n"}
+{"id": "object", "canon": "undefined", "stdout": "{ a: \u001b[33m1\u001b[39m }\n"}
+{"id": "array", "canon": "undefined", "stdout": "[ \u001b[33m1\u001b[39m, \u001b[33m2\u001b[39m ]\n"}
+{"id": "format-specifier", "canon": "undefined", "stdout": "x\n"}
+{"id": "percent-percent", "canon": "undefined", "stdout": "100% \u001b[33m1\u001b[39m\n"}
+{"id": "function-refused", "canon": "undefined", "stdout": "\u001b[36m[Function (anonymous)]\u001b[39m\n"}
 {"id": "as-value", "canon": "\"function\""}
-{"id": "spread", "canon": "0"}
-{"id": "gen.arg0.0", "canon": "undefined"}
-{"id": "gen.arg0.1", "canon": "undefined"}
-{"id": "gen.arg0.2", "canon": "undefined"}
-{"id": "gen.arg0.3", "canon": "undefined"}
-{"id": "gen.arg0.4", "canon": "undefined"}
-{"id": "gen.arg0.5", "canon": "undefined"}
-{"id": "gen.arg0.6", "canon": "undefined"}
-{"id": "gen.arg0.7", "canon": "undefined"}
-{"id": "gen.arg0.8", "canon": "undefined"}
-{"id": "gen.arg0.9", "canon": "undefined"}
-{"id": "gen.arg0.10", "canon": "undefined"}
-{"id": "gen.arg0.11", "canon": "undefined"}
-{"id": "gen.arg0.12", "canon": "undefined"}
-{"id": "gen.arg0.13", "canon": "undefined"}
-{"id": "gen.arg0.14", "canon": "undefined"}
-{"id": "gen.arg0.15", "canon": "undefined"}
-{"id": "gen.arg1.0", "canon": "undefined"}
-{"id": "gen.arg1.1", "canon": "undefined"}
-{"id": "gen.arg1.2", "canon": "undefined"}
-{"id": "gen.arg1.3", "canon": "undefined"}
-{"id": "gen.arg1.4", "canon": "undefined"}
-{"id": "gen.arg1.5", "canon": "undefined"}
-{"id": "gen.arg1.6", "canon": "undefined"}
-{"id": "gen.arg1.7", "canon": "undefined"}
-{"id": "gen.arg1.8", "canon": "undefined"}
-{"id": "gen.arg1.9", "canon": "undefined"}
-{"id": "gen.arg1.10", "canon": "undefined"}
-{"id": "gen.arg1.11", "canon": "undefined"}
-{"id": "gen.arg1.12", "canon": "undefined"}
-{"id": "gen.arg1.13", "canon": "undefined"}
-{"id": "gen.arg1.14", "canon": "undefined"}
-{"id": "gen.arg1.15", "canon": "undefined"}
-{"id": "gen.min-arity", "canon": "undefined"}
+{"id": "spread", "canon": "0", "stdout": "a \u001b[33m1\u001b[39m\n"}
+{"id": "gen.arg0.0", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m\n"}
+{"id": "gen.arg0.1", "canon": "undefined", "stdout": "\u001b[33m0\u001b[39m\n"}
+{"id": "gen.arg0.2", "canon": "undefined", "stdout": "abc\n"}
+{"id": "gen.arg0.3", "canon": "undefined", "stdout": "\n"}
+{"id": "gen.arg0.4", "canon": "undefined", "stdout": "\u001b[33mtrue\u001b[39m\n"}
+{"id": "gen.arg0.5", "canon": "undefined", "stdout": "\u001b[33mfalse\u001b[39m\n"}
+{"id": "gen.arg0.6", "canon": "undefined", "stdout": "[ \u001b[33m1\u001b[39m, \u001b[33m2\u001b[39m, \u001b[33m3\u001b[39m ]\n"}
+{"id": "gen.arg0.7", "canon": "undefined", "stdout": "[]\n"}
+{"id": "gen.arg0.8", "canon": "undefined", "stdout": "{ a: \u001b[33m1\u001b[39m }\n"}
+{"id": "gen.arg0.9", "canon": "undefined", "stdout": "{}\n"}
+{"id": "gen.arg0.10", "canon": "undefined", "stdout": "\u001b[33m1n\u001b[39m\n"}
+{"id": "gen.arg0.11", "canon": "undefined", "stdout": "\u001b[33m0n\u001b[39m\n"}
+{"id": "gen.arg0.12", "canon": "undefined", "stdout": "Map(1) { \u001b[33m1\u001b[39m => \u001b[33m2\u001b[39m }\n"}
+{"id": "gen.arg0.13", "canon": "undefined", "stdout": "Map(0) {}\n"}
+{"id": "gen.arg0.14", "canon": "undefined", "stdout": "\u001b[90mundefined\u001b[39m\n"}
+{"id": "gen.arg0.15", "canon": "undefined", "stdout": "\u001b[1mnull\u001b[22m\n"}
+{"id": "gen.arg1.0", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[33m1\u001b[39m\n"}
+{"id": "gen.arg1.1", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[33m0\u001b[39m\n"}
+{"id": "gen.arg1.2", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m abc\n"}
+{"id": "gen.arg1.3", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \n"}
+{"id": "gen.arg1.4", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[33mtrue\u001b[39m\n"}
+{"id": "gen.arg1.5", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[33mfalse\u001b[39m\n"}
+{"id": "gen.arg1.6", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m [ \u001b[33m1\u001b[39m, \u001b[33m2\u001b[39m, \u001b[33m3\u001b[39m ]\n"}
+{"id": "gen.arg1.7", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m []\n"}
+{"id": "gen.arg1.8", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m { a: \u001b[33m1\u001b[39m }\n"}
+{"id": "gen.arg1.9", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m {}\n"}
+{"id": "gen.arg1.10", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[33m1n\u001b[39m\n"}
+{"id": "gen.arg1.11", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[33m0n\u001b[39m\n"}
+{"id": "gen.arg1.12", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m Map(1) { \u001b[33m1\u001b[39m => \u001b[33m2\u001b[39m }\n"}
+{"id": "gen.arg1.13", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m Map(0) {}\n"}
+{"id": "gen.arg1.14", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[90mundefined\u001b[39m\n"}
+{"id": "gen.arg1.15", "canon": "undefined", "stdout": "\u001b[33m1\u001b[39m \u001b[1mnull\u001b[22m\n"}
+{"id": "gen.min-arity", "canon": "undefined", "stdout": "\n"}

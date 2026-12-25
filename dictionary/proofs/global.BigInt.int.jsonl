@@ -1,0 +1,9 @@
+{"id": "int", "args": [1]}
+{"id": "zero", "args": [0]}
+{"id": "negative", "args": [-7]}
+{"id": "max-safe", "args": [9007199254740991]}
+{"id": "min-safe", "args": [-9007199254740991]}
+{"id": "loop-index", "program": "const out: any[] = []; for (let i = 0; i < 3; i++) { out.push(BigInt(i) * 2n); } result = out;"}
+{"id": "length", "program": "const xs = [1, 2, 3]; const b = BigInt(xs.length); xs.push(4); result = [b, BigInt(xs.length)];", "note": "the list mutated between two calls"}
+{"id": "truncated-float", "program": "const f = (x: unknown): unknown => { if (typeof x !== 'number') return 0; if (!Number.isFinite(x)) return 1; return BigInt(Math.trunc(x)); }; result = [f(2.5), f(-0.5), f(1e21), f(0 / 0), f(3)];", "note": "the fused phrase: int(y)"}
+{"id": "a-string", "program": "result = BigInt('7');", "note": "the general row's", "guard": false}

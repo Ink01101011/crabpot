@@ -3,6 +3,6 @@
 {"id": "name", "program": "result = AggregateError.name;"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(AggregateError) === AggregateError;"}
 {"id": "typeof-guard", "program": "const v = typeof AggregateError === 'undefined' ? undefined : AggregateError; result = v === AggregateError;"}
-{"id": "new", "program": "const f = AggregateError; const x = new f([1], 'm'); result = [x.message, x.errors, x instanceof AggregateError, x instanceof Error, x.constructor === AggregateError];"}
+{"id": "new", "program": "const f = AggregateError; const x = new f([1], 'm'); result = [x.message, x.errors, x instanceof AggregateError, x instanceof Error, x.constructor === AggregateError];", "at": "AggregateError; const x"}
 {"id": "call", "program": "const f = AggregateError; result = String(f([], 'q'));"}
 {"id": "off-shadowed-name", "program": "const AggregateError = 5; result = AggregateError;", "guard": false, "note": "a binding of the name never reaches the value row"}

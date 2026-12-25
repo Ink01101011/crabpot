@@ -1,0 +1,7 @@
+{"id": "two-keys", "receiver": {"$": "map", "v": [[1, "a"], [2, "b"]]}}
+{"id": "empty", "receiver": {"$": "map", "v": []}}
+{"id": "nan-key", "receiver": {"$": "map", "v": [[{"$": "NaN"}, 1]]}}
+{"id": "string-keys", "receiver": {"$": "map", "v": [["x", 1], ["y", {"$": "undefined"}]]}}
+{"id": "emptied", "program": "const m = new Map([[1, 2], [3, 4]]); const r = m.clear(); result = [r, m.size];"}
+{"id": "reused", "program": "const m = new Map([[1, 2]]); m.clear(); m.set(5, 6); result = [...m];"}
+{"id": "off-set", "receiver": {"$": "set", "v": [1, 2]}, "guard": false, "note": "a Set is not a proven Map: the core row answers"}

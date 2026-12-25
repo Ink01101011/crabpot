@@ -1,0 +1,30 @@
+free 2 2 3 []
+callHi true Cannot read properties of undefined (reading 'hi') "hi" true Cannot read properties of null (reading 'hi') []
+field true Cannot read properties of undefined (reading 'arr') 0 true Cannot read properties of null (reading 'arr') []
+inc true Cannot read properties of undefined (reading 'n') undefined true Cannot read properties of null (reading 'n') []
+add true Cannot read properties of undefined (reading 'n') {"n":2,"arr":[],"_m":1} true Cannot read properties of null (reading 'n') []
+set true Cannot set properties of undefined (setting 'n') undefined true Cannot set properties of null (setting 'n') []
+setM true Cannot set properties of undefined (setting '_m') undefined true Cannot set properties of null (setting '_m') []
+getM true Cannot read properties of undefined (reading '_m') 1 true Cannot read properties of null (reading '_m') []
+dyn true Cannot read properties of undefined (reading '1') undefined true Cannot read properties of null (reading '2') []
+setDyn true Cannot set properties of undefined (setting '1') undefined true Cannot set properties of null (setting '2') []
+destr true Cannot destructure property 'n' of 'this' as it is undefined. 1 true Cannot destructure property 'n' of 'this' as it is null. []
+spread {} {"n":1,"arr":[],"_m":1} {} []
+inst false true false []
+isIn true Cannot use 'in' operator to search for 'n' in undefined true true Cannot use 'in' operator to search for 'n' in null []
+opt undefined 1 undefined []
+arrow true Cannot read properties of undefined (reading 'n') [2] true Cannot read properties of null (reading 'n') []
+truthy 2 1 2 []
+self ["undefined",true,"undefined"] ["object",false,"[object Object]"] ["object",false,"null"] []
+inner "TypeError:Cannot read properties of undefined (reading 'n')" 1 "TypeError:Cannot read properties of null (reading 'n')" [ 'finally', 'finally', 'finally' ]
+innerSet "Cannot set properties of undefined (setting 'n')" "set" "Cannot set properties of null (setting 'n')" []
+order true Cannot set properties of undefined (setting 'n') undefined true Cannot set properties of null (setting 'n') [ 'right side', 'right side', 'right side' ]
+order2 true Cannot read properties of undefined (reading 'free') 2 true Cannot read properties of null (reading 'free') [ 'argument' ]
+late true Cannot read properties of undefined (reading 'n') 1 2 []
+pad [1,5,true] [1,5,true] [2,5,true] []
+rest 1 1 1 []
+2 3 4 1 [ 'n', 'arr', '_m' ] true true false function
+[ 2, 3 ] [ 3, 2 ] true Cannot read properties of undefined (reading 'n')
+2 200 3 inc true Cannot read properties of undefined (reading 'n')
+2 2 6
+caught Cannot read properties of undefined (reading 'n') 2 true Cannot read properties of undefined (reading 'n')

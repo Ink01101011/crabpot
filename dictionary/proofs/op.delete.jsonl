@@ -1,0 +1,10 @@
+{"id": "there", "program": "const o: any = { a: 1, b: 2 }; result = [delete o.a, o];"}
+{"id": "missing", "program": "const o: any = { a: 1 }; result = [delete o.b, o];"}
+{"id": "computed", "program": "const o: any = { a: 1, \"x-y\": 2 }; const p = o; const k = \"x-y\"; result = [delete p[k], o];"}
+{"id": "readded", "program": "const o: any = { a: 1, b: 2 }; delete o.a; o.a = 3; result = Object.keys(o);"}
+{"id": "nested", "program": "const o: any = { a: { b: 1, c: 2 } }; const q = o.a; result = [delete o.a.b, q, o];"}
+{"id": "loop", "program": "const out: any[] = []; for (const k of [\"a\", \"b\"]) { const o: any = { a: 1, b: 2 }; delete o[k]; out.push(o); } result = out;"}
+{"id": "nullish", "program": "let r: any; const o: any = null; try { r = delete o.a; } catch (e: any) { r = e.name; } result = r;"}
+{"id": "frozen", "program": "const o: any = Object.freeze({ a: 1 }); let r: any; try { r = delete o.a; } catch (e: any) { r = [e.name, e.message]; } result = [r, o.a];"}
+{"id": "order", "program": "const out: string[] = []; const o: any = { a: 1 }; const f = () => { out.push(\"o\"); return o; }; const g = () => { out.push(\"k\"); return \"a\"; }; const r = delete f()[g()]; result = [r, out, o];"}
+{"id": "itself", "program": "const o: any = { a: 1 }; result = delete o.a;"}

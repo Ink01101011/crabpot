@@ -1,0 +1,8 @@
+{"id": "one", "program": "const s = 'a'; result = s.codePointAt(0);"}
+{"id": "astral", "program": "const s = '😀'; result = s.codePointAt(0);"}
+{"id": "longer", "program": "const s = 'ab'; result = s.codePointAt(0);"}
+{"id": "empty", "program": "const s = ''; result = s.codePointAt(0);"}
+{"id": "lone-lead", "program": "const s = '\\ud83d'; result = s.codePointAt(0);"}
+{"id": "pair-from-units", "program": "const a = '\\ud83d'; const s = a + '\\ude00'; result = s.codePointAt(0);"}
+{"id": "off-one", "receiver": "ab", "args": [1], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('\"abc\"'); result = r.codePointAt(0);", "guard": false}

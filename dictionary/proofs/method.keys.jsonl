@@ -15,3 +15,6 @@
 {"id": "string-of", "program": "result = String([1, 2].keys());", "expect": "refused"}
 {"id": "length", "program": "const v: any = [1, 2].keys(); result = v.length;", "expect": "refused"}
 {"id": "object-keys", "program": "result = Object.keys([1, 2].keys()).length;", "expect": "refused"}
+{"id": "own-method-object", "program": "const o: any = { keys: () => ({ length: 'mine' }) }; result = o.keys();", "note": "J105-LM8: an object's own method answers, whatever it answers"}
+{"id": "own-method-primitive", "program": "const o: any = { keys: () => 1 }; result = o.keys();"}
+{"id": "own-method-used", "program": "const o: any = { keys: () => ({ length: 'mine' }) }; const one: any = { keys: () => 1 }; const r = o.keys(); result = [r.length, o.keys().length, one.keys() === true, !one.keys(), typeof one.keys(), one.keys() + 1];"}

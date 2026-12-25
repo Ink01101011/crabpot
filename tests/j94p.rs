@@ -138,8 +138,8 @@ fn j94p_code_point_of_a_for_of_element_is_ord() {
         "    return (ord(s) if len(s) == 1 else _js_m_codePointAt(s, 0))\n",
         // Not proven: the guarded entry's for-of (J105-CFX2: through `_js_for_of`, an exact
         // type test first), the array's elements.
-        "    for ch in (s if type(s) in _JS_FOR_OF_TYPES else _js_for_of(s, \"s\", False)):\n        _JS_FROZEN and _js_frozen_write(out, len(out))\n        out.append(_js_m_codePointAt(ch, 0))\n",
-        "    for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, \"xs\", False)):\n        _JS_FROZEN and _js_frozen_write(out, len(out))\n        out.append(_js_m_codePointAt(x, 0))\n",
+        "    for ch in (s if type(s) in _JS_FOR_OF_TYPES else _js_for_of(s, \"s\", False)):\n        _js_v1 = _js_m_codePointAt(ch, 0)\n        _JS_FROZEN and _js_frozen_write(out, len(out))\n        out.append(_js_v1)\n",
+        "    for x in (xs if type(xs) in _JS_FOR_OF_TYPES else _js_for_of(xs, \"xs\", False)):\n        _js_v3 = _js_m_codePointAt(x, 0)\n        _JS_FROZEN and _js_frozen_write(out, len(out))\n        out.append(_js_v3)\n",
     ] {
         assert!(code.contains(taken), "`{taken}` missing in:\n{code}");
     }

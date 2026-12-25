@@ -32,6 +32,9 @@ pub struct Fact {
     /// J91-1 (#341): `type(v) is _JsMap`: a value `new Map(...)` made (never a subclass, never `None`
     /// or `undefined`). A property of the value, so a binding keeps it.
     pub map: bool,
+    /// J105-LM8b: `type(v) is _JsSet`: a value `new Set(...)` made (never a subclass). A property of the
+    /// value, so a binding keeps it: no property is ever written on a Set, so it has no own method.
+    pub set: bool,
     /// J91-1 (#341): `type(v) is int` and `-2**53 <= v <= 2**53` (so also `num`): an int a JS
     /// double holds exactly, which is its own `_js_key` and compares by value under `===`.
     pub int_: bool,
@@ -187,7 +190,14 @@ impl Fact {
     }
 
     fn typed_flag(&self) -> bool {
-        self.str_ || self.num || self.bool_ || self.list || self.map || self.bigint || self.dict_
+        self.str_
+            || self.num
+            || self.bool_
+            || self.list
+            || self.map
+            || self.set
+            || self.bigint
+            || self.dict_
     }
 
     /// J105-TF2: `canon`, or a value no float can be: a string, a safe int, a boolean, an array,
@@ -201,6 +211,7 @@ impl Fact {
                 || self.bool_
                 || self.list
                 || self.map
+                || self.set
                 || self.big
                 || self.bigint
                 || self.dict_
@@ -229,6 +240,7 @@ impl Fact {
             bool_: self.bool_,
             list: self.list,
             map: self.map,
+            set: self.set,
             int_: self.int_,
             idx: self.idx,
             match_: self.match_,
@@ -278,6 +290,7 @@ impl Fact {
             bool_: self.bool_ && other.bool_,
             list: self.list && other.list,
             map: self.map && other.map,
+            set: self.set && other.set,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
             match_: self.match_ && other.match_,
@@ -324,6 +337,7 @@ impl Fact {
             bool_: self.bool_ && other.bool_,
             list: self.list && other.list,
             map: self.map && other.map,
+            set: self.set && other.set,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
             own: self.own && other.own,
@@ -361,6 +375,7 @@ impl Fact {
                 && (!need.bool_ || self.bool_)
                 && (!need.list || self.list)
                 && (!need.map || self.map)
+                && (!need.set || self.set)
                 && (!need.int_ || self.int_)
                 && (!need.idx || self.idx)
                 && (!need.big || self.big)
@@ -381,11 +396,68 @@ impl Fact {
         }
     }
 
+    /// J105-LM7b: this fact with its contents (`tuple`, `elem`) at most `depth` levels deep: what lies
+    /// deeper proves nothing. A value that holds itself (`f = (n) => n ? [f(n - 1)] : null`) proves one
+    /// level more every round of the fixpoint, for ever; and each level is kept in `tuple`, `elem` and
+    /// `nn`, so its size is exponential in its depth. A fact of more than `CONTENTS_SIZE` parts keeps
+    /// fewer levels, but always two (a table's rows, as long as its source is).
+    pub fn bounded(self, depth: usize) -> Fact {
+        let fits = |f: &Fact| f.fits(depth, &mut { CONTENTS_SIZE });
+        if fits(&self) {
+            return self;
+        }
+        (3..=depth)
+            .rev()
+            .map(|d| self.cut(d))
+            .find(fits)
+            .unwrap_or_else(|| self.cut(depth.min(2)))
+    }
+
+    /// The contents are at most `depth` levels deep and have at most `left` parts.
+    fn fits(&self, depth: usize, left: &mut usize) -> bool {
+        if *left == 0 {
+            return false;
+        }
+        *left -= 1;
+        let contents = self.tuple.is_some() || self.elem.is_some();
+        (depth > 0 || !contents)
+            && self
+                .tuple
+                .iter()
+                .flatten()
+                .chain(self.elem.as_deref())
+                .all(|f| f.fits(depth - 1, left))
+            && self.nn.as_ref().is_none_or(|nn| nn.fits(depth, left))
+    }
+
+    fn cut(&self, depth: usize) -> Fact {
+        let inner = |f: &Fact| f.cut(depth - 1);
+        Fact {
+            tuple: self
+                .tuple
+                .as_ref()
+                .filter(|_| depth > 0)
+                .map(|t| t.iter().map(inner).collect()),
+            elem: self
+                .elem
+                .as_ref()
+                .filter(|_| depth > 0)
+                .map(|e| Box::new(inner(e))),
+            nn: self.nn.as_ref().map(|nn| Box::new(nn.cut(depth))),
+            ..*self
+        }
+    }
+
     /// Nothing proven.
     pub fn is_unknown(&self) -> bool {
         *self == Fact::default()
     }
 }
+
+/// J105-LM7b: how many levels of contents a fact keeps (`Fact::bounded`), and how many parts one of more
+/// than two levels may have.
+pub const CONTENTS_DEPTH: usize = 4;
+const CONTENTS_SIZE: usize = 1 << 14;
 
 /// J91-1 (#341): the largest `idx`. No index the compiler proves one exceeds it (a length is far
 /// below it: `lower.rs`, `len_idx`), and two of them add up to at most `2**53`, a double's exact int.
@@ -424,8 +496,10 @@ pub struct Assume {
     pub escaped: BTreeSet<String>,
     /// Bindings whose UTF-16 view is computed once, beside the binding, and indexed inline: a
     /// parameter or declared local proven a `str`, never assigned again, that is indexed or has its
-    /// `.length` read (`lower.rs`, `units_of`).
-    pub hoist: BTreeSet<Key>,
+    /// `.length` read (`lower.rs`, `units_of`). J105-LM7b: by declaration (the key and where its name
+    /// starts, `Lowerer::binding_at`): only a declaration that writes the view has one, not another
+    /// binding of its name (a loop head, a pattern).
+    pub hoist: BTreeSet<(Key, u32)>,
     /// `const` locals read somewhere other than a literal index, a nullish test or a truthiness
     /// test: their array contents prove nothing (`lower.rs`, `peek`).
     pub escaped_locals: BTreeSet<Key>,
@@ -465,6 +539,9 @@ pub struct Assume {
     /// function made in a loop that reads one cannot bind its value (`lower.rs`, `loop_binds`).
     /// Only grows.
     pub catch_writes: BTreeSet<String>,
+    /// J105-LM5e: the bindings (a module `let` too) a nested function assigns: any call, getter or conversion may
+    /// rebind them (`lower/temps.rs`, `hold_member`). Only grows.
+    pub closure_writes: BTreeSet<Key>,
     /// J105-FX3: bindings some assignment binds to a number not proven an int (a native float sum
     /// may be integral: `1.0`), whatever else the binding holds (`let r: unknown = undefined; ...
     /// r = z + z`). A read of one where a Python caller reads it as it stands (a `return`, an
@@ -474,6 +551,10 @@ pub struct Assume {
     /// callee): a caller the type checker does not hold to their parameters may call them with
     /// fewer or more arguments. Only grows.
     pub fn_values: BTreeSet<String>,
+    /// J105-LM7c: the method names of the module's function-local classes (`lower/local_class.rs`): a
+    /// function lowered before the one that declares the class may be handed an instance too.
+    /// Only grows.
+    pub local_methods: BTreeSet<String>,
     /// J105-ASX: where (span start) the first module-level statement with a top-level `await`
     /// starts, in package mode: from there to the module's end the body is one async evaluation
     /// (`lower.rs`, `tla_block`). Only moves earlier.
@@ -493,6 +574,8 @@ pub struct Observed {
     pub assigned: BTreeSet<Key>,
     /// J91-1: where (span starts) each binding is assigned.
     pub assign_spans: BTreeMap<Key, BTreeSet<u32>>,
+    /// J105-LM7b: the declarations that can write their view (`hoist_line`).
+    pub views: BTreeSet<(Key, u32)>,
     /// Bindings proven a `str` that are indexed or have their `.length` read.
     pub unit_reads: BTreeSet<Key>,
     pub escaped_locals: BTreeSet<Key>,
@@ -512,10 +595,14 @@ pub struct Observed {
     pub cells: BTreeSet<u32>,
     /// J105-SCX: see `Assume`.
     pub catch_writes: BTreeSet<String>,
+    /// J105-LM5e: see `Assume`.
+    pub closure_writes: BTreeSet<Key>,
     /// J105-FX3: see `Assume`.
     pub maybe_float: BTreeSet<Key>,
     /// J105-FMX: see `Assume`.
     pub fn_values: BTreeSet<String>,
+    /// J105-LM7c: see `Assume`.
+    pub local_methods: BTreeSet<String>,
     /// J105-ASX: see `Assume`.
     pub tla_seen: Option<u32>,
 }
@@ -550,7 +637,8 @@ impl Observed {
             let fact = match assume.facts.get(key) {
                 Some(old) => old.meet(&seen),
                 None => seen,
-            };
+            }
+            .bounded(CONTENTS_DEPTH);
             // Still optimistic: kept absent, as it started.
             if !fact.top {
                 facts.insert(key.clone(), fact);
@@ -561,12 +649,13 @@ impl Observed {
         let mut escaped = assume.escaped.clone();
         escaped.extend(self.escaped.iter().cloned());
         let hoist = self
-            .declared
+            .views
             .iter()
-            .filter(|key| {
-                facts.get(*key).is_some_and(|f| f.str_)
-                    && !self.assigned.contains(*key)
-                    && self.unit_reads.contains(*key)
+            .filter(|(key, _)| {
+                self.declared.contains(key)
+                    && facts.get(key).is_some_and(|f| f.str_)
+                    && !self.assigned.contains(key)
+                    && self.unit_reads.contains(key)
             })
             .cloned()
             .collect();
@@ -609,10 +698,14 @@ impl Observed {
         cells.extend(self.cells.iter().copied());
         let mut catch_writes = assume.catch_writes.clone();
         catch_writes.extend(self.catch_writes.iter().cloned());
+        let mut closure_writes = assume.closure_writes.clone();
+        closure_writes.extend(self.closure_writes.iter().cloned());
         let mut maybe_float = assume.maybe_float.clone();
         maybe_float.extend(self.maybe_float.iter().cloned());
         let mut fn_values = assume.fn_values.clone();
         fn_values.extend(self.fn_values.iter().cloned());
+        let mut local_methods = assume.local_methods.clone();
+        local_methods.extend(self.local_methods.iter().cloned());
         Assume {
             facts,
             wrapped,
@@ -629,8 +722,10 @@ impl Observed {
             twins,
             cells,
             catch_writes,
+            closure_writes,
             maybe_float,
             fn_values,
+            local_methods,
             tla_from: match (assume.tla_from, self.tla_seen) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
@@ -1339,6 +1434,31 @@ pub struct ClassInfo {
     pub accessor_names: BTreeSet<String>,
     /// J105-SY2: its public getter names (`super.x` of one is Python's `super(C, self).x`).
     pub getter_names: BTreeSet<String>,
+    /// J105-LMF6: its public static members, and whether each is a method.
+    pub statics: BTreeMap<String, bool>,
+    /// J105-PF1: its static methods, not async and no generator, that read no `this`: the methods each calls
+    /// as `super.m(...)`, its only use of `super`.
+    pub static_free: BTreeMap<String, BTreeSet<String>>,
+    /// J105-LMF6b: the fields (`true`: a static one) whose declaration says they hold no function.
+    pub uncalled: BTreeSet<(bool, String)>,
+}
+
+/// The names `text` calls as `super.m(...)`; `None` where it uses `super` in another way.
+fn super_calls(text: &str) -> Option<BTreeSet<String>> {
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    let mut names = BTreeSet::new();
+    for (at, found) in text.match_indices("super") {
+        let rest = &text[at + found.len()..];
+        if text[..at].ends_with(word) || rest.starts_with(word) {
+            continue;
+        }
+        let (name, call) = rest.strip_prefix('.')?.split_once('(')?;
+        if name.is_empty() || !name.chars().all(word) || call.is_empty() {
+            return None;
+        }
+        names.insert(name.to_string());
+    }
+    Some(names)
 }
 
 /// J105-FM3: whether `text` holds `word` as a whole identifier (in a string or comment too).
@@ -1526,6 +1646,20 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                         info.nominal = true;
                     }
                     if m.r#static {
+                        if let Some(name) = signature_key(&m.key) {
+                            let text = m.value.span.source_text(program.source_text);
+                            info.static_free.remove(&name);
+                            if m.kind == MethodDefinitionKind::Method
+                                && !m.value.r#async
+                                && !m.value.generator
+                                && !has_word(text, "this")
+                                && let Some(supers) = super_calls(text)
+                            {
+                                info.static_free.insert(name.clone(), supers);
+                            }
+                            info.statics
+                                .insert(name, m.kind == MethodDefinitionKind::Method);
+                        }
                         continue;
                     }
                     let Some(name) = signature_key(&m.key) else {
@@ -1582,7 +1716,31 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     {
                         info.nominal = true;
                     }
+                    let data = match (&p.type_annotation, &p.value) {
+                        (Some(a), _) => decls.shallow_data(&a.type_annotation),
+                        (None, Some(v)) => matches!(
+                            v,
+                            Expression::StringLiteral(_)
+                                | Expression::NumericLiteral(_)
+                                | Expression::BooleanLiteral(_)
+                                | Expression::NullLiteral(_)
+                                | Expression::TemplateLiteral(_)
+                                | Expression::ArrayExpression(_)
+                                | Expression::ObjectExpression(_)
+                        ),
+                        (None, None) => false,
+                    };
+                    let made = p.type_annotation.is_none()
+                        && matches!(p.value, Some(Expression::NewExpression(_)));
+                    if (data || made)
+                        && let Some(name) = signature_key(&p.key)
+                    {
+                        info.uncalled.insert((p.r#static, name));
+                    }
                     if p.r#static {
+                        if let Some(name) = signature_key(&p.key) {
+                            info.statics.insert(name, false);
+                        }
                         continue;
                     }
                     let Some(name) = signature_key(&p.key) else {
@@ -1601,20 +1759,6 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                     {
                         info.ref_fields.insert(name.clone(), t.name.to_string());
                     }
-                    let data = match (&p.type_annotation, &p.value) {
-                        (Some(a), _) => decls.shallow_data(&a.type_annotation),
-                        (None, Some(v)) => matches!(
-                            v,
-                            Expression::StringLiteral(_)
-                                | Expression::NumericLiteral(_)
-                                | Expression::BooleanLiteral(_)
-                                | Expression::NullLiteral(_)
-                                | Expression::TemplateLiteral(_)
-                                | Expression::ArrayExpression(_)
-                                | Expression::ObjectExpression(_)
-                        ),
-                        (None, None) => false,
-                    };
                     if data {
                         candidates.insert(name);
                     } else if !info.ref_fields.contains_key(&name) {

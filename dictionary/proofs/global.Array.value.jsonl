@@ -3,6 +3,6 @@
 {"id": "name", "program": "result = Array.name;"}
 {"id": "length", "program": "result = Array.length;"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Array) === Array;"}
-{"id": "call", "program": "const f = Array; result = [f(1, 2), f(0), new f('a'), f()];"}
-{"id": "bad-length", "program": "const f = Array; result = f(-1);"}
+{"id": "call", "program": "const f = Array; result = [f(1, 2), f(0), new f('a'), f()];", "at": "Array; result"}
+{"id": "bad-length", "program": "const f = Array; result = f(-1);", "at": "Array; result"}
 {"id": "off-shadowed-name", "program": "const Array = 5; result = Array;", "guard": false, "note": "a binding of the name never reaches the value row"}

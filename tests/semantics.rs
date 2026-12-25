@@ -673,10 +673,11 @@ except Exception as e:
 
 /// J86-R finding 3, the run-time half: a COMPUTED key the compiler cannot see that names a method
 /// of the receiver's JS type (`xs[k]`, `k === 'push'`) is a function in Node; the generated code
-/// raises instead of answering `undefined`. Data keys, and method names on a plain object (which
+/// answers the function where it has one (an array's, a compiled class's) and raises otherwise,
+/// never `undefined`. Data keys, and method names on a plain object (which
 /// has no such method), still read as Node reads them.
 #[test]
-fn a_computed_key_naming_a_method_raises() {
+fn a_computed_key_naming_a_method_is_a_function_or_raises() {
     let source = "export class A {\n  m(): number {\n    return 1;\n  }\n}\nexport function read(o: any, k: string): unknown {\n  return o[k];\n}\nexport function make(): A {\n  return new A();\n}\n";
     let module = crabpot::compile(source, "read.ts", &crabpot::Options::default())
         .unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
@@ -695,7 +696,7 @@ for obj, key in [([1], "push"), ("s", "slice"), (rt["_JsMap"](), "get"), (rt["_J
                  ({}, "slice"), (True, "toFixed")]:
     try:
         got = m.read(obj, key)
-        out.append(repr(got if got is not rt["_JS_UNDEFINED"] else "undefined"))
+        out.append("function" if callable(got) and got is not rt["_JS_UNDEFINED"] else repr(got if got is not rt["_JS_UNDEFINED"] else "undefined"))
     except TypeError as e:
         out.append("raise")
 print(",".join(out))
@@ -715,6 +716,6 @@ print(",".join(out))
     );
     assert_eq!(
         String::from_utf8_lossy(&run.stdout).trim(),
-        "raise,raise,raise,raise,raise,raise,1,'s',2,'undefined','undefined'"
+        "function,raise,raise,raise,raise,function,1,'s',2,'undefined','undefined'"
     );
 }

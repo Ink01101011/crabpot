@@ -1,0 +1,8 @@
+{"id": "found", "receiver": "abc", "args": ["bc"]}
+{"id": "not-found", "receiver": "abc", "args": ["cb"]}
+{"id": "empty", "receiver": "", "args": [""]}
+{"id": "lead-of-pair", "receiver": "a😀", "args": [{"$": "units", "v": [55357]}]}
+{"id": "pair", "receiver": "a😀b", "args": ["😀"]}
+{"id": "trail-of-pair", "receiver": "😀", "args": [{"$": "units", "v": [56832]}]}
+{"id": "off-number", "receiver": "a1", "args": [1], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('\"abc\"'); result = r.includes('b');", "guard": false}

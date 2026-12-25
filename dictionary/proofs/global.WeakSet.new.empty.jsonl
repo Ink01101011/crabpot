@@ -1,0 +1,8 @@
+{"id": "add-has", "program": "const a = {}; const w = new WeakSet(); w.add(a); result = [w.has(a), w.has({})];"}
+{"id": "typeof", "program": "result = [typeof new WeakSet(), new WeakSet() === new WeakSet()];"}
+{"id": "delete", "program": "const a = {}; const w = new WeakSet(); w.add(a); result = [w.delete(a), w.has(a), w.delete(a)];"}
+{"id": "primitive", "program": "let r: unknown = 'none'; try { new WeakSet().add(1 as any); } catch (e) { r = [(e as Error).name, (e as Error).message]; } result = r;"}
+{"id": "loop", "program": "const a = {}; const out: boolean[] = []; for (const i of [1, 2]) { const w = new WeakSet(); out.push(w.has(a)); w.add(a); out.push(w.has(a)); } result = out;"}
+{"id": "recursion", "program": "const f = (o: object, seen = new WeakSet()): number => { if (seen.has(o)) { return 0; } seen.add(o); return 1 + f(o, seen); }; result = [f({}), f({})];"}
+{"id": "off-iterable", "program": "const a = {}; result = new WeakSet([a]).has(a);", "guard": false, "note": "an argument is global.WeakSet.new's"}
+{"id": "off-shadowed-name", "program": "class Own { size: number; constructor() { this.size = 5; } } const mk = (WeakSet: any): unknown => new WeakSet().size; result = mk(Own);", "guard": false, "note": "a parameter named WeakSet is the program's value"}

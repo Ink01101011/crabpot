@@ -1,0 +1,13 @@
+r01 ["TE RegExp.prototype.source getter called on non-RegExp object","TE RegExp.prototype.hasIndices getter called on non-RegExp object","TE RegExp.prototype.global getter called on non-RegExp object","TE RegExp.prototype.ignoreCase getter called on non-RegExp object","TE RegExp.prototype.hasIndices getter called on non-RegExp object","TE RegExp.prototype.sticky getter called on non-RegExp object","TE RegExp.prototype.unicode getter called on non-RegExp object","TE RegExp.prototype.unicodeSets getter called on non-RegExp object","TE RegExp.prototype.dotAll getter called on non-RegExp object","TE RegExp.prototype.multiline getter called on non-RegExp object"]
+r02 [0,null]
+r03 ["a","gi",true,0]
+r04 ["a!",true,1]
+r05 ["TE RegExp.prototype.source getter called on non-RegExp object","TE RegExp.prototype.hasIndices getter called on non-RegExp object",0]
+r06 "gi"
+r07 ["gy","b","y",false]
+r08 ["TE RegExp.prototype.source getter called on non-RegExp object","TE RegExp.prototype.global getter called on non-RegExp object",0]
+r11 ["TE RegExp.prototype.source getter called on non-RegExp object","TE RegExp.prototype.hasIndices getter called on non-RegExp object",0]
+r15 [0,"TE RegExp.prototype.source getter called on non-RegExp object",true]
+r17 "TE RegExp.prototype.source getter called on non-RegExp object"
+r18 ["TE RegExp.prototype.global getter called on non-RegExp object",0,"TE RegExp.prototype.global getter called on non-RegExp object",0]
+r20 ["a","g","y"]

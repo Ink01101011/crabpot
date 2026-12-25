@@ -1,0 +1,1 @@
+[[["string",false,1,"16!!"],"16,16,own,1"],[["string",false,1,"16!!"],"16,16,own,1"],[["string",false,1,"def16!"],"16,16"],[["string",false,1,"acc16!"],"16,read,16"],[["string",false,1,"[object Object]!"],"16,16"],[["TypeError"],"16"],[["TypeError"],"16"],[["string",false,1,"ff!"],"16,16"],[["TypeError"],"16,16"],[["TypeError"],"16,16"]]

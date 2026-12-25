@@ -6,6 +6,8 @@
 {"id": "empty-match", "canon": "[\"\",0]"}
 {"id": "lastindex-reset", "canon": "0"}
 {"id": "named-group", "canon": "\"2024\""}
+{"id": "itself", "canon": "[\"b\",undefined]"}
+{"id": "itself-null", "canon": "null"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.exec is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.exec is not a function\")"}
 {"id": "gen.recv.2", "canon": "throw(\"TypeError\",\"\\\"abc\\\".exec is not a function\")"}
@@ -37,3 +39,15 @@
 {"id": "gen.arg0.13", "canon": "throw(\"TypeError\",\"1.exec is not a function\")"}
 {"id": "gen.arg0.14", "canon": "throw(\"TypeError\",\"1.exec is not a function\")"}
 {"id": "gen.arg0.15", "canon": "throw(\"TypeError\",\"1.exec is not a function\")"}
+{"id": "gen.claim.0", "canon": "throw(\"TypeError\",\"r.exec is not a function\")"}
+{"id": "gen.claim.1", "canon": "true"}
+{"id": "gen.claim.2", "canon": "throw(\"TypeError\",\"r.exec is not a function\")"}
+{"id": "gen.claim.3", "canon": "true"}
+{"id": "gen.claim.4", "canon": "throw(\"TypeError\",\"r.exec is not a function\")"}
+{"id": "gen.claim.5", "canon": "true"}
+{"id": "gen.claim.6", "canon": "throw(\"TypeError\",\"r.exec is not a function\")"}
+{"id": "gen.claim.7", "canon": "true"}
+{"id": "gen.claim.8", "canon": "throw(\"TypeError\",\"r.exec is not a function\")"}
+{"id": "gen.claim.9", "canon": "true"}
+{"id": "gen.claim.10", "canon": "throw(\"TypeError\",\"r.exec is not a function\")"}
+{"id": "gen.claim.11", "canon": "true"}

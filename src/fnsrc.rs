@@ -21,6 +21,8 @@ use oxc_ast::ast::Program;
 use oxc_parser::{ParseOptions, Parser};
 use oxc_span::{GetSpan, SourceType, Span};
 
+use crate::pyfmt::py_nfkc;
+
 /// What a recorded node is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FnKind {
@@ -64,7 +66,11 @@ pub fn sidecar(
     // Per top-level statement, the parsed form of its AST, made only when a record lies in it.
     let mut trees: HashMap<usize, Option<Tree>> = HashMap::new();
     for record in records {
-        let Some((qualname, line)) = resolve(record, records, &tokens) else {
+        // J105-G1F: a function a class extends is looked for harder: the runtime reads its `name`.
+        let heritage = code.contains(&format!("_js_cls_heritage({}, ", record.leaf));
+        let found = resolve(record, records, &tokens)
+            .or_else(|| resolve_in(record, records, &tokens).filter(|_| heritage));
+        let Some((qualname, line)) = found else {
             continue;
         };
         let Some(index) = program
@@ -88,7 +94,7 @@ pub fn sidecar(
         entries.push(Entry {
             start: record.span.start,
             line,
-            qualname,
+            python: py_nfkc(&qualname),
             text,
             name,
             length: record.length,
@@ -97,11 +103,11 @@ pub fn sidecar(
     // One qualname, one entry: two records that resolved to the same one are both dropped.
     let mut seen: HashMap<&str, usize> = HashMap::new();
     for e in &entries {
-        *seen.entry(&e.qualname).or_insert(0) += 1;
+        *seen.entry(&e.python).or_insert(0) += 1;
     }
     let mut keep: Vec<&Entry> = entries
         .iter()
-        .filter(|e| seen[e.qualname.as_str()] == 1)
+        .filter(|e| seen[e.python.as_str()] == 1)
         .collect();
     keep.sort_by_key(|e| (e.start, e.line));
     if keep.is_empty() {
@@ -116,7 +122,7 @@ pub fn sidecar(
         }
         json.push_str(&format!(
             "{{\"qualname\": {}, \"line\": {}, \"text\": {}",
-            json_str(&e.qualname),
+            json_str(&e.python),
             e.line,
             e.text.as_deref().map_or("null".to_string(), json_str)
         ));
@@ -137,7 +143,8 @@ pub fn sidecar(
 struct Entry {
     start: u32,
     line: usize,
-    qualname: String,
+    /// The qualname as CPython keeps it, in NFKC.
+    python: String,
     text: Option<String>,
     name: Option<String>,
     length: Option<u32>,
@@ -186,8 +193,10 @@ struct Token {
     header: bool,
 }
 
+/// A letter of a Python name. The compiler writes any other letter outside ASCII in strings and comments only, so
+/// each counts (a combining mark is a letter of a name, and no `char::is_alphanumeric`).
 fn is_ident(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+    c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii()
 }
 
 /// The identifier that starts `text`.
@@ -375,6 +384,38 @@ fn resolve(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(Str
         .collect();
     match inner.as_slice() {
         [t] => Some((t.qualname.clone(), t.line)),
+        _ => None,
+    }
+}
+
+/// J105-G1F: a nested record whose name other functions share: the one header of that name written
+/// directly inside the `def` of the innermost recorded function around it, when that one is certain
+/// and holds no other record of the name directly.
+fn resolve_in(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(String, usize)> {
+    let around = |r: &FnRecord| {
+        all.iter()
+            .filter(|o| {
+                o.span != r.span && o.span.start <= r.span.start && r.span.end <= o.span.end
+            })
+            .min_by_key(|o| o.span.end - o.span.start)
+            .map(|o| o.span)
+    };
+    if record.module_level || tokens.iter().any(|t| t.leaf == record.leaf && !t.header) {
+        return None;
+    }
+    let outer = around(record)?;
+    if all
+        .iter()
+        .any(|o| o.leaf == record.leaf && o.span != record.span && around(o) == Some(outer))
+    {
+        return None;
+    }
+    let outer = all.iter().find(|o| o.span == outer)?;
+    let (scope, _) = resolve(outer, all, tokens).or_else(|| resolve_in(outer, all, tokens))?;
+    let qualname = format!("{scope}.<locals>.{}", record.leaf);
+    let mut found = tokens.iter().filter(|t| t.qualname == qualname);
+    match (found.next(), found.next()) {
+        (Some(t), None) => Some((qualname, t.line)),
         _ => None,
     }
 }
@@ -678,7 +719,7 @@ impl Tree {
         // an arrow's own type parameters lie before its text
         walk.ranges.retain(|r| r.1 > start);
         let text = blank(source, start, end, walk.ranges)?;
-        parses_as_js(&text, record.kind).then_some(text)
+        parses_as_js(&text).then_some(text)
     }
 
     /// J105-FM2b (FM1 spec 2.2, 5.1): the function's JS `name`, by ECMAScript's rules from the
@@ -761,11 +802,28 @@ fn find_path<'t>(
 fn ident(source: &str, n: &N) -> Option<String> {
     let (a, b) = n.span()?;
     let text = source.get(a..b)?;
-    let plain = !text.is_empty()
-        && text
-            .chars()
-            .all(|c| c == '_' || c == '$' || c == '#' || c.is_alphanumeric());
-    plain.then(|| text.to_string())
+    // An escape (`\u0041bc`) is the letter it names (J105-LMX3).
+    let mut name = String::new();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        rest = &rest[c.len_utf8()..];
+        if c != '\\' {
+            let letter = matches!(c, '_' | '$' | '#') || c.is_ascii_alphanumeric();
+            if !letter && (c.is_ascii() || c.is_whitespace()) {
+                return None;
+            }
+            name.push(c);
+            continue;
+        }
+        let hex = rest.strip_prefix('u')?;
+        let (digits, after) = match hex.strip_prefix('{') {
+            Some(open) => open.split_once('}')?,
+            None => hex.split_at_checked(4)?,
+        };
+        name.push(char::from_u32(u32::from_str_radix(digits, 16).ok()?)?);
+        rest = after;
+    }
+    (!name.is_empty()).then_some(name)
 }
 
 /// The name a function value standing in `parent`'s field `key` gets (`face_name`).
@@ -1173,17 +1231,13 @@ fn blank(
 }
 
 /// The blanked text must be plain JavaScript: a TypeScript construct the walk did not know would
-/// not parse.
-fn parses_as_js(text: &str, kind: FnKind) -> bool {
+/// not parse. It is parsed as an expression (in parentheses), so that the text of an anonymous
+/// function or class expression (`function (x) {}`, which is no statement) is kept too
+/// (J105-G1C: lodash's `baseRest` reads one's text); a declaration's text is an expression as well.
+fn parses_as_js(text: &str) -> bool {
     let allocator = Allocator::default();
-    let wrapped;
-    let program = if kind == FnKind::Arrow {
-        wrapped = format!("({text})");
-        wrapped.as_str()
-    } else {
-        text
-    };
-    let parsed = Parser::new(&allocator, program, SourceType::mjs())
+    let program = format!("({text})");
+    let parsed = Parser::new(&allocator, &program, SourceType::mjs())
         .with_options(ParseOptions {
             parse_regular_expression: false,
             ..ParseOptions::default()

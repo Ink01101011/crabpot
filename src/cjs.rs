@@ -97,6 +97,8 @@ pub struct CjsInfo {
     /// directive, so Node runs it in sloppy mode: outside a class body (always strict), a property
     /// write that fails is ignored, not a TypeError (`Lowerer::sloppy_at`, `_js_put_sloppy`).
     pub sloppy: bool,
+    /// J105-G1A (row 3): the export names Node's CommonJS lexer finds (`lower::cjs_names`).
+    pub names: crate::lower::cjs_names::CjsNames,
     /// J105-MOX (Q-MOR-1 (A)): each construct of a sloppy module that strict mode rejects (a
     /// `with` statement, a legacy octal literal or escape, a repeated parameter name, `delete` of
     /// a name, `eval` / `arguments` or a strict reserved word as a binding, ...), as
@@ -602,6 +604,21 @@ pub fn module_kind(
         _ if parses_as_script() => ModuleKind::Cjs,
         _ => ModuleKind::Esm,
     })
+}
+
+/// J105-OC2: whether Node 26 runs this `.ts` file as CommonJS although the compile reads it as an ES module: no
+/// `"type": "module"` above it, and no `import` or `export` left once the types are stripped (`import { type X }` leaves
+/// `import {}`). `import.meta` is refused, and a top-level `await` has its own trailer.
+pub fn typescript_runs_as_script(path: &str, program: &Program<'_>, scope: Option<&Scope>) -> bool {
+    let typed_module =
+        scope.is_some_and(|s| matches!(package_type(&s.text), Ok(Some(t)) if t == "module"));
+    !crate::esm::esm_for_certain(path, program, typed_module)
+        && !program.body.iter().any(|statement| match statement {
+            Statement::ImportDeclaration(i) => !i.import_kind.is_type(),
+            Statement::ExportNamedDeclaration(e) => !e.export_kind.is_type(),
+            Statement::ExportFromDeclaration(e) => !e.export_kind.is_type(),
+            _ => false,
+        })
 }
 
 /// The module a `require(spec)` from `importer` loads, when it is one of the call's (`known`).
@@ -1121,6 +1138,7 @@ pub fn rewrite(
         ));
         return (None, info);
     }
+    info.names = crate::lower::cjs_names::detect(source, tokens);
     let text = |t: &Token| &source[t.start() as usize..t.end() as usize];
     let after_member =
         |at: usize| at > 0 && matches!(tokens[at - 1].kind(), Kind::Dot | Kind::QuestionDot);
@@ -1272,14 +1290,46 @@ pub fn rewrite(
             }
             continue;
         }
+        // J105-G1A (row 3): `module.exports = require('./m')` (Node's lexer reads it as a
+        // re-export of `m`'s names): the require is a fresh name, as in the literal below.
+        let whole = module_exports_assignment(stmt)
+            .and_then(|right| require_call(right, source).map(|(spec, _)| (right.span(), spec)));
         // `module.exports = { k: require('./m'), k2: name, k3: 1 }`: the requires load, in
-        // order, before the object is made; nothing else in it runs code.
-        if let Some(Expression::ObjectExpression(o)) =
-            module_exports_assignment(stmt).map(Expression::without_parentheses)
-        {
+        // order, before the object is made; nothing else in it runs code. J105-G1A (row 3): a
+        // spread `...require('./m')` too (Node's lexer reads it as a re-export).
+        let literal = match module_exports_assignment(stmt).map(Expression::without_parentheses) {
+            Some(Expression::ObjectExpression(o)) if whole.is_none() => Some(o),
+            _ => None,
+        };
+        if let Some((span, spec)) = whole {
+            match resolve_require(path, &spec, packages, known, exists, main_of) {
+                Ok(target) if cjs_target(&target) => {
+                    let name = fresh(source);
+                    if overwrite(&mut bytes, span.start as usize, span.end as usize, &name) {
+                        info.resolved.insert(spec.clone(), target.clone());
+                        info.synthetic.push((stmt_start, name, spec));
+                        info.targets.push(target);
+                        changed = true;
+                    }
+                }
+                Ok(_) => {}
+                Err(why) => {
+                    if let Some(why) = why {
+                        info.unresolved.insert(span.start, why);
+                    }
+                }
+            }
+        }
+        if let Some(o) = literal {
             let mut found = Vec::new();
             let mut plain = true;
             for p in &o.properties {
+                if let ObjectPropertyKind::SpreadProperty(spread) = p
+                    && let Some((spec, _)) = require_call(&spread.argument, source)
+                {
+                    found.push((spread.argument.span(), spec));
+                    continue;
+                }
                 let ObjectPropertyKind::ObjectProperty(p) = p else {
                     plain = false;
                     break;

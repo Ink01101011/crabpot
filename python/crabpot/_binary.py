@@ -1,4 +1,17 @@
+# crabpot runtime submodule `_binary`: its base64 decoder is ported from simdutf 7.7.0, MIT:
+# Copyright 2021 The simdutf authors
+# Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+# documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+# permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright
+# notice and this permission notice shall be included in all copies or substantial portions of the Software. THE
+# SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+# WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+# COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+# OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 # crabpot runtime submodule `_binary` (J105-VR3, C12a core): binary data as Node 26.13 answers it. An `ArrayBuffer`
+
 # is a fixed-length `bytearray`; a `Uint8Array` or `Uint32Array` is a view over one (a byte offset and an element
 # count, read and written through a `memoryview`, native byte order as V8's); every element write converts the value
 # as JS does (ToNumber, then ToUint8 or ToUint32). The core reaches these values only through `_JsViewBase`'s
@@ -23,7 +36,6 @@ from .runtime import (  # noqa: F401
     _js_len,
     _js_loosen,
     _js_num_str,
-    _js_outside,
     _js_re,
     _js_slice_bound,
     _js_str,
@@ -36,7 +48,6 @@ from .runtime import (  # noqa: F401
     _JsRangeError,
     _JsSyntaxError,
     _JsSet,
-    _JsSymbol,
     _JsTypedBase,
     _JsTypeError,
     _JsViewBase,
@@ -156,6 +167,15 @@ __all__ = [
     "_JsBinTextDecoder",
     "_JS_BIN_WHATWG_LABELS",
     "_js_bin_textdecoder_new",
+    # J105-G1B (row 5): `node:crypto` `createHash`.
+    "_JS_BIN_HASHES",
+    "_JS_BIN_NODE_HASHES",
+    "_JS_BIN_HASH_DATA",
+    "_js_bin_finalized",
+    "_JsBinCodedError",
+    "_JsBinHash",
+    "_js_bin_view_bytes",
+    "_js_bin_create_hash",
 ]
 
 # The most bytes one buffer may hold in the subset (Node allocates more; past this the subset stops loudly rather
@@ -308,7 +328,8 @@ class _JsBinTyped(_JsTypedBase):
         if key == "BYTES_PER_ELEMENT":
             return self._js_size
         if key == "toBase64":
-            return _JS_UNDEFINED  # J105-BY1: only a Uint8Array (and a Buffer) has it
+            # J105-BY1: only a Uint8Array (and a Buffer) has it
+            return _JS_UNDEFINED
         raise TypeError(f"crabpot: reading {_js_str(key)!r} of a {self._js_kind} is outside the subset")
 
     def _js_write(self, key, value):
@@ -480,7 +501,8 @@ def _js_bin_typed_new(cls, args):
     if isinstance(first, _JsBinTyped):
         items = list(first._js_view)
     elif isinstance(first, _JS_BYTES):
-        items = list(first)  # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
+        # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
+        items = list(first)
     elif isinstance(first, (list, dict, _JsSet)):
         items = _js_bin_typed_items(first)
     elif first is None or first is _JS_UNDEFINED or isinstance(first, (bool, int, float, str, _JsBigInt)):
@@ -489,11 +511,7 @@ def _js_bin_typed_new(cls, args):
         return cls(_js_bin_buffer(count * cls._js_size), 0, count)
     else:
         raise TypeError(f"crabpot: a typed array made from a {type(first).__name__} is outside the subset")
-    out = cls(_js_bin_buffer(len(items) * cls._js_size), 0, len(items))
-    view = out._js_view
-    for index, value in enumerate(items):
-        view[index] = out._js_convert(value)
-    return out
+    return _js_bin_typed_of(cls, items)
 
 
 def _js_bin_typed_view(cls, buffer, offset, length):
@@ -1322,7 +1340,8 @@ def _js_bin_range_to_string(source, encoding, rest):
     source, bound as the method itself so a Buffer pays no extra call."""
     try:
         data = source._js_view
-    except AttributeError:  # a host's bytes: the core's host branch, with a range only
+    # a host's bytes: the core's host branch, with a range only
+    except AttributeError:
         data = source
     size = len(data)
     start = rest[0] if len(rest) > 0 else _JS_UNDEFINED
@@ -1639,7 +1658,8 @@ def _js_bin_base64_one_pass(data, pad, alphabet, handling):
         if pad or handling != "stop-before-partial":
             raise _JsSyntaxError(_JS_BIN_B64_ERR_SINGLE)
         return out
-    full = 2 if rest == 2 else 1  # the padding that fills the chunk
+    # the padding that fills the chunk
+    full = 2 if rest == 2 else 1
     if pad != full:
         if pad and (handling == "loose" or pad > full):
             raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
@@ -2006,3 +2026,153 @@ def _js_bin_textdecoder_new(label=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
         fatal = _js_truthy(options.get("fatal", _JS_UNDEFINED))
         ignore = _js_truthy(options.get("ignoreBOM", _JS_UNDEFINED))
     return _JsBinTextDecoder(name, fatal, ignore)
+
+
+# ---------------------------------------------------------------- J105-G1B (row 5): `node:crypto` `createHash`
+# (lib/internal/crypto/hash.js of Node v26.13.0, on Python's `hashlib`). The algorithms modelled are the six hashlib
+# always has; OpenSSL looks a name up without regard to case, so each name is the lower-cased one of Node's
+# `crypto.getHashes()` (MEASURED on v26.13.0) that means the same digest. A name Node knows but this table does not
+# (SHA-3, BLAKE2, SHAKE, RIPEMD, SM3, MD5-SHA1) is a loud stop; any other name is Node's `Digest method not supported`.
+# `hashlib` is imported by the first `createHash` (its OpenSSL load is about 1 ms; `_binary` loads for every Buffer or
+# typed array, most of which never hash).
+
+_JS_BIN_HASHES: _Final = {
+    "md5": "md5", "rsa-md5": "md5", "md5withrsaencryption": "md5", "ssl3-md5": "md5",
+    "sha1": "sha1", "sha-1": "sha1", "rsa-sha1": "sha1", "rsa-sha1-2": "sha1", "sha1withrsaencryption": "sha1",
+    "ssl3-sha1": "sha1",
+    "sha224": "sha224", "sha-224": "sha224", "sha2-224": "sha224", "rsa-sha224": "sha224",
+    "sha224withrsaencryption": "sha224",
+    "sha256": "sha256", "sha-256": "sha256", "sha2-256": "sha256", "rsa-sha256": "sha256",
+    "sha256withrsaencryption": "sha256",
+    "sha384": "sha384", "sha-384": "sha384", "sha2-384": "sha384", "rsa-sha384": "sha384",
+    "sha384withrsaencryption": "sha384",
+    "sha512": "sha512", "sha-512": "sha512", "sha2-512": "sha512", "rsa-sha512": "sha512",
+    "sha512withrsaencryption": "sha512",
+}
+# Node v26.13.0's `crypto.getHashes()` lower-cased (MEASURED): a name in it is a digest Node computes.
+_JS_BIN_NODE_HASHES: _Final = frozenset(
+    "rsa-md5 rsa-ripemd160 rsa-sha1 rsa-sha1-2 rsa-sha224 rsa-sha256 rsa-sha3-224 rsa-sha3-256 rsa-sha3-384 "
+    "rsa-sha3-512 rsa-sha384 rsa-sha512 rsa-sha512/224 rsa-sha512/256 rsa-sm3 blake2b-512 blake2b512 blake2s-256 "
+    "blake2s256 id-rsassa-pkcs1-v1_5-with-sha3-224 id-rsassa-pkcs1-v1_5-with-sha3-256 "
+    "id-rsassa-pkcs1-v1_5-with-sha3-384 id-rsassa-pkcs1-v1_5-with-sha3-512 keccak-224 keccak-256 keccak-384 "
+    "keccak-512 keccak-kmac-128 keccak-kmac-256 keccak-kmac128 keccak-kmac256 md5 md5-sha1 md5withrsaencryption "
+    "ripemd ripemd-160 ripemd160 ripemd160withrsa rmd160 sha-1 sha-224 sha-256 sha-256/192 sha-384 sha-512 "
+    "sha-512/224 sha-512/256 sha1 sha1withrsaencryption sha2-224 sha2-256 sha2-256/192 sha2-384 sha2-512 "
+    "sha2-512/224 sha2-512/256 sha224 sha224withrsaencryption sha256 sha256-192 sha256withrsaencryption sha3-224 "
+    "sha3-256 sha3-384 sha3-512 sha384 sha384withrsaencryption sha512 sha512-224 sha512-224withrsaencryption "
+    "sha512-256 sha512-256withrsaencryption sha512withrsaencryption shake-128 shake-256 shake128 shake256 sm3 "
+    "sm3withrsaencryption ssl3-md5 ssl3-sha1".split()
+)
+_JS_BIN_HASH_DATA: _Final = (
+    'The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView'
+)
+
+
+def _js_bin_finalized():
+    return _js_bin_node_error(_JsBinCodedError, "ERR_CRYPTO_HASH_FINALIZED", "Digest already called")
+
+
+@_mypyc_attr(native_class=False)
+class _JsBinCodedError(_JsError):
+    """An `Error` Node throws with a `code` (`Error [ERR_X]: message` as a string)."""
+
+    _js_own = frozenset({"code"})
+    code = ""
+
+    def toString(self):
+        return f"Error [{self.code}]: {self.message}"
+
+
+@_mypyc_attr(native_class=False)
+class _JsBinHash(_JsViewBase):
+    """A `Hash` of `createHash(algorithm)`: `update(data, inputEncoding)` and `digest(outputEncoding)` as
+    lib/internal/crypto/hash.js runs them; every other member, and a method read as a value, is a loud stop."""
+
+    __slots__ = ("_js_hash", "_js_done")
+    _js_kind = "Hash"
+
+    def __init__(self, name):
+        import hashlib as _js_bin_hashlib
+
+        self._js_hash = _js_bin_hashlib.new(name)
+        self._js_done = False
+
+    def _js_update(self, data=_JS_UNDEFINED, encoding=_JS_UNDEFINED, *_extra):
+        # `encoding || getDefaultEncoding()`, then the finalized check, then the data's type.
+        if self._js_done:
+            raise _js_bin_finalized()
+        if isinstance(data, str):
+            name = _js_bin_encoding(encoding) if isinstance(encoding, str) else None
+            if name == "hex" and len(_js_code_units(data)) % 2:
+                raise _js_bin_node_error(
+                    _JsBinNodeTypeError,
+                    "ERR_INVALID_ARG_VALUE",
+                    f"The argument 'encoding' is invalid for data of length {len(_js_code_units(data))}. Received "
+                    f"{_js_bin_inspect_string(encoding)}",
+                )
+            # An encoding Node does not name (or none, or 'buffer') reads the string as UTF-8.
+            self._js_hash.update(_js_bin_encode(data, "utf8" if name is None else name))
+        elif isinstance(data, (_JsTypedBase, _JsBinDataView)):
+            self._js_hash.update(_js_bin_view_bytes(data))
+        elif isinstance(data, _JS_BYTES):
+            self._js_hash.update(data)
+        elif _js_is_primitive(data) or data is None or data is _JS_UNDEFINED or type(data) is dict:
+            raise _js_bin_invalid_arg_type(_JS_BIN_HASH_DATA, data)
+        else:
+            raise TypeError("crabpot: hash.update of this value is outside the subset")
+        return self
+
+    def _js_digest(self, encoding=_JS_UNDEFINED, *_extra):
+        if self._js_done:
+            raise _js_bin_finalized()
+        self._js_done = True
+        data = self._js_hash.digest()
+        name = None if not _js_truthy(encoding) else _js_bin_encoding(_js_str(encoding))
+        if name is None:
+            return _js_bin_own_buffer(data)
+        return _js_bin_decode(data, name)
+
+    def _js_read(self, key):
+        raise TypeError(f"crabpot: reading {_js_str(key)!r} of a Hash is outside the subset")
+
+    def _js_write(self, key, value):
+        raise TypeError(f"crabpot: assigning {_js_str(key)!r} of a Hash is outside the subset")
+
+    def _js_method(self, key):
+        if key == "update":
+            return self._js_update
+        if key == "digest":
+            return self._js_digest
+        raise TypeError(f"crabpot: calling {_js_str(key)!r} of a Hash is outside the subset")
+
+    def _js_text(self):
+        return "[object Object]"
+
+    def _js_keys(self):
+        raise TypeError("crabpot: the keys of a Hash are outside the subset")
+
+    def _js_json_text(self):
+        raise TypeError("crabpot: JSON of a Hash is outside the subset")
+
+
+def _js_bin_view_bytes(view):
+    """The bytes an ArrayBufferView covers (a typed array's elements as stored, a DataView's range)."""
+    if isinstance(view, _JsBinDataView):
+        return _js_b_bytes(view._js_buffer._js_data[view._js_offset : view._js_offset + view._js_length])
+    return _js_b_bytes(view._js_view.cast("B") if view._js_view.format != "B" else view._js_view)
+
+
+def _js_bin_create_hash(algorithm=_JS_UNDEFINED, *_options):
+    """`createHash(algorithm[, options])` of `node:crypto`: a string algorithm (else ERR_INVALID_ARG_TYPE) that
+    OpenSSL knows (else Node's `Digest method not supported`); options are outside the subset."""
+    if _options and _options[0] is not _JS_UNDEFINED:
+        raise TypeError("crabpot: createHash options are outside the subset")
+    if not isinstance(algorithm, str):
+        raise _js_bin_invalid_arg_type('The "algorithm" argument must be of type string', algorithm)
+    key = algorithm.lower()
+    name = _JS_BIN_HASHES.get(key)
+    if name is None:
+        if key in _JS_BIN_NODE_HASHES:
+            raise TypeError(f"crabpot: createHash({algorithm!r}) is outside the subset")
+        raise _JsError("Digest method not supported")
+    return _JsBinHash(name)

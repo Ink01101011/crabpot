@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_numeric` (J105-RTS): number and BigInt operators few programs use: loose equality
+
 # (`==`, `!=`), unary `+`, `**`, the bitwise and shift operators, and `Math.fround`. Moved out of the core unchanged
 # (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads this file only when one of these
 # helpers runs. Every name here is also a name of the core (`__all__`).

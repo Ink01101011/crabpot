@@ -1,0 +1,1 @@
+export function probe() { const a = Object.freeze([1]), o = Object.freeze({ a: 1 }); const t = Symbol.toStringTag; const r = [t in a, t in o, 'a' in o]; for (const v of [a, o]) { try { v[t] = 1; r.push('w'); } catch (e) { r.push(e.name); } } return r.join(); }

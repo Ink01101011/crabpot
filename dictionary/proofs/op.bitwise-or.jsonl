@@ -1,0 +1,19 @@
+{"id": "small", "args": [12, 10]}
+{"id": "negative", "args": [-5, 3]}
+{"id": "wraps", "args": [4294967301, 1]}
+{"id": "top-bit", "args": [2147483648, 0]}
+{"id": "fraction", "args": [7.9, 2.9]}
+{"id": "count-32", "args": [5, 33]}
+{"id": "negative-right", "args": [5, -1]}
+{"id": "texts", "args": ["12", "0x3"]}
+{"id": "null-undefined", "args": [null, {"$": "undefined"}]}
+{"id": "booleans", "args": [true, true]}
+{"id": "nan", "args": [{"$": "NaN"}, 7]}
+{"id": "infinity", "args": [{"$": "Infinity"}, 7]}
+{"id": "neg-zero", "args": [{"$": "-0"}, 0]}
+{"id": "literal-folds", "args": [6, 3]}
+{"id": "beyond-2-53", "args": [9007199254740993, 3]}
+{"id": "objects", "program": "const f = (x: any, y: any) => x | y; const o = { valueOf() { return 6; } }; result = [f(o, 1), f(1, o), f([], 3), f([9], 1), f({}, 1)];"}
+{"id": "order", "program": "const log: string[] = []; const v = (n: string, k: any): any => ({ valueOf() { log.push(n); return k; } }); const r = v(\"l\", 6) | v(\"r\", 3); result = [r, log];"}
+{"id": "loop", "program": "let h = 7; for (const s of [\"a\", \"bcd\", \"\"]) { h = (h | s.length) + 1; } result = h;"}
+{"id": "bigints", "program": "const f = (x: any, y: any) => x | y; result = [f(12n, 10n), f(-5n, 3n)];"}

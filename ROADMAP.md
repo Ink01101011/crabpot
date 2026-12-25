@@ -15,27 +15,61 @@ CrabPot is a standalone Rust-powered TypeScript-to-Python compiler. This roadmap
 - [ ] Complete audit of historical implementation references and migration verification.
 - [x] Document supported syntax and known limitations.
 
-## 0.2.0 — Cook consistently
-
-- [ ] Define semantic equivalence and conformance fixtures.
-- [ ] Validate types, control flow, functions, imports and diagnostics against supported TypeScript subsets.
-- [ ] Add golden-output and Python execution parity tests.
-- [ ] Reject unsupported constructs explicitly; avoid silent semantic drift.
-- [ ] Stabilize error messages and source locations.
-
-## 0.3.0 — Ready to serve
-
-- [ ] Document installation, usage and examples.
-- [ ] Package binaries for Linux, macOS and Windows.
-- [ ] Verify actual supported platforms and reproducible release artifacts.
-- [ ] Establish compatibility and versioning policies.
-
 ## 1.0.0 — First stable release
 
-- [ ] Freeze the supported language subset and public CLI/API contract.
-- [ ] Pass formatting, lint, unit, integration and parity tests.
-- [ ] Verify standalone installation and release artifacts on supported platforms.
-- [ ] Publish release notes and migration instructions with operator approval.
+The definition (ordinary JS/TS modules compile with exact Node v26.13.0 parity, through a dictionary of meanings).
+A box is ticked only where the evidence exists. The former 0.2.0 and 0.3.0 sections are folded into this one; what
+they held and 1.0.0 does not meet is under *After 1.0.0*.
+
+### Definition
+
+- [x] ES modules and static CommonJS in `.ts`, `.js`, `.mjs` and `.cjs` are accepted in package mode. Evidence: #60, #65, #81; `tests/modules_esm.rs`, `tests/ms2_commonjs.rs`, `tests/mo1_module_forms.rs`.
+- [ ] Ordinary ES2022+ JavaScript and TypeScript modules compile with exact Node v26.13.0 parity, as far as the gate below measures it (a frozen corpus, not every program): 11 of 16 frozen packages match, 704 of 877 differential cases match, 0 silent mismatches. Of the whole programs in `tests/corpus/ordinary`, written without regard to the subset, 21 of 41 compile and match Node.
+- [x] A dictionary row loads as verified only with a Node proof. Evidence: #57, #63; `src/dictionary.rs` (`proof is required when status = "verified"`), `dictionary/proofs/`.
+- [ ] Every proof passes on the release commit, rows added after this draft included: 605 rows, 0 failed
+- [ ] `eval(string)`, `new Function(...)` and `Function(...)` compile with a warning and throw, at run time, the catchable error Node throws with `--disallow-code-generation-from-strings`. Tests: `tests/ev_values.rs`, `tests/corpus/cases/eval-class.jsonl`; gate G5:
+      equal (15 of 15 eval cases)
+- [x] The fixed phrase `Function('return this')` means `globalThis`. Evidence: #70; row `global.Function.return-this`, `tests/corpus/cases/fixed-phrase-globalthis.jsonl`.
+- [x] `with` and dynamic `require(expr)` stay refused, at compile time or by a loud run-time stop. Evidence: #81; [subset](docs/compiler/subset.md).
+- [ ] Every other refusal belongs to a named, documented class with a reason; none is "other": gate G3, 0 as-is, 0 with the rename device
+- [ ] No answer differs silently from Node. Not ticked: see *Known limits* in [subset](docs/compiler/subset.md), and the
+      cases still open after the last review: 0 on the review's list of 38 programs (36 match, 2 stop loudly); eval-class code is compared with Node run with code generation from strings disallowed. The known limits in the subset document stay
+
+### Gate (targets; measured on the release commit)
+
+| Row | Target | Result |
+|---|---|---|
+| G1 | at least 8/16 frozen packages compile with 0 refusals and match Node on at least 20 cases each | 11 of 16 |
+| G2 | corpus refusal lines <= 600 | 135 as-is, 491 with the rename device |
+| G3 | 0 lines in class "other" | 0 as-is, 0 with the rename device |
+| G4 | 0 silent mismatches and 0 failing (loud) verdicts | 0 |
+| G5 | the eval-class cases equal Node: a catchable `EvalError` | equal (15 of 15 eval cases) |
+| G6 | bantamkit: 0 refusals, every module imports, every change explained | 0 refusals, imports 88 of 88, 0 changes unexplained |
+| G6b | bantamkit Node parity on a trial regeneration | trial verdict GREEN |
+| G7 | ex-workflow library closure: 0 refusals | 0 refusal lines in 169 files |
+| G7b | ex-workflow Node parity, all scenarios | B3 61 of 61, R16 72 of 72, methodology scenarios 23/26/23/26/25, Python pass |
+| SILENT | 0 in every differential run | 0 |
+| Core runtime size | <= 455,000 B source, <= 309,000 B shipped | 453,511 B source, 292,578 B shipped |
+| Each runtime submodule | <= 150,000 B | largest 149,047 B |
+| All runtime files | <= 1,500,000 B source, <= 1,000,000 B shipped | 1,390,954 B source, 996,410 B shipped |
+
+### Release
+
+- [ ] Formatting, lint, unit, integration and parity tests pass: Python 3.11: 2,381 passed, 0 failed, 2 ignored; Python 3.12: 2,376 passed, 0 failed, 2 ignored
+- [x] A versioning and stability page is written: [versioning](docs/release/versioning.md).
+- [ ] The `crabpot-runtime` wheel and sdist build reproducibly and their hashes are recorded
+      ([runtime package](docs/release/runtime-package.md)): 1877ed1ad02bdf690e7698899964b3517f2239bdc6d28536c43c6b064c9ca991
+- [ ] The owner approves the [release notes](docs/release/1.0.0-notes.md), tags `v1.0.0` and publishes.
+
+## After 1.0.0
+
+Not met by 1.0.0, and not promised by it:
+
+- [ ] Freeze the supported language subset and the public CLI/API contract.
+- [ ] Package binaries for Linux, macOS and Windows.
+- [ ] Stabilize error messages and source locations.
+- [ ] Complete the installation, usage and example documentation.
+- [ ] Verify standalone installation and release artifacts on every supported platform.
 
 ## Non-goals for the initial release
 

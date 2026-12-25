@@ -5,3 +5,4 @@
 {"id": "nullish-target", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = [t(() => Object.setPrototypeOf(null as any, {})), t(() => Object.setPrototypeOf(undefined as any, {}))];"}
 {"id": "cycle", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; const a: any = {}; const b: any = Object.create(a); result = t(() => Object.setPrototypeOf(a, b));"}
 {"id": "object-prototype-immutable", "program": "const t = (f: () => any) => { try { return f(); } catch (e: any) { return e.constructor.name + ': ' + e.message; } }; result = t(() => Object.setPrototypeOf(Object.prototype, {}));"}
+{"id": "itself", "program": "const o: any = { b: 1 }; result = Object.setPrototypeOf(o, Object.prototype);"}

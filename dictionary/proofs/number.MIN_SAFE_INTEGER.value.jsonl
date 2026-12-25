@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Number.MIN_SAFE_INTEGER;"}
+{"id": "text", "program": "result = [String(Number.MIN_SAFE_INTEGER), `${Number.MIN_SAFE_INTEGER}`, (Number.MIN_SAFE_INTEGER).toString()];"}
+{"id": "arithmetic", "program": "result = [Number.MIN_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, Number.MIN_SAFE_INTEGER * 2, Number.MIN_SAFE_INTEGER / 2, -Number.MIN_SAFE_INTEGER];"}
+{"id": "square", "program": "result = Number.MIN_SAFE_INTEGER ** 2;"}
+{"id": "compare", "program": "const x: any = Number.MIN_SAFE_INTEGER; result = [x === Number.MIN_SAFE_INTEGER, x > 0, x < 0, Number.isInteger(x), Number.isSafeInteger(x), Number.isFinite(x), Object.is(x, Number.MIN_SAFE_INTEGER)];"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (let i = 0; i < 3; i++) out.push(Number.MIN_SAFE_INTEGER - i); result = out;"}
+{"id": "json", "program": "result = JSON.stringify({ v: Number.MIN_SAFE_INTEGER });"}
+{"id": "off-shadowed-name", "program": "const Number: any = { MIN_SAFE_INTEGER: 'mine' }; result = Number.MIN_SAFE_INTEGER;", "guard": false}

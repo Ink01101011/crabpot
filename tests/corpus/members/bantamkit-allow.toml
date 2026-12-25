@@ -50,6 +50,14 @@
 #   sort-rows                       (J105-NG2X) no pattern: before the per-line diff, member_bantamkit.py `undo_sort_rows`
 #                                   rewrites the REFERENCE where a row loop over a sort's answer became `_js_rows` (see the
 #                                   `sort-claim` class), and the class counts the file; every other line is classified as before.
+#   push-bound, push-general, isinteger-once   (J105-LMF2b, driver ruling 2026-12-24) no pattern: before the per-line diff,
+#                                   member_bantamkit.py `undo_push` undoes exactly these rewrites in the OUTPUT, each only
+#                                   where its class's condition holds there; what is left is classified as before. A file that
+#                                   is then the reference byte for byte is listed in `undone_only_files`.
+#   receiver-first                  (J105-LMF5b, driver ruling 2026-12-24) no pattern: as above, `undo_receiver`, before
+#                                   `undo_push`: a receiver's check in the OUTPUT goes back to the receiver alone.
+#   own-method-asked                (J105-LMF6b, driver ruling 2026-12-24) no pattern: as above, `undo_asked`, before
+#                                   `undo_receiver`: a receiver's question in the OUTPUT goes back to the plain call it holds.
 #   only_files  (J105-TF2X)         on a `rewrite` rule: it applies only in the files listed (a narrow class names its files).
 #   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
 #                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
@@ -57,6 +65,10 @@
 #                                   `_js_destructure_guard(<name>, "<text>", "<key>")` (member_bantamkit.py `GUARD_RX`),
 #                                   explained only where the next non-blank line has its indent and is `<x> = ...` reading
 #                                   `_js_get(<name>, "<key>")` or `<name>["<key>"]` (`anchor_leftovers`). Never a changed line.
+#
+#   weak-claim  (no fields)         J105-LM8c: `_js_truthy(x)` for the condition `x`, `_js_get` for `_js_list_at`, `_js_sub(a, b)`
+#                                   for `a - b`, ...: the pairs of weak_claim.py `PAIRS`, undone in the output before the per-line
+#                                   diff, never in the reference. `--selftest` runs the wrong neighbours of weak_claim_cases.py.
 #
 # Import order (J105-MSX2). A class with `import_order = true` is no rule kind: member_bantamkit.py `undo_import_order` checks
 # the file's own lines BEFORE the per-line diff. It applies only when the top-level one-line `from .<m> import ...` and
@@ -117,6 +129,36 @@ reason = "J105-NG2X (NG2R B1, driver ruling 2026-12-22 'NG2X G6'): `.sort()` ans
 files = 1
 
 [[class]]
+name = "push-bound-first"
+reason = "J105-LMF2 (B2; driver ruling 2026-12-24): JS evaluates the items of a `push` before `push` tests the array. The fast form tested it first, so an item that froze the array, threw, or had an effect a frozen array must not lose answered wrongly without an error. An item that runs code is now bound on the line before (`_js_vN = f()`), then the same words read the name. `undo_push` puts the item back only where the temporary is read by that one push and nothing assigns the array's name after its declaration."
+files = 42
+
+[[class]]
+name = "push-general"
+reason = "J105-LMF2 (B2; driver ruling 2026-12-24): the same fault where the array's name is assigned after its declaration (`bucket = []`, `list_ = []`): the item could change which array is pushed to, so the general `_js_m_push(R, item)` writes the site. `undo_push` puts the fast form back only where the name is really assigned in the output's own function."
+files = 3
+
+[[class]]
+name = "isinteger-once"
+reason = "J105-LMF2 (driver ruling 2026-12-24): `Number.isInteger(v[1])` read its element three times, and a getter or a proxy answered each. It is bound at its first read (`type(_js_vN := v[1]) is int and ...`), or handed to `_js_number_is_integer` where `:=` cannot stand (a comprehension). `undo_push` writes the three reads back only where the temporary is read by that test alone, or the reference holds the test of that very element."
+files = 2
+
+[[class]]
+name = "receiver-first"
+reason = "J105-LMF5 (B4; driver ruling 2026-12-24): JS reads `v.m` before it runs an argument of `v.m(f())`, so a null `v` throws Node's TypeError first; the helper `_js_m_x(v, f())` tested `v` after `f` ran. Where nothing proves `v` defined and an argument acts, `v` is tested in its own argument position (`v if v is not None and v is not _JS_UNDEFINED else _js_get(v, \"m\")`, `:=` for a receiver that is no name, `_js_recv` where `:=` cannot stand, a statement before a loop's guarded `push`). `undo_receiver` puts the receiver back only where the check's receiver and method name are its own call's and an argument acts."
+files = 36
+
+[[class]]
+name = "own-method-asked"
+reason = "J105-LMF6 (c, driver ruling 2026-12-24): JS looks `v.m` up on `v` first. Where a module writes a property through a key only the run knows (`o[k] = f`), any object may have its own `toString` or `push`, which the builtin's helper would call with other arguments or not at all; `v` is asked at run time and an own method is called itself (`(_js_call_member(v, \"m\", \"v.m\", 1)(16) if <v is an object with an own m> else _js_m_m(v, 16))`). `undo_asked` puts the plain call back only where receiver, method name and arguments of both calls are the same and the test is the compiler's own."
+files = 16
+
+[[class]]
+name = "weak-claim"
+reason = "J105-LM8c (driver ruling 2026-12-24 after J105-LMR6, MSX2 precedent): a member's row claims its answer only on a receiver proven builtin (J105-LM8), so `x.includes(y)` of an unproven `x`, which may be the program's own method, is `_js_truthy(_js_m_includes(x, y))` in a condition, and what is read of an unproven `.split` answer or subtracted from an unproven number goes through the general helper. LMR6 read all 449 places: none wrong, the old text wrong for an own method of another answer type and for BigInts. `weak_claim.py` puts the reference's text back in the OUTPUT, line by line in the function of the same name, only for the pairs its list `PAIRS` names, only from plain to careful, and only at the same receiver, name and arguments. What follows from a careful text goes with it: the number of a later temporary, a method moved out of its class for a `lambda`, a typed twin whose body is equal again. A dropped import is not hidden: a name of the compiler that the output binds nowhere is an unexplained line."
+files = 45
+
+[[class]]
 name = "import-order"
 reason = "J105-MSX B1: a module's imports are written in source order, the order Node evaluates them in (the sorted order ran a later module's top level first); the committed tree has them sorted. Only whole import lines move, and the binding lines that re-bind an imported alias follow their imports (J105-MSX2: 18 files, 104 lines at the pin; index.py is identical once the order is undone)."
 import_order = true
@@ -136,6 +178,16 @@ files = 1
 name = "proven-receiver-direct"
 reason = "J105-TF2X row 5 (driver note, step 2): a receiver proven a `_JsMap` (`type(v) is _JsMap`, a value `new Map(...)` made, never a subclass) is no class instance, so where a class of the module also declares `get` or `has` the call takes the builtin row directly (`_js_m_get(m, k)`, or its inline `_entries` read when the key is a proven string), not `_js_dispatch(m, \"get\", _js_m_get, k)`; `_js_m_has`'s answer is a `bool`, so its `_js_truthy` wrap goes. The answer is the same (`tests/tf2_flow_facts.rs` receivers). Measured: a loop of `has` + `get` on a local Map is 60-63% faster (interleaved best of 7 on 3.11, 3.12 and 3.15; J105-TF2X-report.md step 2). Rules: `_js_dispatch(<name>, \"get\"|\"has\", _js_m_<same>, ` and the inline form (its key-type clause optional: b3-lowering's rule reads it away first) whose three reads name the same map and key; `--selftest` proves another method, another receiver or another key red. 2 files at the pin: docread.py (8 lines), queries.py (1 line)."
 files = 2
+
+[[class]]
+name = "class-call-check"
+reason = "J105-G1IN item 2 (speed accepted by the owner on 2026-12-24): a call of a name that may hold a class of another compile unit asks first, `(f if not isinstance(f, type) or f is _JS_ERROR_CLASS or \"_js_own_methods\" not in f.__dict__ else lambda *_, _js_c=f: _js_ob_reflect_apply(_js_c, None, []))(...)` where it was `f(...)`: a class called without `new` throws Node's TypeError, where it answered silently. A function is called as before. 3 calls of a parameter in shiftworkcore. The rule asks for one name in all six places and applies only in that file."
+files = 1
+
+[[class]]
+name = "kept-arrow-defaults"
+reason = "J105-OC3 item 2c: an arrow in the callback slot of a call whose name a class of the compile declares too (`_js_dispatch(x, \"find\", _js_m_find, lambda o, *_: ...)`) may be kept by that method and called with no argument, so its parameter is spelled `o=_JS_UNDEFINED`, as `arrow-param-defaults` spells an arrow's `def`. The builtin passes the element as before. Only the first parameter of such a lambda, in the file named; every other change on the line stays unexplained."
+files = 1
 
 [[class]]
 name = "builtin-alias"
@@ -202,6 +254,11 @@ files = 14
 name = "b3-lowering"
 reason = "ADLC B3 lowering in crabpot: frozen-object write guards, bounded containers, spread guards, negative-index fast-path fix, `_JsMap` key guard, `_js_num` wraps, `_js_constructor_name`, block-scoped closure definitions."
 files = 58
+
+[[class]]
+name = "rethrow-value"
+reason = "J105-GF3: a caught value may be no Error, so `throw e` of a `catch` binding is `raise _js_throw(_js_caughtN)` where it was `raise _js_caughtN`; for an Error `_js_throw` hands back the same object. The rule reads only a whole `raise` line of one caught name. Measured at the pin: 118 rethrows in 27 files."
+files = 27
 
 [[rule]]
 class = "regex-engine"
@@ -494,6 +551,20 @@ pattern = '_js_truthy\((_js_m_has\([A-Za-z_]\w*, [A-Za-z_]\w*\))\)'
 repl = '\1'
 
 [[rule]]
+class = "class-call-check"
+kind = "rewrite"
+only_files = ["shiftworkcore.py"]
+pattern = '\(([A-Za-z_]\w*) if not isinstance\(\1, type\) or \1 is _JS_ERROR_CLASS or "_js_own_methods" not in \1\.__dict__ else lambda \*_, _js_c=\1: _js_ob_reflect_apply\(_js_c, None, \[\]\)\)(?=\()'
+repl = '\1'
+
+[[rule]]
+class = "kept-arrow-defaults"
+kind = "rewrite"
+only_files = ["docread.py"]
+pattern = '(\b_js_dispatch\(.*, "(\w+)", _js_m_\2, lambda \w+)=_JS_UNDEFINED(?=, \*_: )'
+repl = '\1'
+
+[[rule]]
 class = "builtin-alias"
 kind = "rewrite"
 pattern = '\b_js_b_format\('
@@ -516,6 +587,30 @@ class = "destructure-text"
 kind = "rewrite"
 pattern = '_js_destructure\((\w+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)), (\d+), "[A-Za-z_$][\w$]*", True\)'
 repl = '_js_destructure(\1, \2)'
+
+[[rule]]
+class = "push-bound-first"
+kind = "push-bound"
+
+[[rule]]
+class = "push-general"
+kind = "push-general"
+
+[[rule]]
+class = "isinteger-once"
+kind = "isinteger-once"
+
+[[rule]]
+class = "receiver-first"
+kind = "receiver-first"
+
+[[rule]]
+class = "own-method-asked"
+kind = "own-method-asked"
+
+[[rule]]
+class = "weak-claim"
+kind = "weak-claim"
 
 [[rule]]
 class = "sort-claim"
@@ -615,3 +710,9 @@ kind = "def-arity-head"
 "skillpromote.py" = ["_default_symlink"]
 "skillreport.py" = ["_item"]
 "store.py" = ["utc_now"]
+
+[[rule]]
+class = "rethrow-value"
+kind = "rewrite"
+pattern = '^(\s*raise )_js_throw\((_js_caught(?:\d+|N))\)$'
+repl = '\1\2'

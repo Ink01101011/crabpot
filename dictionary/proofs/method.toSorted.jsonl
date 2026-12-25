@@ -1,0 +1,7 @@
+{"id": "copy", "program": "const a = [10, 9, 1]; const b = a.toSorted(); result = [a, b, a === b];"}
+{"id": "numbers", "program": "result = [10, 9, 1].toSorted((x, y) => x - y);"}
+{"id": "undefined-last", "program": "result = [3, undefined, 1].toSorted();"}
+{"id": "stable", "program": "result = [{ k: 1, n: 'a' }, { k: 0, n: 'b' }, { k: 1, n: 'c' }].toSorted((x, y) => x.k - y.k).map((o) => o.n).join('');"}
+{"id": "null-comparator", "program": "const c: any = null; result = [3, 1].toSorted(c);", "expect": "refused", "note": "a comparator that is not a function is refused at run time"}
+{"id": "then-mutate", "program": "const a = [2, 1]; const b = a.toSorted(); b.push(9); a.push(0); result = [a, b];"}
+{"id": "own", "program": "const o: any = { toSorted: (f: any) => 'own' + f(1, 2) }; result = o.toSorted((a: number, b: number) => a - b);"}

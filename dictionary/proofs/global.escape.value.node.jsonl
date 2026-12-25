@@ -5,4 +5,5 @@
 {"id": "bound", "canon": "\"a%20b\""}
 {"id": "truthy", "canon": "true"}
 {"id": "off-call", "canon": "\"x%20y\""}
+{"id": "passed", "canon": "[\"a%20b\",\"%2520\"]"}
 {"id": "gen.min-arity", "canon": "<function>"}

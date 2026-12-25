@@ -1,0 +1,14 @@
+{"id": "found", "receiver": ["a", "b"], "args": ["b"]}
+{"id": "not-found", "receiver": ["a"], "args": ["c"]}
+{"id": "number-is-no-string", "receiver": [1, null, "2"], "args": ["1"]}
+{"id": "empty-string", "receiver": [], "args": [""]}
+{"id": "nested", "receiver": [["a"]], "args": ["a"]}
+{"id": "hole", "receiver": ["a", {"$": "hole"}], "args": ["undefined"]}
+{"id": "used", "program": "const xs = ['a']; result = [!xs.includes('a'), xs.includes('a') === true, xs.includes('b') ? 1 : 2];", "note": "the comparison is parenthesized"}
+{"id": "after-push", "program": "const xs = ['a']; const before = xs.includes('b'); xs.push('b'); result = [before, xs.includes('b')];"}
+{"id": "off-number", "receiver": [1, 2], "args": [2], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('[\"a\"]'); result = r.includes('a');", "guard": false}
+{"id": "argument-mutates", "program": "const xs = ['a']; const f = (): string => { xs.push('b'); return 'b'; }; result = xs.includes(`${f()}`);", "note": "J105-LMF2: Python's in evaluates the argument first"}
+{"id": "receiver-effect-fixed-argument", "program": "const k = `${'b'}`; const xs = ['a']; const f = (): string[] => { xs.push('b'); return xs; }; result = [`${f()[1]}`].includes(k);", "note": "J105-LMF2: Python's in evaluates the argument first"}
+{"id": "off-receiver-reassigns-argument", "program": "let k = `${'a'}`; const g = (): string => { k = `${'b'}`; return 'b'; }; result = [g()].includes(k);", "guard": false, "note": "J105-LMF2: Python's in evaluates the argument first"}
+{"id": "off-argument-reassigns-receiver", "program": "let xs = ['a']; const f = (): string => { xs = ['b']; return 'b'; }; result = [xs.includes(`${f()}`), xs];", "guard": false, "note": "J105-LMF2: Python's in evaluates the argument first"}

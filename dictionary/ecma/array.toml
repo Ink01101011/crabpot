@@ -77,7 +77,7 @@ id      = "method.sort"
 js      = ".sort"
 py      = "_js_m_sort"
 arity   = [0, 1]
-returns = "array"
+returns = "same-as-receiver"
 callback = 0
 node    = "26.13.0"
 proof   = "proofs/method.sort.jsonl"
@@ -90,6 +90,7 @@ js      = ".entries"
 py      = "_js_m_entries"
 arity   = [0, 0]
 returns = "array"
+own_method = true
 protos  = ["Array", "Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.entries.jsonl"
@@ -159,6 +160,7 @@ js      = ".values"
 py      = "_js_m_values"
 arity   = [0, 0]
 returns = "array"
+own_method = true
 protos  = ["Array", "Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.values.jsonl"
@@ -183,6 +185,7 @@ js      = ".keys"
 py      = "_js_m_keys"
 arity   = [0, 0]
 returns = "array"
+own_method = true
 protos  = ["Array", "Map", "Set"]
 node    = "26.13.0"
 proof   = "proofs/method.keys.jsonl"
@@ -252,6 +255,7 @@ js      = "Array.isArray"
 py      = "_js_is_array"
 arity   = [1, 1]
 returns = "boolean"
+narrows = { arg = 0, to = "array" }
 node    = "26.13.0"
 proof   = "proofs/array.isArray.jsonl"
 status  = "verified"
@@ -371,3 +375,244 @@ node    = "26.13.0"
 proof   = "proofs/array.isArray.value.jsonl"
 status  = "verified"
 why     = "the Array.isArray row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+# J105-LM2 (M12): `Array(...)` called without `new`: the builtin's value called with JS's arguments. One
+# argument is a length or an element (`global.Array.call.one` below), so the general row starts at two;
+# no row says `spread = false`: a spread argument selects it and is refused as an argument.
+[[meaning]]
+id      = "global.Array.call"
+js      = "Array"
+when    = { position = "call" }
+py      = "_JS_V_ARRAY"
+arity   = [2, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Array.call.jsonl"
+status  = "verified"
+why     = "Array(a, b, ...): a new array of its arguments in order, undefined and holes of an argument kept as values, as new Array(a, b, ...) answers"
+
+[[meaning]]
+id      = "global.Array.call.empty"
+js      = "Array"
+when    = { position = "call", arity = [0, 0] }
+py      = "_JS_V_ARRAY"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Array.call.empty.jsonl"
+status  = "verified"
+why     = "Array(): a new empty array each time, as new Array() answers"
+
+# J105-LM9 (M30): one argument, a length or an element. The lowering recognises the phrase (`array_holey`: it
+# also fuses `Array(n).fill(v)`) and takes the helper from these rows by id.
+[[meaning]]
+id      = "global.Array.call.one"
+js      = "Array"
+when    = { position = "call", arity = [1, 1] }
+py      = "_js_array_holey"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Array.call.one.jsonl"
+status  = "verified"
+why     = "Array(n): n holes for a number that is an array length, Node's RangeError for any other number, the one-element array [v] for a value that is no number; past 2**24 holes, and where a hole and undefined would differ outside the subset, a refusal at run time"
+
+[[meaning]]
+id      = "global.Array.new.one"
+js      = "Array"
+when    = { position = "new", arity = [1, 1] }
+py      = "_js_array_holey"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Array.new.one.jsonl"
+status  = "verified"
+why     = "new Array(n): n holes for a number that is an array length, Node's RangeError for any other number, the one-element array [v] for a value that is no number; past 2**24 holes, and where a hole and undefined would differ outside the subset, a refusal at run time"
+
+# J105-LM7 (M17): the fast forms of a receiver proven its type (docs/compiler/dictionary.md 2.7).
+[[meaning]]
+id      = "method.push.array"
+js      = ".push"
+when    = { receiver = "array", arity = [1, "inf"] }
+py      = "_js_m_push"
+arity   = [1, "inf"]
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/method.push.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.push on a proven array: appends in order and answers the new length, an integer index."
+
+[[meaning]]
+id      = "method.push.append"
+js      = ".push"
+when    = { receiver = "array", position = "statement", arity = [1, 1] }
+emit    = "template"
+py      = "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.push.append.jsonl"
+status  = "verified"
+why     = "a statement's push of one item on a proven array: the new length is discarded, so appending is the whole effect; a frozen array is Node's TypeError first."
+
+[[meaning]]
+id      = "method.push.extend"
+js      = ".push"
+when    = { receiver = "array", position = "statement", arity = [2, "inf"] }
+emit    = "template"
+py      = "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.extend({*})"
+arity   = [2, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.push.extend.jsonl"
+status  = "verified"
+why     = "a statement's push of several items on a proven array: Python's extend of them in order; a frozen array is Node's TypeError first."
+
+[[meaning]]
+id      = "method.includes.array"
+js      = ".includes"
+when    = { receiver = "array", args = ["string"], arity = [1, 1] }
+emit    = "template"
+py      = "{0} in {x}"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/method.includes.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.includes of a proven string: SameValueZero holds for an equal string element and nothing else, which is what Python's in tests."
+
+# J105-LM7 (M17): fast forms of slice and join.
+[[meaning]]
+id      = "method.join.array"
+js      = ".join"
+when    = { receiver = "array", args = ["string"], arity = [1, 1] }
+py      = "_js_list_join"
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.join.array.jsonl"
+status  = "verified"
+why     = "Array.prototype.join of a proven array with a proven string between: null, undefined and holes are empty, nested arrays join with ',', numbers print as JS prints them."
+
+[[meaning]]
+id      = "method.join.array.default"
+js      = ".join"
+when    = { receiver = "array", arity = [0, 0] }
+py      = "_js_list_join"
+bind    = ['","']
+arity   = [0, 0]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.join.array.default.jsonl"
+status  = "verified"
+why     = "Array.prototype.join of a proven array with no argument: the separator is ','."
+
+# J105-LM4 (M06): a read of `x.length` on any receiver (`string.toml` has a proven string's).
+[[meaning]]
+id      = "method.length.value"
+js      = ".length"
+when    = { position = "value" }
+py      = "_js_len"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.length.value.jsonl"
+status  = "verified"
+why     = "x.length: an array's or a string's length, else whatever the object holds under the name (undefined when nothing); null and undefined throw Node's TypeError"
+
+# J105-LM4 (M06): `xs.length` of a proven array. The lowering fuses `s.split(sep).length` over this row and
+# `method.split` (`_js_split_len`).
+[[meaning]]
+id      = "method.length.array"
+js      = ".length"
+when    = { position = "value", receiver = "array" }
+emit    = "template"
+py      = "len({x})"
+arity   = [0, 0]
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/method.length.array.jsonl"
+status  = "verified"
+why     = "an array's length, its holes counted, is Python's len of the list"
+
+# J105-OC2.
+[[meaning]]
+id      = "method.toSorted"
+js      = ".toSorted"
+py      = "_js_m_toSorted"
+arity   = [0, 1]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.toSorted.jsonl"
+status  = "verified"
+why     = "Array.prototype.toSorted: a sorted copy, the receiver unchanged; by string without a comparator, undefined last, stable."
+
+[[meaning]]
+id      = "method.toReversed"
+js      = ".toReversed"
+py      = "_js_m_toReversed"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.toReversed.jsonl"
+status  = "verified"
+why     = "Array.prototype.toReversed: a reversed copy, the receiver unchanged."
+
+[[meaning]]
+id      = "method.toSpliced"
+js      = ".toSpliced"
+py      = "_js_m_toSpliced"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.toSpliced.jsonl"
+status  = "verified"
+why     = "Array.prototype.toSpliced: a copy as splice leaves it, the receiver unchanged."
+
+[[meaning]]
+id      = "method.with"
+js      = ".with"
+py      = "_js_m_with"
+arity   = [2, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.with.jsonl"
+status  = "verified"
+why     = "Array.prototype.with: a copy with one element replaced; a negative index counts from the end, one out of range is V8's RangeError."
+
+[[meaning]]
+id      = "method.findLast"
+js      = ".findLast"
+py      = "_js_m_findLast"
+arity   = [1, 1]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.findLast.jsonl"
+status  = "verified"
+why     = "Array.prototype.findLast: from the end, the first element the callback accepts, or undefined."
+
+[[meaning]]
+id      = "method.findLastIndex"
+js      = ".findLastIndex"
+py      = "_js_m_findLastIndex"
+arity   = [1, 1]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.findLastIndex.jsonl"
+status  = "verified"
+why     = "Array.prototype.findLastIndex: the index findLast stops at, or -1."
+
+[[meaning]]
+id      = "method.reduceRight"
+js      = ".reduceRight"
+py      = "_js_m_reduceRight"
+arity   = [1, 2]
+returns = "any"
+callback = 0
+node    = "26.13.0"
+proof   = "proofs/method.reduceRight.jsonl"
+status  = "verified"
+why     = "Array.prototype.reduceRight: reduce from the end; an empty array with no initial value throws a TypeError."

@@ -1,0 +1,8 @@
+{"id": "equal", "args": [1, 1]}
+{"id": "int-float", "args": [2, 2.5]}
+{"id": "neg-zero", "program": "const z = 0.5 * -0; result = [z === 0, 0 === z];"}
+{"id": "nan", "program": "const n = 0.5 * NaN; result = [n === n, n === 1];"}
+{"id": "inf", "program": "const n = 0.5 * Infinity; result = [n === n, n === -n];"}
+{"id": "big", "args": [9007199254740993, 9007199254740992]}
+{"id": "lengths", "program": "const out: boolean[] = []; for (const s of [\"\", \"ab\", \"\ud83d\ude04\"]) { out.push(s.length === 2); } result = out;"}
+{"id": "number-text", "args": [1, "1"], "guard": false}

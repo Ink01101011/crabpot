@@ -1,0 +1,59 @@
+# J105-LM7 (T, docs/compiler/dictionary.md 2.7): host rows that write a Python-word template
+# (`emit = "template"`), each a true JS meaning the lowering writes too. `tests/lw_schema.rs` loads it; its
+# proofs' Node answers are recorded by `crabpot dict verify --config <this file> --record-node`.
+
+[[meaning]]
+id      = "method.length.array"
+override = true
+js      = ".length"
+when    = { position = "value", receiver = "array" }
+emit    = "template"
+py      = "len({x})"
+arity   = [0, 0]
+returns = "index"
+node    = "26.13.0"
+proof   = "proofs/lw.t.length.jsonl"
+status  = "verified"
+why     = "an array's length is Python's len of the list"
+
+[[meaning]]
+id      = "lw.t.includes"
+js      = ".includes"
+when    = { receiver = "array", args = ["string"], arity = [1, 1] }
+emit    = "template"
+py      = "{0} in {x}"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/lw.t.includes.jsonl"
+status  = "verified"
+why     = "an array holds a string: Python's in"
+override = true
+
+[[meaning]]
+id      = "lw.t.startsWith"
+js      = ".startsWith"
+when    = { receiver = "string", arity = [1, 1], literal = [{ arg = 0, kind = "string" }] }
+emit    = "template"
+py      = "{x}.startswith({0})"
+arity   = [1, 1]
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/lw.t.startsWith.jsonl"
+status  = "verified"
+why     = "an ASCII prefix: Python's startswith"
+override = true
+
+[[meaning]]
+id      = "lw.t.push"
+js      = ".push"
+when    = { receiver = "array", position = "statement", arity = [1, 1] }
+emit    = "template"
+py      = "_JS_FROZEN and _js_frozen_write({x}, len({x})); {x}.append({0})"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/lw.t.push.jsonl"
+status  = "verified"
+why     = "a statement's push of one item: Python's append, a frozen array first refused as Node refuses it"
+override = true

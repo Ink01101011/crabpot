@@ -150,7 +150,7 @@ fn the_names_lists_agree_with_node() {
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert_eq!(out.status.code(), Some(0), "{text}\n{}", stderr(&out));
     assert!(
-        text.contains("dict verify: 10 names lists, 0 failed"),
+        text.contains("dict verify: 15 names lists, 0 failed"),
         "{text}"
     );
     for list in ["names:builtin-methods:String", "names:object-prototype"] {

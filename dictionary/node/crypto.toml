@@ -1,0 +1,16 @@
+# crabpot core dictionary: node/crypto.toml (docs/compiler/dictionary.md), the row group of `node:crypto`
+# (J105-MO1's seam: `import { createHash } from 'node:crypto'` binds these rows).
+
+# J105-G1B (row 5): `createHash` on Python's hashlib (`_binary.py`): md5, sha1, sha224, sha256, sha384, sha512 under
+# every name Node v26.13.0's `crypto.getHashes()` gives them; Node's errors for a non-string algorithm, a name OpenSSL
+# does not know, a second digest and a bad data argument. A digest Node knows that hashlib's six are not is a loud stop.
+[[meaning]]
+id      = "node.crypto.createHash"
+js      = "node:crypto.createHash"
+py      = "_js_bin_create_hash"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/node.crypto.createHash.jsonl"
+status  = "verified"
+why     = "createHash(algorithm): a Hash whose update(data, inputEncoding) takes a string (UTF-8 unless a Node encoding is named; odd-length hex is ERR_INVALID_ARG_VALUE) or an ArrayBufferView and answers the Hash, and whose digest(outputEncoding) answers a Buffer, or a string in a Node encoding (hex, base64, base64url, latin1, ...); a second digest or an update after it is ERR_CRYPTO_HASH_FINALIZED; a non-string algorithm and a bad data argument are ERR_INVALID_ARG_TYPE; an unknown algorithm is Error 'Digest method not supported'."

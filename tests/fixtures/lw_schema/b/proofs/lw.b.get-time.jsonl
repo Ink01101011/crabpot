@@ -1,0 +1,8 @@
+{"id": "epoch", "program": "const d = new Date(0); result = d.getTime();"}
+{"id": "ms", "program": "const d = new Date(1700000000123); result = d.getTime();"}
+{"id": "negative", "program": "const d = new Date(-86400000); result = d.getTime();"}
+{"id": "invalid", "program": "const d = new Date(NaN); result = d.getTime();"}
+{"id": "utc", "program": "const d = new Date(Date.UTC(2020, 1, 29, 12, 30)); result = d.getTime();"}
+{"id": "difference", "program": "const a = new Date(5000); const b = new Date(2000); result = a.getTime() - b.getTime();"}
+{"id": "parsed", "program": "const d = new Date('2024-03-01T00:00:00.000Z'); result = d.getTime();"}
+{"id": "off-argument", "program": "const d = new Date(0); result = (d as unknown as { getTime(x: number): number }).getTime(1);", "guard": false, "note": "one argument: the row (no argument) does not answer; the lowering's own code does"}

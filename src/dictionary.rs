@@ -19,6 +19,9 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+pub mod facts;
+pub mod template;
+
 /// The Node version every core proof runs on (spec 2.1 `node`, 5.3).
 pub const NODE: &str = "26.13.0";
 
@@ -26,25 +29,104 @@ pub const NODE: &str = "26.13.0";
 const CODEGEN_FLAG: &str = "--disallow-code-generation-from-strings";
 
 /// The operators an `emit = "binop"` row may write (spec 2.3).
-const BINOPS: &[&str] = &["==", "!=", "<", "<=", ">", ">=", "+", "-", "*"];
-
-/// J105-OP1: the operators the lowering consults (`op:<operator>`, spec 2.2) and how many operands
-/// each takes. `unary+` is the prefix `+x` (spec 3: a unary operator's operand is `args[0]`),
-/// `truthy` is ToBoolean wherever a value is tested (`if`, `!`, `?:`, a loop's test).
-pub const OPERATORS: &[(&str, usize)] = &[
-    ("==", 2),
-    ("!=", 2),
-    ("unary+", 1),
-    ("void", 1),
-    ("truthy", 1),
-    // J105-BIX: `**` (row `op.pow`).
-    ("**", 2),
+const BINOPS: &[&str] = &[
+    "==", "!=", "<", "<=", ">", ">=", "+", "-", "*", "is", "is not",
 ];
 
-/// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one the lowering
-/// does not consult.
+/// The load error of a `binop` row whose guard does not prove what Python's operator needs.
+const BINOP_OPERANDS: &str = "emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)";
+
+/// J105-LM5d (driver ruling 2026-12-24): a `binop` row of strict equality with ONE operand guarded as a string.
+/// Python never equates a `str` with a value of another type, and neither does `===`; `==` does (`"1" == 1`).
+fn one_string(js: &str, py: &str, guard: &Guard) -> bool {
+    matches!((js, py), ("op:===", "==") | ("op:!==", "!="))
+        && (0..2).any(|i| guard.arg_values(i) == V_STR)
+}
+
+/// J105-LM7: the methods whose core rows with a `when.receiver` type are FAST FORMS (`Meaning::fast`):
+/// what the phrase's general row means, said in fewer steps for a receiver proven that type.
+/// `fast_method` (`lower/builtins.rs`) asks for them once the lowering has lowered the operands its
+/// own way, so they do not make the phrase a typed one (`Dictionary::typed`).
+const FAST_METHODS: &[&str] = &[
+    "codePointAt",
+    "endsWith",
+    "includes",
+    "indexOf",
+    "join",
+    "push",
+    "replace",
+    "slice",
+    "split",
+    "startsWith",
+    "toString",
+];
+
+/// J105-OP1: the operators an `op:<operator>` row may name (spec 2.2), how many operands each takes,
+/// and whether the lowering consults its rows. `unary+` is the prefix `+x` (spec 3: a unary
+/// operator's operand is `args[0]`), `truthy` is ToBoolean wherever a value is tested (`if`, `!`,
+/// `?:`, a loop's test). J105-LM0c (O): an operator not consulted yet has no site that asks
+/// `pick_op`; the unit that adds one (LM5, LM10) sets its flag.
+pub const OPERATORS: &[(&str, usize, bool)] = &[
+    ("==", 2, true),
+    ("!=", 2, true),
+    ("unary+", 1, true),
+    ("void", 1, true),
+    ("truthy", 1, true),
+    // J105-BIX: `**` (row `op.pow`).
+    ("**", 2, true),
+    ("instanceof", 2, true),
+    ("===", 2, true),
+    ("!==", 2, true),
+    ("??", 2, true),
+    ("&&", 2, true),
+    ("||", 2, true),
+    ("typeof", 1, true),
+    ("delete", 1, true),
+    ("unary-", 1, true),
+    ("~", 1, true),
+    ("!", 1, true),
+    ("<", 2, true),
+    ("<=", 2, true),
+    (">", 2, true),
+    (">=", 2, true),
+    ("+", 2, true),
+    ("-", 2, true),
+    ("*", 2, true),
+    ("/", 2, true),
+    ("%", 2, true),
+    ("&", 2, true),
+    ("|", 2, true),
+    ("^", 2, true),
+    ("<<", 2, true),
+    (">>", 2, true),
+    (">>>", 2, true),
+];
+
+/// J105-OP1: how many operands the operator `op` (without `op:`) takes; `None` for one no row may
+/// name.
 pub fn operands_of(op: &str) -> Option<usize> {
-    OPERATORS.iter().find(|(o, _)| *o == op).map(|(_, n)| *n)
+    OPERATORS
+        .iter()
+        .find(|(o, _, _)| *o == op)
+        .map(|(_, n, _)| *n)
+}
+
+/// J105-LM0c (O): the lowering asks for the rows of the operator `op` (without `op:`).
+pub fn consulted(op: &str) -> bool {
+    OPERATORS.iter().any(|(o, _, asked)| *o == op && *asked)
+}
+
+/// J105-OP1: a row of an operator the lowering does not consult would load and be ignored.
+fn not_consulted(js: &str) -> String {
+    let known: Vec<&str> = OPERATORS
+        .iter()
+        .filter(|(_, _, asked)| *asked)
+        .map(|(o, _, _)| *o)
+        .collect();
+    format!(
+        "js {js:?}: the lowering consults only the operators {}",
+        known.join(" ")
+    )
 }
 
 /// The prototypes a `builtin-methods` list may name (spec 2.6).
@@ -88,6 +170,10 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         include_str!("../dictionary/ecma/math.toml"),
     ),
     (
+        "ecma/names.toml",
+        include_str!("../dictionary/ecma/names.toml"),
+    ),
+    (
         "ecma/number.toml",
         include_str!("../dictionary/ecma/number.toml"),
     ),
@@ -116,6 +202,11 @@ pub const CORE_FILES: &[(&str, &str)] = &[
         include_str!("../dictionary/ecma/symbol.toml"),
     ),
     ("ecma/url.toml", include_str!("../dictionary/ecma/url.toml")),
+    // J105-G1B: the first `node:` row group of the core (J105-MO1's seam).
+    (
+        "node/crypto.toml",
+        include_str!("../dictionary/node/crypto.toml"),
+    ),
 ];
 
 /// What the compiler may assume of a row's answer (spec 2.1 `returns`).
@@ -129,6 +220,165 @@ pub enum Returns {
     Match,
     Any,
     Function,
+    /// J105-LM0a (R1): always `undefined` (`_JS_UNDEFINED`).
+    Undefined,
+    /// J105-LM0a (R1): always a BigInt (a `_JsBigInt` itself).
+    Bigint,
+    /// J105-LM0a (R1): an object of the prototype model (a prototype, a stand-in): never a
+    /// primitive, never `null` or `undefined`; the site claims no Python type.
+    Proto,
+    /// J105-LM0a (R1): of the receiver's JS type (`typeof`), on method rows only.
+    Same,
+    /// J105-LM8 (R): of an array receiver, an array whose every element is an element of it (`.sort`);
+    /// of any other receiver, nothing is claimed.
+    #[serde(rename = "same-as-receiver")]
+    SameAsReceiver,
+    /// J105-LM8 (R): of a Map receiver, one of its values or `undefined` (`.get`); of any other
+    /// receiver, nothing is claimed.
+    #[serde(rename = "element-of-receiver")]
+    ElementOfReceiver,
+    /// J105-LM8 (R): an array without holes whose every element is a string (`.split` of a string).
+    #[serde(rename = "array-of-string")]
+    ArrayOfString,
+}
+
+/// J105-LM0c (I): `returns` as a row writes it: a kind, or `"index"`, which is the kind `number`
+/// with one more fact (an integer 0..=2^52), so the rest of the compiler reads it as a number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RawReturns {
+    kind: Returns,
+    index: bool,
+}
+
+impl<'de> Deserialize<'de> for RawReturns {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use serde::de::{Error, IntoDeserializer, value};
+        let text = String::deserialize(d)?;
+        if text == "index" {
+            return Ok(RawReturns {
+                kind: Returns::Number,
+                index: true,
+            });
+        }
+        let kind: Result<Returns, value::Error> =
+            Returns::deserialize(text.as_str().into_deserializer());
+        kind.map(|kind| RawReturns { kind, index: false })
+            .map_err(|e| D::Error::custom(format!("{e}, `index`")))
+    }
+}
+
+impl Returns {
+    /// The `returns` value as written in a row.
+    pub fn name(self) -> &'static str {
+        match self {
+            Returns::Boolean => "boolean",
+            Returns::String => "string",
+            Returns::Number => "number",
+            Returns::Array => "array",
+            Returns::Match => "match",
+            Returns::Any => "any",
+            Returns::Function => "function",
+            Returns::Undefined => "undefined",
+            Returns::Bigint => "bigint",
+            Returns::Proto => "proto",
+            Returns::Same => "same",
+            Returns::SameAsReceiver => "same-as-receiver",
+            Returns::ElementOfReceiver => "element-of-receiver",
+            Returns::ArrayOfString => "array-of-string",
+        }
+    }
+
+    /// J105-LM0a (R1): `dict verify` checks Node's answers against this kind (`admits`).
+    pub fn checked(self) -> bool {
+        self != Returns::Any
+    }
+
+    /// J105-LM0a (R1, spec 5.3): whether Node's answer `canon` (the harness's canonical text, the
+    /// answer of a case whose body is the row's own expression) is of the kind this `returns`
+    /// declares; `receiver` is the case's receiver's value class (`V_*`), for `same`. `None`: the
+    /// kind claims nothing (`any`; J105-LMF3: every other is checked), or the answer says nothing of it
+    /// (a throw).
+    pub fn admits(self, canon: &str, receiver: Option<u16>) -> Option<bool> {
+        let got = typeof_canon(canon)?;
+        Some(match self {
+            Returns::Undefined => got == "undefined",
+            Returns::Bigint => got == "bigint",
+            Returns::Proto => matches!(got, "object" | "function") && canon != "null",
+            Returns::Same => got == typeof_class(receiver?)?,
+            Returns::Boolean | Returns::String | Returns::Number | Returns::Function => {
+                got == self.name()
+            }
+            // The runtime answers a builtin iterator (`.keys()`) as a list.
+            Returns::Array => canon.starts_with('[') || canon == "Iterator{}",
+            Returns::Match => canon.starts_with('[') || canon == "null",
+            Returns::ArrayOfString => canon.starts_with('['),
+            // J105-LM8: of an array it is an array; the rest of the claim, and all of it of a
+            // Map's, is what the row's fact cases ask (`dictverify/facts.rs`).
+            Returns::SameAsReceiver if receiver? == V_ARRAY => canon.starts_with('['),
+            Returns::SameAsReceiver | Returns::ElementOfReceiver => return None,
+            Returns::Any => return None,
+        })
+    }
+}
+
+/// J105-LM0a (R1): JS's `typeof` of the value the harness printed as `canon`
+/// (`scripts/corpus/node_driver.mjs` `canon`); `None` for a throw.
+pub fn typeof_canon(canon: &str) -> Option<&'static str> {
+    if canon.starts_with("throw(") {
+        return None;
+    }
+    let number = |t: &str| {
+        let t = t.strip_prefix('-').unwrap_or(t);
+        t == "Infinity"
+            || t == "NaN"
+            || t.starts_with(|c: char| c.is_ascii_digit()) && t.parse::<f64>().is_ok()
+    };
+    Some(match canon {
+        "undefined" => "undefined",
+        "null" => "object",
+        "true" | "false" => "boolean",
+        "<function>" => "function",
+        "<symbol>" => "symbol",
+        t if t.starts_with('"') => "string",
+        t if t.strip_suffix('n').is_some_and(|d| {
+            let d = d.strip_prefix('-').unwrap_or(d);
+            !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())
+        }) =>
+        {
+            "bigint"
+        }
+        t if number(t) => "number",
+        _ => "object",
+    })
+}
+
+/// J105-LM0c (I): the harness printed `canon` for an integer 0..=2^52 (`-0` is none).
+fn is_index(canon: &str) -> bool {
+    canon.bytes().all(|b| b.is_ascii_digit())
+        && canon
+            .parse::<u64>()
+            .is_ok_and(|n| n <= crate::types::IDX_MAX)
+}
+
+/// J105-LM0a (R1): JS's `typeof` of every value of the value classes `class` (`V_*`), if they share
+/// one (`None` for a class set that holds two kinds, or values no type names).
+fn typeof_class(class: u16) -> Option<&'static str> {
+    let number = V_INDEX | V_INT | V_FINITE_FLOAT | V_NONFINITE;
+    let object = V_ARRAY | V_MAP | V_OBJECT | V_MATCH | V_NULL;
+    let kinds: [(u16, &str); 5] = [
+        (V_STR, "string"),
+        (number, "number"),
+        (V_BOOL, "boolean"),
+        (V_BIGINT, "bigint"),
+        (V_UNDEF, "undefined"),
+    ];
+    if class != 0 && class & !object == 0 {
+        return Some("object");
+    }
+    kinds
+        .iter()
+        .find(|(k, _)| class != 0 && class & !k == 0)
+        .map(|(_, name)| *name)
 }
 
 /// A row's status (spec 2.1, section 6): nothing else exists.
@@ -146,6 +396,10 @@ pub enum Emit {
     Call,
     Value,
     Binop,
+    /// J105-LM5d: `not py(operands)`, an operator row only.
+    Not,
+    /// J105-LM7 (T): `py` is a text of the fixed list `template::TEMPLATES`.
+    Template,
 }
 
 /// Where the phrase stands (spec 3 `position`).
@@ -293,6 +547,11 @@ struct RawWhen {
     literal: Option<Vec<RawLiteral>>,
     position: Option<Position>,
     spread: Option<bool>,
+    /// J105-LM0c (O): `op:` rows only: the left operand's type (a binary operator), the operand's
+    /// (a unary one), and the global `x instanceof <right>` names.
+    left: Option<Type>,
+    operand: Option<Type>,
+    right: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -304,7 +563,7 @@ struct RawMeaning {
     py: Option<String>,
     emit: Option<Emit>,
     arity: Option<Vec<toml::Value>>,
-    returns: Option<Returns>,
+    returns: Option<RawReturns>,
     callback: Option<i64>,
     protos: Option<Vec<String>>,
     node: Option<String>,
@@ -315,14 +574,65 @@ struct RawMeaning {
     warn: Option<String>,
     #[serde(rename = "override")]
     override_: Option<bool>,
+    /// J105-LM0a (B): Python literals written before the call's arguments. J105-LM5c: on an
+    /// `op:instanceof` row with `when.right`, the right operand's word.
+    bind: Option<Vec<String>>,
+    /// J105-LM1b (K): the helper of the builtin named as a callback (`xs.map(String)`).
+    as_callback: Option<String>,
+    /// J105-LM8 (R): the answer is an array nothing else holds.
+    fresh: Option<bool>,
+    own_method: Option<bool>,
+    own_symbol: Option<bool>,
+    /// J105-LM8 (R3): what the predicate proves of an argument where it holds.
+    narrows: Option<facts::Narrows>,
+    /// J105-LMF6: the argument counts with which the helper hands a plain object's own method every argument.
+    own_args: Option<Vec<toml::Value>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum NamesKind {
     BuiltinMethods,
     ObjectPrototype,
     ReservedGlobals,
+    /// J105-LM0c (N): every identifier-named property of `globalThis` and its prototype chain.
+    NodeGlobals,
+    /// J105-LM0c (N): globals a kept block binding may shadow (J105-NGX).
+    ScopedGlobals,
+    /// J105-LM0c (N): the array methods whose second argument is the callback's `this`.
+    ThisArgCallbacks,
+    /// J105-LM0c (N): `String.prototype`'s HTML methods (Annex B).
+    LegacyHtml,
+    /// J105-LM0c (N): builtin constants (`Math.PI`) and calls (`Array.isArray()`) with no effect.
+    PureBuiltins,
+}
+
+impl NamesKind {
+    /// The `kind` value as written in a list.
+    pub fn name(self) -> &'static str {
+        match self {
+            NamesKind::BuiltinMethods => "builtin-methods",
+            NamesKind::ObjectPrototype => "object-prototype",
+            NamesKind::ReservedGlobals => "reserved-globals",
+            NamesKind::NodeGlobals => "node-globals",
+            NamesKind::ScopedGlobals => "scoped-globals",
+            NamesKind::ThisArgCallbacks => "this-arg-callbacks",
+            NamesKind::LegacyHtml => "legacy-html",
+            NamesKind::PureBuiltins => "pure-builtins",
+        }
+    }
+}
+
+/// J105-LM0c (N): the namespaces a `pure-builtins` name may stand in (`dict verify` reads and calls
+/// the names, so none may reach the host).
+const PURE_NAMESPACES: &[&str] = &["Array", "Math", "Number", "Object", "String"];
+
+/// J105-LM0c (N): a `pure-builtins` name: `Ns.name` (a constant) or `Ns.name()` (a call).
+fn pure_builtin_name(name: &str) -> bool {
+    name.strip_suffix("()")
+        .unwrap_or(name)
+        .split_once('.')
+        .is_some_and(|(ns, member)| PURE_NAMESPACES.contains(&ns) && is_ident(member))
 }
 
 #[derive(Deserialize)]
@@ -369,6 +679,8 @@ pub struct Guard {
     position: Option<Position>,
     /// `spread = false`.
     no_spread: bool,
+    /// J105-LM0c (O): the global the right operand of `op:instanceof` names (`when.right`).
+    right: Option<String>,
     /// J105-GE1: the guard has a `receiver` or `args` key, so it reads type facts the lowering knows
     /// only once the receiver and the arguments are lowered.
     typed: bool,
@@ -390,6 +702,9 @@ pub struct Meaning {
     /// `[min, max]`, `max` `usize::MAX` for `"inf"`; `None` on `op:` rows.
     pub arity: Option<(usize, usize)>,
     pub returns: Option<Returns>,
+    /// J105-LM0c (I): `returns = "index"`: the number (`returns` is then `Number`) is an integer
+    /// 0..=2^52 (`types::IDX_MAX`).
+    pub index: bool,
     pub callback: Option<usize>,
     pub protos: Vec<String>,
     pub node: Option<String>,
@@ -400,6 +715,29 @@ pub struct Meaning {
     pub warn: Option<String>,
     /// `override = true` (spec 2.1; host rows only, J105-DX4).
     pub override_: bool,
+    /// J105-LMF1: the row is of the core layer, not a host file's.
+    pub core: bool,
+    /// J105-LM0a (B, spec 2.7): the Python literals written before the call's arguments (after a
+    /// method's receiver), as the row writes them. J105-LM5c: of an `op:instanceof` row with
+    /// `when.right`, the second argument: the builtin's runtime class or its name.
+    pub bind: Vec<String>,
+    /// J105-LM1b (K, spec 2.7): the helper a callback slot calls when the builtin is named there.
+    pub as_callback: Option<String>,
+    /// J105-LM8 (R, spec 2.7): the answer is a new array, which only the site holds.
+    pub fresh: bool,
+    /// J105-LM8 (R): the helper calls an object's own method of the name and passes its answer on, so
+    /// `returns` is claimed only of a receiver proven a builtin's.
+    pub own_method: bool,
+    /// J105-GF2 (R): the helper calls the first argument's own symbol method (`Symbol.split`, ...) and passes its answer
+    /// on, so `returns` is not claimed where a file of the compile can make one (`symbols.rs`).
+    pub own_symbol: bool,
+    /// J105-LM8 (R3, spec 2.7): what the answer `true` (of `op:typeof`, a word) proves of an argument.
+    pub narrows: Option<facts::Narrows>,
+    /// J105-LMF6 (spec 2.7 M): with `min` to `max` arguments the helper calls a plain object's own
+    /// method of the row's name with every one of them; `None`: with no count does it.
+    pub own_args: Option<(usize, usize)>,
+    /// J105-LM7: a fast form of the core (`FAST_METHODS`).
+    pub fast: bool,
     /// The file the row was read from (below `dictionary/` for core rows).
     pub file: String,
 }
@@ -414,6 +752,53 @@ impl Meaning {
             return (n, n);
         }
         self.arity.unwrap_or((0, usize::MAX))
+    }
+
+    /// J105-LM0b (P): a read of the property (`js = ".k"` at `position = "value"`), not a call of it.
+    pub fn is_read(&self) -> bool {
+        matches!(self.js, Js::Method(_)) && self.guard.position == Some(Position::Value)
+    }
+
+    /// J105-LM5c: the runtime class every instance of the builtin `when.right` names is one of, where
+    /// the row tests one.
+    pub fn tested_class(&self) -> Option<&str> {
+        self.guard.right.as_ref()?;
+        self.bind.iter().map(String::as_str).find(|b| class_name(b))
+    }
+
+    /// J105-LM0c (I): the `returns` value as the row writes it.
+    pub fn returns_name(&self) -> &'static str {
+        match self.returns {
+            _ if self.index => "index",
+            Some(r) => r.name(),
+            None => "",
+        }
+    }
+
+    /// J105-LM0a (R1), J105-LM0c (I): `dict verify` checks Node's answers against `returns`.
+    pub fn returns_checked(&self) -> bool {
+        self.index || self.returns.is_some_and(Returns::checked)
+    }
+
+    /// J105-LM0c (I): whether Node's answer `canon` is what `returns` declares: an index, or
+    /// `Returns::admits`.
+    pub fn admits(&self, canon: &str, receiver: Option<u16>) -> Option<bool> {
+        if self.index {
+            typeof_canon(canon)?;
+            return Some(is_index(canon));
+        }
+        self.returns?.admits(canon, receiver)
+    }
+
+    /// J105-LMF1: the core's own verified row: a host row may take a core row's id (spec 4.3 rule 2), so an
+    /// id alone does not say which layer answers. Code that writes a row's meaning in its own words asks this.
+    pub fn is_cores_own(&self) -> bool {
+        self.core && self.status == Status::Verified
+    }
+
+    /// J105-LMX3: the helper takes calls whose arguments it does not all hand an own method.
+    pub fn own_partly(&self) -> bool {
+        self.own_args != self.arity
     }
 
     /// The helper a `call` row names.
@@ -441,10 +826,16 @@ pub struct Dictionary {
     statics: HashMap<(String, String), usize>,
     globals: HashMap<String, usize>,
     namespaces: HashSet<String>,
+    /// J105-LM0b (D): some row's `js` is a dotted path (`Ns.a.b`).
+    has_paths: bool,
+    /// J105-LM0b (P): every property some read row (`Meaning::is_read`) means.
+    reads: HashSet<String>,
     global_names: HashSet<String>,
     builtin_methods: HashSet<String>,
     object_proto: HashSet<String>,
     reserved_globals: HashSet<String>,
+    /// J105-LM0c (N): the names of each list kind job LM added (`is_listed`).
+    listed: HashMap<NamesKind, HashSet<String>>,
     /// J105-GE1: every row of a phrase (its `js` text), guarded or not, verified or `refuse`.
     by_js: HashMap<String, Vec<usize>>,
     /// J105-MO1: every module a `node:` row group holds rows of (`node/<module>.toml`).
@@ -457,9 +848,19 @@ impl Dictionary {
     /// as before). Rules 3 and 4 make the rows that hold at one site a chain, so one is more
     /// specific than every other; were it not so, `None` (the caller's refusal is loud).
     pub fn select(&self, js: &str, site: &Site) -> Option<&Meaning> {
+        self.select_where(js, site, |_| true)
+    }
+
+    /// J105-LM7: `select` among the rows of `js` that `may` answer here.
+    pub fn select_where(
+        &self,
+        js: &str,
+        site: &Site,
+        may: impl Fn(&Meaning) -> bool,
+    ) -> Option<&Meaning> {
         let holding: Vec<&Meaning> = self
             .rows_of(js)
-            .filter(|row| row.guard.holds(site))
+            .filter(|row| row.guard.holds(site) && may(row))
             .collect();
         holding
             .iter()
@@ -481,10 +882,25 @@ impl Dictionary {
             .map(|&i| &self.meanings[i])
     }
 
-    /// J105-GE1: some row of `js` reads type facts (`receiver`, `args`), so the site's receiver and
-    /// arguments are lowered before a row is chosen.
+    /// J105-LM0b (P): the rows of `js` a call site may take: a property's read rows are no call's.
+    pub fn call_rows(&self, js: &str) -> impl Iterator<Item = &Meaning> {
+        self.rows_of(js).filter(|row| !row.is_read())
+    }
+
+    /// J105-GE1: some call row of `js` reads type facts (`receiver`, `args`), so the site's receiver
+    /// and arguments are lowered before a row is chosen. J105-LM7: a fast form does not count.
     pub fn typed(&self, js: &str) -> bool {
-        self.rows_of(js).any(|row| row.guard.typed())
+        self.call_rows(js).any(|row| row.guard.typed() && !row.fast)
+    }
+
+    /// J105-LM7: `method` has fast forms.
+    pub fn has_fast_forms(&self, method: &str) -> bool {
+        FAST_METHODS.contains(&method)
+    }
+
+    /// J105-LM0b (P): some row means a read of the property `name`.
+    pub fn is_read_name(&self, name: &str) -> bool {
+        self.reads.contains(name)
     }
 
     /// The unguarded verified row of `.name` (the former `METHODS` entry).
@@ -504,9 +920,36 @@ impl Dictionary {
         self.globals.get(name).map(|&i| &self.meanings[i])
     }
 
+    /// J105-LM1b (K, spec 2.7): the row that answers the builtin `name` named as a callback
+    /// (`xs.map(String)`): of a phrase some row of which says `as_callback` (a core row's a host row
+    /// replaced included), the row that holds where it is called with a value, an index and the array,
+    /// nothing proven of them. `None`: `name` is handed over as its value (`global.<name>.value`).
+    pub fn callback_row(&self, name: &str) -> Option<&Meaning> {
+        self.rows_of(name)
+            .chain(core().rows_of(name))
+            .find(|row| row.as_callback.is_some())?;
+        let unproven = ArgSite {
+            values: V_ALL,
+            literal: None,
+        };
+        let site = Site {
+            position: Position::Call,
+            receiver: V_ALL,
+            args: vec![unproven; 3],
+            spread: false,
+            right: None,
+        };
+        self.select(name, &site)
+    }
+
     /// `name` is the namespace of some `Ns.name` row.
     pub fn is_namespace(&self, name: &str) -> bool {
         self.namespaces.contains(name)
+    }
+
+    /// J105-LM0b (D): some row means a dotted path, so a site written as one is looked up.
+    pub fn has_paths(&self) -> bool {
+        self.has_paths
     }
 
     /// `name` is the `js` of some global row.
@@ -530,9 +973,16 @@ impl Dictionary {
         self.node_modules.contains(module)
     }
 
-    /// `name` is in a `reserved-globals` list (`is_mapped_global`'s literal names).
+    /// `name` is in a `reserved-globals` list (the globals a nested block may not bind, `is_mapped_global`).
     pub fn is_reserved_global(&self, name: &str) -> bool {
         self.reserved_globals.contains(name)
+    }
+
+    /// J105-LM0c (N): `name` is in a list of `kind`, one of the kinds job LM added (`node-globals`,
+    /// `scoped-globals`, `this-arg-callbacks`, `legacy-html`, `pure-builtins`; the three older
+    /// kinds have their own readers above).
+    pub fn is_listed(&self, kind: NamesKind, name: &str) -> bool {
+        self.listed.get(&kind).is_some_and(|set| set.contains(name))
     }
 }
 
@@ -614,6 +1064,83 @@ fn helper_name(s: &str) -> bool {
     false
 }
 
+/// J105-LM0a (B): a Python literal a row may bind: a numeric literal (`1`, `-2.5`), a
+/// double-quoted string as the compiler writes one (`"getTime"`), `None`, `True` or `False`.
+fn python_literal(s: &str) -> bool {
+    if matches!(s, "None" | "True" | "False") || is_numeric_literal(s) {
+        return true;
+    }
+    s.len() >= 2
+        && s.starts_with('"')
+        && s.ends_with('"')
+        && crate::pyfmt::py_str(&s[1..s.len() - 1]) == s
+}
+
+/// J105-LM0a (C): `_Js[A-Z][A-Za-z0-9]*`, a runtime class's name (spec 2.7).
+fn class_name(s: &str) -> bool {
+    s.strip_prefix("_Js").is_some_and(|rest| {
+        rest.starts_with(|c: char| c.is_ascii_uppercase())
+            && rest.chars().all(|c| c.is_ascii_alphanumeric())
+    })
+}
+
+/// J105-LM0a (X1): `py` is written as a decimal or float literal: `-`? digits, then `.` digits
+/// and/or an exponent (`e`, a sign, digits) optional.
+pub fn is_numeric_literal(s: &str) -> bool {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    let (mantissa, exponent) = match body.split_once(['e', 'E']) {
+        Some((m, e)) => (m, Some(e.strip_prefix(['+', '-']).unwrap_or(e))),
+        None => (body, None),
+    };
+    let (int, frac) = match mantissa.split_once('.') {
+        Some((i, f)) => (i, Some(f)),
+        None => (mantissa, None),
+    };
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    digits(int) && frac.is_none_or(digits) && exponent.is_none_or(digits)
+}
+
+/// J105-LM1b (X2): the loanword of `py` written negated (`-_JS_INFINITY`).
+pub fn negated_loanword(py: &str) -> Option<&str> {
+    py.strip_prefix('-')
+        .filter(|name| name.starts_with("_JS_") && helper_name(name))
+}
+
+/// J105-LM0a (X1): a numeric literal Python reads as the double JS holds: an integer within
+/// +-2^53 (exact in both), no leading zero, not `-0` (Python's `-0` is the int 0, JS's `-0` is not
+/// `0`); a float finite and, when integral within +-2^53, written as the integer (Python prints
+/// `2.0` where JS prints `2`).
+fn check_numeric_literal(s: &str) -> Result<(), String> {
+    let body = s.strip_prefix('-').unwrap_or(s);
+    if body.len() > 1 && body.starts_with('0') && !body.starts_with("0.") {
+        return Err("a leading zero is not a Python literal".to_string());
+    }
+    let integer = !body.contains(['.', 'e', 'E']);
+    if integer {
+        let n: i128 = s.parse().map_err(|_| "not an integer".to_string())?;
+        if n.unsigned_abs() > 1u128 << 53 {
+            return Err("an integer past 2^53 is not the double JS holds".to_string());
+        }
+        if n == 0 && s.starts_with('-') {
+            return Err("-0 is the integer 0 in Python, not JS's -0".to_string());
+        }
+        return Ok(());
+    }
+    let v: f64 = s.parse().map_err(|_| "not a float".to_string())?;
+    if !v.is_finite() {
+        return Err(
+            "a float literal must be finite (a non-finite constant is a loanword)".to_string(),
+        );
+    }
+    if v.fract() == 0.0 && v.abs() <= (1u64 << 53) as f64 {
+        return Err(
+            "an integral float within 2^53 is written as the integer (Python prints 2.0 where JS prints 2)"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
 /// J105-MO1 (C02): the module of a `node:` row group's file (`node/<module>.toml`), if `file` is one.
 pub fn node_group(file: &str) -> Option<&str> {
     let module = file.strip_prefix("node/")?.strip_suffix(".toml")?;
@@ -656,13 +1183,8 @@ fn parse_js(js: &str) -> Result<Js, String> {
         if op.is_empty() || op.chars().any(char::is_whitespace) {
             return Err(format!("js {js:?}: an op: row names one operator"));
         }
-        // J105-OP1: a row of an operator the lowering does not consult would load and be ignored.
         if operands_of(op).is_none() {
-            let known: Vec<&str> = OPERATORS.iter().map(|(o, _)| *o).collect();
-            return Err(format!(
-                "js {js:?}: the lowering consults only the operators {}",
-                known.join(" ")
-            ));
+            return Err(not_consulted(js));
         }
         return Ok(Js::Op(op.to_string()));
     }
@@ -670,15 +1192,22 @@ fn parse_js(js: &str) -> Result<Js, String> {
         if is_ident(name) {
             return Ok(Js::Method(name.to_string()));
         }
-    } else if let Some((ns, name)) = js.split_once('.') {
-        if is_ident(ns) && is_ident(name) {
+    } else if let Some((ns, name)) = js.rsplit_once('.') {
+        // J105-LM0b (D): `Ns.a.b`, a path of three names: the member `b` of `Ns.a`.
+        let links = ns.split('.').count();
+        if ns.split('.').all(is_ident) && is_ident(name) {
+            if links > 2 {
+                return Err(format!(
+                    "js {js:?}: a dotted path has at most three names (Ns.a.b)"
+                ));
+            }
             return Ok(Js::Static(ns.to_string(), name.to_string()));
         }
     } else if is_ident(js) {
         return Ok(Js::Global(js.to_string()));
     }
     Err(format!(
-        "js {js:?} is none of .name, Ns.name, name, op:<operator>"
+        "js {js:?} is none of .name, Ns.name, Ns.a.b, name, op:<operator>"
     ))
 }
 
@@ -718,6 +1247,7 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         arity: (0, usize::MAX),
         position: (!op).then_some(Position::Call),
         no_spread: false,
+        right: None,
         typed: false,
         shown: "when = {}".to_string(),
     };
@@ -748,6 +1278,39 @@ fn parse_guard(raw: Option<&RawWhen>, js: &Js) -> Result<Guard, String> {
         }
         let names: Vec<String> = args.iter().map(|t| format!("{:?}", t.name())).collect();
         shown.push(format!("args = [{}]", names.join(", ")));
+    }
+    // J105-LM0c (O): `left` and `operand` say `args[0]`'s type by the operand's name.
+    let operands = match js {
+        Js::Op(o) => operands_of(o).unwrap_or(0),
+        _ => 0,
+    };
+    for (key, count, t) in [("left", 2, raw.left), ("operand", 1, raw.operand)] {
+        let Some(t) = t else {
+            continue;
+        };
+        if operands != count {
+            let kind = if count == 2 { "binary" } else { "unary" };
+            return Err(format!("when.{key} is for rows of a {kind} operator only"));
+        }
+        if raw.args.is_some() {
+            return Err(format!("when.{key} and when.args both name args[0]"));
+        }
+        guard.typed = true;
+        guard.args.entry(0).or_insert((V_ALL, None)).0 &= t.values();
+        shown.push(format!("{key} = {:?}", t.name()));
+    }
+    if let Some(right) = &raw.right {
+        if *js != Js::Op("instanceof".to_string()) {
+            return Err("when.right is for op:instanceof rows only".to_string());
+        }
+        if !is_ident(right) {
+            return Err(format!("when.right {right:?} is not the name of a global"));
+        }
+        if raw.args.as_ref().is_some_and(|a| a.len() > 1) {
+            return Err("when.right and when.args both name the right operand".to_string());
+        }
+        guard.right = Some(right.clone());
+        shown.push(format!("right = {right:?}"));
     }
     if let Some(arity) = &raw.arity {
         guard.arity = parse_arity("when.arity", arity)?;
@@ -820,6 +1383,9 @@ impl Guard {
         if self.receiver & !other.receiver != 0 {
             return false;
         }
+        if other.right.is_some() && self.right != other.right {
+            return false;
+        }
         for (i, (theirs, their_lit)) in &other.args {
             let (mine, my_lit) = self.args.get(i).cloned().unwrap_or((V_ALL, None));
             if mine & !theirs != 0 {
@@ -849,6 +1415,9 @@ impl Guard {
         if self.receiver & other.receiver == 0 {
             return false;
         }
+        if self.right.is_some() && other.right.is_some() && self.right != other.right {
+            return false;
+        }
         for (i, (mine, my_lit)) in &self.args {
             let Some((theirs, their_lit)) = other.args.get(i) else {
                 continue;
@@ -874,7 +1443,7 @@ impl Guard {
     }
 
     /// Strictly more specific than `other` (spec 4.3).
-    fn more_specific(&self, other: &Guard) -> bool {
+    pub fn more_specific(&self, other: &Guard) -> bool {
         self.implies(other) && !other.implies(self)
     }
 
@@ -886,6 +1455,11 @@ impl Guard {
     /// J105-GE1: the `position` the guard names (`call` when it names none; `None` on `op:` rows).
     pub fn position(&self) -> Option<Position> {
         self.position
+    }
+
+    /// J105-LM0c (O): the global `when.right` names.
+    pub fn right(&self) -> Option<&str> {
+        self.right.as_deref()
     }
 
     /// J105-GE1: the literal (kind, value) argument `i` is guarded to be, if any.
@@ -904,6 +1478,9 @@ impl Guard {
             (Some(want), got) => want == got,
         };
         if !position || site.receiver & !self.receiver != 0 {
+            return false;
+        }
+        if self.right.is_some() && self.right != site.right {
             return false;
         }
         if site.spread && (self.no_spread || self.arity != (0, usize::MAX)) {
@@ -958,6 +1535,9 @@ pub struct Site {
     pub receiver: u16,
     pub args: Vec<ArgSite>,
     pub spread: bool,
+    /// J105-LM0c (O): the unshadowed global the right operand of `instanceof` names; `None` for any
+    /// other operand, and at any other site.
+    pub right: Option<String>,
 }
 
 /// The layer a row is read in (spec 4.1): `override` is a host row's key only.
@@ -987,6 +1567,14 @@ fn check_meaning(
         return Err(row("id must match [A-Za-z0-9][A-Za-z0-9_.:-]*".to_string()));
     }
     let js = parse_js_in(&raw.js, file).map_err(row)?;
+    // J105-LM0c (O): a core row of an operator without a site yet fails `dict verify` (no case
+    // selects it); a host's `refuse` row needs no proof, so it would be ignored in silence.
+    if let Js::Op(o) = &js
+        && layer == Layer::Host
+        && !consulted(o)
+    {
+        return Err(row(not_consulted(&raw.js)));
+    }
     let guard = parse_guard(raw.when.as_ref(), &js).map_err(row)?;
     let op = matches!(js, Js::Op(_));
     let arity = match (&raw.arity, op) {
@@ -1000,6 +1588,18 @@ fn check_meaning(
         }
     };
     let emit = raw.emit.unwrap_or(Emit::Call);
+    let index = raw.returns.is_some_and(|r| r.index);
+    let returns = raw.returns.map(|r| r.kind);
+    // J105-LM0c (I): the fact is of a helper's answer; `protos = ["Date"]` claims no type (DTX).
+    if index
+        && (!matches!(emit, Emit::Call | Emit::Template)
+            || matches!(raw.protos.as_deref(), Some([p]) if p == "Date"))
+    {
+        return Err(row(
+            "returns = \"index\" is for emit = \"call\" and \"template\" rows, not of a Date"
+                .to_string(),
+        ));
+    }
     let verified = raw.status == Status::Verified;
     if raw.override_.is_some() && layer == Layer::Core {
         return Err(row("override is not allowed in a core row".to_string()));
@@ -1018,6 +1618,48 @@ fn check_meaning(
                     "py {py:?} is not one of the binop operators {}",
                     BINOPS.join(" ")
                 )));
+            }
+        }
+        // J105-LM7 (T): a text of the fixed list, with the guard its words need.
+        Some(py) if emit == Emit::Template => {
+            template::check(py, &js, &guard, arity).map_err(row)?;
+        }
+        // J105-LM0a (X1): a numeric literal, the constant itself (no helper, no runtime bytes).
+        Some(py) if is_numeric_literal(py) => {
+            if emit != Emit::Value || returns != Some(Returns::Number) {
+                return Err(row(format!(
+                    "py {py:?}: a numeric literal is for emit = \"value\" rows with returns = \"number\""
+                )));
+            }
+            check_numeric_literal(py).map_err(|e| row(format!("py {py:?}: {e}")))?;
+        }
+        // J105-LM1b (X2): a number loanword negated, the constant itself (`-_JS_INFINITY`).
+        Some(py) if let Some(loanword) = negated_loanword(py) => {
+            if emit != Emit::Value || returns != Some(Returns::Number) {
+                return Err(row(format!(
+                    "py {py:?}: a negated loanword is for emit = \"value\" rows with returns = \"number\""
+                )));
+            }
+            if !defined.contains(loanword) {
+                return Err(row(format!(
+                    "py {loanword:?} is not defined by the runtime"
+                )));
+            }
+        }
+        // J105-LM0a (C): a runtime class (`_JsMap`, `_JsBigInt`), called or constructed with the
+        // site's arguments.
+        Some(py) if class_name(py) => {
+            let called = matches!(
+                guard.position,
+                Some(Position::Call | Position::Statement | Position::New)
+            );
+            if emit != Emit::Call || !called {
+                return Err(row(format!(
+                    "py {py:?}: a runtime class is for emit = \"call\" rows at position = \"call\" or \"new\""
+                )));
+            }
+            if !defined.contains(py.as_str()) {
+                return Err(row(format!("py {py:?} is not defined by the runtime")));
             }
         }
         Some(py) => {
@@ -1039,9 +1681,25 @@ fn check_meaning(
                     .get(&i)
                     .is_some_and(|(values, _)| *values != V_ALL)
             };
-            if !op || !proven(0) || !proven(1) {
+            // J105-LM5b (Q-LP-3): Python's identity is JS's `===` only against a value there is one of:
+            // two equal strings or numbers may be two Python objects.
+            let py = raw.py.as_deref().unwrap_or_default();
+            if matches!(py, "is" | "is not") {
+                let one = |i: usize| matches!(guard.arg_values(i), V_NULL | V_UNDEF);
+                if !op || !(one(0) || one(1)) {
+                    return Err(row(format!(
+                        "py {py:?} (identity) needs an op: row with an operand guarded as null or undefined"
+                    )));
+                }
+            } else if !op || !(proven(0) && proven(1) || one_string(&raw.js, py, &guard)) {
+                return Err(row(BINOP_OPERANDS.to_string()));
+            }
+        }
+        Emit::Not => {
+            let helper = raw.py.as_deref().is_none_or(|py| py.starts_with("_js_"));
+            if !op || !helper || verified && returns != Some(Returns::Boolean) {
                 return Err(row(
-                    "emit = \"binop\" needs an op: row with when.args proving both operand types"
+                    "emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
                         .to_string(),
                 ));
             }
@@ -1058,13 +1716,45 @@ fn check_meaning(
                 ));
             }
         }
-        Emit::Call => {}
+        // J105-LM0a (V): a getter at a value read (`process.pid` is `_js_node_pid()`): the read
+        // passes no argument, so the row takes none.
+        Emit::Call if verified && guard.position == Some(Position::Value) => {
+            if arity != Some((0, 0)) {
+                return Err(row(
+                    "emit = \"call\" at position = \"value\" writes py() (a value read passes no argument): arity must be [0, 0]"
+                        .to_string(),
+                ));
+            }
+        }
+        Emit::Call | Emit::Template => {}
     }
-    if verified && raw.returns.is_none() {
+    if verified && returns.is_none() {
         return Err(row(
             "returns is required when status = \"verified\"".to_string()
         ));
     }
+    // J105-LM0b (D): no site of the lowering constructs a path, so such a row would be ignored.
+    if matches!(&js, Js::Static(ns, _) if ns.contains('.')) && guard.position == Some(Position::New)
+    {
+        return Err(row(
+            "position = \"new\" is not for a dotted path (js = \"Ns.a.b\")".to_string(),
+        ));
+    }
+    // J105-LM0a (R1): "the receiver's type" needs a receiver.
+    if returns == Some(Returns::Same) && !matches!(js, Js::Method(_)) {
+        return Err(row(
+            "returns = \"same\" is for method rows (js = \".name\") only".to_string(),
+        ));
+    }
+    let said = facts::Declared {
+        returns,
+        fresh: raw.fresh,
+        own_method: raw.own_method,
+        own_symbol: raw.own_symbol,
+        narrows: raw.narrows,
+        protos: raw.protos.as_deref().unwrap_or_default(),
+    };
+    facts::check(&said, &js, &guard, emit, arity).map_err(row)?;
     match raw.node.as_deref() {
         Some(NODE) => {}
         Some(other) => {
@@ -1091,6 +1781,106 @@ fn check_meaning(
             "node_flags {flag:?}: only {CODEGEN_FLAG:?} is allowed"
         )));
     }
+    // J105-LM0a (B): bound leading literals, on a call row the dictionary writes (`when` keeps it
+    // from the lowering's own code for the phrase, which writes the arguments only).
+    let bound = raw.bind.is_some();
+    let bind = raw.bind.unwrap_or_default();
+    if bound {
+        let right = guard.right.is_some();
+        if emit != Emit::Call || (op && !right) || raw.py.is_none() {
+            return Err(row(
+                "bind is for emit = \"call\" rows of a method, a static, a global, a node: export or op:instanceof with when.right"
+                    .to_string(),
+            ));
+        }
+        if raw.when.is_none() {
+            return Err(row(
+                "bind needs a when guard (an unguarded row is written by the lowering's own code)"
+                    .to_string(),
+            ));
+        }
+        if bind.is_empty() {
+            return Err(row("bind names at least one literal".to_string()));
+        }
+        // J105-LM5c: the right operand `when.right` names, as the row's helper takes it.
+        if right {
+            let [operand] = bind.as_slice() else {
+                return Err(row(
+                    "bind of an op:instanceof row is one word, its right operand".to_string(),
+                ));
+            };
+            if class_name(operand) && !defined.contains(operand.as_str()) {
+                return Err(row(format!(
+                    "bind {operand:?} is not defined by the runtime"
+                )));
+            }
+        }
+        let word = |b: &str| python_literal(b) || right && class_name(b);
+        if let Some(bad) = bind.iter().find(|b| !word(b)) {
+            return Err(row(format!(
+                "bind {bad:?} is not a Python literal (a number, a double-quoted string, None, True, False)"
+            )));
+        }
+    }
+    // J105-LM1b (K): the helper of a call the callback slot makes, whose arguments prove nothing.
+    if let Some(helper) = &raw.as_callback {
+        let callable = verified
+            && emit == Emit::Call
+            && matches!(js, Js::Global(_))
+            && guard.position == Some(Position::Call)
+            && guard.args.is_empty();
+        if !callable {
+            return Err(row(
+                "as_callback is for verified emit = \"call\" rows of a global's call with no guard on an argument"
+                    .to_string(),
+            ));
+        }
+        if !matches!(arity, Some((_, max)) if max >= 1 && max != usize::MAX) {
+            return Err(row(
+                "as_callback needs an arity with a maximum of 1 or more (the arguments the callback passes on)"
+                    .to_string(),
+            ));
+        }
+        if !helper.starts_with("_js_") || !helper_name(helper) {
+            return Err(row(format!(
+                "as_callback {helper:?} is not a runtime helper (_js_...)"
+            )));
+        }
+        if !defined.contains(helper.as_str()) {
+            return Err(row(format!(
+                "as_callback {helper:?} is not defined by the runtime"
+            )));
+        }
+    }
+    // J105-LMF6 (M): what the helper does with a plain object that has the method itself.
+    let own_row = verified
+        && emit == Emit::Call
+        && matches!(js, Js::Method(_))
+        && guard.position != Some(Position::Value)
+        && guard.receiver & V_OBJECT != 0;
+    let own_args = match raw.own_args.as_deref() {
+        Some(_) if !own_row => {
+            return Err(row(
+                "own_args is for verified emit = \"call\" rows of a method's call whose receiver may be a plain object".to_string(),
+            ));
+        }
+        Some([]) => None,
+        Some(counts) => {
+            let (lo, hi) = parse_arity("own_args", counts).map_err(row)?;
+            let (min, max) = arity.unwrap_or((0, 0));
+            if lo < min || hi > max {
+                return Err(row(format!(
+                    "own_args {} is not within the arity {} (the calls the row's helper is given)",
+                    shown_arity((lo, hi)),
+                    shown_arity((min, max))
+                )));
+            }
+            Some((lo, hi))
+        }
+        // `tests/lm_object_methods.rs` holds each core helper to this; `host_layer` asks the core first.
+        None if own_row => arity,
+        None => None,
+    };
     let callback = match raw.callback {
         None => None,
         Some(n) => Some(
@@ -1098,6 +1888,12 @@ fn check_meaning(
                 .map_err(|_| row("callback must be a non-negative integer".to_string()))?,
         ),
     };
+    // J105-LM7: a builtin's row group (`ecma/`); the tests load host-like rows as a core file.
+    let fast = layer == Layer::Core
+        && file.starts_with("ecma/")
+        && guard.receiver != V_ALL
+        && guard.position != Some(Position::Value)
+        && matches!(&js, Js::Method(m) if FAST_METHODS.contains(&m.as_str()));
     Ok(Meaning {
         id: raw.id,
         js,
@@ -1107,7 +1903,8 @@ fn check_meaning(
         py: raw.py,
         emit,
         arity,
-        returns: raw.returns,
+        returns,
+        index,
         callback,
         protos: raw.protos.unwrap_or_default(),
         node: raw.node,
@@ -1117,6 +1914,15 @@ fn check_meaning(
         why: raw.why,
         warn: raw.warn,
         override_: raw.override_.unwrap_or(false),
+        core: layer == Layer::Core,
+        bind,
+        as_callback: raw.as_callback,
+        fresh: raw.fresh.unwrap_or(false),
+        own_method: raw.own_method.unwrap_or(false),
+        own_symbol: raw.own_symbol.unwrap_or(false),
+        narrows: raw.narrows,
+        own_args,
+        fast,
         file: file.to_string(),
     })
 }
@@ -1132,10 +1938,10 @@ fn check_names(raw: RawNames, file: &str) -> Result<Names, String> {
                 PROTOS.join(", ")
             ));
         }
-        (NamesKind::ObjectPrototype | NamesKind::ReservedGlobals, Some(_)) => {
+        (NamesKind::BuiltinMethods, Some(_)) | (_, None) => {}
+        (_, Some(_)) => {
             return Err("names: proto is for builtin-methods lists only".to_string());
         }
-        _ => {}
     }
     if raw.node != NODE {
         return Err(format!(
@@ -1145,6 +1951,26 @@ fn check_names(raw: RawNames, file: &str) -> Result<Names, String> {
     }
     if let Some(name) = raw.names.iter().find(|n| n.is_empty()) {
         return Err(format!("names: {name:?} is not a name"));
+    }
+    // J105-LM0c (N): how a list of the newer kinds writes its names.
+    let (written, how): (fn(&str) -> bool, String) = match raw.kind {
+        NamesKind::BuiltinMethods | NamesKind::ObjectPrototype | NamesKind::ReservedGlobals => {
+            (|_| true, String::new())
+        }
+        NamesKind::PureBuiltins => (
+            pure_builtin_name,
+            format!(
+                "Ns.name (a constant) or Ns.name() (a call), Ns one of {}",
+                PURE_NAMESPACES.join(", ")
+            ),
+        ),
+        _ => (is_ident, "an identifier".to_string()),
+    };
+    if let Some(name) = raw.names.iter().find(|n| !written(n)) {
+        return Err(format!(
+            "names: {name:?}: a {} name is {how}",
+            raw.kind.name()
+        ));
     }
     Ok(Names {
         kind: raw.kind,
@@ -1260,14 +2086,20 @@ impl Dictionary {
         for (i, row) in self.meanings.iter().enumerate() {
             self.by_js.entry(row.js_text.clone()).or_default().push(i);
             match &row.js {
+                // J105-LM0b (D): the global of a dotted path is the namespace.
                 Js::Static(ns, _) => {
-                    self.namespaces.insert(ns.clone());
+                    let root = ns.split('.').next().unwrap_or(ns);
+                    self.has_paths |= root.len() < ns.len();
+                    self.namespaces.insert(root.to_string());
                 }
                 Js::Global(name) => {
                     self.global_names.insert(name.clone());
                 }
                 Js::Node(module, _) => {
                     self.node_modules.insert(module.clone());
+                }
+                Js::Method(name) if row.is_read() => {
+                    self.reads.insert(name.clone());
                 }
                 _ => {}
             }
@@ -1292,6 +2124,7 @@ impl Dictionary {
                 NamesKind::BuiltinMethods => &mut self.builtin_methods,
                 NamesKind::ObjectPrototype => &mut self.object_proto,
                 NamesKind::ReservedGlobals => &mut self.reserved_globals,
+                newer => self.listed.entry(newer).or_default(),
             };
             set.extend(list.names.iter().cloned());
         }
@@ -1439,7 +2272,23 @@ pub fn host_layer(
             .clone()
             .try_into()
             .map_err(|e: toml::de::Error| err(format!("row {id}: {}", one_line(&e))))?;
-        let meaning = check_meaning(raw, file, &defined, Layer::Host).map_err(&err)?;
+        let silent = raw.own_args.is_none();
+        let mut meaning = check_meaning(raw, file, &defined, Layer::Host).map_err(&err)?;
+        // J105-LMF6: a row that does not say is taken to do as the core's row of the method: the one
+        // that calls its helper, the one it replaces, or the first.
+        if silent && meaning.own_args.is_some() {
+            let of = |test: &dyn Fn(&Meaning) -> bool| {
+                core.meanings
+                    .iter()
+                    .find(|c| c.js == meaning.js && !c.is_read() && !c.fast && test(c))
+            };
+            let row = of(&|c| c.py == meaning.py)
+                .or_else(|| of(&|c| c.id == meaning.id))
+                .or_else(|| of(&|_| true));
+            if let Some(c) = row.filter(|c| c.own_args != c.arity) {
+                meaning.own_args = c.own_args;
+            }
+        }
         rows.push(HostRow {
             meaning,
             canonical: canonical_toml(item),
@@ -1497,7 +2346,20 @@ pub fn host_layer(
             if c.js_text != m.js_text || c.id == m.id || replaced.contains(c.id.as_str()) {
                 continue;
             }
-            if m.guard.overlaps(&c.guard) && !(m.override_ && m.guard.more_specific(&c.guard)) {
+            // J105-LM7: a fast form is asked for only where the phrase's general core row holds, so
+            // the general row's own conflict says it all, and a host row that holds is always taken.
+            if c.fast {
+                continue;
+            }
+            // J105-LMF1: a row that replaces a core row (rule 2) stands where that row stood: a core row more
+            // specific than both keeps answering its own guard.
+            let narrower_sibling = core.meanings.iter().any(|old| {
+                old.id == m.id && old.js_text == m.js_text && c.guard.more_specific(&old.guard)
+            }) && c.guard.more_specific(&m.guard);
+            if m.guard.overlaps(&c.guard)
+                && !(m.override_ && m.guard.more_specific(&c.guard))
+                && !narrower_sibling
+            {
                 return Err(err(format!(
                     "row {} overlaps the core row {} (both apply to {} {}): set override = true with a more specific guard, or narrow it",
                     m.id, c.id, m.js_text, m.guard.shown
@@ -1557,6 +2419,7 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         emit: Emit::Call,
         arity: Some((0, usize::MAX)),
         returns: Some(Returns::Any),
+        index: false,
         callback: None,
         protos: Vec::new(),
         node: Some(NODE.to_string()),
@@ -1566,6 +2429,15 @@ pub fn adapter_meaning(id: &str, js: &str, proof: &str, file: &str) -> Result<Me
         why: String::new(),
         warn: None,
         override_: false,
+        core: false,
+        bind: Vec::new(),
+        as_callback: None,
+        fresh: false,
+        own_method: false,
+        own_symbol: false,
+        narrows: None,
+        own_args: None,
+        fast: false,
         file: file.to_string(),
     })
 }
@@ -1649,14 +2521,20 @@ mod tests {
     // ---- J105-GE1: the guard evaluator (`Guard::holds`, `Dictionary::select`) -----------------
 
     /// A row of `js` with the guard `when` (TOML inline table, empty = unguarded), helper `_js_round`.
+    /// A row at a value read is a getter, so it takes no argument (V, dictionary.md 2).
     fn grow(id: &str, js: &str, when: &str) -> String {
+        let arity = if when.contains("position = \"value\"") {
+            "[0, 0]"
+        } else {
+            "[0, \"inf\"]"
+        };
         let when = if when.is_empty() {
             String::new()
         } else {
             format!("when = {{ {when} }}\n")
         };
         format!(
-            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\n{when}py = \"_js_round\"\narity = [0, \"inf\"]\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p\"\nstatus = \"verified\"\nwhy = \"w\"\n"
+            "[[meaning]]\nid = \"{id}\"\njs = \"{js}\"\n{when}py = \"_js_round\"\narity = {arity}\nreturns = \"any\"\nnode = \"26.13.0\"\nproof = \"p\"\nstatus = \"verified\"\nwhy = \"w\"\n"
         )
     }
 
@@ -1685,6 +2563,7 @@ mod tests {
             receiver,
             args,
             spread: false,
+            right: None,
         }
     }
 
@@ -1882,12 +2761,12 @@ mod tests {
     bad!(
         unknown_key,
         "unknown-key.toml",
-        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`"
+        "crabpot: dictionary: unknown-key.toml: row math.round: unknown field `helper`, expected one of `id`, `js`, `when`, `py`, `emit`, `arity`, `returns`, `callback`, `protos`, `node`, `node_flags`, `proof`, `status`, `why`, `warn`, `override`, `bind`, `as_callback`, `fresh`, `own_method`, `own_symbol`, `narrows`, `own_args`"
     );
     bad!(
         unknown_guard_key,
         "guard-expression.toml",
-        "crabpot: dictionary: guard-expression.toml: row math.round: unknown field `version`, expected one of `receiver`, `args`, `arity`, `literal`, `position`, `spread` in `when`"
+        "crabpot: dictionary: guard-expression.toml: row math.round: unknown field `version`, expected one of `receiver`, `args`, `arity`, `literal`, `position`, `spread`, `left`, `operand`, `right` in `when`"
     );
     bad!(
         unknown_type,
@@ -1912,7 +2791,7 @@ mod tests {
     bad!(
         bad_js,
         "bad-js.toml",
-        "crabpot: dictionary: bad-js.toml: row math.round: js \"Math.round()\" is none of .name, Ns.name, name, op:<operator>"
+        "crabpot: dictionary: bad-js.toml: row math.round: js \"Math.round()\" is none of .name, Ns.name, Ns.a.b, name, op:<operator>"
     );
     bad!(
         npm_row,
@@ -1967,7 +2846,34 @@ mod tests {
     bad!(
         binop_without_types,
         "binop-without-types.toml",
-        "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types"
+        "crabpot: dictionary: binop-without-types.toml: row op.loose-eq: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    // J105-LM5d: `not` writes `not helper(...)`, a boolean, at an operator's site.
+    bad!(
+        not_of_a_method,
+        "not-of-a-method.toml",
+        "crabpot: dictionary: not-of-a-method.toml: row method.includes: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+    );
+    bad!(
+        not_of_a_value,
+        "not-of-a-value.toml",
+        "crabpot: dictionary: not-of-a-value.toml: row op.not: emit = \"not\" is for op: rows with a helper (_js_...) and returns = \"boolean\""
+    );
+    // J105-LM5d: one proven string is enough for `===` only: `"1" == 1` holds in JS.
+    bad!(
+        binop_one_string_loose,
+        "binop-one-string-loose.toml",
+        "crabpot: dictionary: binop-one-string-loose.toml: row op.loose-eq.string: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    bad!(
+        binop_one_number,
+        "binop-one-number.toml",
+        "crabpot: dictionary: binop-one-number.toml: row op.strict-eq.number: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"
+    );
+    bad!(
+        binop_identity_of_strings,
+        "binop-identity-of-strings.toml",
+        "crabpot: dictionary: binop-identity-of-strings.toml: row op.strict-eq.same-string: py \"is\" (identity) needs an op: row with an operand guarded as null or undefined"
     );
     bad!(
         override_in_core,
@@ -2037,7 +2943,7 @@ mod tests {
     bad!(
         names_unknown_kind,
         "names-unknown-kind.toml",
-        "crabpot: dictionary: names-unknown-kind.toml: names: unknown variant `globals`, expected one of `builtin-methods`, `object-prototype`, `reserved-globals` in `kind`"
+        "crabpot: dictionary: names-unknown-kind.toml: names: unknown variant `globals`, expected one of `builtin-methods`, `object-prototype`, `reserved-globals`, `node-globals`, `scoped-globals`, `this-arg-callbacks`, `legacy-html`, `pure-builtins` in `kind`"
     );
     bad!(
         names_no_proto,

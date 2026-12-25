@@ -3,5 +3,5 @@
 {"id": "name", "program": "result = Object.name;"}
 {"id": "length", "program": "result = Object.length;"}
 {"id": "passed", "program": "const id = (v: unknown): unknown => v; result = id(Object) === Object;"}
-{"id": "call", "program": "const f = Object; const o = { a: 1 }; result = [f(null), f(o) === o, new f()];"}
+{"id": "call", "program": "const f = Object; const o = { a: 1 }; result = [f(null), f(o) === o, new f()];", "at": "Object; const"}
 {"id": "off-shadowed-name", "program": "const Object = 5; result = Object;", "guard": false, "note": "a binding of the name never reaches the value row"}

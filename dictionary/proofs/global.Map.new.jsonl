@@ -1,0 +1,19 @@
+{"id": "empty", "args": []}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "entries", "args": [[["a", 1], ["b", 2], ["a", 3]]]}
+{"id": "special-keys", "args": [[[{"$": "NaN"}, 1], [{"$": "NaN"}, 2], [{"$": "-0"}, 3], [0, 4], ["0", 5]]]}
+{"id": "entry-not-an-object", "args": [[1]]}
+{"id": "not-iterable", "args": [5]}
+{"id": "short-entry", "args": [[[], ["k"]]]}
+{"id": "copy", "program": "const m = new Map([['a', 1]]); const c = new Map(m); c.set('b', 2); result = [m.size, c.size, c.get('a'), c === m];"}
+{"id": "shared-value", "program": "const o = { n: 1 }; const m = new Map([['k', o]]); o.n = 2; result = [m.get('k') === o, m.get('k')!.n];"}
+{"id": "object-keys", "program": "const k = {}; const m = new Map<object, number>([[k, 1], [{}, 2]]); result = [m.get(k), m.get({}), m.size];"}
+{"id": "loop", "program": "const all: Map<string, number>[] = []; for (const i of [1, 2]) { const m = new Map<string, number>(); m.set('i', i); all.push(m); } result = all.map((m) => m.get('i'));"}
+{"id": "sibling-blocks", "program": "const out: unknown[] = []; { const m = new Map([[1, 'a']]); out.push(m.get(1)); } { const m = new Map([[1, 'b']]); out.push(m.get(1)); } result = out;"}
+{"id": "recursion", "program": "const f = (n: number): number => { const m = new Map([[n, n]]); return n === 0 ? m.size : f(n - 1) + m.get(n)!; }; result = f(4);"}
+{"id": "iterator-source", "program": "const m = new Map([['x', 1], ['y', 2]]); result = [...new Map(m.entries()).keys()];"}
+{"id": "order-of-evaluation", "program": "const log: number[] = []; const t = (): [number, number][] => { log.push(1); return [[1, 2]]; }; const m = new Map(t()); log.push(m.size); result = log;"}
+{"id": "extra-argument", "program": "result = new (Map as any)([], 1).size;", "expect": "refused", "note": "a second argument is refused at compile time"}
+{"id": "off-spread", "program": "const a: any[] = [[]]; result = new Map(...a) !== null;", "expect": "refused", "note": "a spread argument is refused at compile time"}
+{"id": "off-shadowed-name", "program": "class Own { size: number; constructor(v: number) { this.size = v; } } const mk = (Map: any): unknown => new Map(5).size; result = mk(Own);", "guard": false, "note": "a parameter named Map is the program's value"}

@@ -1,0 +1,8 @@
+{"id": "typeof", "program": "result = typeof Number.POSITIVE_INFINITY;"}
+{"id": "text", "program": "result = [String(Number.POSITIVE_INFINITY), `${Number.POSITIVE_INFINITY}`, (Number.POSITIVE_INFINITY).toString()];"}
+{"id": "arithmetic", "program": "result = [Number.POSITIVE_INFINITY + 1, Number.POSITIVE_INFINITY - 1, Number.POSITIVE_INFINITY * 2, Number.POSITIVE_INFINITY / 2, -Number.POSITIVE_INFINITY];"}
+{"id": "square", "program": "result = Number.POSITIVE_INFINITY ** 2;"}
+{"id": "compare", "program": "const x: any = Number.POSITIVE_INFINITY; result = [x === Number.POSITIVE_INFINITY, x > 0, x < 0, Number.isInteger(x), Number.isSafeInteger(x), Number.isFinite(x), Object.is(x, Number.POSITIVE_INFINITY)];"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (let i = 0; i < 3; i++) out.push(Number.POSITIVE_INFINITY - i); result = out;"}
+{"id": "json", "program": "result = JSON.stringify({ v: Number.POSITIVE_INFINITY });"}
+{"id": "off-shadowed-name", "program": "const Number: any = { POSITIVE_INFINITY: 'mine' }; result = Number.POSITIVE_INFINITY;", "guard": false}

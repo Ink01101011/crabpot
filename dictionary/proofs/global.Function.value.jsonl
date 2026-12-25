@@ -1,0 +1,12 @@
+{"id": "typeof", "program": "const F = Function; result = [typeof Function, typeof F];"}
+{"id": "identity", "program": "const F = Function; result = [F === Function, (function () {}).constructor === Function, (() => 1).constructor === F];"}
+{"id": "name-length", "program": "result = [Function.name, Function.length];"}
+{"id": "text", "program": "result = String(Function);"}
+{"id": "new", "program": "const F = Function; try { new F(''); result = 'no error'; } catch (e) { result = [e instanceof EvalError, (e as Error).name, (e as Error).message]; }"}
+{"id": "call", "program": "const F = Function; try { F('a', 'b', 'return a+b'); result = 'no error'; } catch (e) { result = [e instanceof EvalError, (e as Error).name, (e as Error).message]; }"}
+{"id": "to-string", "program": "const log: string[] = []; const F: any = Function; const m = (n: string): any => ({ toString() { log.push(n); return n; } }); try { new F(m('a'), m('b')); } catch (e) { log.push((e as Error).name); } try { F(m('c')); } catch (e) { log.push((e as Error).name); } result = log;", "note": "ToString of every argument, in order, then the throw"}
+{"id": "to-string-throws", "program": "const F: any = Function; try { F({ toString() { throw new RangeError('boom'); } }); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }"}
+{"id": "passed", "program": "const h = (f: any): string => { try { return typeof new f('1'); } catch (e) { return (e as Error).name; } }; result = [h(Function), h(Function)];"}
+{"id": "of-a-function", "program": "try { (function () {}).constructor('return 1'); result = 'no error'; } catch (e) { result = [(e as Error).name, (e as Error).message]; }", "guard": false, "note": "the same function, reached without the name"}
+{"id": "instanceof", "program": "const F: any = Function; result = [(() => 1) instanceof Function, ({}) instanceof Function, F instanceof Function];"}
+{"id": "off-shadowed-name", "program": "const Function = 5; result = Function;", "guard": false, "note": "a binding of the name never reaches the value row"}

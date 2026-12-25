@@ -1,0 +1,13 @@
+{"id": "strings", "args": ["a", "b"]}
+{"id": "text-numbers", "args": ["10", "9"]}
+{"id": "text-and-number", "args": ["10", 9]}
+{"id": "null-zero", "args": [null, 0]}
+{"id": "undefined-zero", "args": [{"$": "undefined"}, 0]}
+{"id": "bigint-number", "args": [{"$": "bigint", "v": "9007199254740993"}, 9007199254740992]}
+{"id": "bigint-fraction", "args": [{"$": "bigint", "v": "1"}, 1.5]}
+{"id": "bigint-text", "args": [{"$": "bigint", "v": "2"}, "2"]}
+{"id": "booleans", "args": [true, false]}
+{"id": "code-units", "program": "const f = (x: any, y: any) => x <= y; result = [f(\"\\ud83d\\ude04\", \"\\uff5e\"), f(\"\\uff5e\", \"\\ud83d\\ude04\"), f(\"a\", \"ab\"), f(\"\", \"a\")];"}
+{"id": "nan", "program": "const f = (x: any, y: any) => x <= y; const n: any = [NaN][0]; result = [f(n, n), f(n, 1), f(1, n), f(\"x\", 1), f(undefined, undefined)];"}
+{"id": "neg-zero", "program": "const f = (x: any, y: any) => x <= y; result = [f(-0, 0), f(0, -0)];"}
+{"id": "objects", "program": "const f = (x: any, y: any) => x <= y; const o = { valueOf() { return 2; } }; result = [f(o, 3), f(3, o), f([2], 3), f({}, 1), f(new Date(5), 6)];"}

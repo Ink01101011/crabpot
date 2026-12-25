@@ -1,0 +1,1 @@
+class K { static go(x: any) { return ['s', x]; } go(x: any) { return ['i', x]; } static th(x: any) { return [this === K, x]; } th() { return 1; } } const o: any = K; class L { static go(x: any) { return ['s', x]; } } const l: any = L; export function probe(): string { return JSON.stringify([o?.go(1), o.go?.(2), (K as any).go(3), K['go'](4), K['go' as 'go'](...[5] as [any])]); }

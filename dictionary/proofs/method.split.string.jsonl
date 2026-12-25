@@ -1,0 +1,10 @@
+{"id": "comma", "receiver": "a,b,c", "args": [","]}
+{"id": "each-unit", "receiver": "abc", "args": [""]}
+{"id": "empty-both", "receiver": "", "args": [""]}
+{"id": "empty-receiver", "receiver": "", "args": [","]}
+{"id": "astral-by-unit", "receiver": "😄", "args": [""]}
+{"id": "adjacent-separators", "receiver": ",a,,b,", "args": [","]}
+{"id": "a-new-array", "program": "const s = \"a,b\"; const x = s.split(\",\"); const y = s.split(\",\"); x.push(\"c\"); result = [x.length, y.length, x[0] + 1, y.join(\"\")];"}
+{"id": "off-regex", "program": "result = \"a1b\".split(/(x)?1/);", "guard": false}
+{"id": "off-undefined", "program": "const u: any = undefined; result = \"a,b\".split(u);", "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('\"a,b\"'); result = r.split(\",\");", "guard": false}

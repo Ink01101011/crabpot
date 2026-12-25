@@ -1,0 +1,16 @@
+{"id": "v0", "program": "const v: any = true; result = v instanceof File;"}
+{"id": "v1", "program": "const v: any = 0; result = v instanceof File;"}
+{"id": "v2", "program": "const v: any = 'File'; result = v instanceof File;"}
+{"id": "v3", "program": "const v: any = null; result = v instanceof File;"}
+{"id": "v4", "program": "const v: any = undefined; result = v instanceof File;"}
+{"id": "v5", "program": "const v: any = [1]; result = v instanceof File;"}
+{"id": "v6", "program": "const v: any = new Map(); result = v instanceof File;"}
+{"id": "v7", "program": "const v: any = new Date(0); result = v instanceof File;"}
+{"id": "v8", "program": "const v: any = new Error('File'); result = v instanceof File;"}
+{"id": "v9", "program": "const v: any = () => 1; result = v instanceof File;"}
+{"id": "v10", "program": "const v: any = File; result = v instanceof File;"}
+{"id": "v11", "program": "const v: any = Object.create(null); result = v instanceof File;"}
+{"id": "v12", "program": "const v: any = Symbol('File'); result = v instanceof File;"}
+{"id": "guarded", "program": "const f = (d: any) => typeof File !== 'undefined' && d instanceof File ? 'file' : 'object'; result = [f({}), f({ name: 'a', size: 1 })];"}
+{"id": "proxy-trap", "program": "const l: string[] = []; const p = new Proxy({}, { getPrototypeOf() { l.push('t'); return Object.prototype; } }); result = [p instanceof File, l];"}
+{"id": "shadowed", "program": "class K {} const f = (File: any, v: any) => v instanceof File; result = [f(K, new K()), f(K, {})];", "guard": false}

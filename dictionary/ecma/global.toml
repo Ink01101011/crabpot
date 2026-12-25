@@ -7,11 +7,36 @@ id      = "global.BigInt"
 js      = "BigInt"
 py      = "_js_bigint"
 arity   = [1, 1]
-returns = "any"
+returns = "bigint"
 node    = "26.13.0"
 proof   = "proofs/global.BigInt.jsonl"
 status  = "verified"
 why     = "BigInt of an integral number, a string (decimal, hex, trimmed; empty is 0n), a boolean or a BigInt; a fraction or NaN is a RangeError, a bad string a SyntaxError, null and undefined a TypeError, with Node's messages."
+
+# J105-LM3 (M11): of a proven number the answer is a `_JsBigInt` itself; of a proven int, the class around it.
+[[meaning]]
+id      = "global.BigInt.number"
+js      = "BigInt"
+when    = { args = ["number"] }
+py      = "_js_bigint"
+arity   = [1, 1]
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/global.BigInt.number.jsonl"
+status  = "verified"
+why     = "BigInt of a proven number: the BigInt of an integral double, exactly; a fraction, NaN or an infinity is a RangeError"
+
+[[meaning]]
+id      = "global.BigInt.int"
+js      = "BigInt"
+when    = { args = ["int"] }
+py      = "_JsBigInt"
+arity   = [1, 1]
+returns = "bigint"
+node    = "26.13.0"
+proof   = "proofs/global.BigInt.int.jsonl"
+status  = "verified"
+why     = "BigInt of a proven safe integer: the BigInt class around the same integer (the first branch of the general helper), no check left to make"
 
 # J105-BI1 (docs/compiler/bigint.md): `BigInt` read as a value (get-intrinsic's and object-inspect's capability probes),
 # and its two static methods.
@@ -57,6 +82,7 @@ id      = "global.Number"
 js      = "Number"
 py      = "_js_number"
 arity   = [0, 1]
+as_callback = "_js_number"
 returns = "number"
 node    = "26.13.0"
 proof   = "proofs/global.Number.jsonl"
@@ -68,6 +94,7 @@ id      = "global.String"
 js      = "String"
 py      = "_js_str"
 arity   = [1, 1]
+as_callback = "_js_fx_string"
 returns = "string"
 node    = "26.13.0"
 proof   = "proofs/global.String.jsonl"
@@ -81,6 +108,7 @@ id      = "global.Boolean"
 js      = "Boolean"
 py      = "_js_boolean"
 arity   = [0, 1]
+as_callback = "_js_boolean"
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/global.Boolean.jsonl"
@@ -92,6 +120,7 @@ id      = "global.parseInt"
 js      = "parseInt"
 py      = "_js_parse_int"
 arity   = [1, 2]
+as_callback = "_js_parse_int"
 returns = "number"
 node    = "26.13.0"
 proof   = "proofs/global.parseInt.jsonl"
@@ -109,6 +138,7 @@ js      = "parseFloat"
 when    = { spread = false }
 py      = "_js_parse_float"
 arity   = [1, 1]
+as_callback = "_js_parse_float"
 returns = "number"
 node    = "26.13.0"
 proof   = "proofs/global.parseFloat.jsonl"
@@ -121,6 +151,7 @@ js      = "isNaN"
 when    = { spread = false }
 py      = "_js_global_is_nan"
 arity   = [1, 1]
+as_callback = "_js_global_is_nan"
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/global.isNaN.jsonl"
@@ -133,6 +164,7 @@ js      = "isFinite"
 when    = { spread = false }
 py      = "_js_global_is_finite"
 arity   = [1, 1]
+as_callback = "_js_global_is_finite"
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/global.isFinite.jsonl"
@@ -150,6 +182,35 @@ proof   = "proofs/global.structuredClone.jsonl"
 status  = "verified"
 why     = "A deep copy of numbers (-0 and NaN survive), strings, booleans, null, undefined, BigInts, arrays, plain objects, Maps and Sets; the copy is a new value, not the same object."
 
+# J105-LM3 (M18): `globalThis.structuredClone(v)`, the bare call's other form. Its count refusals keep the bare
+# call's words, so they are rows of their own.
+[[meaning]]
+id      = "globalthis.structuredClone"
+js      = "globalThis.structuredClone"
+py      = "_js_structured_clone"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/globalthis.structuredClone.jsonl"
+status  = "verified"
+why     = "the structuredClone row's function reached through globalThis: a deep copy of numbers (-0 and NaN survive), strings, BigInts, arrays, plain objects, Maps and Sets"
+
+[[meaning]]
+id      = "globalthis.structuredClone.none"
+js      = "globalThis.structuredClone"
+when    = { arity = [0, 0] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for structuredClone()"
+
+[[meaning]]
+id      = "globalthis.structuredClone.many"
+js      = "globalThis.structuredClone"
+when    = { arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for structuredClone()"
+
 # J105-VR2: the eval-class rows (owner ruling 2026-12-20 ~21:35, docs/compiler/dictionary.md 2.5). Node runs their proofs with
 # `--disallow-code-generation-from-strings`: `new Function(...)`, `Function(...)` and `eval(...)` (direct or indirect, any
 # argument, none at all) throw an EvalError after the arguments were evaluated; nothing is ever evaluated.
@@ -157,7 +218,7 @@ why     = "A deep copy of numbers (-0 and NaN survive), strings, booleans, null,
 id         = "global.Function.new"
 js         = "Function"
 when       = { position = "new", spread = false }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -165,13 +226,13 @@ node_flags = ["--disallow-code-generation-from-strings"]
 proof      = "proofs/global.Function.new.jsonl"
 status     = "verified"
 warn       = "uses new Function: behaves as Node with code generation from strings disallowed"
-why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable) after ToString of the arguments, as Node with the flag"
 
 [[meaning]]
 id         = "global.Function.call"
 js         = "Function"
 when       = { position = "call", spread = false }
-py         = "_js_code_generation_disallowed"
+py         = "_js_code_fn"
 arity      = [0, "inf"]
 returns    = "any"
 node       = "26.13.0"
@@ -179,7 +240,7 @@ node_flags = ["--disallow-code-generation-from-strings"]
 proof      = "proofs/global.Function.call.jsonl"
 status     = "verified"
 warn       = "uses Function(...): behaves as Node with code generation from strings disallowed"
-why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
+why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable) after ToString of the arguments, as Node with the flag"
 
 [[meaning]]
 id         = "global.eval.call"
@@ -195,16 +256,65 @@ status     = "verified"
 warn       = "uses eval: behaves as Node with code generation from strings disallowed"
 why        = "throws EvalError 'Code generation from strings disallowed for this context' (catchable), as Node with the flag"
 
-# The `why` starts with "global Function" on purpose: the refusal prints as `unsupported <why>` and the corpus table
-# classes it by that text (C12b, reflection / meta-object); the spec's own example text lands in C14, which the gate
-# does not allow (tests/corpus_classify.rs, dictionary_refusals_classify_by_their_text).
+# J105-EV: the same two read as values, in every position. `_JS_CODE_*`, not `_JS_V_*`: a call of the value is a call at
+# run time, so `Function`'s converts its arguments (ToString) before it throws, as Node's does.
 [[meaning]]
-id     = "global.eval.value"
-js     = "eval"
-when   = { position = "value" }
-arity  = [0, "inf"]
-status = "refuse"
-why    = "global Function and eval read as a value (a code-generation function: only a call is translated)"
+id         = "global.eval.value"
+js         = "eval"
+when       = { position = "value" }
+emit       = "value"
+py         = "_JS_CODE_EVAL"
+arity      = [0, 0]
+returns    = "function"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.eval.value.jsonl"
+status     = "verified"
+warn       = "uses eval: behaves as Node with code generation from strings disallowed"
+why        = "eval read as a value: one function object (===); a call of it throws the EvalError of the direct call"
+
+[[meaning]]
+id         = "global.Function.value"
+js         = "Function"
+when       = { position = "value" }
+emit       = "value"
+py         = "_JS_CODE_FUNCTION"
+arity      = [0, 0]
+returns    = "function"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/global.Function.value.jsonl"
+status     = "verified"
+warn       = "uses Function: behaves as Node with code generation from strings disallowed"
+why        = "Function read as a value: what every function's constructor is (===); a call and `new` of it throw the EvalError of the direct call, after ToString"
+
+[[meaning]]
+id         = "globalthis.eval"
+js         = "globalThis.eval"
+when       = { spread = false }
+py         = "_js_code_generation_disallowed"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/globalthis.eval.jsonl"
+status     = "verified"
+warn       = "uses eval: behaves as Node with code generation from strings disallowed"
+why        = "globalThis.eval(...) is an indirect eval: the EvalError of the direct call"
+
+[[meaning]]
+id         = "globalthis.Function"
+js         = "globalThis.Function"
+when       = { spread = false }
+py         = "_js_code_fn"
+arity      = [0, "inf"]
+returns    = "any"
+node       = "26.13.0"
+node_flags = ["--disallow-code-generation-from-strings"]
+proof      = "proofs/globalthis.Function.jsonl"
+status     = "verified"
+warn       = "uses Function(...): behaves as Node with code generation from strings disallowed"
+why        = "globalThis.Function(...) is a call of the Function value: ToString of the arguments, then the EvalError"
 
 # J105-VR2: `Function('return this')`, the fixed phrase (lodash's idiom for the global object), is more specific than the
 # eval-class `Function` row above and wins where both apply (spec 4.3); its proof runs Node WITHOUT the flag, because
@@ -238,140 +348,140 @@ status  = "verified"
 why     = "the global object as one opaque value: === to itself, typeof 'object', passed around; reading any property or converting it is refused"
 
 # J105-VR2: the Error constructors, with and without `new`, one message argument (ToString of it; undefined is none).
-# `new Error`, `new TypeError` and `new RangeError` are the lowering's own (J86); the rows below cover their call
-# form and the other four constructors in both forms. A cause or any second argument is refused (arity).
+# `new Error`, `new TypeError` and `new RangeError` are the rows J105-LM2 added at the end of this file; the rows
+# below cover their call form and the other four constructors in both forms. A cause or any second argument is refused (arity).
 
 [[meaning]]
 id      = "global.Error.call"
 js      = "Error"
 when    = { position = "call", spread = false }
-py      = "_js_make_error"
-arity   = [0, 1]
+py      = "_JsError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.Error.call.jsonl"
 status  = "verified"
-why     = "Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.TypeError.call"
 js      = "TypeError"
 when    = { position = "call", spread = false }
-py      = "_js_make_type_error"
-arity   = [0, 1]
+py      = "_JsTypeError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.TypeError.call.jsonl"
 status  = "verified"
-why     = "TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.RangeError.call"
 js      = "RangeError"
 when    = { position = "call", spread = false }
-py      = "_js_make_range_error"
-arity   = [0, 1]
+py      = "_JsRangeError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.RangeError.call.jsonl"
 status  = "verified"
-why     = "RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.SyntaxError.call"
 js      = "SyntaxError"
 when    = { position = "call", spread = false }
-py      = "_js_make_syntax_error"
-arity   = [0, 1]
+py      = "_JsSyntaxError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.SyntaxError.call.jsonl"
 status  = "verified"
-why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.SyntaxError.new"
 js      = "SyntaxError"
 when    = { position = "new", spread = false }
-py      = "_js_make_syntax_error"
-arity   = [0, 1]
+py      = "_JsSyntaxError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.SyntaxError.new.jsonl"
 status  = "verified"
-why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "SyntaxError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.EvalError.call"
 js      = "EvalError"
 when    = { position = "call", spread = false }
-py      = "_js_make_eval_error"
-arity   = [0, 1]
+py      = "_JsEvalError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.EvalError.call.jsonl"
 status  = "verified"
-why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.EvalError.new"
 js      = "EvalError"
 when    = { position = "new", spread = false }
-py      = "_js_make_eval_error"
-arity   = [0, 1]
+py      = "_JsEvalError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.EvalError.new.jsonl"
 status  = "verified"
-why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "EvalError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.ReferenceError.call"
 js      = "ReferenceError"
 when    = { position = "call", spread = false }
-py      = "_js_make_reference_error"
-arity   = [0, 1]
+py      = "_JsReferenceError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.ReferenceError.call.jsonl"
 status  = "verified"
-why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.ReferenceError.new"
 js      = "ReferenceError"
 when    = { position = "new", spread = false }
-py      = "_js_make_reference_error"
-arity   = [0, 1]
+py      = "_JsReferenceError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.ReferenceError.new.jsonl"
 status  = "verified"
-why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "ReferenceError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.URIError.call"
 js      = "URIError"
 when    = { position = "call", spread = false }
-py      = "_js_make_uri_error"
-arity   = [0, 1]
+py      = "_JsUriError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.URIError.call.jsonl"
 status  = "verified"
-why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 [[meaning]]
 id      = "global.URIError.new"
 js      = "URIError"
 when    = { position = "new", spread = false }
-py      = "_js_make_uri_error"
-arity   = [0, 1]
+py      = "_JsUriError"
+arity   = [0, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.URIError.new.jsonl"
 status  = "verified"
-why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; e.stack and a cause are refused"
+why     = "URIError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
 
 
 # J105-VR2: console.log / info (stdout) and error / warn (stderr) of primitive arguments. What is printed is not an answer the
@@ -449,7 +559,8 @@ proof   = "proofs/global.btoa.jsonl"
 status  = "verified"
 why     = "ToString, then the base64 of the characters as bytes; a character above U+00FF (an astral one or a lone surrogate too) throws InvalidCharacterError"
 
-# src/lower.rs is_mapped_global's literal names at 615f25d, in its order.
+# The globals a binding in a nested block may not shadow (`is_mapped_global`), all of them: a new row of a global
+# changes nothing here. The first 28 are src/lower.rs's literal names at 615f25d, in its order.
 [[names]]
 kind  = "reserved-globals"
 node  = "26.13.0"
@@ -482,6 +593,39 @@ names = [
     "setTimeout",
     "clearTimeout",
     "queueMicrotask",
+    # J105-LM2c: the names that were mapped only by having a row.
+    "AbortSignal",
+    "AggregateError",
+    "Array",
+    "ArrayBuffer",
+    "BigInt",
+    "DataView",
+    "EvalError",
+    "Function",
+    "JSON",
+    "Math",
+    "Number",
+    "Object",
+    "ReferenceError",
+    "Reflect",
+    "String",
+    "TextDecoder",
+    "TextEncoder",
+    "URIError",
+    "URL",
+    "URLSearchParams",
+    "Uint32Array",
+    "Uint8Array",
+    "atob",
+    "btoa",
+    "crypto",
+    "decodeURI",
+    "decodeURIComponent",
+    "encodeURI",
+    "encodeURIComponent",
+    "eval",
+    "parseInt",
+    "structuredClone",
 ]
 
 # J105-CM1 (row B, C12b minimal): `Symbol(description)` and `Symbol.for(key)` give a unique value compared by
@@ -529,6 +673,34 @@ node    = "26.13.0"
 proof   = "proofs/global.process.value.jsonl"
 status  = "verified"
 why     = "process: typeof 'object'; env a live view of os.environ (a missing name undefined, a write stores ToString of a string, number or boolean), platform Node's name of the OS, stdout/stderr.isTTY true on a terminal else undefined, pid, version 'v26.13.0'; argv, exitCode, versions, release and any other member are refused"
+
+# J105-LM3 (M09): `process.stdout.write(chunk)` as a whole statement (J105-NGX, NGR L1). Its answer (whether the data was
+# flushed) depends on the reader, so read as a value the call has no row and stays a run-time refusal.
+[[meaning]]
+id      = "process.stdout.write"
+js      = "process.stdout.write"
+when    = { position = "statement" }
+py      = "_js_node_stream_write"
+bind    = ["1"]
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.stdout.write.jsonl"
+status  = "verified"
+why     = "process.stdout.write(chunk) as a statement: a string's UTF-8 (a lone surrogate as U+FFFD) or a typed array's bytes on descriptor 1, in order with console; null and any other chunk throw Node's TypeErrors; an encoding or a callback is refused at run time"
+
+[[meaning]]
+id      = "process.stderr.write"
+js      = "process.stderr.write"
+when    = { position = "statement" }
+py      = "_js_node_stream_write"
+bind    = ["2"]
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.stderr.write.jsonl"
+status  = "verified"
+why     = "process.stderr.write(chunk) as a statement: a string's UTF-8 (a lone surrogate as U+FFFD) or a typed array's bytes on descriptor 2, in order with console; null and any other chunk throw Node's TypeErrors; an encoding or a callback is refused at run time"
 
 [[meaning]]
 id      = "process.emitWarning"
@@ -1008,25 +1180,25 @@ why     = "the decodeURIComponent row's function as a value: one object (===), c
 id      = "global.AggregateError.call"
 js      = "AggregateError"
 when    = { position = "call", spread = false }
-py      = "_js_make_aggregate_error"
-arity   = [0, 2]
+py      = "_JsAggregateError"
+arity   = [0, 3]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.AggregateError.call.jsonl"
 status  = "verified"
-why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options object's cause is an own, non-enumerable property"
 
 [[meaning]]
 id      = "global.AggregateError.new"
 js      = "AggregateError"
 when    = { position = "new", spread = false }
-py      = "_js_make_aggregate_error"
-arity   = [0, 2]
+py      = "_JsAggregateError"
+arity   = [0, 3]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/global.AggregateError.new.jsonl"
 status  = "verified"
-why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options argument (cause) is refused by arity"
+why     = "AggregateError(errors, message): message as Error's (none when undefined), errors an array of what the first argument iterates (an array, a string, a Map, a Set); a non-iterable is V8's TypeError; an options object's cause is an own, non-enumerable property"
 
 [[meaning]]
 id      = "global.AggregateError.value"
@@ -1040,3 +1212,234 @@ node    = "26.13.0"
 proof   = "proofs/global.AggregateError.value.jsonl"
 status  = "verified"
 why     = "the AggregateError class: new of it and a call of it make the error, instanceof and x.constructor answer it; its length is refused"
+
+# J105-EV2: `File` read as a value (`typeof File !== "undefined" && x instanceof File`). No program of the subset makes one:
+# `new File(...)` stays a loud stop, so `x instanceof File` (`op.instanceof.File`) is false for every value there is.
+[[meaning]]
+id      = "global.File.value"
+js      = "File"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_FILE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/global.File.value.jsonl"
+status  = "verified"
+why     = "the File class as one object (===), a function of length 2; a call without new is Node's TypeError, new of it is refused at run time"
+
+# J105-G1B (row 4): `AbortSignal.abort(reason)` (`_node.py`): an already aborted signal, as p-limit's
+# `clearQueue` reads it (`AbortSignal.abort().reason`).
+[[meaning]]
+id      = "abortsignal.abort"
+js      = "AbortSignal.abort"
+when    = { spread = false }
+py      = "_js_node_abort_signal_abort"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/abortsignal.abort.jsonl"
+status  = "verified"
+why     = "AbortSignal.abort(reason): a signal aborted at once: aborted true, onabort null, reason the reason given or a new DOMException AbortError (code 20, 'This operation was aborted', instanceof Error, no own keys, tag [object DOMException]); throwIfAborted() throws the reason; a listener added later is never called"
+
+# J105-LM2 (M15): `new Error(message)`, `new TypeError(message)`, `new RangeError(message)`: the runtime's classes.
+[[meaning]]
+id      = "global.Error.new"
+js      = "Error"
+when    = { position = "new" }
+py      = "_JsError"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Error.new.jsonl"
+status  = "verified"
+why     = "new Error(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
+
+[[meaning]]
+id      = "global.TypeError.new"
+js      = "TypeError"
+when    = { position = "new" }
+py      = "_JsTypeError"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.TypeError.new.jsonl"
+status  = "verified"
+why     = "new TypeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
+
+[[meaning]]
+id      = "global.RangeError.new"
+js      = "RangeError"
+when    = { position = "new" }
+py      = "_JsRangeError"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.RangeError.new.jsonl"
+status  = "verified"
+why     = "new RangeError(message): the message is ToString of the argument and none when it is undefined; .name, .message, String(e) and instanceof as in JS; an options object's cause is an own, non-enumerable property; e.stack is refused"
+
+# J89-3: `const t = new Float64Array(n)`. J105-LM2c: a guard cannot say "a const's initializer", so `assign.rs` tests
+# where the phrase stands and takes this row by id; anywhere else the phrase is refused in `global.Float64Array.new`'s words.
+[[meaning]]
+id      = "global.Float64Array.new.length"
+js      = "Float64Array"
+when    = { position = "new", spread = false, arity = [1, 1] }
+py      = "_js_f64_new"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Float64Array.new.length.jsonl"
+status  = "verified"
+why     = "new Float64Array(length) bound by a const: ToIndex of the length (a fraction truncated, NaN 0), every element +0; a negative or infinite length is V8's RangeError, a BigInt its TypeError; an object argument (an array to copy) and more than 2**26 elements are refused at run time"
+
+[[meaning]]
+id      = "global.Float64Array.new.none"
+js      = "Float64Array"
+when    = { position = "new", arity = [0, 0] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Float64Array"
+
+[[meaning]]
+id      = "global.Float64Array.new.many"
+js      = "Float64Array"
+when    = { position = "new", arity = [2, "inf"] }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "argument count for new Float64Array"
+
+[[meaning]]
+id      = "global.Float64Array.new"
+js      = "Float64Array"
+when    = { position = "new" }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "new Float64Array anywhere but a const's initializer"
+
+# J105-LM1 (M02): the constant globals.
+[[meaning]]
+id      = "global.undefined.value"
+js      = "undefined"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_UNDEFINED"
+arity   = [0, 0]
+returns = "undefined"
+node    = "26.13.0"
+proof   = "proofs/global.undefined.value.jsonl"
+status  = "verified"
+why     = "the one undefined value of the runtime, told apart from null (Python None)"
+
+[[meaning]]
+id      = "global.NaN.value"
+js      = "NaN"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NAN"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/global.NaN.value.jsonl"
+status  = "verified"
+why     = "the number NaN itself, equal to nothing, as Number.NaN reads"
+
+[[meaning]]
+id      = "global.Infinity.value"
+js      = "Infinity"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_INFINITY"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/global.Infinity.value.jsonl"
+status  = "verified"
+why     = "the number Infinity itself, as Number.POSITIVE_INFINITY reads"
+
+# J105-LM1 (M03): members of `process` with no host adapter (the arms of `static_member` look for one first).
+[[meaning]]
+id      = "process.env.value"
+js      = "process.env"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_NODE_ENV"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.env.value.jsonl"
+status  = "verified"
+why     = "the live view of the environment, one object; its values are strings, a name not set is undefined"
+
+[[meaning]]
+id      = "process.pid.value"
+js      = "process.pid"
+when    = { position = "value" }
+py      = "_js_node_pid"
+arity   = [0, 0]
+returns = "number"
+node    = "26.13.0"
+proof   = "proofs/process.pid.value.jsonl"
+status  = "verified"
+why     = "the id of the running process, a positive integer, the same at every read"
+
+# J105-LM9 (M20): the one spelling of a synchronous sleep. The lowering tests what a guard cannot say (the
+# first argument is written `new Int32Array(new SharedArrayBuffer(n))`), takes the row by id and gives its helper
+# the timeout alone; every other `Atomics.wait` is refused in the words of `atomics.wait`.
+[[meaning]]
+id      = "atomics.wait.sleep"
+js      = "Atomics.wait"
+when    = { position = "call", arity = [4, 4], literal = [{ arg = 1, kind = "number", value = 0 }, { arg = 2, kind = "number", value = 0 }] }
+py      = "_js_sleep_ms"
+arity   = [4, 4]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/atomics.wait.sleep.jsonl"
+status  = "verified"
+why     = "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) on a buffer nothing can notify: blocks for ms milliseconds (ToNumber; a negative count is no time) and answers 'timed-out'; a wait without end (NaN, Infinity, undefined) is refused at run time"
+
+[[meaning]]
+id      = "atomics.wait"
+js      = "Atomics.wait"
+when    = { position = "call" }
+arity   = [0, "inf"]
+status  = "refuse"
+why     = "Atomics.wait other than a sleep on a fresh buffer"
+
+# J105-LM2c: `new Proxy(target, handler)` and `Proxy.revocable(target, handler)`. The target's allocation site is noted
+# beside the selection (`new_expr`, `static_call`; rule P). `Proxy` is no `reserved-globals` name: a block may bind it.
+[[meaning]]
+id      = "global.Proxy.new"
+js      = "Proxy"
+when    = { position = "new" }
+py      = "_js_px_new"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Proxy.new.jsonl"
+status  = "verified"
+why     = "new Proxy(target, handler): the thirteen traps with their invariants, a missing trap forwards to the target, typeof is the target's; a target or a handler that is no object is V8's TypeError (Cannot create proxy with a non-object as target or handler)"
+
+[[meaning]]
+id      = "proxy.revocable"
+js      = "Proxy.revocable"
+py      = "_js_px_revocable"
+arity   = [0, 2]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/proxy.revocable.jsonl"
+status  = "verified"
+why     = "Proxy.revocable(target, handler): { proxy, revoke }; revoke() makes every later operation on the proxy V8's TypeError, typeof excepted, and does nothing the second time; a target or a handler that is no object is V8's TypeError"
+
+# J105-OC2.
+[[meaning]]
+id      = "process.nextTick"
+js      = "process.nextTick"
+when    = { spread = false }
+py      = "_js_node_defer"
+arity   = [1, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/process.nextTick.jsonl"
+status  = "verified"
+why     = "process.nextTick(callback, ...args): the callback runs on the tick queue, before the promise jobs of the same checkpoint. Refused at run time where no event loop will run, and for a callback that is not a function."

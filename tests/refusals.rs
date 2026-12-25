@@ -118,14 +118,15 @@ fn labelled_break_and_continue() {
 fn unsupported_builtin_calls() {
     // J88-2 lowered `Object.assign` and `.trim`; their neighbours stay refused (J105-VR1 lowered
     // `.trimEnd`; its alias `.trimLeft` stays refused).
-    // J105-PM1 lowered `Object.create` (`tests/pm1_prototype.rs`).
+    // J105-PM1 lowered `Object.create` (`tests/pm1_prototype.rs`); J105-OC2, J105-OC4 the `Math` functions but
+    // `f16round` and `sumPrecise`.
     assert_refused(
         "export function f(s: string): string {\n  return s.trimLeft();\n}\n",
         "t.ts:2:10: unsupported builtin method .trimLeft: s.trimLeft()",
     );
     assert_refused(
-        "export function f(): number {\n  return Math.log(1.5);\n}\n",
-        "t.ts:2:10: unsupported builtin call Math.log: Math.log(1.5)",
+        "export function f(): number {\n  return Math.f16round(1.5);\n}\n",
+        "t.ts:2:10: unsupported builtin call Math.f16round: Math.f16round(1.5)",
     );
 }
 
@@ -138,17 +139,13 @@ fn other_refusals() {
     // J105-FM2: a function value by name in a callback slot compiles (`_js_callback`,
     // `tests/fm2_functions.rs`); J105-FM2b row 5: a member read there too
     // (`_js_callback_member`, `tests/fm2b_functions.rs`). A builtin namespace's member that is
-    // no callback row (`Math.max`) is not.
+    // no value row (`Math.sumPrecise`; J105-GF6: `Math.max` has one) is not.
     assert_refused(
-        "export function f(xs: number[]): unknown {\n  return xs.map(Math.max);\n}\n",
-        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.max",
+        "export function f(xs: number[]): unknown {\n  return xs.map(Math.sumPrecise);\n}\n",
+        "t.ts:2:17: unsupported callback that is not an inline arrow function: Math.sumPrecise",
     );
-    // J88-2: an arrow used as a value is a nested `def`, but not inside a callback lambda (the
-    // `def` would be hoisted out of reach of the lambda's parameters).
-    assert_refused(
-        "export function f(xs: number[]): unknown {\n  return xs.map((x) => () => x);\n}\n",
-        "t.ts:2:24: unsupported arrow function outside a callback argument: () => x",
-    );
+    // J88-2: an arrow used as a value is a nested `def`; J105-OC1: inside a callback lambda too, the callback
+    // then one itself (`tests/oc1.rs`).
     // J105-SC1: a block binding that shadows an enclosing one compiles now (its own Python
     // local, `tests/sc1_scoping.rs`); J105-SCX: one directly in a `switch` body too (another
     // clause reads it through the TDZ mark), but a write there from another clause is refused.
@@ -249,11 +246,10 @@ fn method_read_as_a_value() {
             "export function f(xs: number[]): unknown {\n  return xs['map'];\n}\n",
             "t.ts:2:10: unsupported method .map read as a value (a method may only be called directly): xs['map']",
         ),
-        // A class method on `this`. J105-FM3: on another receiver (`a.m`, `g(a.m)`) it is the
-        // method as a value (FM1 spec 3.6, `tests/fm3_this.rs`).
+        // An async method on `this`. J105-OC6: a sync one is a value there (`tests/oc6.rs`).
         (
-            "export class A {\n  m(): number {\n    return 1;\n  }\n  n(): unknown {\n    return this.m;\n  }\n}\n",
-            "t.ts:6:12: unsupported method .m read as a value (a method may only be called directly): this.m",
+            "export class A {\n  async m(): Promise<number> {\n    return 1;\n  }\n  n(): unknown {\n    return this.m;\n  }\n}\n",
+            "t.ts:6:12: unsupported method .m read as a value (a method may only be called directly; `(...a) => this.m(...a)` is a function that calls it): this.m",
         ),
     ] {
         assert_refused(source, expected);
@@ -335,12 +331,6 @@ fn g2_refusals() {
     assert_refused(
         "export function f(a: Int32Array): void {\n  Atomics.wait(a, 0, 0, 5);\n}\n",
         "t.ts:2:3: unsupported Atomics.wait other than a sleep on a fresh buffer: Atomics.wait(a, 0, 0, 5)",
-    );
-    // J105-EX1: `(this as any)[k] += 1` is lowered now (`_js_put(self, k, ..)`, fixture
-    // `ex1/m07`); a name written as a value inside a callback still is not.
-    assert_refused(
-        "export function f(xs: number[]): number[] {\n  let n = 0;\n  return xs.map((x) => (n += x));\n}\n",
-        "t.ts:3:25: unsupported assignment inside an expression: n += x",
     );
 }
 

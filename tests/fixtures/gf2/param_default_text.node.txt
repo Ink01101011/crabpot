@@ -1,0 +1,41 @@
+literal null TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+literal none 1
+literal given undefined
+named null TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+named none 1
+named given undefined
+missing null TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+missing none TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is undefined.
+missing given undefined
+empty null TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+empty none undefined
+empty given undefined
+rest null TypeError: Cannot destructure '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+rest none {"x":1}
+rest given {"0":{"z":7}}
+nested null TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+nested none undefined
+nested given TypeError: Cannot read properties of undefined (reading 'z')
+first null TypeError: Cannot read properties of null (reading 'x')
+first none 1
+first given 3
+plain null TypeError: Cannot destructure property 'x' of 'object null' as it is null.
+plain none TypeError: Cannot destructure property 'x' of 'undefined' as it is undefined.
+plain given undefined
+list null TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator))
+list none 1
+list given {"z":7}
+arrow null TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+arrow none 1
+arrow given undefined
+hollow null TypeError: Cannot destructure property 'a' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+hollow in TypeError: Cannot destructure property 'a' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+hollow none 1
+plain hollow in TypeError: Cannot destructure property 'a' of 'object null' as it is null.
+second null TypeError: Cannot destructure property 'y' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+second first TypeError: Cannot destructure property 'x' of 'object null' as it is null.
+second none [1,null]
+generator TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+constructor TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+method TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.
+callback TypeError: Cannot destructure property 'x' of '(intermediate value)(intermediate value)(intermediate value)' as it is null.

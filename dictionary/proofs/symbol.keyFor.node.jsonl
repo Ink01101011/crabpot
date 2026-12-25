@@ -6,6 +6,7 @@
 {"id": "number", "canon": "\"TypeError: 1 is not a symbol\""}
 {"id": "object", "canon": "\"TypeError: #<Object> is not a symbol\""}
 {"id": "off-spread", "canon": "\"x\""}
+{"id": "itself-none", "canon": "undefined"}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"1 is not a symbol\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"0 is not a symbol\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"abc is not a symbol\")"}

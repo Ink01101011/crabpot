@@ -1,6 +1,6 @@
 //! ADLC B3 (#27): `++` / `--` of a local name as a statement, and, for a local proven a number,
 //! as a value inside an expression, declaration, `return` or `throw` statement. JS evaluation
-//! order and the old (postfix) or new (prefix) value are kept; every other shape stays refused.
+//! order and the old (postfix) or new (prefix) value are kept.
 use std::process::Command;
 
 fn check_parity(name: &str, source: &str, expected: &[u8]) {
@@ -42,16 +42,6 @@ fn check_parity(name: &str, source: &str, expected: &[u8]) {
     );
     assert_eq!(node.stdout, py.stdout);
     assert_eq!(node.stdout, expected);
-}
-
-fn refused(source: &str, diagnostic: &str) {
-    let errors = crabpot::compile(source, "probe.ts", &crabpot::Options::default())
-        .expect_err("must stay refused");
-    assert!(
-        errors.iter().any(|e| e.contains(diagnostic)),
-        "expected {diagnostic:?} in\n  {}",
-        errors.join("\n  ")
-    );
 }
 
 #[test]
@@ -164,20 +154,17 @@ export function probe(value: unknown): string {
 }
 
 #[test]
-fn unsupported_update_shapes_stay_refused() {
-    // J105-OP2: a property or call receiver (`g().n++`, `o.a[0]++`), a value read again in its
-    // statement (`xs[i] = ys[i++]`) and a loop test (`while (xs[i++] > 0)`) are accepted
-    // (`tests/fixtures/op2/t04_update.ts`, `t06_lifted.ts`). J105-EX1: so is the right side of `&&`
-    // where a walrus binds this function's scope (`tests/ex1_expr_forms.rs`). A callback, where
-    // `:=` would bind another scope, still fails closed, on the right of `&&` too.
-    refused(
-        "export function f(xs: number[]): number[] { let i = 0; return xs.map((x) => x && i++); }",
-        "update expression (++/--)",
-    );
-    refused(
-        "export function f(xs: number[]): number[] { let i = 0; return xs.map((x) => x + i++); }",
-        "update expression (++/--)",
-    );
+fn an_update_in_a_callback_matches_node() {
+    // Refused until J105-GF4: `:=` in a lambda would bind the lambda's own name, so the callback is a function.
+    let source = r#"
+export function probe(value: unknown): string {
+    let i = 0;
+    const plus = [1, 2, 3].map((x) => x + i++);
+    const and = [1, 0, 3].map((x) => x && ++i);
+    return JSON.stringify([plus, and, i, String(value)]);
+}
+"#;
+    check_parity("callback", source, b"[[1,3,5],[4,0,5],5,\"a\"]\n");
 }
 
 #[test]

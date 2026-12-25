@@ -1,0 +1,7 @@
+{"id": "join", "args": ["ab", "cd"]}
+{"id": "empty", "args": ["", ""]}
+{"id": "pair", "program": "const l = \"x\\ud83d\"; const r = \"\\ude04y\"; const s = l + r; result = [s, s.length, s === \"x\\ud83d\\ude04y\", [...s].length];"}
+{"id": "wrong-order", "program": "const l = \"\\ude04\"; const r = \"\\ud83d\"; const s = l + r; result = [s.length, s.charCodeAt(0), s.charCodeAt(1)];"}
+{"id": "built", "program": "const l = [\"a\", \"b\"].join(\"\"); const r = `${l}c`; const s = l + r; result = [s, l, r];"}
+{"id": "loop", "program": "let s = \"\"; for (const c of [\"\\ud83d\", \"\\ude04\", \"z\"]) { s = s + c; } result = [s, s.length];"}
+{"id": "text-number", "args": ["1", 1], "guard": false}

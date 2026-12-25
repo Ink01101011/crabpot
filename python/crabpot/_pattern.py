@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_pattern` (J105-RTS): the guards and walks of destructuring patterns (nested, open, empty, a rest), as V8
+
 # reads them, with V8's TypeError texts.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
 # this file only when one of these helpers runs. Every name here is also a name of the core (`__all__`).

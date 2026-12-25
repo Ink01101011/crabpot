@@ -418,7 +418,7 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
     let cases = [
         // Rule 1: two host rows with one id.
         (
-            format!("{}{}", row("h.sign", "Math.expm1", ""), row("h.sign", "Math.expm1", "when = { arity = [1, 1] }\n")),
+            format!("{}{}", row("h.sign", "Math.f16round", ""), row("h.sign", "Math.f16round", "when = { arity = [1, 1] }\n")),
             e("row h.sign is declared twice (--config, --config)"),
         ),
         // Rule 2: a core row's id without override = true.
@@ -432,17 +432,17 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
             e("row math.round replaces the core row math.round without override = true and a proof"),
         ),
         (
-            refuse("h.sign", "Math.expm1", "override = true\n"),
+            refuse("h.sign", "Math.f16round", "override = true\n"),
             e("row h.sign: override = true needs its own proof"),
         ),
         // Rule 4: an ambiguous guard pair (they overlap at two arguments, neither is more specific).
         (
             format!(
                 "{}{}",
-                row("h.sign.a", "Math.expm1", "when = { arity = [1, 2] }\n"),
-                row("h.sign.b", "Math.expm1", "when = { arity = [2, 3] }\n")
+                row("h.sign.a", "Math.f16round", "when = { arity = [1, 2] }\n"),
+                row("h.sign.b", "Math.f16round", "when = { arity = [2, 3] }\n")
             ),
-            e("rows h.sign.a and h.sign.b both apply to Math.expm1 when = { arity = [1, 2] } (make one guard more specific)"),
+            e("rows h.sign.a and h.sign.b both apply to Math.f16round when = { arity = [1, 2] } (make one guard more specific)"),
         ),
         // Rule 3: another id for a core row's phrase, without override ...
         (
@@ -457,10 +457,10 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
         // Rule 5: a binop row without proven operand types.
         (
             "[[meaning]]\nid = \"h.eq\"\njs = \"op:==\"\nwhen = { args = [\"string\"] }\nemit = \"binop\"\npy = \"==\"\nreturns = \"boolean\"\nnode = \"26.13.0\"\nproof = \"proofs/math.max.jsonl\"\nstatus = \"verified\"\nwhy = \"w\"\n".to_string(),
-            e("row h.eq: emit = \"binop\" needs an op: row with when.args proving both operand types"),
+            e("row h.eq: emit = \"binop\" needs an op: row with when.args proving both operand types (one proven string is enough for == on op:=== and != on op:!==)"),
         ),
         (
-            row("h.sign", "Math.expm1", "node = \"25.0.0\"\n").replace("node = \"26.13.0\"\n", ""),
+            row("h.sign", "Math.f16round", "node = \"25.0.0\"\n").replace("node = \"26.13.0\"\n", ""),
             e("row h.sign: node \"25.0.0\": a host row's proof runs on \"26.13.0\""),
         ),
         // Spec 4.1 point 2: a global adapter that a core row also means. J105-BYX (ruling
@@ -476,16 +476,16 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
             e("adapter Math.round (a global) means the core row math.round without override = true and a proof"),
         ),
         (
-            adapter("Math.expm1", "proof = \"proofs/Math.expm1.jsonl\"\n"),
-            "adapter Math.expm1 (a global): a proof needs node = \"26.13.0\" (the Node it ran on)".to_string(),
+            adapter("Math.f16round", "proof = \"proofs/Math.expm1.jsonl\"\n"),
+            "adapter Math.f16round (a global): a proof needs node = \"26.13.0\" (the Node it ran on)".to_string(),
         ),
         (
-            adapter("Math.expm1", "node = \"26.13.0\"\n"),
-            "adapter Math.expm1 (a global): node names the Node a proof ran on; there is no proof".to_string(),
+            adapter("Math.f16round", "node = \"26.13.0\"\n"),
+            "adapter Math.f16round (a global): node names the Node a proof ran on; there is no proof".to_string(),
         ),
         (
-            adapter("Math.expm1", "override = true\n"),
-            "adapter Math.expm1 (a global): override = true is for a global adapter that a core row also means".to_string(),
+            adapter("Math.f16round", "override = true\n"),
+            "adapter Math.f16round (a global): override = true is for a global adapter that a core row also means".to_string(),
         ),
         (
             "adapter_source = \"adapters.py\"\n[[adapter]]\nmodule = \"src/x.ts\"\nname = \"f\"\npy_name = \"f\"\nkind = \"function\"\nwhy = \"w\"\nproof = \"proofs/Math.expm1.jsonl\"\nnode = \"26.13.0\"\n".to_string(),
@@ -511,21 +511,28 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
         .unwrap_err(),
         e("row h.eq has no passing proof for this crabpot (run crabpot dict verify --config --config)")
     );
+    // J105-LM5: job LM's units add operators to the list (`OPERATORS`).
+    let consulted: Vec<&str> = crabpot::dictionary::OPERATORS
+        .iter()
+        .filter_map(|(op, _, asked)| asked.then_some(*op))
+        .collect();
+    assert!(consulted.starts_with(&["==", "!=", "unary+", "void", "truthy", "**", "instanceof"]));
     assert_eq!(
         crabpot::Host::parse(
-            "[[meaning]]\nid = \"h.mod\"\njs = \"op:%\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
+            "[[meaning]]\nid = \"h.in\"\njs = \"op:in\"\nstatus = \"refuse\"\nwhy = \"w\"\n",
             &base
         )
         .unwrap_err(),
-        e(
-            "row h.mod: js \"op:%\": the lowering consults only the operators == != unary+ void truthy **"
-        )
+        e(&format!(
+            "row h.in: js \"op:in\": the lowering consults only the operators {}",
+            consulted.join(" ")
+        ))
     );
     let host = crabpot::Host::parse(&refuse("h.frob", ".frob", ""), &base).unwrap();
     assert_eq!(host.dictionary.unwrap().rows.len(), 1);
     // A guarded verified row loads past rules 1 to 4; the load rule (its stamp) is what stops it.
     let err = crabpot::Host::parse(
-        &row("h.sign", "Math.expm1", "when = { arity = [1, 1] }\n"),
+        &row("h.sign", "Math.f16round", "when = { arity = [1, 1] }\n"),
         &base,
     )
     .unwrap_err();
@@ -536,7 +543,7 @@ fn the_host_layer_refuses_what_section_4_3_refuses() {
         )
     );
     // An unproven adapter loads as before.
-    crabpot::Host::parse(&adapter("Math.expm1", ""), &base).unwrap();
+    crabpot::Host::parse(&adapter("Math.f16round", ""), &base).unwrap();
 }
 
 /// Spec 5.5 for the host layer: the Python half of every host row's proof against Node's recording

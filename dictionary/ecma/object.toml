@@ -7,7 +7,9 @@ id      = "method.toString"
 js      = ".toString"
 py      = "_js_m_toString"
 arity   = [0, 3]
+own_args = [0, 0]
 returns = "string"
+own_method = true
 node    = "26.13.0"
 proof   = "proofs/method.toString.jsonl"
 status  = "verified"
@@ -237,10 +239,11 @@ status  = "verified"
 why     = "Object.isExtensible: false for a primitive and for a frozen, sealed or non-extensible object, true otherwise."
 
 # J105-RF2 (object model 5.6, o41): `Object(value)` and `new Object(value)` are ToObject. Helpers in `_object.py`.
+# J105-LM2 (M12): `Object(...xs)` selects the call row too, and is refused as a spread argument.
 [[meaning]]
 id      = "global.Object.call"
 js      = "Object"
-when    = { position = "call", spread = false }
+when    = { position = "call" }
 py      = "_js_ob_object"
 arity   = [0, 1]
 returns = "any"
@@ -268,6 +271,7 @@ id      = "method.hasOwnProperty"
 js      = ".hasOwnProperty"
 py      = "_js_m_hasOwnProperty"
 arity   = [0, "inf"]
+own_args = []
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.hasOwnProperty.jsonl"
@@ -279,6 +283,7 @@ id      = "method.propertyIsEnumerable"
 js      = ".propertyIsEnumerable"
 py      = "_js_m_propertyIsEnumerable"
 arity   = [0, "inf"]
+own_args = []
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.propertyIsEnumerable.jsonl"
@@ -478,3 +483,300 @@ node    = "26.13.0"
 proof   = "proofs/object.is.value.jsonl"
 status  = "verified"
 why     = "the Object.is row's function as a value: one object (===), called with JS's arguments, Node's name and length"
+
+# J105-G1B (row 1): `var objectCreate = Object.create` (lodash-es `_baseCreate`), `Object.getOwnPropertySymbols` as a
+# feature test (events, lodash-es `_getSymbols`): each one value object (`_object.py`, `_JsBuiltin`).
+[[meaning]]
+id      = "object.create.value"
+js      = "Object.create"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OB_V_CREATE"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.create.value.jsonl"
+status  = "verified"
+why     = "the Object.create row's function as a value: one object (===), typeof 'function', truthy, called with JS's arguments (the row's answers), Node's name 'create' and length 2"
+
+[[meaning]]
+id      = "object.getOwnPropertySymbols.value"
+js      = "Object.getOwnPropertySymbols"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OB_V_GETOWNPROPERTYSYMBOLS"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.getOwnPropertySymbols.value.jsonl"
+status  = "verified"
+why     = "the Object.getOwnPropertySymbols row's function as a value: one object (===), typeof 'function', truthy, called with JS's arguments (the row's answers), Node's name and length 1"
+
+# J105-LM1 (M05): `Object.prototype` and its functions as values, and the stand-in prototypes.
+[[meaning]]
+id      = "object.prototype.value"
+js      = "Object.prototype"
+when    = { position = "value" }
+emit    = "value"
+py      = "_JS_OBJECT_PROTOTYPE"
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.value.jsonl"
+status  = "verified"
+why     = "the prototype object at the end of every ordinary chain, one object (===)"
+
+[[meaning]]
+id      = "object.prototype.toString.value"
+js      = "Object.prototype.toString"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_object_proto_tostring"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.toString.value.jsonl"
+status  = "verified"
+why     = "the function that tags its this: [object Array], [object Null], ..."
+
+[[meaning]]
+id      = "object.prototype.hasOwnProperty.value"
+js      = "Object.prototype.hasOwnProperty"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_object_proto_has_own_property"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.hasOwnProperty.value.jsonl"
+status  = "verified"
+why     = "the function that asks its this for an own key"
+
+[[meaning]]
+id      = "object.prototype.propertyIsEnumerable.value"
+js      = "Object.prototype.propertyIsEnumerable"
+when    = { position = "value" }
+emit    = "value"
+py      = "_js_object_proto_property_is_enumerable"
+arity   = [0, 0]
+returns = "function"
+node    = "26.13.0"
+proof   = "proofs/object.prototype.propertyIsEnumerable.value.jsonl"
+status  = "verified"
+why     = "the function that asks its this whether an own key is enumerable"
+
+[[meaning]]
+id     = "object.prototype.__defineGetter__.value"
+js     = "Object.prototype.__defineGetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__defineGetter__ read as a value"
+
+[[meaning]]
+id     = "object.prototype.__defineSetter__.value"
+js     = "Object.prototype.__defineSetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__defineSetter__ read as a value"
+
+[[meaning]]
+id     = "object.prototype.__lookupGetter__.value"
+js     = "Object.prototype.__lookupGetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__lookupGetter__ read as a value"
+
+[[meaning]]
+id     = "object.prototype.__lookupSetter__.value"
+js     = "Object.prototype.__lookupSetter__"
+when   = { position = "value" }
+arity  = [0, 0]
+status = "refuse"
+why    = "Object.prototype.__lookupSetter__ read as a value"
+
+[[meaning]]
+id      = "number.prototype.value"
+js      = "Number.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Number"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/number.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Number.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "string.prototype.value"
+js      = "String.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"String"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/string.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for String.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "boolean.prototype.value"
+js      = "Boolean.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Boolean"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/boolean.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Boolean.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "array.prototype.value"
+js      = "Array.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Array"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/array.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Array.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "date.prototype.value"
+js      = "Date.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Date"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/date.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Date.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "regexp.prototype.value"
+js      = "RegExp.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"RegExp"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/regexp.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for RegExp.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "map.prototype.value"
+js      = "Map.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Map"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/map.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Map.prototype, compared by identity only (an operand of === or !==)"
+
+[[meaning]]
+id      = "set.prototype.value"
+js      = "Set.prototype"
+when    = { position = "value" }
+py      = "_js_builtin_prototype"
+bind    = ['"Set"']
+arity   = [0, 0]
+returns = "proto"
+node    = "26.13.0"
+proof   = "proofs/set.prototype.value.jsonl"
+status  = "verified"
+why     = "a stand-in for Set.prototype, compared by identity only (an operand of === or !==)"
+
+# J105-LM7 (M17): fast forms in Python's own words, and startsWith of any proven string.
+[[meaning]]
+id      = "method.toString.binary"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 2 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "b")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.binary.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(2) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+[[meaning]]
+id      = "method.toString.octal"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 8 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "o")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.octal.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(8) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+[[meaning]]
+id      = "method.toString.decimal"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 10 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "d")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.decimal.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(10) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+[[meaning]]
+id      = "method.toString.hex"
+js      = ".toString"
+when    = { receiver = "index", arity = [1, 1], literal = [{ arg = 0, kind = "number", value = 16 }] }
+emit    = "template"
+py      = '_js_b_format({x}, "x")'
+arity   = [1, 1]
+returns = "string"
+node    = "26.13.0"
+proof   = "proofs/method.toString.hex.jsonl"
+status  = "verified"
+why     = "Number.prototype.toString(16) of an integer from 0 to 2^52: Python's format in that base, the same digits in lower case with no prefix."
+
+# J105-LM4 (M04): a read of `x.constructor` on any receiver. The lowering fuses `x.constructor.name` over this
+# row (`_js_constructor_name`): it answers the name also where the constructor itself is refused as a value.
+[[meaning]]
+id      = "method.constructor.value"
+js      = ".constructor"
+when    = { position = "value" }
+py      = "_js_constructor_of"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.constructor.value.jsonl"
+status  = "verified"
+why     = "x.constructor: an own property of the name, else the compiled class of an instance, else the builtin's value object; null and undefined throw Node's TypeError, and a builtin with no value object is refused at run time"
+
+# J105-OC2.
+[[meaning]]
+id      = "object.groupBy"
+js      = "Object.groupBy"
+py      = "_js_md_object_group_by"
+arity   = [2, 2]
+returns = "any"
+callback = 1
+node    = "26.13.0"
+proof   = "proofs/object.groupBy.jsonl"
+status  = "verified"
+why     = "Object.groupBy: an object with no prototype, one array for each key the callback answers (ToPropertyKey), any iterable."

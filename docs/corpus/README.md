@@ -137,6 +137,7 @@ python3 -I scripts/corpus/gate.py --crabpot target/release/crabpot --work "$SCRA
 | `diff` | `diff.py` | G1, G4 (silent mismatches), G5 (the eval-class and fixed-phrase case files) |
 | `g6` | `member_bantamkit.py` | bantamkit at the pin: 0 refusals, every generated module imports, every changed file explained |
 | `g7` | `member_exworkflow.py` | ex-workflow closure at the pin (G7) and Node parity (G7b: B3, DR-R16, the methodology driver) |
+| `parse` | `parse_row.py` | every output is Python the floor (3.11) compiles: each source under `tests/` alone, each fixture directory as a package, and what the rows above wrote; 0 failures, whatever the baseline says |
 
 The baseline records, per package and member, whether it compiles, the cases matched out of total, the refusal lines per
 class (as-is and the rename device), the runtime sizes and the state of each member row. The gate FAILS when a package or
@@ -154,7 +155,8 @@ CI job) fails instead. Known red items that are not rows (the 13 DR tests on Pyt
 bantamkit modules that read `.pattern`) are listed under `known` in the baseline.
 
 **Python.** The gate Python is 3.12.13 (imports in G6 and G7, the differential run, `dr-r16`). `scripts/adlc-b3-closure.py`
-insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`).
+insists on Python 3.15.x, so G7b's B3 part runs on `CRABPOT_B3_PYTHON` (default `python3.15` on `PATH`). The `parse` row
+needs the floor itself, `CRABPOT_FLOOR_PYTHON` (default `python3.11` on `PATH`): a later Python takes more syntax.
 
 **G7b reads ex-workflow at its own pins, not the member pin.** G7 compiles ex-workflow at the member pin (`96f2ac0`, in
 `members/ex-workflow.toml`). G7b's B3 part (`scripts/adlc-b3-closure.py`) reads ex-workflow at `1a3b711` (and ex-flow and
@@ -174,7 +176,10 @@ the top-level one-line import lines are the same multiset on both sides (and the
 its import in the imports' order), the output's imports are put back in the reference's order in the slots they occupy, and
 the rest is classified as before; an import whose text changed, an added or dropped import or a moved non-import line still
 fails. A file that is identical once its import order is undone is listed as `order_only_files`; it is the only change a file
-identical in the baseline may make. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
+identical in the baseline may make. `weak-claim` (J105-LM8c, `weak_claim.py`) also comes before the per-line rule: where the
+output reads a value through a general helper because its receiver is not proven a builtin's, the reference's text is put
+back, for a fixed list of pairs, at the same receiver, name and arguments, never from careful to plain. A name of the compiler
+that an output binds nowhere is an unexplained line. The tokens a class names (wrapper calls such as `_js_bounded(...)`, regex helper names, `__typed` twin names)
 are rewritten to one form on both sides of a hunk; a line is explained when it then pairs with a line of the other side, or
 when a `line` rule names it as a pure addition or deletion (an emitted guard, a regex definition). Any other changed line is
 UNEXPLAINED and fails with `file:line`; so does a class used by more files than its `files` count. `member_bantamkit.py
@@ -187,9 +192,24 @@ bantamkit's output). It makes a DETACHED bantamkit worktree under a scratch dire
 environment (wheelhouse and npm cache from `~/.cache/bantamkit-offline`, HOME in the scratch directory), regenerates
 `_generated/` with the compiler under test, optionally applies an `--overlay` patch (the bantamkit-side fixes; never
 committed), then runs job103's gates 3 (`--suite ts2py`), 4 (`--all`), 5 (pytest `runtime-py tools`) and 8
-(`test_ts2py_fresh.py`, which is expected to flag the new runtime) one after another under their timeouts with a PID file, a
-`summary.txt` and a `done` sentinel, and removes the worktree without `--force`. `--dry-run` prints the plan and changes
-nothing. The pass line: 0 failures other than answers that moved TOWARD Node, each listed.
+(`test_ts2py_fresh.py`), then 3 and 8 again with crabpot as the suites' own compiler (`g3self`, `g8self`: a `cargo` in the
+scratch directory answers their `cargo run` of ts2py, so `committed/*` compares crabpot with crabpot), one after another
+under their timeouts with a PID file, a `summary.txt` and a `done` sentinel, and removes the worktree without `--force`.
+`--dry-run` prints the plan and changes nothing.
+
+**Reading the verdict.** The plain gates are red by design while the committed `_generated/` is ts2py's, so no gate's own
+exit code is the result. `trial_verdict.py` compares every failing test name of every gate with `bantamkit-expected.toml`
+(class, owner, reason; exact names per gate, no prefix or wildcard), prints a class / count / reason table (also in
+`gates/verdict.txt`) and ends with `VERDICT: GREEN` (exit 0) or `VERDICT: RED` (exit 1). Red rows are `UNLISTED` (a failure
+nobody has explained: read that gate's log; a listed name is also `UNLISTED` when its failure no longer says the entry's
+`needs` text) and `BROKEN` (a gate gave no verdict, a regenerate command reported refusals, or a gate ran 0 cases or
+passed fewer than `[passed]` records; the line names the gate and both numbers). Passing more is a `NOTE`; skipped tests
+are counted and shown per gate, and a test that became skipped is not passed. A lost test is hidden if as many new ones
+pass in the same gate. Refresh `[passed]` from a full run you have read, never by hand:
+`trial_verdict.py --record --expected scripts/corpus/bantamkit-expected.toml --gates <scratch>/gates`. `STALE` names are listed but no longer fail: take them off the list; they do not turn it red. A crabpot defect
+is never listed. The pass line: `VERDICT: GREEN`, and a listed answer is one explained above, never one that moved away
+from Node. `trial_verdict.py --selftest` (cargo test `trial_verdict_is_red_on_an_unlisted_name_and_reports_a_stale_one`)
+is the red proof.
 
 **G7 and G7b (`member_exworkflow.py`).** G7 compiles the 169-file closure and requires 0 refusals and every module
 importing (refusals are counted per class). G7b runs `scripts/adlc-b3-closure.py parity` (61 scenarios) and
@@ -219,50 +239,49 @@ gate of PLAN-P1 section 1b as ruled by the owner (QUESTIONS-P1 Q5).
 
 | Gate | What | Now | 0.2.0 target |
 |---|---|---|---|
-| G1 | packages compiling with 0 refusals and matching Node on their case file | 6 / 16 | >= 8 / 16 packages |
-| G2 | corpus refusal lines (as-is; rename device) | 172; 526 | <= 600 lines |
+| G1 | packages compiling with 0 refusals and matching Node on their case file | 11 / 16 | >= 8 / 16 packages |
+| G2 | corpus refusal lines (as-is; rename device) | 135; 491 | <= 600 lines |
 | G3 | lines classified C14 "other" (as-is; rename device) | 0; 0 | 0 |
 | G4 | silent mismatches | 0 | 0 |
-| G5 | eval-class row (15 cases + 2 fixed-phrase) | refused (12/15 match) | equal to Node |
-| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 86/86; 5 identical, 64 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
+| G5 | eval-class row (15 cases + 2 fixed-phrase) | equal (15/15 match) | equal to Node |
+| G6 | bantamkit `runtime-ts/src` at the pin | 0 refusals; imports 88/88; 5 identical, 64 changed, 0 unexplained | 0 refusals, every module imports, every change explained |
 | G7 | ex-workflow library closure at the pin | compiles: 0 refusal lines in 169 files | 0 refusals |
 | G7b | B3 parity; DR-R16; methodology scenarios (scrum/kanban/waterfall/investigation/experimentation) | B3 61/61; R16 72/72; 23/26/23/26/25 scenarios, Python pass | B3 61/61, R16 72/72, methodologies all match |
 
 | Package | Files | LOC | Compiles | Refusal lines as-is | Refusal lines rename device | Cases matched |
 |---|---:|---:|---|---:|---:|---|
 | ms | 1 | 244 | yes | 0 | 0 | 33 / 33 |
-| semver | 48 | 2,917 | yes | 0 | 183 | 51 / 54 |
-| uuid | 23 | 1,241 | no | 2 | 2 | 0 / 95 |
+| semver | 48 | 2,917 | yes | 0 | 181 | 54 / 54 |
+| uuid | 23 | 1,241 | yes | 0 | 0 | 95 / 95 |
 | nanoid | 3 | 211 | yes | 0 | 0 | 26 / 26 |
-| zod-v4-core | 21 | 17,253 | no | 13 | 13 | 0 / 66 |
+| zod-v4-core | 21 | 17,253 | no | 5 | 5 | 66 / 66 |
 | date-fns(10 fns) | 22 | 2,301 | yes | 0 | 0 | 32 / 32 |
-| lodash-es(10 fns) | 212 | 6,082 | no | 5 | 5 | 0 / 109 |
-| yaml | 76 | 10,587 | no | 14 | 14 | 0 / 118 |
-| picomatch | 6 | 2,471 | yes | 0 | 27 | 20 / 21 |
+| lodash-es(10 fns) | 212 | 6,082 | yes | 0 | 0 | 106 / 109 |
+| yaml | 76 | 10,587 | no | 8 | 8 | 0 / 118 |
+| picomatch | 6 | 2,471 | yes | 0 | 27 | 21 / 21 |
 | kleur | 2 | 163 | yes | 0 | 0 | 43 / 43 |
-| dequal | 2 | 113 | yes | 0 | 0 | 32 / 33 |
-| p-limit+yocto-queue | 2 | 238 | no | 1 | 1 | 0 / 57 |
+| dequal | 2 | 113 | yes | 0 | 0 | 33 / 33 |
+| p-limit+yocto-queue | 2 | 238 | yes | 0 | 0 | 45 / 57 |
 | mitt | 1 | 123 | yes | 0 | 0 | 22 / 22 |
-| events (old, prototype) | 1 | 497 | no | 4 | 6 | 0 / 47 |
-| qs (old, CJS) | 61 | 4,173 | no | 133 | 274 | 0 / 40 |
+| events (old, prototype) | 1 | 497 | yes | 0 | 2 | 47 / 47 |
+| qs (old, CJS) | 61 | 4,173 | no | 122 | 267 | 0 / 40 |
 | minimist (old, CJS) | 1 | 271 | yes | 0 | 1 | 35 / 35 |
 
 | Class | Lines as-is | Lines rename device |
 |---|---:|---:|
 | C01 | 2 | 351 |
-| C02 | 4 | 4 |
+| C02 | 1 | 1 |
 | C03 | 1 | 2 |
-| C06 | 17 | 16 |
-| C07 | 1 | 1 |
-| C08 | 6 | 8 |
+| C06 | 17 | 17 |
+| C08 | 5 | 5 |
 | C09 | 0 | 11 |
 | C11 | 2 | 2 |
 | C12a | 32 | 32 |
-| C12b | 36 | 32 |
-| C12c | 62 | 58 |
-| C13 | 9 | 9 |
+| C12b | 24 | 21 |
+| C12c | 39 | 37 |
+| C13 | 7 | 7 |
 
-Runtime sizes: RUNTIME (the core) 450,564 B of 455,000, shipped 291,664 B of 309,000, largest submodule 142,688 B of 150,000, core and submodules 1,320,332 B of 1,500,000, shipped in all 968,780 B of 1,000,000. Gate Python 3.12.13.
+Runtime sizes: RUNTIME (the core) 452,573 B of 455,000, shipped 291,920 B of 309,000, largest submodule 148,826 B of 150,000, core and submodules 1,388,989 B of 1,500,000, shipped in all 994,913 B of 1,000,000. Gate Python 3.12.13.
 
 Unmasked (refusal lines that rose because new code became visible): corpus as_is 1489 -> 2712: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus as_is C14 20 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package semver as_is 48 -> 550: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is 3 -> 19: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core as_is C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is 212 -> 644: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns as_is C14 0 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package picomatch as_is 6 -> 117: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package kleur as_is 2 -> 38: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package dequal as_is 2 -> 26: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is 2 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue as_is C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package events-old-prototype as_is 1 -> 63: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package qs-old-cjs as_is 5 -> 112: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package minimist-old-cjs as_is 1 -> 4: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; corpus rename C14 25 -> 28: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package zod-v4-core rename C14 12 -> 13: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package lodash-es-10-fns rename C14 2 -> 3: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename 5 -> 30: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package p-limit-yocto-queue rename C14 0 -> 1: MA1: .js accepted in package mode, the lines Finding 0 hid are now measured; package nanoid as_is 15 -> 17: J105-MS1 lifted nanoid's two 'module-level let bound to a function' refusals (non-secure/index.js:5 and :19); the bodies they hid now report non-secure/index.js:11 and :24 (C07 update expression used as a value) and :13 and :26 (C12c Math.random); package nanoid rename 15 -> 17: J105-MS1 lifted nanoid's two 'module-level let bound to a function' refusals (non-secure/index.js:5 and :19); the bodies they hid now report non-secure/index.js:11 and :24 (C07 update expression used as a value) and :13 and :26 (C12c Math.random); package dequal as_is 15 -> 16: J105-CF1 lowers for-in and for-of into an existing binding (C10); after main a4f632d (FX3, DT) was taken in, dequal's 5 C10 lines are gone (index.js:4, :28, :43 for-of; index.js:75 and lite.js:20 for-in) and the loop bodies show six lines the refusals masked: has.call(foo, ctor), has.call(bar, ctor) (unsupported builtin method .call, FM lane) and ++len used as a value (OP lane) at pkg/index.js:76 and pkg/lite.js:21 (re-checked line by line against main's binary, J105-CFX2); package dequal rename 15 -> 16: J105-CF1 lowers for-in and for-of into an existing binding (C10); after main a4f632d (FX3, DT) was taken in, dequal's 5 C10 lines are gone (index.js:4, :28, :43 for-of; index.js:75 and lite.js:20 for-in) and the loop bodies show six lines the refusals masked: has.call(foo, ctor), has.call(bar, ctor) (unsupported builtin method .call, FM lane) and ++len used as a value (OP lane) at pkg/index.js:76 and pkg/lite.js:21 (re-checked line by line against main's binary, J105-CFX2); corpus as_is 1213 -> 1473: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; package qs-old-cjs as_is 89 -> 394: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; corpus rename 1464 -> 1807: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; package qs-old-cjs rename 97 -> 485: J105-MO1/MOX: CommonJS module forms let qs's require closure compile; refusal lines in the newly reached qs files (es-errors/get-intrinsic/object-inspect family) were unmeasured before, not new failures. MOX/MOR verified no unnamed (C14 0) and every lifted line matches Node.; package qs-old-cjs as_is 198 -> 211: J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM; package picomatch rename 28 -> 29: J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM; package qs-old-cjs rename 308 -> 321: J105-NGX B5: an object literal's __proto__: key (get-intrinsic, object-inspect, picomatch constants, qs parse/utils) was a silent own key; now refused C06b until PM
 

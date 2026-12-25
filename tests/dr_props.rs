@@ -175,14 +175,8 @@ y = rt._js_regexp_new("b", "y")
 rt._js_put(y, "lastIndex", 1)
 print(rt._js_m_search("abc", y), y.last_index, rt._js_m_search("bc", y), y.last_index)
 print(rt._js_m_search("a.c", "."), rt._js_m_search("abc", rt._JS_UNDEFINED), rt._js_m_search("a😀", rt._js_regexp_new("\ud83d", "")))
-try:
-    rt._js_m_search("abc", [])
-except TypeError as error:
-    print(str(error).startswith("crabpot:"))
+print(rt._js_m_search("abc", []))
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
-    assert_eq!(
-        out,
-        "1 2\n-1 1 0 1\n0 0 1\ncrabpot-ok\n".replace("crabpot-ok", "True")
-    );
+    assert_eq!(out, "1 2\n-1 1 0 1\n0 0 1\n0\n");
 }

@@ -1,0 +1,10 @@
+{"id": "leading", "program": "const s = '//a/b//'; result = s.replace(/^[/]+/, '');"}
+{"id": "trailing", "program": "const s = '//a/b//'; result = s.replace(/[/]+$/, '');"}
+{"id": "both", "program": "const s = ' \\t a b\\n '; result = s.replace(/^[ \\t\\n]+|[ \\t\\n]+$/g, '');"}
+{"id": "all-taken", "program": "const s = '----'; result = [s.replace(/^[-_]+/, ''), s.replace(/^[_.]+/, ''), s.replace(/[_.]+$/, '')];", "at": "s.replace(/[_.]+$/"}
+{"id": "nothing-to-take", "program": "const s = 'abc'; result = [s.replace(/^[.]+/, ''), ''.replace(/[.]+$/, '')];"}
+{"id": "astral", "program": "const s = '..😀..'; result = s.replace(/^[.]+|[.]+$/g, '');"}
+{"id": "line-end", "program": "const s = 'a..\\n'; result = s.replace(/[.]+$/, '');", "note": "`$` is the very end, not before a last line break"}
+{"id": "off-range", "program": "const s = 'abc'; result = s.replace(/^[a-b]+/, '');", "guard": false}
+{"id": "off-replacement", "program": "const s = '//a'; result = s.replace(/^[/]+/, '-');", "guard": false}
+{"id": "off-one-side-global", "program": "const s = '//a'; result = s.replace(/^[/]+/g, '');", "guard": false}

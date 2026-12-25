@@ -1,7 +1,8 @@
 //! ADLC DR (#48), DR16 / T15: the size and speed budgets that a cargo test can hold, and the cases
 //! that proved them. The timings of the spec are run by hand (`python3.15 scripts/dr-bench.py`) and
-//! recorded in the T15 report; nothing here is a time limit of the runtime. The few timed assertions
-//! are wide margins that only an algorithm gone quadratic would break.
+//! recorded in the T15 report; nothing here is a time limit of the runtime. The two timed tests compare the
+//! CPU time of one run with that of a run eight times as large (J105-TST): about 8 where the time is linear, over
+//! 50 where it is quadratic, on any machine.
 mod dr_support;
 
 use dr_support::{case_lines, exec_cases, exec_cases_engine, expects_refused, lines_of, rt};
@@ -194,15 +195,10 @@ fn huge_counts_cost_nothing() {
     // the empty string (`(?:){4294967295}`, `(){2147483648}`, `(?=a){99999999999}`, `\b{...}`),
     // answers at once, as Node does (the empty-check of the spec, not four billion iterations); one
     // over a body that runs out of subject answers as soon as it does. Each case runs planned and on
-    // the engine, with 30 seconds for the whole corpus (the three refused cases of `counts_node_cannot_run_are_refused` run in it too).
-    let start = std::time::Instant::now();
+    // the engine. A count really iterated meets the ceiling and is refused, which is not Node's answer:
+    // with the empty-check taken out 44 of the lines are `refused`, so no time is measured (J105-TST).
     assert!(check_tag("zero") >= 90);
     assert!(check_tag("long") >= 60);
-    assert!(
-        start.elapsed().as_secs() < 30,
-        "huge counts took {:?}",
-        start.elapsed()
-    );
 }
 
 #[test]
@@ -217,17 +213,21 @@ fn counts_node_cannot_run_are_refused() {
 fn duplicate_names_are_linear() {
     // DR-T1R minor: 20,000 `(?<a>x)` alternatives under `u` took 17 s (quadratic: each group was
     // compared with every earlier one); Node takes 56 ms. The check walks one trie of places, so
-    // four times the groups cost about four times the time, and the 20,000 take well under 5 s.
+    // eight times the groups cost about 12 times the CPU time; compared with each earlier one, 53 times.
+    // (Each run has a name of its own: a pattern seen before is not parsed again.)
     let out = rt(r#"
 import time
 def parse(count):
-    pattern = "|".join(["(?<a>x)"] * count)
-    start = time.perf_counter()
-    r = rt._js_regexp_new(pattern, "u")
-    return time.perf_counter() - start, r
-small, _ = parse(5000)
-big, r = parse(20000)
-print(big < 5.0, big < 12 * max(small, 0.005), len(r.program.names["a"]))
+    times = []
+    for name in ("ab", "cd", "ef"):
+        pattern = "|".join(["(?<%s>x)" % name] * count)
+        start = time.process_time()
+        r = rt._js_regexp_new(pattern, "u")
+        times.append(time.process_time() - start)
+        assert len(r.program.names[name]) == count
+    return min(times)
+growth = parse(16000) / parse(2000)
+print(growth < 24, growth)
 for pattern in ["(?<a>x)(?<a>y)", "(?<a>x(?<a>y))", "(?:(?<a>x)|(?<a>y))(?<a>z)", "(?:(?<a>x)|(?<a>y))(?:|(?<a>z))"]:
     try:
         rt._js_regexp_new(pattern, "")
@@ -241,7 +241,7 @@ print("ok")
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
     let dup = "Invalid regular expression:";
     let lines: Vec<&str> = out.lines().collect();
-    assert_eq!(lines[0], "True True 20000", "{out}");
+    assert!(lines[0].starts_with("True "), "{out}");
     for line in &lines[1..5] {
         assert!(
             line.starts_with(dup) && line.ends_with("Duplicate capture group name"),
@@ -256,22 +256,28 @@ fn unanchored_scans_are_not_quadratic() {
     // DR-T15 addendum: `[^x]+y` over 6,000 characters took 6.2 s under `iu` and 4.4 s under `u`
     // (against milliseconds in Node). A failed attempt at `p` that began with the greedy run `[^x]+`
     // fails at every position that run covers, and a character every match must hold is looked for
-    // first. Each answer is what Node gives (pinned in `scans_answer_as_node`).
+    // first. Memoization is off here: it makes these scans linear too, and would hide that the skip is
+    // gone (J105-TST). Eight times the subject costs about 8 times the CPU time with the skip and 65 times
+    // without it. No flags at all is the fast path, Python `re`, whose cost is its own.
     let out = rt(r#"
 import time
-def run(pattern, flags, subject):
-    start = time.perf_counter()
-    r = rt._js_regexp_new(pattern, flags)
-    answer = rt._js_regexp_exec(r, subject)
-    return time.perf_counter() - start, answer
-fast = True
-for flags in ["u", "iu", "s", ""]:
-    # no `y` at all, a `y` only at the front, a run with an `x` in it, a match at the very end
-    for subject in ["a" * 6000, "y" + "a" * 6000, "a" * 3000 + "x" + "a" * 3000 + "y", "a" * 20000 + "y"]:
-        t, answer = run("[^x]+y", flags, subject)
-        fast = fast and t < 1.0
-print(fast)
+rt._JS_RE_MEMO_MODE[0] = 0
+def run(flags, subject):
+    times = []
+    for _ in range(3):
+        r = rt._js_regexp_new("[^x]+y", flags)
+        start = time.process_time()
+        rt._js_regexp_exec(r, subject)
+        times.append(time.process_time() - start)
+    return max(min(times), 0.0001)
+for flags in ["u", "iu", "s"]:
+    # no `y` at all, a `y` only at the front, a run with an `x` in it
+    for name, subject in [("none", lambda n: "a" * n), ("front", lambda n: "y" + "a" * n), ("x", lambda n: "a" * n + "x" + "a" * n + "y")]:
+        growth = run(flags, subject(4000)) / run(flags, subject(500))
+        if growth >= 24:
+            print(flags, name, growth)
+print("done")
 "#)
     .unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
-    assert_eq!(out, "True\n");
+    assert_eq!(out, "done\n");
 }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crabpot::dictionary::{self, HostLayer};
 
-const STUB: &str = "\ndef _js_str_trim(s):\n    pass\n\ndef _js_number_of_number(x):\n    pass\n\ndef _js_number_of_neg_zero(x):\n    pass\n\ndef _js_parse_int_discarded(*args):\n    pass\n\n_JS_MATH_ABS = 1\n";
+const STUB: &str = "\ndef _js_str_trim(s):\n    pass\n\ndef _js_number_of_number(x):\n    pass\n\ndef _js_number_of_neg_zero(x):\n    pass\n\ndef _js_parse_int_discarded(*args):\n    pass\n\n_JS_MATH_F16ROUND = 1\n";
 
 fn fixture() -> &'static dictionary::Dictionary {
     let runtime: &'static str =
@@ -87,7 +87,7 @@ export function d(): unknown {
   return parseInt("7");
 }
 export function e(): unknown {
-  return Math.abs;
+  return Math.f16round;
 }
 export function f(): unknown {
   return new Function("return 1");
@@ -123,11 +123,11 @@ fn each_site_takes_the_row_whose_guard_holds() {
             "    _js_parse_int_discarded(\"7\")",
             "    return _js_parse_int(\"7\")",
             // position = "value" of Ns.name, emit = "value".
-            "    return _JS_MATH_ABS",
+            "    return _JS_MATH_F16ROUND",
             // position = "new".
-            "    return _js_code_generation_disallowed(\"return 1\")",
+            "    return _js_code_fn(\"return 1\")",
             // A literal guard beats the position guard (a fresh function on every evaluation); other calls take it.
-            "    return [_js_function_return_this(\"return this\"), _js_code_generation_disallowed(\"x\", \"return x\")]",
+            "    return [_js_function_return_this(\"return this\"), _js_code_fn(\"x\", \"return x\")]",
             // returns = "function": held in a binding, a later call is that binding's call.
             "    t = _js_function_return_this(\"return this\")",
             "    return t()",
@@ -158,28 +158,24 @@ fn a_warn_row_warns_once_per_site() {
 /// Row 4: a `status = "refuse"` row prints `unsupported <why>` at the site.
 #[test]
 fn a_refuse_row_refuses_the_site() {
-    let src = "export function l(x: { frob(): number }): unknown {\n  return x.frob();\n}\nexport function m(): unknown {\n  const v = eval;\n  return v;\n}\n";
+    let src = "export function l(x: { frob(): number }): unknown {\n  return x.frob();\n}\n";
     assert_eq!(
         refused(src),
-        [
-            "app.ts:2:10: unsupported builtin method .frob (a test row refuses it): x.frob()",
-            "app.ts:5:13: unsupported global Function and eval read as a value (a code-generation function: only a call is translated): eval",
-        ]
+        ["app.ts:2:10: unsupported builtin method .frob (a test row refuses it): x.frob()"]
     );
 }
 
 /// Where no row applies, today's refusal text stays exactly (spec 4.3, last sentence).
 #[test]
 fn no_row_keeps_todays_refusal() {
-    // J105-FM4: `Math.floor` has a value row now (`math.floor.value`); `Math.hypot` has none.
-    let src = "export function a(): unknown {\n  return Math.hypot;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\nexport function c(): unknown {\n  return Function;\n}\n";
+    // J105-FM4: `Math.floor` has a value row now (`math.floor.value`), J105-OC4: `Math.hypot` too; `Math.sumPrecise` has none.
+    let src = "export function a(): unknown {\n  return Math.sumPrecise;\n}\nexport function b(): unknown {\n  return new Int8Array(2);\n}\n";
     assert_eq!(
         refused(src),
         [
             "app.ts:2:10: unsupported global Math: Math",
             // J105-VR3: `new Uint8Array` has a row; `Int8Array` has none.
             "app.ts:5:10: unsupported new Int8Array: new Int8Array(2)",
-            "app.ts:8:10: unsupported global Function: Function",
         ]
     );
 }

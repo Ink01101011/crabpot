@@ -1,0 +1,10 @@
+pa-latemethod [{"x":1},4,8,9]
+pa-loops ["0k","0z","1k","1z","Error: plain","Error: q"]
+pa-notfn numberCannot convert object to primitive value
+pa-own ["Tm","Tm","Tm","Tm!",[]]
+pa-own2 ["T1","T1","T1","T1!",["x"]]
+pa-plain [true,3,10,2,"Cannot set property dbl of #<A5x> which has only a getter",true,["x"],{"x":1},false,true,false,"function",true,["constructor","m","dbl"],10,1]
+pa-sub [9,{"x":1,"z":2},3,true,false]
+pa-tojson [{"j":1},{"a":{"j":1}}]
+pa-tostring ["A8x1","A8x3","A8x3","A8x1","A8x1,A8x3"]
+pa-zod [false,"Vm0",true,"Vm0","Vm0!","Vm0",[],true,false,"Vm1",true,"Vm1","Vm1!","Vm1",[],true,false,"Vm2",true,"Vm2","Vm2!","Vm2",[],true]

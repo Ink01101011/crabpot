@@ -1,0 +1,1 @@
+[["boolean",true,"true!"],["boolean",false,"false!"],["TypeError","inner.hasOwnProperty is not a function"],1,["TypeError","inner.deep.toString is not a function"],["TypeError","o.propertyIsEnumerable is not a function"],["boolean",true,"true!"]]

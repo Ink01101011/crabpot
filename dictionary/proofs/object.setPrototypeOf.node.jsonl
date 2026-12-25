@@ -6,6 +6,7 @@
 {"id": "nullish-target", "canon": "[\"TypeError: Object.setPrototypeOf called on null or undefined\",\"TypeError: Object.setPrototypeOf called on null or undefined\"]"}
 {"id": "cycle", "canon": "\"TypeError: Cyclic __proto__ value\""}
 {"id": "object-prototype-immutable", "canon": "\"TypeError: Immutable prototype object 'Object.prototype' cannot have their prototype set\""}
+{"id": "itself", "canon": "{\"b\":1}"}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}
 {"id": "gen.arg0.2", "canon": "throw(\"TypeError\",\"Object prototype may only be an Object or null: undefined\")"}

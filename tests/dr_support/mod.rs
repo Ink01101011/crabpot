@@ -125,6 +125,13 @@ pub fn exec_cases_memo(path: &str, mode: u8, scope: bool) -> Vec<String> {
     run_script_args("exec_cases.py", path, &args)
 }
 
+/// J105-TST: the corpus on the engine in memoization mode 1 (the default), failing once Python has used
+/// `seconds` of CPU time.
+pub fn exec_cases_cpu(path: &str, seconds: u32) -> Vec<String> {
+    let args = ["engine", "--memo", "1", "--cpu", &seconds.to_string()];
+    run_script_args("exec_cases.py", path, &args)
+}
+
 fn run_cases(path: &str, mode: Option<&str>) -> Vec<String> {
     run_script("exec_cases.py", path, mode)
 }

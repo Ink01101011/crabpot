@@ -1,0 +1,11 @@
+{"id": "sum", "program": "result = (0.1 + 0.2).toPrecision(3);"}
+{"id": "none", "program": "result = (1.5).toPrecision();"}
+{"id": "exponent", "program": "result = [(123456).toPrecision(2), (1e-7).toPrecision(3), (0.000001).toPrecision(2), (1e21).toPrecision(22)];"}
+{"id": "ties", "program": "result = [(2.5).toPrecision(1), (-1.25).toPrecision(2), (1.005).toPrecision(3), (999.5).toPrecision(3)];"}
+{"id": "zero", "program": "result = [(0).toPrecision(3), (-0).toPrecision(1)];"}
+{"id": "range", "program": "result = (1.5).toPrecision(0);"}
+{"id": "range-101", "program": "result = (1.5).toPrecision(101);"}
+{"id": "not-finite", "program": "const n = Number('x'), i = Number('-Infinity'); result = [n.toPrecision(0), i.toPrecision(500)];"}
+{"id": "use", "program": "result = Number((2 / 3).toPrecision(4)) + 1;"}
+{"id": "own", "program": "const o: any = { toPrecision: (n: number) => 'own' + n }; result = o.toPrecision(3);"}
+{"id": "own-method-object", "program": "const o: any = { toPrecision: () => ({ length: 'mine' }) }; result = o.toPrecision(2);", "note": "J105-LM8: an object's own method answers, whatever it answers"}

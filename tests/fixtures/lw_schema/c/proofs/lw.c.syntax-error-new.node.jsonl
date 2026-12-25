@@ -1,0 +1,24 @@
+{"node": "26.13.0", "flags": []}
+{"id": "message", "canon": "Error(\"SyntaxError\",\"bad token\")"}
+{"id": "empty", "canon": "Error(\"SyntaxError\",\"\")"}
+{"id": "undefined", "canon": "Error(\"SyntaxError\",\"\")"}
+{"id": "number", "canon": "Error(\"SyntaxError\",\"42\")"}
+{"id": "fields", "canon": "[\"SyntaxError\",\"x\",true,true]"}
+{"id": "thrown", "canon": "\"boom\""}
+{"id": "off-no-argument", "canon": "[\"SyntaxError\",\"\"]"}
+{"id": "gen.arg0.0", "canon": "Error(\"SyntaxError\",\"1\")"}
+{"id": "gen.arg0.1", "canon": "Error(\"SyntaxError\",\"0\")"}
+{"id": "gen.arg0.2", "canon": "Error(\"SyntaxError\",\"abc\")"}
+{"id": "gen.arg0.3", "canon": "Error(\"SyntaxError\",\"\")"}
+{"id": "gen.arg0.4", "canon": "Error(\"SyntaxError\",\"true\")"}
+{"id": "gen.arg0.5", "canon": "Error(\"SyntaxError\",\"false\")"}
+{"id": "gen.arg0.6", "canon": "Error(\"SyntaxError\",\"1,2,3\")"}
+{"id": "gen.arg0.7", "canon": "Error(\"SyntaxError\",\"\")"}
+{"id": "gen.arg0.8", "canon": "Error(\"SyntaxError\",\"[object Object]\")"}
+{"id": "gen.arg0.9", "canon": "Error(\"SyntaxError\",\"[object Object]\")"}
+{"id": "gen.arg0.10", "canon": "Error(\"SyntaxError\",\"1\")"}
+{"id": "gen.arg0.11", "canon": "Error(\"SyntaxError\",\"0\")"}
+{"id": "gen.arg0.12", "canon": "Error(\"SyntaxError\",\"[object Map]\")"}
+{"id": "gen.arg0.13", "canon": "Error(\"SyntaxError\",\"[object Map]\")"}
+{"id": "gen.arg0.14", "canon": "Error(\"SyntaxError\",\"\")"}
+{"id": "gen.arg0.15", "canon": "Error(\"SyntaxError\",\"null\")"}

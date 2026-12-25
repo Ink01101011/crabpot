@@ -41,3 +41,4 @@
 {"id": "gen.arg0.13", "canon": "NaN"}
 {"id": "gen.arg0.14", "canon": "NaN"}
 {"id": "gen.arg0.15", "canon": "0"}
+{"id": "gen.claim.0", "canon": "throw(\"TypeError\",\"Cannot convert a BigInt value to a number\")"}

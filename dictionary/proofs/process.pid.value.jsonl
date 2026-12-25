@@ -1,0 +1,7 @@
+{"id": "type", "args": [], "property": {"type": "number"}, "note": "property proof: another process each run"}
+{"id": "integer", "args": [], "property": {"integer": true}}
+{"id": "positive", "args": [], "property": {"range": [1, 4294967295]}}
+{"id": "same-every-read", "program": "const a = process.pid; result = [a === process.pid, a > 0, typeof a];"}
+{"id": "in-a-template", "program": "result = `${process.pid}` === String(process.pid);"}
+{"id": "in-a-loop", "program": "let same = 0; for (let i = 0; i < 3; i++) if (process.pid === process.pid) same++; result = same;"}
+{"id": "off-shadowed-name", "program": "const f = (process: any): any => process.pid; result = f({ pid: \"mine\" });", "guard": false}

@@ -1,0 +1,7 @@
+{"id": "no-loop", "program": "process.nextTick(() => {}); result = 1;", "expect": "refused", "note": "a synchronous call from Python has no later tick; tests/oc2.rs runs programs that have one"}
+{"id": "with-arguments", "program": "process.nextTick((a: number, b: number) => a + b, 1, 2); result = 1;", "expect": "refused"}
+{"id": "in-a-function", "program": "const later = (f: () => void) => { process.nextTick(f); }; later(() => {}); result = 1;", "expect": "refused"}
+{"id": "answer", "program": "result = process.nextTick(() => {}) as unknown;", "expect": "refused"}
+{"id": "not-a-function", "program": "const f: any = 5; process.nextTick(f); result = 1;", "expect": "refused"}
+{"id": "typeof", "program": "result = typeof process.nextTick;", "guard": false, "expect": "refused", "note": "read as a value: the process row, which has emitWarning only"}
+{"id": "off-spread", "program": "const a: any[] = [() => {}]; result = process.nextTick(...(a as [() => void]));", "guard": false, "expect": "refused", "note": "a spread argument holds no row"}

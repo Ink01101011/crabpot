@@ -4,3 +4,4 @@
 {"id": "empty", "program": "const s = new Set(); s.clear(); result = s.size;"}
 {"id": "reuse", "program": "const m = new Map([[1, 'a']]); m.clear(); m.set(2, 'b'); result = [...m];"}
 {"id": "map-returns-undefined", "program": "result = new Map([[1, 1]]).clear();"}
+{"id": "own-method", "program": "class Q { clear() { return 'mine'; } } const q: any = [new Q()][0]; result = q.clear();", "note": "a method of the program's own class answers what it likes"}

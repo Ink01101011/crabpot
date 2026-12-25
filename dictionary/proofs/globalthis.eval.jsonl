@@ -1,0 +1,7 @@
+{"id": "sum", "args": ["1+1"]}
+{"id": "no-argument", "args": []}
+{"id": "non-string", "args": [42]}
+{"id": "null-arg", "args": [null]}
+{"id": "caught", "program": "try { globalThis.eval(null as any); result = 'no error'; } catch (e) { result = [e instanceof EvalError, (e as Error).name, (e as Error).message]; }"}
+{"id": "effects-then-throw", "program": "const log: string[] = []; try { globalThis.eval((log.push('a'), '1')); log.push('no'); } catch (e) { log.push(String(e)); } result = log;"}
+{"id": "same-value", "program": "result = [globalThis.eval === eval, typeof globalThis.eval];", "guard": false, "note": "read as a value: the value row's object"}

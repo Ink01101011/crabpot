@@ -1,0 +1,11 @@
+{"id": "text", "args": ["a"]}
+{"id": "null", "args": [null]}
+{"id": "undefined", "args": [{"$": "undefined"}]}
+{"id": "bigint", "args": [{"$": "bigint", "v": "5"}]}
+{"id": "array", "args": [[1]]}
+{"id": "object", "args": [{"a": 1}]}
+{"id": "functions", "program": "class C {} function g() {} const xs: any[] = [() => 1, g, C, Math.max, new C()]; result = xs.map((x) => typeof x);"}
+{"id": "symbol", "program": "const s: any = Symbol(\"a\"); result = [typeof s, typeof Symbol.iterator];"}
+{"id": "members", "program": "const o: any = { a: 1 }; const k = \"b\"; result = [typeof o.a, typeof o.b, typeof o[k], typeof o?.a];"}
+{"id": "nested", "program": "const f = (x: any) => typeof typeof x; result = [f(1), f(null)];"}
+{"id": "loop", "program": "const out: string[] = []; for (const x of [1, \"a\", null, true, 2n, undefined] as any[]) { const y = x; out.push(typeof y); } result = out;"}

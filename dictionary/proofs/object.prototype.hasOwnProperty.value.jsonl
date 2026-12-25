@@ -1,0 +1,6 @@
+{"id": "typeof", "program": "result = typeof Object.prototype.hasOwnProperty;"}
+{"id": "call", "program": "const f: any = Object.prototype.hasOwnProperty; const o: any = { a: 1 }; result = [f.call(o, \"a\"), f.call(o, \"b\"), f.call(o, \"toString\")];"}
+{"id": "on-an-array", "program": "const f: any = Object.prototype.hasOwnProperty; const xs: any = [1, 2]; result = [f.call(xs, 0), f.call(xs, 5), f.call(xs, \"length\")];"}
+{"id": "identity", "program": "const f: any = Object.prototype.hasOwnProperty; result = f === Object.prototype.hasOwnProperty;"}
+{"id": "in-a-loop", "program": "const out: any[] = []; for (const o of [{ a: 1 }, {}] as any[]) { const f: any = Object.prototype.hasOwnProperty; out.push(f.call(o, \"a\")); } result = out;"}
+{"id": "off-shadowed-name", "program": "const Object: any = { prototype: { hasOwnProperty: \"mine\" } }; result = Object.prototype.hasOwnProperty;", "guard": false}

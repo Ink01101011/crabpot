@@ -7,7 +7,9 @@ id      = "method.has"
 js      = ".has"
 py      = "_js_m_has"
 arity   = [1, 2]
+own_args = [1, 1]
 returns = "boolean"
+own_method = true
 node    = "26.13.0"
 proof   = "proofs/method.has.jsonl"
 status  = "verified"
@@ -18,7 +20,7 @@ id      = "method.get"
 js      = ".get"
 py      = "_js_m_get"
 arity   = [1, 1]
-returns = "any"
+returns = "element-of-receiver"
 node    = "26.13.0"
 proof   = "proofs/method.get.jsonl"
 status  = "verified"
@@ -29,6 +31,7 @@ id      = "method.set"
 js      = ".set"
 py      = "_js_m_set"
 arity   = [1, 2]
+own_args = [2, 2]
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.set.jsonl"
@@ -44,6 +47,7 @@ js      = ".set"
 when    = { arity = [1, 1], spread = false }
 py      = "_js_m_set1"
 arity   = [1, 1]
+own_args = []
 returns = "any"
 node    = "26.13.0"
 proof   = "proofs/method.set.one.jsonl"
@@ -66,7 +70,9 @@ id      = "method.delete"
 js      = ".delete"
 py      = "_js_m_delete"
 arity   = [1, 2]
+own_args = [1, 1]
 returns = "boolean"
+own_method = true
 node    = "26.13.0"
 proof   = "proofs/method.delete.jsonl"
 status  = "verified"
@@ -104,7 +110,7 @@ names = [
     "union",
 ]
 
-# J105-NG1 (C12c): `new WeakSet(iterable)`; `new WeakSet()` stays the lowering's own (`_JsWeakSet()`).
+# J105-NG1 (C12c): `new WeakSet(iterable)`; `new WeakSet()` is `global.WeakSet.new.empty` (`_JsWeakSet()`).
 [[meaning]]
 id      = "global.WeakSet.new"
 js      = "WeakSet"
@@ -144,3 +150,195 @@ node    = "26.13.0"
 proof   = "proofs/global.Set.value.jsonl"
 status  = "verified"
 why     = "new Set(items) through the value; called without new it is V8's TypeError"
+
+# J105-LM2 (M12): `Map(...)` and `Set(...)` called without `new`: the builtin's value called, V8's TypeError
+# after the arguments are evaluated.
+[[meaning]]
+id      = "global.Map.call"
+js      = "Map"
+when    = { position = "call" }
+py      = "_JS_V_MAP"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Map.call.jsonl"
+status  = "verified"
+why     = "Map(...) without new: the arguments are evaluated, then V8's TypeError (Constructor Map requires 'new')"
+
+[[meaning]]
+id      = "global.Set.call"
+js      = "Set"
+when    = { position = "call" }
+py      = "_JS_V_SET"
+arity   = [0, "inf"]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Set.call.jsonl"
+status  = "verified"
+why     = "Set(...) without new: the arguments are evaluated, then V8's TypeError (Constructor Set requires 'new')"
+
+# J105-LM2 (M15): `new X(...)`: the runtime's class. The facts of the new value (its own, what its items are) stay
+# beside the selection (`new_expr`), as does the fusion `new Map(Object.entries(x))`.
+[[meaning]]
+id      = "global.Map.new"
+js      = "Map"
+when    = { position = "new" }
+py      = "_JsMap"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Map.new.jsonl"
+status  = "verified"
+why     = "new Map(entries): each [key, value] of the iterable set in order, SameValueZero keys (NaN is one key, -0 is +0), a repeated key keeps its first place; null, undefined and no argument give an empty Map; a value that does not iterate and an entry that is no object are V8's TypeErrors"
+
+[[meaning]]
+id      = "global.Set.new"
+js      = "Set"
+when    = { position = "new" }
+py      = "_JsSet"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.Set.new.jsonl"
+status  = "verified"
+why     = "new Set(items): each item of the iterable once, in first-seen order, SameValueZero (NaN is one item, -0 is +0), a string's code points; null, undefined and no argument give an empty Set; a value that does not iterate is V8's TypeError"
+
+[[meaning]]
+id      = "global.WeakMap.new"
+js      = "WeakMap"
+when    = { position = "new" }
+py      = "_JsWeakMap"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakMap.new.jsonl"
+status  = "verified"
+why     = "new WeakMap(entries): identity-keyed, each [key, value] of the iterable set; null, undefined and no argument give an empty one; a primitive key and a value that does not iterate are V8's TypeErrors"
+
+[[meaning]]
+id      = "global.WeakSet.new.empty"
+js      = "WeakSet"
+when    = { position = "new", spread = false, arity = [0, 0] }
+py      = "_JsWeakSet"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakSet.new.empty.jsonl"
+status  = "verified"
+why     = "new WeakSet(): an empty identity-held set (new WeakSet(iterable) is global.WeakSet.new)"
+
+# J105-LM2c: `WeakRef` is no `reserved-globals` name: a block may bind it.
+[[meaning]]
+id      = "global.WeakRef.new"
+js      = "WeakRef"
+when    = { position = "new" }
+py      = "_JsWeakRef"
+arity   = [0, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/global.WeakRef.new.jsonl"
+status  = "verified"
+why     = "new WeakRef(target): deref() answers the target itself while something holds it; a target that is no object and no unregistered symbol is V8's TypeError (WeakRef: invalid target)"
+
+# J105-LM4 (M06): a read of `x.size` on any receiver.
+[[meaning]]
+id      = "method.size.value"
+js      = ".size"
+when    = { position = "value" }
+py      = "_js_size"
+arity   = [0, 0]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.size.value.jsonl"
+status  = "verified"
+why     = "x.size: the count of a Map or a Set, else whatever the object holds under the name (undefined when nothing); null and undefined throw Node's TypeError"
+
+# J105-OC2.
+[[meaning]]
+id      = "map.groupBy"
+js      = "Map.groupBy"
+py      = "_js_md_map_group_by"
+arity   = [2, 2]
+returns = "any"
+callback = 1
+node    = "26.13.0"
+proof   = "proofs/map.groupBy.jsonl"
+status  = "verified"
+why     = "Map.groupBy: a Map from each key the callback answers (SameValueZero) to the array of its items."
+
+[[meaning]]
+id      = "method.union"
+js      = ".union"
+py      = "_js_m_union"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.union.jsonl"
+status  = "verified"
+why     = "Set.prototype.union: the items of both, the receiver's first; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.intersection"
+js      = ".intersection"
+py      = "_js_m_intersection"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.intersection.jsonl"
+status  = "verified"
+why     = "Set.prototype.intersection: the items in both, in the order of the smaller; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.difference"
+js      = ".difference"
+py      = "_js_m_difference"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.difference.jsonl"
+status  = "verified"
+why     = "Set.prototype.difference: the items the argument has not; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.symmetricDifference"
+js      = ".symmetricDifference"
+py      = "_js_m_symmetricDifference"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.symmetricDifference.jsonl"
+status  = "verified"
+why     = "Set.prototype.symmetricDifference: the items in one only; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.isSubsetOf"
+js      = ".isSubsetOf"
+py      = "_js_m_isSubsetOf"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.isSubsetOf.jsonl"
+status  = "verified"
+why     = "Set.prototype.isSubsetOf: whether every item is in the argument; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.isSupersetOf"
+js      = ".isSupersetOf"
+py      = "_js_m_isSupersetOf"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.isSupersetOf.jsonl"
+status  = "verified"
+why     = "Set.prototype.isSupersetOf: whether every item of the argument is in the receiver; the argument is a Set or a Map (its keys), any other set-like object is refused."
+
+[[meaning]]
+id      = "method.isDisjointFrom"
+js      = ".isDisjointFrom"
+py      = "_js_m_isDisjointFrom"
+arity   = [1, 1]
+returns = "any"
+node    = "26.13.0"
+proof   = "proofs/method.isDisjointFrom.jsonl"
+status  = "verified"
+why     = "Set.prototype.isDisjointFrom: whether they share no item; the argument is a Set or a Map (its keys), any other set-like object is refused."

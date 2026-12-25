@@ -1,4 +1,5 @@
 # crabpot runtime submodule `_node` (J105-NG1, C12c): the Node host globals. Values that describe the host (the
+
 # environment, the platform, a terminal, the process id) are read from the running Python process, as Node reads its
 # own; values that name Node itself are the pinned Node v26.13.0's (owner ruling Q-P6-4). Each object answers through
 # `_JsHostObject`'s protocol (`_js_read`, `_js_write`, `_js_method`, `_js_text`, `_js_keys`, `_js_json_text`), so
@@ -12,18 +13,20 @@ from .runtime import (  # noqa: F401
     _js_b_bytes,
     _js_b_memoryview,
     _js_code_units,
-    _js_console_debug,
     _js_console_dir,
-    _js_console_error,
-    _js_console_info,
-    _js_console_log,
+    _js_console_raw_debug,
+    _js_console_raw_error,
+    _js_console_raw_info,
+    _js_console_raw_log,
+    _js_console_raw_warn,
     _js_console_tty,
-    _js_console_warn,
+    _JS_CONSOLE_OWN,
     _js_freeze,
     _js_from_units,
     _js_inherited,
     _JS_HEX_DIGITS,
     _js_json,
+    _js_loosen,
     _js_math,
     _js_module_getattr,
     _js_num_str,
@@ -32,12 +35,15 @@ from .runtime import (  # noqa: F401
     _JS_PROGRAM_STATUS,
     _js_program_end,
     _js_to_number,
+    _js_typeof,
+    _js_throw,
     _js_os,
     _js_re,
     _js_str,
     _js_symbol_text,
     _js_sys,
     _JS_UNDEFINED,
+    _JsError,
     _JsHostObject,
     _JsRangeError,
     _JsViewBase,
@@ -63,6 +69,7 @@ __all__ = [
     "_js_node_warning_text",
     "_js_node_warning_write",
     "_js_node_next_tick",
+    "_js_node_defer",
     "_js_node_force_color_warning",
     "_js_node_emit_warning",
     "_JS_NODE_PROCESS_REFUSED",
@@ -98,6 +105,10 @@ __all__ = [
     "_js_node_random_uuid",
     "_js_node_random_uuid_detached",
     "_js_node_crypto_member",
+    "_JsNodeDOMException",
+    "_JsNodeAbortError",
+    "_JsNodeAbortSignal",
+    "_js_node_abort_signal_abort",
 ]
 
 
@@ -308,6 +319,16 @@ def _js_node_next_tick():
     except AttributeError:
         return None
     return queue()
+
+
+def _js_node_defer(callback, *args):
+    """`process.nextTick(callback, ...args)`: on the tick queue, where a later tick will run."""
+    tick = _js_node_next_tick()
+    if tick is None or _js_typeof(callback) != "function":
+        raise TypeError("crabpot: process.nextTick outside an event loop, or of no function, is outside the subset")
+    callback = _js_loosen(callback, len(args))
+    tick(lambda *_: callback(*args), None, None)
+    return _JS_UNDEFINED
 
 
 def _js_node_force_color_warning(env):
@@ -776,12 +797,14 @@ def _js_node_languages():
         _js_freeze(_JS_NODE_LANGUAGES)
     return _JS_NODE_LANGUAGES
 
+# J105-G1CY (G1CR B3): the original methods (`_console`'s `_js_console_raw_*`), not the static calls' entries, which
+# call an assignment first: a method saved before `console.<method> = fn` and called from `fn` must not re-enter it.
 _JS_NODE_CONSOLE_METHODS: _Final = {
-    "log": _js_console_log,
-    "info": _js_console_info,
-    "debug": _js_console_debug,
-    "error": _js_console_error,
-    "warn": _js_console_warn,
+    "log": _js_console_raw_log,
+    "info": _js_console_raw_info,
+    "debug": _js_console_raw_debug,
+    "error": _js_console_raw_error,
+    "warn": _js_console_raw_warn,
     "dir": _js_console_dir,
 }
 
@@ -799,7 +822,19 @@ class _JsNodeConsole(_JsHostObject):
         method = _JS_NODE_CONSOLE_METHODS.get(key) if type(key) is str else None
         if method is None:
             raise self._js_outside(f"reading {_js_str(key)!r}")
-        return method
+        return _JS_CONSOLE_OWN.get(key, method)
+
+    def _js_write(self, key, value):
+        """J105-G1C row 5: `console.<method> = fn` for `log`, `info`, `debug`, `error` and `warn` (`_console`'s
+        `_JS_CONSOLE_OWN`, which those methods call first); the original method assigned back is no override.
+        Any other key (`dir` too: its call pads its arguments) or a value that is no function stays loud."""
+        method = _JS_NODE_CONSOLE_METHODS.get(key) if type(key) is str and key != "dir" else None
+        if method is None or _js_typeof(value) != "function":
+            raise self._js_outside(f"assigning {_js_str(key)!r}")
+        if value is method:
+            _JS_CONSOLE_OWN.pop(key, None)
+        else:
+            _JS_CONSOLE_OWN[key] = value
 
 
 _JS_NODE_CONSOLE: _Final = _JsNodeConsole()
@@ -880,3 +915,83 @@ def _js_node_crypto_member(key, called):
     if key == "randomUUID":
         return _js_node_random_uuid if called else _js_node_random_uuid_detached
     return None
+
+
+# ---------------------------------------------------------------- J105-G1B (row 4): `AbortSignal.abort(reason)`
+# (lib/internal/abort_controller.js of Node v26.13.0): an already aborted signal. Its `reason` is the reason given,
+# else a new DOMException named AbortError (code 20, "This operation was aborted"). Every value below was MEASURED
+# on v26.13.0: a DOMException is `instanceof Error`, its `name`, `message` and `code` are inherited (no own key, JSON
+# `{}`), `String(e)` is `AbortError: This operation was aborted`, its tag `[object DOMException]`; the signal is
+# `[object AbortSignal]`, `aborted` true, `onabort` null, and a listener added after the abort is never called.
+@_mypyc_attr(native_class=False)
+class _JsNodeDOMException(_JsError):
+    """A `DOMException`: an Error whose `name` and `code` its kind says (here only AbortError's)."""
+
+    _js_name = "DOMException"
+    _js_own = frozenset({"code"})
+    code = 0
+
+    def _js_wrapper_tag(self):
+        return "DOMException"
+
+
+@_mypyc_attr(native_class=False)
+class _JsNodeAbortError(_JsNodeDOMException):
+    """`new DOMException('This operation was aborted', 'AbortError')`, the reason of a signal aborted without one."""
+
+    name = "AbortError"
+    message = "This operation was aborted"
+    code = 20
+
+    def __init__(self):
+        # `name`, `message` and `code` are DOMException.prototype getters: none is an own property.
+        Exception.__init__(self, "This operation was aborted")
+
+
+@_mypyc_attr(native_class=False)
+class _JsNodeAbortSignal(_JsHostObject):
+    """An aborted `AbortSignal`: `aborted`, `reason`, `onabort`, `throwIfAborted()` (throws the reason), and
+    `addEventListener` / `removeEventListener`, which on a signal already aborted never call the listener. Any other
+    member is a loud stop."""
+
+    __slots__ = ("_js_reason",)
+    _js_kind = "an AbortSignal"
+    _js_tag = "AbortSignal"
+
+    def __init__(self, reason):
+        self._js_reason = reason
+
+    def _js_wrapper_tag(self):
+        return "AbortSignal"
+
+    def _js_read(self, key):
+        if key == "aborted":
+            return True
+        if key == "reason":
+            return self._js_reason
+        if key == "onabort":
+            return None
+        if key in _JS_OBJECT_PROTO_NAMES:
+            raise _js_inherited(key)
+        raise self._js_outside(f"reading {_js_str(key)!r}")
+
+    def _js_method(self, key):
+        if key == "throwIfAborted":
+            return self._js_throw_if_aborted
+        if key == "addEventListener" or key == "removeEventListener":
+            return self._js_listener
+        raise self._js_outside(f"calling {_js_str(key)!r}")
+
+    def _js_throw_if_aborted(self, *_args):
+        raise _js_throw(self._js_reason)
+
+    def _js_listener(self, kind=_JS_UNDEFINED, listener=_JS_UNDEFINED, *_rest):
+        # The `abort` event was dispatched when the signal was made, before any listener could be added.
+        if listener is not None and listener is not _JS_UNDEFINED and _js_typeof(listener) != "function":
+            raise TypeError("crabpot: an event listener that is not a function is outside the subset")
+        return _JS_UNDEFINED
+
+
+def _js_node_abort_signal_abort(reason=_JS_UNDEFINED, *_rest):
+    """`AbortSignal.abort(reason)`: a signal aborted now, with `reason` or a new AbortError DOMException."""
+    return _JsNodeAbortSignal(_JsNodeAbortError() if reason is _JS_UNDEFINED else reason)

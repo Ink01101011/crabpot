@@ -6,6 +6,8 @@
 {"id": "undefined-pattern", "canon": "0"}
 {"id": "anchor", "canon": "3"}
 {"id": "sticky-ignored", "canon": "-1"}
+{"id": "own-symbol", "canon": "\"mine\""}
+{"id": "own-symbol-used", "canon": "[\"mine1\",NaN,\"mine1\",false]"}
 {"id": "gen.recv.0", "canon": "throw(\"TypeError\",\"1.search is not a function\")"}
 {"id": "gen.recv.1", "canon": "throw(\"TypeError\",\"0.search is not a function\")"}
 {"id": "gen.recv.2", "canon": "-1"}

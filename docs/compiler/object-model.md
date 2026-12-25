@@ -225,9 +225,19 @@ any of these holds:
 2. **It is followed to a reflective write.** The module's fixpoint (`lib.rs` re-lowers until nothing changes) proves the value reaches the receiver of a reflective write with a non-default effect. It may get there through locals, a module function's returns or `this`. The reflective writes are:
    - `Object.defineProperty`/`defineProperties` whose descriptor is not compile-time default (below);
    - `Object.setPrototypeOf`, an `x.__proto__ = p` write;
-   - a symbol-keyed write `o[sym] = v`;
+   - a symbol-keyed write `o[sym] = v` (J105-G1F: also `o[sym]++` and a destructuring target `[o[sym]] = [v]`);
    - `Object.seal`/`preventExtensions`.
-3. **Unit fallback, until TF2.** The compile unit (one crabpot invocation: a package) contains a reflective write with a non-default effect whose receiver the fixpoint does not follow to its allocation sites (a parameter, a property read, a call result). Then every object literal, `new Object()` and `Object.fromEntries(...)` in the unit is promoted. The compiler reports the sites that caused it (`--explain`-style note in the build output), so TF2 can follow them.
+3. **Unit fallback, until TF2.** The compile unit (one crabpot invocation: a package) contains a reflective write with a non-default effect whose receiver the fixpoint does not follow to its allocation sites (a parameter, a property read, a call result). Then every allocation site in the unit that can reach such a write is promoted: an object literal, `Object.create(null)`, `new Object()` and `Object.fromEntries(...)` (the last two since J105-G1CXa, which also follows them in P.2). A `JSON.parse(...)` is a site of P.2 only (J105-EV3): followed by a name to a reflective write it is written `_js_xp_parsed(_js_json_parse(...))`, which makes the outermost plain object a `_JsObj`; what it holds, and one the name does not follow (a parameter, a property), stays a `dict` and keeps rule R's loud stop. The compiler reports the sites that caused it (`--explain`-style note in the build output), so TF2 can follow them.
+   - **J105-G1C row 1:** the host `Object` or `Reflect` read as a value that goes somewhere (passed, bound, stored, returned; not an operand of `==`/`===`/`!=`/`!==` or `typeof`) is such a site: through it any call of the unit may be a reflective builtin (lodash-es `func = getNative(Object, 'defineProperty'); func({}, '', {})`, events `var R = typeof Reflect === 'object' ? Reflect : null`), a write the lowering never sees (`src/lower/reflect_values.rs`). bantamkit and ex-workflow read neither as a value.
+   - **J105-G1CXa, per literal, not per unit** (`src/lower/reflect_flow.rs`). One walk of each module's syntax builds a value-flow graph (bindings, allocation sites, arguments to parameters of the module's own functions; no order, no paths). A site stays a `dict` only when every use of its value is one of these, and nothing else:
+     - **D1:** a read or write of a property (a key that may be a symbol only in a unit that names no `Symbol`), `in`, `delete`, for-in, a spread source, an `Object.assign` source, a static that only reads (`Object.keys`, `values`, `entries`, `hasOwn`, `is`, `isFrozen`, `getOwnPropertyDescriptor`, ..., `Reflect.ownKeys`, `has`), `Object.freeze`, `JSON.stringify` without a replacer function, comparison, `typeof`, a conversion to a string or number (a conversion or `JSON.stringify` of an object that may have its own `toString`, `valueOf` or `toJSON` promotes: the function gets it as `this`);
+     - **D2:** a descriptor: the third argument of `defineProperty`, a value in the second of `defineProperties` / `Object.create`;
+     - **D3:** an argument of a function of the module that is never reassigned and never reads `arguments`, whose parameter is itself used only so;
+     - **D4:** the prototype argument of `Object.create(o)`, in a unit whose text names neither `getPrototypeOf` nor `__proto__`.
+
+     Every other use promotes: an argument of any other call (E1), a returned, thrown, yielded or exported value (E2), a value stored in a property, an element or a field (E3), `this` of a method call (E4), and any form the walk does not know. A module with a statement it does not know (`with`, `enum`, `namespace`, a decorator, `eval`), or that declares a host name the walk relied on (`Object`, `JSON`, ...), keeps no `dict`.
+   - **J105-G1CXa, fewer sites.** `Object` / `Reflect` as a value is no site when every use of the value is a comparison, a test or a read of a member that writes nothing (events `R.apply`, `R.ownKeys`); `root.Object`, `globalThis.Reflect` and `const { Object: O } = root`, whatever `root` is, are sites when the value goes anywhere else. MEASURED on the corpus packages (causes per package): lodash-es 71 -> 10, events 1 -> 0, semver 6 -> 0, yaml 16 -> 12, zod 68 -> 59.
+   - **J105-G1CXd, `Object.create(p)`** is an allocation site too: with `Object.prototype` it answers a plain object. So is `create(p)` where every binding of the name `create` in the module is `Object.create` (lodash-es `var objectCreate = Object.create`). A promoted one is written `Object.create(p, {})`: the same meaning in JS, and the runtime answers a `_JsObj` (or the class's instance), never a `dict`. A site not promoted keeps its text. Not a site: a `p` that is only ever a literal of the module (the answer is a `_JsObj` as it is). Not followed: a name that may hold another function, `create?.(p)`, `create(...a)`, an explicit second argument `undefined` (they keep rule R's loud stop).
    - **J105-TF2X row 4:** a receiver written as, or a local name bound only to, a function, an arrow, a class or a `new` result is never an object literal of the unit, so it puts the unit on no fallback (a name also bound to literals promotes those, P.2). A constructor that answers an object of its own leaves a `dict` rule R stops on loudly, never a wrong answer. Corpus: p-limit leaves the fallback (2 sites), yaml 3 -> 2 sites, zod 41 -> 39.
 
 A **compile-time default descriptor** is an object literal with exactly these keys:
@@ -509,10 +519,40 @@ No corpus line needs more (ledger: 0 array receivers).
 `asyncDispose, asyncIterator, dispose, hasInstance, isConcatSpreadable, iterator, match, matchAll,
 replace, search, species, split, toPrimitive, toStringTag, unscopables`.
 
+J105-G1C row 2: `Symbol.prototype` is one promoted plain object (`_JsObj`), made at its first read, which
+`Object.getPrototypeOf(symbol)` also answers. Its own properties are V8's, in V8's key order, each
+non-enumerable and configurable: `constructor` (the `Symbol` value), `toString`, `valueOf`, the getter
+`description`, `[Symbol.toStringTag]` (`"Symbol"`) and `[Symbol.toPrimitive]`. Each method takes its `this`
+(lodash's `symbolProto.toString.call(sym)`, `symbolValueOf.call(sym)`), has V8's text, `name` and `length`, and
+throws V8's TypeError (`Symbol.prototype.valueOf requires that 'this' be a Symbol`) for any other `this`. Every
+other answer about it (keys, descriptors, JSON, `in`) is the one any `_JsObj` gives. It lives in `_class.py`
+beside the accessor literal it is built like: `_object.py` is at its 150,000 B limit, and a submodule of its own
+needs a line of the core's index (`runtime.py`, not this unit's to edit). A module that names `Symbol` passes
+`o.toString()` its callee text (`_js_text`, as a module that can make a null-prototype object does), so an object
+whose own `[Symbol.toPrimitive]` is not its `toString` answers `o.toString()` by [[Get]] of `toString` (at
+39b82ad8 `({toString() {return 'a'}, [Symbol.toPrimitive]() {return 'b'}}).toString()` answered `b`). Still
+loud: a symbol's method read as a value (`s.toString === Symbol.prototype.toString`), `s.valueOf()` called on
+the symbol, and `Object(symbol)`.
+
 ### 4.2 Symbols as keys
 
-A symbol-keyed property lives in `_js_side.props`, never in the dict storage. A symbol-keyed write
+A symbol-keyed property lives in `_js_side.props`, never in the dict storage. A function's (J105-EV3) lives in its property table (6.7), so `f[sym]`, `in`, `Object.hasOwn`, `Object.getOwnPropertySymbols`, `Object.assign`, a spread, a rest pattern and `delete` see it (a literal that stays a `dict` stops on it, rule R). A well-known symbol other than `toStringTag` and a defined `hasInstance` stops loudly when stored on a function: its reader (ToPrimitive, iteration, `concat`, `match`) does not look there. A class's stays a loud stop. A symbol-keyed write
 promotes its receiver's allocation site (rule P.2).
+
+J105-G1C row 5: in a compile unit one of whose modules names `Symbol` (an identifier read, not a word in a
+string or comment), a computed-key write `o[k] = v` whose key is not proven a string or a number (a literal,
+a template without expressions, or a name whose fact says so) may be a symbol-keyed write, and is a site of
+rule P like `o[sym] = v`: P.2 when the receiver is followed, else P.3 (events' `events[type] = listener`
+on the `Object.create(null)` it keeps in `this._events`, `type` a symbol its caller made). A unit that names
+no `Symbol` makes no symbol, so such writes note nothing there (bantamkit and ex-workflow name none); a
+symbol made in another unit and written into this one's `dict` stays rule R's loud stop.
+J105-G1CXa: such a write is no site when its key is only ever a string, number, boolean, `null` or `undefined` (a name
+bound only to literals or to arithmetic, a for-in variable, `i++`) or its receiver only ever an array or typed array
+(a symbol write there is loud as it is); when its receiver is only ever literals (`const t = exports.t = {}`), it is a
+P.2 site of those. J105-G1F: `o[k]++` and a destructuring target `[o[k]] = [v]` with such a key are sites only where
+the receiver is followed; elsewhere a symbol key there stays rule R's loud stop. In a unit that names no `Symbol`, a write with a key not proven a string or a number still promotes
+the unit's `Object.create(null)` sites that leave their function: such a table's keys may be given by a caller compiled
+in another unit (events' `emitter.on(sym, listener)`). An object literal there stays rule R's loud stop.
 
 | Read (o24, o32, o68) | Symbols |
 |---|---|
@@ -804,6 +844,8 @@ These are `_js_new` (6.1) on the evaluated callee:
 - `new this(...)` in a static method, where `this` is the class the method was called on (o53: `Node`, `Map2`; yaml `YAMLMap.ts:66`);
 - `new x.constructor(...)`. FM4 proves `x.constructor` for builtins and compiled classes (FM 7.2). An unproven one reads `x.constructor` along the chain (o55: `new (ctorOf(arr))(2)` is `[null,null]`, a regexp's is `/a/i`, a plain object's `{}`, a Map's size `0`; `Object.create(null).constructor` is `undefined`, so `TypeError: Object.create(...).constructor is not a constructor`).
 
+J105-G1C row 3: a builtin constructor's value (`Map`, `Set`, `Array`, `Date`, `Object`, a `_JsBuiltin`) reached through a variable or a parameter (lodash `new Set(values)`, `new (Map || ListCache)`) is constructed by its own `new` row; a builtin function whose `new` row the subset does not model (`new parseInt`) stays a loud stop.
+
 `new Array(2)` of a constructor read at run time makes holes. It is `_JsHoleyArray` through
 `_js_new` → the `Array` row, which follows today's rule (a holey array where the row makes one).
 
@@ -815,6 +857,7 @@ instances). Then, by `E`'s kind:
 - a constructor def: the Python class `C(_JsObject)` records `E`. Its prototype stand-in's own prototype is `E.prototype` (o52: `Object.getPrototypeOf(C) === P` is `true`).
   - `super(a)` is `E(a, _js_this=self, _js_new_target=C)`, so `E`'s `this.a = a` is the instance's attribute (`{"a":7,"c":1}`).
   - A method missing on `C` is found on `E.prototype` through `_JsObject.__getattr__`, with `this` = the instance (`pm7`; o57: `super.speak()` gives `rex speaks woof`, and a static `super.kind` reads `E`'s expando, `animal`).
+  - J105-G1CXb builds it as one Python class per `E` and `E.prototype` (`_js_cls_fn_base`): the properties along `E.prototype`'s chain are its members, and the chain's objects take no change afterwards (a loud stop).
 - `null`: `extends null`. `new N()` throws `TypeError: Super constructor null of N is not a constructor`, and `Object.getPrototypeOf(N.prototype)` is `null` (o52).
 - a builtin: SY2's (`Array`, `Error`, `Map`).
 - anything else: `TypeError: Class extends value 1 is not a constructor or null`. V8 renders the value as source, so an arrow gives `Class extends value () => 1 is not a constructor or null`. A constructor whose `prototype` is not an object gives `Class extends value does not have valid prototype property 1`.
@@ -1129,7 +1172,7 @@ runs beside RF2 on FM3 + RF1, merges them in:
 
 1. **Q-OM-1. Rule P.3, the unit fallback, until TF2.**
    - **The choice.** A unit (package) has a reflective write on a receiver the compiler cannot follow. MEASURED: zod's 12 parameter sites, the only ones in the corpus. Then either:
-     - (A) every object literal in that unit is allocated as `_JsObj`. Exact now; about +40-60 ns per allocation and about +0-20 ns per plain read in that package only (8.1); TF2 narrows it later;
+     - (A) every object literal in that unit that can reach such a write is allocated as `_JsObj` (J105-G1CXa decides it per literal, 2.3 P.3; before, every literal of the unit was). Exact now; about +40-60 ns per allocation and about +0-20 ns per plain read in that package only (8.1); TF2 narrows it later;
      - (B) the literals stay `dict`, and rule R stops loudly at run time when one of them meets such a write, until TF2 follows the flow. zod would then fail at its first schema.
    - **Recommend (A).** Correctness first (the owner's 2026-12-22 rule). No unit of bantamkit or ex-workflow has such a site, so their output and speed do not move.
 

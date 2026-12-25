@@ -12,11 +12,13 @@ pub mod esm;
 pub mod fnsrc;
 pub mod host;
 pub mod lower;
+mod proxies;
 pub mod pyfmt;
 pub mod reflect;
+mod symbols;
 pub mod types;
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_allocator::Allocator;
@@ -60,6 +62,8 @@ pub const RUNTIME_SUBMODULES: &[(&str, &str)] = &[
     ("_pattern", include_str!("../python/crabpot/_pattern.py")),
     ("_rare", include_str!("../python/crabpot/_rare.py")),
     ("_numeric", include_str!("../python/crabpot/_numeric.py")),
+    ("_math", include_str!("../python/crabpot/_math.py")),
+    ("_modern", include_str!("../python/crabpot/_modern.py")),
 ];
 
 /// The line a submodule's source imports the core with; [`runtime_submodule`] rewrites it.
@@ -100,6 +104,18 @@ pub fn runtime_submodule_body(text: &str) -> &str {
     text[end + 3..].trim_start_matches('\n')
 }
 
+/// J105-OC4: the licence notice at the head of a submodule's source (its leading comment, when that names a copyright
+/// holder), which every form that holds the submodule's code keeps; else empty.
+fn runtime_submodule_notice(text: &str) -> &str {
+    let end = text
+        .split_inclusive('\n')
+        .take_while(|line| line.starts_with('#'))
+        .map(str::len)
+        .sum();
+    let head = &text[..end];
+    if head.contains("Copyright") { head } else { "" }
+}
+
 /// J105-HP3: the whole runtime as one module (what an inlined module holds, and what a test that
 /// writes one runtime file writes): the core, then each submodule's body, then the line that marks
 /// it loaded, so the core never imports it.
@@ -114,6 +130,7 @@ pub fn runtime_single_of(core: &str, submodules: &[(&str, &str)]) -> String {
     let mut out = core.to_string();
     for (name, text) in submodules {
         out.push_str("\n\n");
+        out.push_str(runtime_submodule_notice(text));
         out.push_str(runtime_submodule_body(text));
         out.push_str(&format!(
             "\n\n_JS_LOADED[\"{name}\"] = None  # J105-HP3: inlined above\n"
@@ -263,6 +280,11 @@ pub fn shipped(text: &str, note: &str) -> String {
 pub struct Options {
     /// Import the runtime helpers from this module (e.g. `._crabpot_runtime`) instead of inlining them.
     pub runtime_module: Option<String>,
+    /// J105-GF1 (owner ruling 2026-12-24): with no `runtime_module`, the module that the modules of the call which
+    /// import each other take one runtime from (`Compiled::shares_runtime`; the CLI writes it into `--out-dir`), so
+    /// `undefined`, a class of the runtime and an object's identity are the same in each. `None`: every module
+    /// holds a runtime of its own.
+    pub shared_runtime: Option<String>,
     /// J86: import adapters from this module (default `._crabpot_adapters`).
     pub adapter_module: Option<String>,
     /// #337: what the project being compiled supplies (`host.rs`); empty by default.
@@ -295,6 +317,8 @@ pub type FileExists = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// One compiled module (J86).
 pub struct Compiled {
+    /// J105-GF1: it takes its runtime from `Options::shared_runtime`.
+    pub shares_runtime: bool,
     /// The TypeScript path, as printed.
     pub path: String,
     /// The Python module name (the file's stem): `<py_module>.py`. ADLC B3 (#27): in the package
@@ -318,6 +342,9 @@ pub struct Compiled {
     /// (1-based), in source order, each once. `dict verify` proves with it that a case selected the
     /// row under test (docs/compiler/dictionary.md 5.4d).
     pub selected_rows: Vec<(usize, usize, String)>,
+    /// J105-LMF3: the site of each of `selected_rows`, in the same order: its byte offsets in the
+    /// source, `[start, end)`.
+    pub selected_spans: Vec<(usize, usize)>,
 }
 
 /// ADLC B3 (#27): where a module lands in the package layout.
@@ -420,6 +447,35 @@ fn package_layout(display_path: &str, root: &str, packages: &[Package]) -> Resul
         dotted.pop();
     }
     Ok(Layout { dotted, init })
+}
+
+/// J105-GF1: the modules of the call (`places`: each by its dotted path below the output directory) that
+/// `from <module> import <names>` binds something of, written in the package `package`: the module itself, or
+/// a module of it that `names` names (`from . import b`). An absolute module is none.
+fn imported_places<'p>(
+    package: &[String],
+    module: &str,
+    names: &BTreeSet<String>,
+    places: &HashMap<Vec<String>, &'p str>,
+) -> Vec<&'p str> {
+    let rest = module.trim_start_matches('.');
+    let up = (module.len() - rest.len()).checked_sub(1);
+    let Some(base) = up.and_then(|up| package.len().checked_sub(up)) else {
+        return Vec::new();
+    };
+    let mut at = package[..base].to_vec();
+    at.extend(
+        rest.split('.')
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+    );
+    let mut found: Vec<&'p str> = places.get(&at).copied().into_iter().collect();
+    for name in names {
+        let mut inner = at.clone();
+        inner.push(name.split(" as ").next().unwrap_or(name).to_string());
+        found.extend(places.get(&inner).copied());
+    }
+    found
 }
 
 /// ADLC B3 (#27): a relative module (`._crabpot_runtime`) as seen from a package `depth` levels
@@ -973,6 +1029,7 @@ pub fn compile_modules(
     }
 
     // What each module exports, before anything is lowered, so imports between them resolve.
+    let proxies = proxies::made(sources, &options.host);
     let mut ctx = lower::ModuleCtx {
         adapter_module: options
             .adapter_module
@@ -982,6 +1039,8 @@ pub fn compile_modules(
         mixed: !options.host.async_kept.is_empty(),
         packages: packages.clone(),
         promise_model: !options.host.host_file,
+        proxies,
+        symbol_methods: symbols::made(&programs, &options.host, proxies),
         ..lower::ModuleCtx::default()
     };
     ctx.class_methods
@@ -1047,8 +1106,10 @@ pub fn compile_modules(
                         } else {
                             (&layout, *other)
                         };
-                        long.dotted.starts_with(&short.dotted)
-                            && (short.dotted.len() == long.dotted.len() || !short.init)
+                        // J105-LMF7: `__init__.ts` beside `index.ts`: one file, the later one's.
+                        long.file() == short.file()
+                            || long.dotted.starts_with(&short.dotted)
+                                && (short.dotted.len() == long.dotted.len() || !short.init)
                     });
                     if let Some((other, _)) = clash {
                         errors.push(format!(
@@ -1151,6 +1212,16 @@ pub fn compile_modules(
                 aliases: lower::export_aliases(program),
                 live: HashSet::new(),
                 cjs: cjs.is_some(),
+                // J105-G1A (row 3): each re-export's specifier resolved as its require is.
+                cjs_names: cjs.as_ref().map(|c| {
+                    let targets = c
+                        .names
+                        .reexports
+                        .iter()
+                        .map(|spec| spec.as_ref().and_then(|s| c.resolved.get(s).cloned()))
+                        .collect();
+                    (c.names.clone(), targets)
+                }),
             },
         );
     }
@@ -1455,10 +1526,32 @@ pub fn compile_modules(
     // a site only the settled facts reach (a branch the optimistic facts prove dead: yaml's
     // `addPairToJSMap`) is in the guess too. Once the notes so far promote every literal (rule P.3)
     // the guess is settled whatever the rest would add (two such plans lower alike), and the
-    // pre-pass stops. When the guess is the plan the pre-pass lowered under (the empty one), each
+    // pre-pass stops. When the guess is the plan the pre-pass lowered under (`reflect::expected`), each
     // module's last round is exactly the first pass's first lowering of it (the same context, the
     // same facts), so the first pass takes it from `prelowered` instead of lowering it again.
+    // J105-G1CXa: where each module's literals and `Object` / `Reflect` values go (syntax only).
+    let flows: BTreeMap<&str, lower::reflect_flow::Flow> = sources
+        .iter()
+        .zip(&programs)
+        .map(|((path, _), program)| {
+            let made = desugared.get(*path);
+            let cjs = made.and_then(|d| d.cjs.as_ref());
+            let exported: Vec<&str> = [
+                made.and_then(|d| d.default_name.as_deref()),
+                cjs.and_then(|c| c.default_name.as_deref()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            (*path, lower::reflect_flow::Flow::of(program, &exported))
+        })
+        .collect();
+    ctx.short_ctors = short_constructors(&ctx, &sources, &programs, &flows);
+    ctx.value_fns = value_functions(&ctx, &sources, &programs, &flows);
+    ctx.class_calls = class_calls(&ctx, &sources, &programs, &flows);
     let mut prelowered: HashMap<&str, (lower::Lowerer<'_>, String, usize)> = HashMap::new();
+    // The pass more a guess from unsettled notes may need.
+    let mut hasty = 0;
     {
         let mut notes: Vec<(&str, Vec<reflect::Site>, reflect::Binds)> = Vec::new();
         let guess = |notes: &[(&str, Vec<reflect::Site>, reflect::Binds)]| {
@@ -1466,10 +1559,15 @@ pub fn compile_modules(
                 notes
                     .iter()
                     .map(|(path, sites, binds)| (*path, &sites[..], binds)),
+                &flows,
             )
         };
+        // J105-G1CXd: lowered under the plan the syntax expects (the empty one in most units); one
+        // that promotes every literal is settled as it is.
+        let expected = reflect::expected(&flows);
+        ctx.reflect = Arc::new(expected.clone());
         'modules: for ((display_path, source), program) in sources.iter().zip(&programs) {
-            if !reflective_text(source) {
+            if expected.promote_all || !reflective_text(source) {
                 continue;
             }
             let module_ctx = module_ctx_of(&ctx, display_path, &HashSet::new());
@@ -1492,8 +1590,17 @@ pub fn compile_modules(
                     lowerer.reflect_sites.clone(),
                     lowerer.reflect_binds.clone(),
                 ));
-                if guess(&notes).promote_all {
+                let plan = guess(&notes);
+                if plan.promote_all {
                     break 'modules;
+                }
+                // J105-G1CXd: once the guess is neither, no round of the pre-pass is the first
+                // pass's, so further rounds could only add a site the optimistic facts hide, at a
+                // whole lowering each. A guess that lacks one costs a pass more, as any wrong
+                // guess does.
+                if !done && plan != expected && plan != reflect::Plan::default() {
+                    hasty = 1;
+                    break;
                 }
                 if done {
                     prelowered.insert(display_path, (lowerer, body, rounds));
@@ -1503,12 +1610,11 @@ pub fn compile_modules(
                 assume = next;
             }
         }
-        if !notes.is_empty() {
-            ctx.reflect = Arc::new(guess(&notes));
-        }
-        if *ctx.reflect != reflect::Plan::default() {
+        let plan = guess(&notes);
+        if plan != expected {
             prelowered.clear();
         }
+        ctx.reflect = Arc::new(plan);
     }
     let mut settled: Vec<(lower::Lowerer<'_>, String, usize)> = Vec::new();
     // J105-MS1 (C03): a second pass when a module imports a `let`/`var` its module assigns: the
@@ -1524,7 +1630,7 @@ pub fn compile_modules(
     // module of its cycle; the passes run again until no new one is found.
     let mut ordered: HashSet<String> = HashSet::new();
     loop {
-        for _pass in 0..3 {
+        for _pass in 0..3 + hasty {
             profile.passes += 1;
             for _ in 0..MAX_COMPILE_ROUNDS {
                 settled.clear();
@@ -1532,10 +1638,11 @@ pub fn compile_modules(
                 for ((display_path, source), program) in sources.iter().zip(&programs) {
                     if let Some((lowerer, body, rounds)) = prelowered.remove(*display_path) {
                         proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                        ctx.note_object_names(&lowerer, true);
                         settled.push((lowerer, body, rounds));
                         continue;
                     }
-                    let module_ctx = module_ctx_of(&ctx, display_path, &ordered);
+                    let mut module_ctx = module_ctx_of(&ctx, display_path, &ordered);
                     // J87: rounds of the type-fact fixpoint (`types.rs`): each lowers the whole module
                     // under the facts the last one left standing, until a round observes exactly what it
                     // assumed. Every fact only shrinks and every wrapper or escape only grows, so this ends.
@@ -1555,9 +1662,12 @@ pub fn compile_modules(
                         if next == *lowerer.assumed() || rounds >= MAX_ROUNDS {
                             break (lowerer, body);
                         }
+                        module_ctx.note_object_names(&lowerer, false); // J105-LMF6
                         assume = next;
                     };
                     proved.insert(display_path.to_string(), lowerer.export_rets(&rebound));
+                    // J105-LMF6: known to every module lowered from here on.
+                    ctx.note_object_names(&lowerer, true);
                     settled.push((lowerer, body, rounds));
                 }
                 let same = ctx
@@ -1596,9 +1706,9 @@ pub fn compile_modules(
                     .iter()
                     .zip(&settled)
                     .map(|((path, _), (l, _, _))| (*path, &l.reflect_sites[..], &l.reflect_binds)),
+                &flows,
             );
-            // J105-RF2: two plans that promote every literal lower alike, whatever else they list.
-            let replan = !(plan.promote_all && ctx.reflect.promote_all) && plan != *ctx.reflect;
+            let replan = !plan.lowers_as(&ctx.reflect);
             let prev_plan = ctx.reflect.clone();
             if plan != *ctx.reflect {
                 ctx.reflect = Arc::new(plan);
@@ -1642,6 +1752,25 @@ pub fn compile_modules(
                 }
             }
         }
+        // J105-LM7c (`lower/object_methods.rs`): a module lowered before the unit was known to declare
+        // a builtin method name that a call of it depends on is lowered again. The names only
+        // grow, so this ends.
+        let late: Vec<bool> = settled
+            .iter()
+            .map(|(l, _, _)| {
+                l.object_asks
+                    .iter()
+                    .any(|((name, plain), &seen)| ctx.owners_of(name, *plain).len() > seen)
+            })
+            .collect();
+        if late.contains(&true) {
+            for (((path, _), done), late) in sources.iter().zip(settled.drain(..)).zip(late) {
+                if !late {
+                    prelowered.insert(path, done);
+                }
+            }
+            continue;
+        }
         let mut grown: HashSet<String> = HashSet::new();
         for ((path, _), (lowerer, _, _)) in sources.iter().zip(&settled) {
             if !lowerer.cycle_eval_use || ordered.contains(*path) {
@@ -1663,7 +1792,7 @@ pub fn compile_modules(
     if std::env::var_os("CRABPOT_EXPLAIN_REFLECT").is_some() {
         for cause in &ctx.reflect.causes {
             eprintln!(
-                "crabpot: note: every object literal of this compile is a _JsObj (rule P.3): a reflective write's receiver is not followed at {cause}"
+                "crabpot: note: every object literal of this compile that can reach it is a _JsObj (rule P.3): a reflective write's receiver is not followed at {cause}"
             );
         }
     }
@@ -1725,6 +1854,40 @@ pub fn compile_modules(
         })
         .map(|((path, _), _)| *path)
         .collect();
+    // J105-GF1: the modules that import a module of the call, or are imported by one.
+    let shared = match (&options.runtime_module, &options.shared_runtime) {
+        (None, Some(module)) => Some(Options {
+            runtime_module: Some(module.clone()),
+            ..options.clone()
+        }),
+        _ => None,
+    };
+    let mut linked: HashSet<String> = HashSet::new();
+    if shared.is_some() {
+        let place = |path: &str, stem: &str| match layouts.get(path) {
+            Some(layout) => (layout.dotted.clone(), layout.package()),
+            None => (vec![stem.to_string()], Vec::new()),
+        };
+        let places: HashMap<Vec<String>, &str> = (sources.iter().zip(&stems))
+            .map(|((path, _), stem)| (place(path, stem).0, *path))
+            .collect();
+        for (((path, _), stem), (lowerer, ..)) in sources.iter().zip(&stems).zip(&settled) {
+            let (_, package) = place(path, stem);
+            let mut targets: HashSet<&str> = HashSet::new();
+            for (module, names) in lowerer.imports.iter().chain(&lowerer.late_imports) {
+                targets.extend(imported_places(&package, module, names, &places));
+            }
+            if let Some(c) = desugared.get(*path).and_then(|d| d.cjs.as_ref()) {
+                let known = |t: &&String| ctx.modules.contains_key(*t);
+                targets.extend(c.targets.iter().filter(known).map(String::as_str));
+            }
+            targets.remove(path);
+            if !targets.is_empty() {
+                linked.insert(path.to_string());
+                linked.extend(targets.into_iter().map(str::to_string));
+            }
+        }
+    }
     let mut out = Vec::new();
     for ((((display_path, source), program), stem), (mut lowerer, body, rounds)) in
         sources.iter().zip(&programs).zip(stems).zip(settled)
@@ -1785,7 +1948,23 @@ pub fn compile_modules(
         let depth = layout.map_or(0, |l| l.package().len());
         let wrap = esm_scope.contains(*display_path);
         let at = profile.now();
-        let code = emit(source, display_path, options, depth, &lowerer, body, wrap);
+        let shares_runtime = linked.contains(*display_path);
+        let own = shared
+            .as_ref()
+            .filter(|_| shares_runtime)
+            .unwrap_or(options);
+        let mut code = emit(source, display_path, own, depth, &lowerer, body, wrap);
+        // J105-OC2: the ticks of a CommonJS entry run before its promise jobs, those of an ES module after them.
+        if uses(body, "_js_node_defer")
+            && display_path.ends_with(".ts")
+            && cjs::typescript_runs_as_script(
+                display_path,
+                program,
+                scope_of(display_path).as_ref(),
+            )
+        {
+            code = code.replace("\n    _js_p_main()\n", "\n    _js_p_main(script=True)\n");
+        }
         if let Some(at) = at {
             profile.emit += at.elapsed();
         }
@@ -1801,15 +1980,16 @@ pub fn compile_modules(
                 format!("{display_path}:{line}:{col}: warning: {text}")
             })
             .collect();
-        let selected_rows = lowerer
+        let (selected_rows, selected_spans) = lowerer
             .selected_rows()
             .into_iter()
             .map(|(span, id)| {
                 let (line, col) = line_col(source, span.start);
-                (line, col, id)
+                ((line, col, id), (span.start as usize, span.end as usize))
             })
-            .collect();
+            .unzip();
         out.push(Compiled {
+            shares_runtime,
             path: display_path.to_string(),
             sidecar_file: fnsrc::sidecar_file(&file),
             file,
@@ -1818,6 +1998,7 @@ pub fn compile_modules(
             sidecar,
             warnings,
             selected_rows,
+            selected_spans,
         });
     }
     profile.report();
@@ -1909,9 +2090,11 @@ fn emit(
     };
     let mut bound_imports: Vec<&str> = Vec::new();
     // J105-ASX (merge of NG, NGR L5): a package-mode module that calls `process.emitWarning`
-    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop.
-    let pm_used =
-        lowerer.pm_used || (!options.host.host_file && uses(body, "_js_node_emit_warning"));
+    // queues Node's warning on the nextTick queue, so as a program its entry runs the loop. J105-OC2: so does one
+    // that calls `process.nextTick`.
+    let pm_used = lowerer.pm_used
+        || (!options.host.host_file
+            && (uses(body, "_js_node_emit_warning") || uses(body, "_js_node_defer")));
     // J103-UX3 (B1): a module that defines an `async def` (a kept function, method or arrow)
     // names itself to the runtime, which then tells a kept coroutine from a host's on a host's
     // event loop (`_js_is_kept`).
@@ -1956,6 +2139,7 @@ fn emit(
                         || (*n == "_js_program_loop" && !pm_used && program_loop(options, lowerer))
                         || (*n == "_js_program_end" && lowerer.program_end)
                         || (*n == "_js_esm_scope" && esm_scope)
+                        || (*n == "_js_ob_cjs_ns" && !lowerer.cjs_after.is_empty())
                 })
                 .collect();
             if !used.is_empty() {
@@ -2025,6 +2209,13 @@ fn emit(
     let mut imp = String::new();
     for (module, mut names) in lines {
         names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
+        // J105-G1A (row 3): what follows the line importing a CommonJS module's names.
+        let after: Vec<&String> = lowerer
+            .cjs_after
+            .iter()
+            .filter(|(m, e, _)| m == module && names.contains(&e.as_str()))
+            .flat_map(|(_, _, lines)| lines)
+            .collect();
         let names: Vec<String> = names
             .into_iter()
             .map(|n| {
@@ -2039,7 +2230,14 @@ fn emit(
                 }
             })
             .collect();
-        imp.push_str(&format!("from {module} import {}\n", names.join(", ")));
+        for line in lower::import_lines(module, &names) {
+            imp.push_str(&line);
+            imp.push('\n');
+        }
+        for line in after {
+            imp.push_str(line);
+            imp.push('\n');
+        }
     }
     // J90-P7: an imported class or function a shim rebinds is an `Any` variable, which mypyc reads
     // from the module's globals at each use (it binds an imported name to its definition).
@@ -2086,10 +2284,10 @@ fn emit(
         for (module, names) in &lowerer.late_imports {
             let mut names: Vec<&str> = names.iter().map(String::as_str).collect();
             names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
-            out.push_str(&format!(
-                "from {module} import {}  # noqa: E402\n",
-                names.join(", ")
-            ));
+            for line in lower::import_lines(module, &names) {
+                out.push_str(&line);
+                out.push_str("  # noqa: E402\n");
+            }
         }
     }
     if esm_scope {
@@ -2165,6 +2363,143 @@ fn program_trailer(
 /// J103-U6 (B5): the imported name of an import entry (`a` of a renamed import's `a as b`).
 fn imported_name(entry: &str) -> &str {
     entry.split_once(" as ").map_or(entry, |(name, _)| name)
+}
+
+/// J105-G1CXd: the classes of the unit, by key, that some code of it may construct with fewer
+/// arguments than the constructor's `def` needs (`ModuleCtx::short_ctors`): each module says with how
+/// few it constructs a class it names (none, once the class is a value: `Flow::made`); a class with no
+/// constructor hands what it is given to its base's.
+fn short_constructors(
+    ctx: &lower::ModuleCtx,
+    sources: &[(&str, &str)],
+    programs: &[oxc_ast::ast::Program<'_>],
+    flows: &BTreeMap<&str, lower::reflect_flow::Flow>,
+) -> HashSet<String> {
+    let classes: Vec<_> = sources
+        .iter()
+        .zip(programs)
+        .map(|((path, _), program)| lower::constructors(program, path))
+        .collect();
+    let needs = |(own, _): &(Option<usize>, Option<String>)| own.is_some_and(|n| n > 0);
+    if !classes.iter().any(|m| m.values().any(needs)) {
+        return HashSet::new();
+    }
+    let any = flows.values().filter_map(|f| f.made_any).min();
+    let mut least: HashMap<String, usize> = HashMap::new();
+    let mut lower_to = |key: &str, args: usize| {
+        let known = least.entry(key.to_string()).or_insert(usize::MAX);
+        let less = args < *known;
+        *known = args.min(*known);
+        less
+    };
+    // Each class with no constructor of its own, and its base's key.
+    let mut hands_on: Vec<(String, String)> = Vec::new();
+    let mut required: HashMap<String, usize> = HashMap::new();
+    let mut work: Vec<(String, usize)> = Vec::new();
+    for (((path, _), program), classes) in sources.iter().zip(programs).zip(&classes) {
+        let keys = lower::class_keys(program, path, &ctx.modules, &ctx.packages, &ctx.adapters);
+        for (name, args) in flows.get(path).into_iter().flat_map(|f| &f.made) {
+            if let Some(key) = keys.get(name) {
+                work.push((key.clone(), *args));
+            }
+        }
+        for (name, (own, base)) in classes {
+            let key = format!("{path}#{name}");
+            if let Some(args) = any {
+                work.push((key.clone(), args));
+            }
+            match (own, base.as_ref().and_then(|b| keys.get(b))) {
+                (Some(n), _) => {
+                    required.insert(key, *n);
+                }
+                (None, Some(base)) => hands_on.push((key, base.clone())),
+                (None, None) => {}
+            }
+        }
+    }
+    while let Some((key, args)) = work.pop() {
+        if lower_to(&key, args) {
+            let bases = hands_on.iter().filter(|(class, _)| *class == key);
+            work.extend(bases.map(|(_, base)| (base.clone(), args)));
+        }
+    }
+    required
+        .into_iter()
+        .filter(|(key, n)| least.get(key).is_some_and(|args| args < n))
+        .map(|(key, _)| key)
+        .collect()
+}
+
+/// J105-G1CXe: the functions, by module path and name, that a TypeScript module declares and another module of
+/// the unit hands where a caller may call them with fewer arguments (`ModuleCtx::value_fns`).
+fn value_functions(
+    ctx: &lower::ModuleCtx,
+    sources: &[(&str, &str)],
+    programs: &[oxc_ast::ast::Program<'_>],
+    flows: &BTreeMap<&str, lower::reflect_flow::Flow>,
+) -> HashSet<(String, String)> {
+    let mut out = HashSet::new();
+    for ((path, _), program) in sources.iter().zip(programs) {
+        let flow = &flows[path];
+        if flow.untyped.is_empty() && flow.passed.is_empty() {
+            continue;
+        }
+        let names = lower::imported_values(program, path, &ctx.modules, &ctx.packages);
+        let passed = flow.passed.iter().filter(|(_, callee, i)| {
+            names.get(callee).is_some_and(|(at, function)| {
+                let loose = flows
+                    .get(at.as_str())
+                    .and_then(|f| f.loose_params.get(function));
+                loose.is_some_and(|l| l.get(*i).is_some_and(|l| *l))
+            })
+        });
+        for name in flow.untyped.iter().chain(passed.map(|(name, _, _)| name)) {
+            match names.get(name) {
+                Some(function) => {
+                    out.insert(function.clone());
+                }
+                // A namespace: every value of it.
+                None => {
+                    let of = |local: &str| local.split_once('.').is_some_and(|(ns, _)| ns == name);
+                    let members = names.iter().filter(|(local, _)| of(local));
+                    out.extend(members.map(|(_, function)| function.clone()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// J105-G1CXe: the calls of a name whose value may be a class (`ModuleCtx::class_calls`), per module: in a
+/// unit that hands no class on, those a class of the module reaches; else also those of a value the
+/// walk does not know.
+fn class_calls(
+    ctx: &lower::ModuleCtx,
+    sources: &[(&str, &str)],
+    programs: &[oxc_ast::ast::Program<'_>],
+    flows: &BTreeMap<&str, lower::reflect_flow::Flow>,
+) -> HashMap<String, HashSet<u32>> {
+    let handed = sources.iter().zip(programs).any(|((path, _), program)| {
+        let flow = &flows[path];
+        flow.hands_class
+            || !flow.handed.is_empty() && {
+                let (modules, packages) = (&ctx.modules, &ctx.packages);
+                let keys = lower::class_keys(program, path, modules, packages, &ctx.adapters);
+                flow.handed.iter().any(|name| keys.contains_key(name))
+            }
+    });
+    let mut out = HashMap::new();
+    for (path, flow) in flows {
+        let calls = flow.class_calls.iter();
+        let calls: HashSet<u32> = calls
+            .filter(|(_, class)| *class || handed)
+            .map(|(at, _)| *at)
+            .collect();
+        if !calls.is_empty() {
+            out.insert(path.to_string(), calls);
+        }
+    }
+    out
 }
 
 /// J105-CPU: where `compile_modules` spends its time, printed to stderr when
@@ -2272,6 +2607,14 @@ pub fn runtime_names() -> Vec<&'static str> {
 fn runtime_names_cached() -> &'static [&'static str] {
     static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
     NAMES.get_or_init(runtime_names)
+}
+
+/// J105-LMF7: `name` is one of [`runtime_names`].
+pub(crate) fn is_runtime_name(name: &str) -> bool {
+    static NAMES: std::sync::OnceLock<HashSet<&'static str>> = std::sync::OnceLock::new();
+    NAMES
+        .get_or_init(|| runtime_names_cached().iter().copied().collect())
+        .contains(name)
 }
 
 /// J105-CPU: every whole identifier of `code`: its maximal runs of the characters [`uses`] counts
@@ -2691,6 +3034,7 @@ fn class_registry(
         }
     }
     ctx.class_infos = infos;
+    ctx.note_apart_statics();
     ctx.async_overrides = overrides;
 }
 

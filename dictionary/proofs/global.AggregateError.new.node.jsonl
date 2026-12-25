@@ -15,7 +15,11 @@
 {"id": "boolean-errors", "canon": "[\"TypeError\",\"boolean true is not iterable (cannot read property Symbol(Symbol.iterator))\"]"}
 {"id": "thrown-and-caught", "canon": "[\"AggregateError\",\"x\",true,true]"}
 {"id": "message-write", "canon": "\"AggregateError: t\""}
-{"id": "cause-argument", "canon": "\"s\""}
+{"id": "cause-argument", "canon": "[\"s\",true,true,true,[],\"{}\"]"}
+{"id": "cause-undefined", "canon": "[true,true,true]"}
+{"id": "options-without-cause", "canon": "[[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"],[false,true,\"s\"]]"}
+{"id": "cause-order", "canon": "[[\"message\",\"cause\"],\"m\",1]"}
+{"id": "cause-write", "canon": "[2,[],3,[\"cause\"]]"}
 {"id": "off-spread", "canon": "\"m\""}
 {"id": "gen.arg0.0", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
 {"id": "gen.arg0.1", "canon": "throw(\"TypeError\",\"number 0 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
@@ -49,4 +53,20 @@
 {"id": "gen.arg1.13", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
 {"id": "gen.arg1.14", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
 {"id": "gen.arg1.15", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.0", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.1", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.2", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.3", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.4", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.5", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.6", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.7", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.8", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.9", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.10", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.11", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.12", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.13", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.14", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
+{"id": "gen.arg2.15", "canon": "throw(\"TypeError\",\"number 1 is not iterable (cannot read property Symbol(Symbol.iterator))\")"}
 {"id": "gen.min-arity", "canon": "throw(\"TypeError\",\"undefined is not iterable (cannot read property Symbol(Symbol.iterator))\")"}

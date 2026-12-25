@@ -1,0 +1,34 @@
+before plus: ReferenceError: Cannot access 'late' before initialization
+before through: ReferenceError: Cannot access 'late' before initialization
+before arrow: ReferenceError: Cannot access 'late' before initialization
+before method: ReferenceError: Cannot access 'late' before initialization
+before function value: ReferenceError: Cannot access 'lateFn' before initialization
+before new: ReferenceError: Cannot access 'Late' before initialization
+before instanceof: ReferenceError: Cannot access 'Late' before initialization
+before void: ReferenceError: Cannot access 'late' before initialization
+direct ReferenceError
+after plus: 2
+after through: 2
+after arrow: [1]
+after method: 1
+after function value: "called"
+after new: "new"
+after instanceof: false
+after void: undefined
+local: ReferenceError: Cannot access 'q' before initialization
+member: ReferenceError: Cannot access 'q' before initialization
+typeof: ReferenceError: Cannot access 'q' before initialization
+void local: ReferenceError: Cannot access 'q' before initialization
+own value: ReferenceError: Cannot access 'q' before initialization
+own list: ReferenceError: Cannot access 'q' before initialization
+of itself: ReferenceError: Cannot access 'q' before initialization
+class: ReferenceError: Cannot access 'K' before initialization
+caught: ["ReferenceError",0,"ReferenceError",1]
+siblings: [2,"ReferenceError",2,4]
+recursion: ReferenceError: Cannot access 'q' before initialization
+write: ["ReferenceError",1]
+write after: ["v","ReferenceError",1]
+update: ReferenceError: Cannot access 'q' before initialization
+compound: ReferenceError: Cannot access 'q' before initialization
+pattern parameter: [[5,1],7]
+run after: 4

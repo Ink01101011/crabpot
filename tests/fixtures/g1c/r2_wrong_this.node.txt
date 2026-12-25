@@ -1,0 +1,1 @@
+["TypeError: Symbol.prototype.toString requires that 'this' be a Symbol","TypeError: Symbol.prototype.valueOf requires that 'this' be a Symbol","TypeError: Symbol.prototype.description requires that 'this' be a Symbol","TypeError: Symbol.prototype [ @@toPrimitive ] requires that 'this' be a Symbol","TypeError: Symbol.prototype.toString requires that 'this' be a Symbol"]

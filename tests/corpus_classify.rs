@@ -273,6 +273,29 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
         ("yield* without an operand: yield*", "C11"),
         // J105-PMX: lodash-es `_createSet`'s `[,-0]`, unmasked by the prototype model.
         ("array hole: ,", "C07"),
+        // J105-G1X (G1R B2): a sloppy function's mapped arguments object read as a value.
+        (
+            "the arguments object of a sloppy function that assigns a parameter (mapped arguments): arguments",
+            "C06",
+        ),
+        // J105-G1X (G1R m2): a named import of a CommonJS module whose re-export form the lexer
+        // port does not read (C01, as the lexer's other refusals; research too).
+        (
+            "global module (an import of b from the CommonJS module ./m.cjs: TypeScript's __exportStar(require(...), exports) is a re-export form the subset does not port, and the name may come from it): b",
+            "C01",
+        ),
+        // J105-G1K: five refusals without a corpus line.
+        ("enum: enum A { X }", "C04"),
+        ("declaration: namespace N { export const a = 1; }", "C04"),
+        ("tagged template: String.raw`a`", "C07"),
+        ("yield: yield 1", "C10"),
+        (
+            "return with a value in a generator function: return 2;",
+            "C10",
+        ),
+        // J105-GTP: TypeScript's own CommonJS spellings.
+        ("statement: export = a;", "C01"),
+        ("declaration: import x = require('y');", "C02"),
     ];
     let classify = |rules: &str| -> Vec<String> {
         let mut args: Vec<&str> = vec![&s, "--rules", rules];
@@ -292,8 +315,11 @@ fn the_gate_rules_name_the_class_of_every_c14_line_still_refused() {
     assert_eq!(research[13..17], ["C14"; 4]);
     // J105-FM2's: the research rules leave them C14, `global arguments` C13 (not a built-in name).
     assert_eq!(research[17..23], ["C14", "C14", "C13", "C14", "C14", "C14"]);
-    // J105-CFX's, J105-SC1's, J105-MOX's, J105-ASX's four and J105-PMX's one: C14 under the research rules.
-    assert_eq!(research[23..], ["C14"; 16]);
+    // J105-CFX's, J105-SC1's, J105-MOX's, J105-ASX's four, J105-PMX's one and J105-G1X's one: C14 under the
+    // research rules.
+    assert_eq!(research[23..40], ["C14"; 17]);
+    assert_eq!(research[40], "C01");
+    assert_eq!(research[41..], ["C14"; 7]);
 }
 
 /// J105-GE1: a `status = "refuse"` dictionary row prints `unsupported <why>` (docs/compiler/dictionary.md 2.1), so its
@@ -313,7 +339,7 @@ fn dictionary_refusals_classify_by_their_text() {
         "builtin call Math.max (no dictionary row's guard holds here): Math.max(1)",
         "global Function (no dictionary row's guard holds here): Function(1)",
         "new Function (no dictionary row's guard holds here): new Function()",
-        // J105-VR2: the text of the core row `global.eval.value`.
+        // The text of the row `global.eval.value` until J105-EV gave it a meaning.
         "global Function and eval read as a value (a code-generation function: only a call is translated): eval",
     ];
     let mut args: Vec<&str> = vec![&s];

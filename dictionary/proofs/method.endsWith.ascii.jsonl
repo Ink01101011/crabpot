@@ -1,0 +1,8 @@
+{"id": "yes", "receiver": "abc", "args": ["bc"]}
+{"id": "no", "receiver": "abc", "args": ["b"]}
+{"id": "empty", "receiver": "", "args": [""]}
+{"id": "longer", "receiver": "a", "args": ["ba"]}
+{"id": "astral", "receiver": "a😀", "args": ["a"]}
+{"id": "sum", "program": "const a = 'x'; const b = 'y'; result = (a + b).endsWith('xy');", "note": "the receiver is parenthesized"}
+{"id": "off-non-ascii", "receiver": "aé", "args": ["é"], "guard": false}
+{"id": "off-any", "program": "const r: any = JSON.parse('\"abc\"'); result = r.endsWith('c');", "guard": false}
