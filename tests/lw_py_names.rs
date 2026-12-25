@@ -227,12 +227,14 @@ fn the_table_of_letters_covers_this_python() {
     }
 }
 
-const PARSE: &str = "import os, sys
+const PARSE: &str = "import os, sys, warnings
 bad = n = 0
 for d, _, fs in os.walk('.'):
     for f in fs:
         n += 1
         text = open(os.path.join(d, f), encoding='utf-8').read()
+        # Python 3.14 warns of a jump out of a `finally`, which JS allows; the code does what the source says.
+        warnings.filterwarnings('ignore', '.*in a .finally. block', SyntaxWarning)
         try:
             compile(text, f, 'exec', dont_inherit=True)
         except (SyntaxError, ValueError) as e:

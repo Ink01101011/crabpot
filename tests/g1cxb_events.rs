@@ -164,6 +164,7 @@ fn own_properties_of_an_array() {
         fixture!("r2_class_field", "mjs"),
         fixture!("r2_async", "mjs"),
         fixture!("r2_sort_chain", "mjs"),
+        fixture!("r2_assign", "mjs"),
     ]);
     loud(&[
         fixture!("r2_hidden_descriptor_loud", "mjs"),
@@ -172,7 +173,6 @@ fn own_properties_of_an_array() {
         fixture!("r2_numeric_key_loud", "mjs"),
         fixture!("r2_symbol_loud", "mjs"),
         fixture!("r2_delete_loud", "mjs"),
-        fixture!("r2_assign_loud", "mjs"),
         fixture!("r2_match_loud", "mjs"),
         fixture!("r2_reflect_delete_loud", "mjs"),
         fixture!("r2_seal", "mjs"),

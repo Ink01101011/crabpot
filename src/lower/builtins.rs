@@ -186,7 +186,17 @@ impl<'s> Lowerer<'s> {
         // J105-GY5: `Array(...xs)`: how many arguments there are is known at run time.
         if args.iter().any(Argument::is_spread) {
             let row = rows::row_at("Array", position, args, |_| true);
-            if dictionary::active().typed("Array") || row.is_some_and(|row| !row.is_cores_own()) {
+            if let Some(row) = row.filter(|row| !row.is_cores_own()) {
+                if row.status == Status::Refuse {
+                    return None;
+                }
+                let construct = format!(
+                    "Array(...) by row {} (its helper takes a fixed list of arguments, no spread)",
+                    row.id
+                );
+                return Some(self.refuse(span, construct));
+            }
+            if dictionary::active().typed("Array") {
                 return None;
             }
             let items = self.args_py(args, None, true)?;

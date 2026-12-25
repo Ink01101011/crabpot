@@ -1,7 +1,7 @@
-//! J103-D7 (bantamkit #316 G11): the runtime fast paths that won back the speed of bantamkit's
+//! J103-D7 (#316 G11): the runtime fast paths that won back the speed of a host's
 //! generated `experiment`, `contract` and `contractrender` modules. No emitter rule: each is a first
 //! test inside a runtime helper, answering at once what the helper's general path answers for the
-//! same arguments. Brought over from bantamkit's `tools/ts2py/tests` (J105-S26).
+//! same arguments. Brought over from the host's own tests (J105-S26).
 //!
 //! 1. `_js_truthy`: a float: `value == value and value != 0`.
 //! 2. `_js_is_number`: an exact `int` or `float`: True.
