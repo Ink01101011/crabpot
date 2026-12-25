@@ -2749,7 +2749,7 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 
 The classes are the ones `scripts/corpus/classify.py` gives each refusal line. The examples are what the frozen corpus
 packages still hit, and what a one-line probe is refused for. No line may be in class "other" (C14); the gate's G3 row
-counts them: `<GATE:g3>`.
+counts them: 0 as-is, 0 with the rename device.
 
 | Class | Still refused (examples) | Reason |
 |---|---|---|
