@@ -366,12 +366,14 @@ fn q2_navigator_language_is_icus_default_locale() {
     let code = format!(
         "import json, sys\nsys.path.insert(0, '.')\nimport pkg._crabpot_runtime as r\n\
          f = r._js_module_getattr('_js_node_default_locale')\n\
+         tags = r._js_node_locales()\n\
+         assert len(tags) == 949 and {{'az', 'az-AZ', 'az-Cyrl', 'az-Cyrl-AZ', 'ar-001'}} <= tags, len(tags)\n\
          same = loud = 0\n\
          for line in open({:?}):\n    env, node = json.loads(line)\n    \
          try:\n        got = f(env)\n    except TypeError as e:\n        \
          assert 'outside the subset' in str(e), e\n        \
          base = env.get('LANG', '').split('.')[0]\n        \
-         assert not (len(env) == 1 and '-' not in base and base.replace('_', '-') in r._JS_NODE_LOCALES.split()), env\n        \
+         assert not (len(env) == 1 and '-' not in base and base.replace('_', '-') in tags), env\n        \
          loud += 1\n        continue\n    \
          assert got == node, (env, got, node)\n    same += 1\n\
          print(same, loud)\n",

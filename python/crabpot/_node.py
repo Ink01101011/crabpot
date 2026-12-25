@@ -24,8 +24,8 @@ __all__ = [
     "_JS_NODE_VERSIONS", "_JS_NODE_RELEASE", "_js_node_program", "_JS_NODE_ARGV", "_JS_NODE_EXIT_CODE",
     "_js_node_argv", "_js_node_specific_type", "_js_node_stream_write", "_js_node_coded", "_js_node_exit_code_set",
     "_JsNodeProcess", "_JS_NODE_PROCESS", "_JsNodeNavigator", "_JS_NODE_NAVIGATOR", "_JS_NODE_LOCALES",
-    "_JS_NODE_LOCALE_ENV", "_JS_NODE_LANGUAGES", "_JS_NODE_LOCALE_RE", "_js_node_default_locale",
-    "_JS_NODE_LOCALES_TEXT", "_js_node_languages", "_JS_NODE_CONSOLE_METHODS", "_JsNodeConsole", "_JS_NODE_CONSOLE",
+    "_JS_NODE_LOCALE_ENV", "_JS_NODE_LANGUAGES", "_JS_NODE_LOCALE_RE", "_js_node_locales", "_js_node_default_locale",
+    "_js_node_languages", "_JS_NODE_CONSOLE_METHODS", "_JsNodeConsole", "_JS_NODE_CONSOLE",
     "_js_node_not_defined_self", "_JS_NODE_ESCAPE_KEEP", "_js_node_escape", "_js_node_unescape",
     "_js_node_random_uuid", "_js_node_random_uuid_detached", "_js_node_crypto_member", "_JsNodeDOMException",
     "_JsNodeAbortError", "_JsNodeAbortSignal", "_js_node_abort_signal_abort",
@@ -604,60 +604,36 @@ class _JsNodeNavigator(_JsHostObject):
 _JS_NODE_NAVIGATOR: _Final = _JsNodeNavigator()
 
 # J105-NGX (Q-NGR-2 = A): the locales ICU 78.3 of Node v26.13.0 ships, as BCP 47 tags (each a tag
-# `new Intl.DateTimeFormat(tag, { localeMatcher: 'lookup' })` resolves to itself; `J105-NGX-scripts/icu/table.mjs`).
+# `new Intl.DateTimeFormat(tag, { localeMatcher: 'lookup' })` resolves to itself; `J105-NGX-scripts/icu/table.mjs`), grouped
+# by language: `az AZ Cyrl AZ` is `az`, `az-AZ`, `az-Cyrl` and `az-Cyrl-AZ` (`_js_node_locales`).
 _JS_NODE_LOCALES: _Final = (
-    "af af-NA af-ZA agq agq-CM ak ak-GH am am-ET ar ar-001 ar-AE ar-BH ar-DJ ar-DZ ar-EG ar-EH ar-ER ar-IL ar-IQ "
-    "ar-JO ar-KM ar-KW ar-LB ar-LY ar-MA ar-MR ar-OM ar-PS ar-QA ar-SA ar-SD ar-SO ar-SS ar-SY ar-TD ar-TN ar-YE ars "
-    "as as-IN asa asa-TZ ast ast-ES az az-AZ az-Cyrl az-Cyrl-AZ az-Latn az-Latn-AZ ba ba-RU bas bas-CM be be-BY bem "
-    "bem-ZM bez bez-TZ bg bg-BG bgc bgc-IN bho bho-IN blo blo-BJ bm bm-ML bn bn-BD bn-IN bo bo-CN bo-IN br br-FR brx "
-    "brx-IN bs bs-BA bs-Cyrl bs-Cyrl-BA bs-Latn bs-Latn-BA bua bua-RU ca ca-AD ca-ES ca-FR ca-IT ccp ccp-BD ccp-IN ce "
-    "ce-RU ceb ceb-PH cgg cgg-UG chr chr-US ckb ckb-IQ ckb-IR cs cs-CZ csw csw-CA cv cv-RU cy cy-GB da da-DK da-GL "
-    "dav dav-KE de de-AT de-BE de-CH de-DE de-IT de-LI de-LU dje dje-NE doi doi-IN dsb dsb-DE dua dua-CM dyo dyo-SN "
-    "dz dz-BT ebu ebu-KE ee ee-GH ee-TG el el-CY el-GR en en-001 en-150 en-AE en-AG en-AI en-AS en-AT en-AU en-BB "
-    "en-BE en-BI en-BM en-BS en-BW en-BZ en-CA en-CC en-CH en-CK en-CM en-CX en-CY en-CZ en-DE en-DG en-DK en-DM "
-    "en-EE en-ER en-ES en-FI en-FJ en-FK en-FM en-FR en-GB en-GD en-GE en-GG en-GH en-GI en-GM en-GS en-GU en-GY "
-    "en-HK en-HU en-ID en-IE en-IL en-IM en-IN en-IO en-IT en-JE en-JM en-JP en-KE en-KI en-KN en-KY en-LC en-LR "
-    "en-LS en-LT en-LV en-MG en-MH en-MO en-MP en-MS en-MT en-MU en-MV en-MW en-MY en-NA en-NF en-NG en-NL en-NO "
-    "en-NR en-NU en-NZ en-PG en-PH en-PK en-PL en-PN en-PR en-PT en-PW en-RO en-RW en-SB en-SC en-SD en-SE en-SG "
-    "en-SH en-SI en-SK en-SL en-SS en-SX en-SZ en-TC en-TK en-TO en-TT en-TV en-TZ en-UA en-UG en-UM en-US en-VC "
-    "en-VG en-VI en-VU en-WS en-ZA en-ZM en-ZW eo eo-001 es es-419 es-AR es-BO es-BR es-BZ es-CL es-CO es-CR es-CU "
-    "es-DO es-EA es-EC es-ES es-GQ es-GT es-HN es-IC es-MX es-NI es-PA es-PE es-PH es-PR es-PY es-SV es-US es-UY "
-    "es-VE et et-EE eu eu-ES ewo ewo-CM fa fa-AF fa-IR ff ff-Adlm ff-Adlm-BF ff-Adlm-CM ff-Adlm-GH ff-Adlm-GM "
-    "ff-Adlm-GN ff-Adlm-GW ff-Adlm-LR ff-Adlm-MR ff-Adlm-NE ff-Adlm-NG ff-Adlm-SL ff-Adlm-SN ff-BF ff-CM ff-GH ff-GM "
-    "ff-GN ff-GW ff-LR ff-Latn ff-Latn-BF ff-Latn-CM ff-Latn-GH ff-Latn-GM ff-Latn-GN ff-Latn-GW ff-Latn-LR "
-    "ff-Latn-MR ff-Latn-NE ff-Latn-NG ff-Latn-SL ff-Latn-SN ff-MR ff-NE ff-NG ff-SL ff-SN fi fi-FI fil fil-PH fo "
-    "fo-DK fo-FO fr fr-BE fr-BF fr-BI fr-BJ fr-BL fr-CA fr-CD fr-CF fr-CG fr-CH fr-CI fr-CM fr-DJ fr-DZ fr-FR fr-GA "
-    "fr-GF fr-GN fr-GP fr-GQ fr-HT fr-KM fr-LU fr-MA fr-MC fr-MF fr-MG fr-ML fr-MQ fr-MR fr-MU fr-NC fr-NE fr-PF "
-    "fr-PM fr-RE fr-RW fr-SC fr-SN fr-SY fr-TD fr-TG fr-TN fr-VU fr-WF fr-YT fur fur-IT fy fy-NL ga ga-GB ga-IE gaa "
-    "gaa-GH gd gd-GB gl gl-ES gsw gsw-CH gsw-FR gsw-LI gu gu-IN guz guz-KE gv gv-IM ha ha-GH ha-NE ha-NG haw haw-US "
-    "he he-IL hi hi-IN hi-Latn hi-Latn-IN hr hr-BA hr-HR hsb hsb-DE hu hu-HU hy hy-AM ia ia-001 id id-ID ie ie-EE ig "
-    "ig-NG ii ii-CN is is-IS it it-CH it-IT it-SM it-VA ja ja-JP jgo jgo-CM jmc jmc-TZ jv jv-ID ka ka-GE kab kab-DZ "
-    "kam kam-KE kde kde-TZ kea kea-CV kgp kgp-BR khq khq-ML ki ki-KE kk kk-Arab kk-Arab-CN kk-CN kk-Cyrl kk-Cyrl-KZ "
-    "kk-KZ kkj kkj-CM kl kl-GL kln kln-KE km km-KH kn kn-IN ko ko-CN ko-KP ko-KR kok kok-Deva kok-Deva-IN kok-IN "
-    "kok-Latn kok-Latn-IN ks ks-Arab ks-Arab-IN ks-Deva ks-Deva-IN ks-IN ksb ksb-TZ ksf ksf-CM ksh ksh-DE ku ku-IQ "
-    "ku-Latn ku-Latn-IQ ku-Latn-SY ku-Latn-TR ku-SY ku-TR kw kw-GB kxv kxv-Deva kxv-Deva-IN kxv-IN kxv-Latn "
-    "kxv-Latn-IN kxv-Orya kxv-Orya-IN kxv-Telu kxv-Telu-IN ky ky-KG lag lag-TZ lb lb-LU lg lg-UG lij lij-IT lkt "
-    "lkt-US lmo lmo-IT ln ln-AO ln-CD ln-CF ln-CG lo lo-LA lrc lrc-IQ lrc-IR lt lt-LT lu lu-CD luo luo-KE luy luy-KE "
-    "lv lv-LV mai mai-IN mas mas-KE mas-TZ mer mer-KE mfe mfe-MU mg mg-MG mgh mgh-MZ mgo mgo-CM mi mi-NZ mk mk-MK ml "
-    "ml-IN mn mn-MN mni mni-Beng mni-Beng-IN mni-IN mr mr-IN ms ms-BN ms-ID ms-MY ms-SG mt mt-MT mua mua-CM my my-MM "
-    "mzn mzn-IR naq naq-NA nb nd nd-ZW nds nds-DE nds-NL ne ne-IN ne-NP nl nl-AW nl-BE nl-BQ nl-CW nl-NL nl-SR nl-SX "
-    "nmg nmg-CM nn nn-NO nnh nnh-CM no no-NO nqo nqo-GN nso nso-ZA nus nus-SS nyn nyn-UG oc oc-ES oc-FR om om-ET "
-    "om-KE or or-IN os os-GE os-RU pa pa-Arab pa-Arab-PK pa-Guru pa-Guru-IN pa-IN pa-PK pcm pcm-NG pl pl-PL pms "
-    "pms-IT prg prg-PL ps ps-AF ps-PK pt pt-AO pt-BR pt-CH pt-CV pt-GQ pt-GW pt-LU pt-MO pt-MZ pt-PT pt-ST pt-TL qu "
-    "qu-BO qu-EC qu-PE raj raj-IN rm rm-CH rn rn-BI ro ro-MD ro-RO rof rof-TZ ru ru-BY ru-KG ru-KZ ru-MD ru-RU ru-UA "
-    "rw rw-RW rwk rwk-TZ sa sa-IN sah sah-RU saq saq-KE sat sat-IN sat-Olck sat-Olck-IN sbp sbp-TZ sc sc-IT scn "
-    "scn-IT sd sd-Arab sd-Arab-PK sd-Deva sd-Deva-IN sd-IN sd-PK se se-FI se-NO se-SE seh seh-MZ ses ses-ML sg sg-CF "
-    "shi shi-Latn shi-Latn-MA shi-MA shi-Tfng shi-Tfng-MA shn shn-MM shn-TH si si-LK sk sk-SK sl sl-SI smn smn-FI sn "
-    "sn-ZW so so-DJ so-ET so-KE so-SO sq sq-AL sq-MK sq-XK sr sr-BA sr-Cyrl sr-Cyrl-BA sr-Cyrl-ME sr-Cyrl-RS "
-    "sr-Cyrl-XK sr-Latn sr-Latn-BA sr-Latn-ME sr-Latn-RS sr-Latn-XK sr-ME sr-RS sr-XK st st-LS st-ZA su su-ID su-Latn "
-    "su-Latn-ID sv sv-AX sv-FI sv-SE sw sw-CD sw-KE sw-TZ sw-UG syr syr-IQ syr-SY szl szl-PL ta ta-IN ta-LK ta-MY "
-    "ta-SG te te-IN teo teo-KE teo-UG tg tg-TJ th th-TH ti ti-ER ti-ET tk tk-TM tn tn-BW tn-ZA to to-TO tok tok-001 "
-    "tr tr-CY tr-TR tt tt-RU twq twq-NE tyv tyv-RU tzm tzm-MA ug ug-CN uk uk-UA ur ur-IN ur-PK uz uz-AF uz-Arab "
-    "uz-Arab-AF uz-Cyrl uz-Cyrl-UZ uz-Latn uz-Latn-UZ uz-UZ vai vai-LR vai-Latn vai-Latn-LR vai-Vaii vai-Vaii-LR vec "
-    "vec-IT vi vi-VN vmw vmw-MZ vun vun-TZ wae wae-CH wo wo-SN xh xh-ZA xnr xnr-IN xog xog-UG yav yav-CM yi yi-UA yo "
-    "yo-BJ yo-NG yrl yrl-BR yrl-CO yrl-VE yue yue-CN yue-HK yue-Hans yue-Hans-CN yue-Hant yue-Hant-CN yue-Hant-HK "
-    "yue-Hant-MO yue-MO za za-CN zgh zgh-MA zh zh-CN zh-HK zh-Hans zh-Hans-CN zh-Hans-HK zh-Hans-MO zh-Hans-MY "
-    "zh-Hans-SG zh-Hant zh-Hant-HK zh-Hant-MO zh-Hant-MY zh-Hant-TW zh-MO zh-MY zh-SG zh-TW zu zu-ZA "
+    "af NA ZA,agq CM,ak GH,am ET,ar 001 AE BH DJ DZ EG EH ER IL IQ JO KM KW LB LY MA MR OM PS QA SA SD SO SS SY TD TN "
+    "YE,ars,as IN,asa TZ,ast ES,az AZ Cyrl AZ Latn AZ,ba RU,bas CM,be BY,bem ZM,bez TZ,bg BG,bgc IN,bho IN,blo BJ,bm "
+    "ML,bn BD IN,bo CN IN,br FR,brx IN,bs BA Cyrl BA Latn BA,bua RU,ca AD ES FR IT,ccp BD IN,ce RU,ceb PH,cgg UG,chr "
+    "US,ckb IQ IR,cs CZ,csw CA,cv RU,cy GB,da DK GL,dav KE,de AT BE CH DE IT LI LU,dje NE,doi IN,dsb DE,dua CM,dyo SN,"
+    "dz BT,ebu KE,ee GH TG,el CY GR,en 001 150 AE AG AI AS AT AU BB BE BI BM BS BW BZ CA CC CH CK CM CX CY CZ DE DG DK "
+    "DM EE ER ES FI FJ FK FM FR GB GD GE GG GH GI GM GS GU GY HK HU ID IE IL IM IN IO IT JE JM JP KE KI KN KY LC LR LS "
+    "LT LV MG MH MO MP MS MT MU MV MW MY NA NF NG NL NO NR NU NZ PG PH PK PL PN PR PT PW RO RW SB SC SD SE SG SH SI SK "
+    "SL SS SX SZ TC TK TO TT TV TZ UA UG UM US VC VG VI VU WS ZA ZM ZW,eo 001,es 419 AR BO BR BZ CL CO CR CU DO EA EC "
+    "ES GQ GT HN IC MX NI PA PE PH PR PY SV US UY VE,et EE,eu ES,ewo CM,fa AF IR,ff BF CM GH GM GN GW LR MR NE NG SL "
+    "SN Adlm BF CM GH GM GN GW LR MR NE NG SL SN Latn BF CM GH GM GN GW LR MR NE NG SL SN,fi FI,fil PH,fo DK FO,fr BE "
+    "BF BI BJ BL CA CD CF CG CH CI CM DJ DZ FR GA GF GN GP GQ HT KM LU MA MC MF MG ML MQ MR MU NC NE PF PM RE RW SC SN "
+    "SY TD TG TN VU WF YT,fur IT,fy NL,ga GB IE,gaa GH,gd GB,gl ES,gsw CH FR LI,gu IN,guz KE,gv IM,ha GH NE NG,haw US,"
+    "he IL,hi IN Latn IN,hr BA HR,hsb DE,hu HU,hy AM,ia 001,id ID,ie EE,ig NG,ii CN,is IS,it CH IT SM VA,ja JP,jgo CM,"
+    "jmc TZ,jv ID,ka GE,kab DZ,kam KE,kde TZ,kea CV,kgp BR,khq ML,ki KE,kk CN KZ Arab CN Cyrl KZ,kkj CM,kl GL,kln KE,"
+    "km KH,kn IN,ko CN KP KR,kok IN Deva IN Latn IN,ks IN Arab IN Deva IN,ksb TZ,ksf CM,ksh DE,ku IQ SY TR Latn IQ SY "
+    "TR,kw GB,kxv IN Deva IN Latn IN Orya IN Telu IN,ky KG,lag TZ,lb LU,lg UG,lij IT,lkt US,lmo IT,ln AO CD CF CG,lo "
+    "LA,lrc IQ IR,lt LT,lu CD,luo KE,luy KE,lv LV,mai IN,mas KE TZ,mer KE,mfe MU,mg MG,mgh MZ,mgo CM,mi NZ,mk MK,ml IN,"
+    "mn MN,mni IN Beng IN,mr IN,ms BN ID MY SG,mt MT,mua CM,my MM,mzn IR,naq NA,nb,nd ZW,nds DE NL,ne IN NP,nl AW BE "
+    "BQ CW NL SR SX,nmg CM,nn NO,nnh CM,no NO,nqo GN,nso ZA,nus SS,nyn UG,oc ES FR,om ET KE,or IN,os GE RU,pa IN PK "
+    "Arab PK Guru IN,pcm NG,pl PL,pms IT,prg PL,ps AF PK,pt AO BR CH CV GQ GW LU MO MZ PT ST TL,qu BO EC PE,raj IN,rm "
+    "CH,rn BI,ro MD RO,rof TZ,ru BY KG KZ MD RU UA,rw RW,rwk TZ,sa IN,sah RU,saq KE,sat IN Olck IN,sbp TZ,sc IT,scn IT,"
+    "sd IN PK Arab PK Deva IN,se FI NO SE,seh MZ,ses ML,sg CF,shi MA Latn MA Tfng MA,shn MM TH,si LK,sk SK,sl SI,smn "
+    "FI,sn ZW,so DJ ET KE SO,sq AL MK XK,sr BA ME RS XK Cyrl BA ME RS XK Latn BA ME RS XK,st LS ZA,su ID Latn ID,sv AX "
+    "FI SE,sw CD KE TZ UG,syr IQ SY,szl PL,ta IN LK MY SG,te IN,teo KE UG,tg TJ,th TH,ti ER ET,tk TM,tn BW ZA,to TO,"
+    "tok 001,tr CY TR,tt RU,twq NE,tyv RU,tzm MA,ug CN,uk UA,ur IN PK,uz AF UZ Arab AF Cyrl UZ Latn UZ,vai LR Latn LR "
+    "Vaii LR,vec IT,vi VN,vmw MZ,vun TZ,wae CH,wo SN,xh ZA,xnr IN,xog UG,yav CM,yi UA,yo BJ NG,yrl BR CO VE,yue CN HK "
+    "MO Hans CN Hant CN HK MO,za CN,zgh MA,zh CN HK MO MY SG TW Hans CN HK MO MY SG Hant HK MO MY TW,zu ZA"
 )
 # The environment ICU reads its default locale from, as the process started (Node fixes it at startup: a later
 # `process.env.LANG = ...` does not move `navigator.language`).
@@ -666,6 +642,22 @@ _JS_NODE_LOCALE_ENV: _Final = {
 }
 _JS_NODE_LANGUAGES: _Final = []
 _JS_NODE_LOCALE_RE: _Final = _js_re.compile(r"([A-Za-z]{2,3})(?:_([A-Za-z]{4}))?(?:_([A-Za-z]{2}|[0-9]{3}))?")
+
+
+def _js_node_locales():
+    """The tags of `_JS_NODE_LOCALES`: a group's four-letter word is a script, which the regions after it belong to."""
+    tags = set()
+    for group in _JS_NODE_LOCALES.split(","):
+        language, *rest = group.split()
+        tags.add(language)
+        base = language
+        for word in rest:
+            if len(word) == 4:
+                base = language + "-" + word
+                tags.add(base)
+            else:
+                tags.add(base + "-" + word)
+    return tags
 
 
 def _js_node_default_locale(env):
@@ -696,15 +688,12 @@ def _js_node_default_locale(env):
             tag += "-" + script.title()
         if region:
             tag += "-" + region.upper()
-        if (" " + tag + " ") in _JS_NODE_LOCALES_TEXT[0]:
+        if tag in _js_node_locales():
             return tag
     raise TypeError(
         f"crabpot: navigator.language for the locale {value!r} is outside the subset (crabpot answers"
         " language[_Script][_REGION] of a locale ICU ships)"
     )
-
-
-_JS_NODE_LOCALES_TEXT: _Final = [" " + _JS_NODE_LOCALES]
 
 
 def _js_node_languages():
