@@ -5,7 +5,7 @@ All notable changes to crabpot. `#N` is the pull request.
 ## 1.0.0 (not released)
 
 This section covers the changes after 0.1.0 development reached #47 (`615f25d`). 0.1.0 itself was never published.
-Gate results on the release commit: G1 11 of 16; G2 135 as-is, 491 with the rename device; G3 0 as-is, 0 with the rename device; G4 0; G5 equal (15 of 15 eval cases); G6 0 refusals, imports 88 of 88, 0 changes unexplained; G7 0 refusal lines in 169 files; G7b B3 61 of 61, R16 72 of 72, methodology scenarios 23/26/23/26/25, Python pass; dictionary 605 rows, 0 failed; Python 3.11: 2,377 passed, 0 failed, 2 ignored; Python 3.12: 2,372 passed, 0 failed, 2 ignored. Each entry ends with the tests or script behind it (files
+Gate results on the release commit: `<GATE:summary>`. Each entry ends with the tests or script behind it (files
 under `tests/` unless a path is given).
 
 ### Packaging and runtime
@@ -111,7 +111,7 @@ The dictionary move (job LM) and the lowering split:
 - LM0a, LM0b, LM0c: new row forms (return kinds, runtime classes, bound arguments, dotted paths, property reads, operator and name-list rows) (lw_schema, lw_names, lw_reads, lw_operators).
 - LM1 to LM10: constants, constructors, static and global calls, property reads, operators, name lists, fast methods, type facts, callbacks and fused phrases are rows (lm_static_rows, lm_ctor_rows, lm_callback_rows, lm_fused_rows, lm_operator_rows, lm_assign_rows, lm_facts, lm7b_facts, lm7c_gaps, lm8b_facts, lm8c_proofs, lw_fast, lw_shadow, lw_values).
 - LMF, LMX: review fixes: order of evaluation, temporal dead zones, host rows, an object's own method of a built-in's name, and `dict verify` failing a wrong row (lm_order, lm_dead_zone, lm_receiver_first, lm_host_rows, lm_object_methods, lm_verify_cases, dict_verify_strict).
-- P1M: the dictionary rows and the object model are one tree (on the joined tree `dict verify` reported 521 rows, 0 failed; the release figure is 605 rows, 0 failed).
+- P1M: the dictionary rows and the object model are one tree (on the joined tree `dict verify` reported 521 rows, 0 failed; the release figure is `<GATE:dict_rows>`).
 
 Tooling (not shipped to users):
 

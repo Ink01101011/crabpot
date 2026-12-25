@@ -10,7 +10,7 @@ CrabPot 1.0.0 is a release candidate. It is a standalone Rust crate and CLI that
 
 ## Build and try
 
-Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.11: 2,377 passed, 0 failed, 2 ignored; Python 3.12: 2,372 passed, 0 failed, 2 ignored.
+Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: `<GATE:tests>`.
 
 ```sh
 cargo build --locked
