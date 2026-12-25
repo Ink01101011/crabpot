@@ -665,7 +665,7 @@ def classify_file(ref_text, out_text, rules, name=None):
     position of a pure addition is the rule's own claim (`anchor_leftovers`: `next`, `ascending`).
     A rule with `only_files` (J105-TF2X) applies only in a file it names.
     """
-    rules = [r for r in rules if r.get("only_files") is None or name in r["only_files"]]
+    rules = rules_of(rules, name)
     out_text, head_hits = def_arity_heads(ref_text, out_text, rules, name)
     base, base_block = split_import_block(ref_text)
     new, new_block = split_import_block(out_text)
@@ -1272,7 +1272,8 @@ def undo_weak_claim(ref_text, out_text, rules):
     cls = next((r["class"] for r in rules if r["kind"] == "weak-claim"), None)
     if cls is None:
         return out_text, list(range(1, len(out_text.splitlines()) + 1)), {}
-    general = [r for r in rules if r.get("only_files") is None and r["kind"] != "pair"]
+    # A rule with `only_files` is here only in its files (`rules_of`): a careful line may hold the change of another class.
+    general = [r for r in rules if r["kind"] != "pair"]
     bases = set(re.findall(r"(?<![\w])_?(\w+?)__typed\b", ref_text + "\n" + out_text))
     memo = {}
 
@@ -1395,11 +1396,16 @@ def _read_again(lines, at, ref_text):
     return back if back != lines[at] else None
 
 
+def rules_of(rules, name):
+    """The rules that apply in the file `name`: a rule with `only_files` (J105-TF2X) only in a file it names."""
+    return [r for r in rules if r.get("only_files") is None or name in r["only_files"]]
+
+
 def classify_text(ref_text, out_text, rules, order_class=None, name=None):
     """-> (classes, unexplained, import block differs, order-unchecked lines, identical once the import order is undone) of one
     changed file: the `import-order` class (`undo_import_order`) first, then the per-line rule on what is left."""
     produced = out_text
-    out_text, origin, pushes = undo_rewrites(ref_text, out_text, rules)
+    out_text, origin, pushes = undo_rewrites(ref_text, out_text, rules_of(rules, name))
     canonical = undo_import_order(ref_text, out_text) if order_class else None
     if canonical is not None:
         if canonical == ref_text and out_text == produced:
@@ -1491,7 +1497,7 @@ def classify(out, reference, allow, rules):
             per_class[whole[name]]["hunks"] += 1
             continue
         # J105-LMF2b, J105-LMF5b: a file only the push, integer-test and receiver rewrites changed: identical once they are undone
-        undone, _, pushes = undo_rewrites(ref_text, out_text, rules)
+        undone, _, pushes = undo_rewrites(ref_text, out_text, rules_of(rules, name))
         if pushes and undone == ref_text:
             undone_only.append(name)
             files[name] = {"status": "changed", "classes": pushes}
@@ -2311,6 +2317,14 @@ AFFIX_REF = """def f(name):
 AFFIX_OUT = AFFIX_REF.replace('("a-")', '(("a-",))').replace('endswith(".b")', 'endswith((".b",))')
 
 
+AFFIX_CAREFUL_REF = """def f(command):
+    return _js_m_includes(command, "x") or (command.endswith(" -h") if type(command) is str else _js_m_endsWith(command, " -h"))
+"""
+AFFIX_CAREFUL_OUT = """def f(command):
+    return _js_or(_js_m_includes(command, "x"), lambda: (command.endswith((" -h",)) if type(command) is str else _js_m_endsWith(command, " -h")))
+"""
+
+
 def selftest_affix_tuple(allow, rules):
     """J105-MYC2: `affix-tuple` explains only the one literal of a `startswith` / `endswith` written as a tuple of one, in a file
     it names; another literal, a second one, the other method or another file is red."""
@@ -2333,6 +2347,11 @@ def selftest_affix_tuple(allow, rules):
     ):
         if not classify_file(AFFIX_REF, out, rules, "skills.py")[1]:
             problems.append(f"{label} is hidden")
+    if classify_text(AFFIX_CAREFUL_REF, AFFIX_CAREFUL_OUT, rules, None, "skills.py")[1]:
+        problems.append("the tuple inside a careful `or` is not explained")
+    for out, name in ((AFFIX_CAREFUL_OUT, "store.py"), (AFFIX_CAREFUL_OUT.replace('(" -h",)', '(" -v",)'), "skills.py")):
+        if not classify_text(AFFIX_CAREFUL_REF, out, rules, None, name)[1]:
+            problems.append(f"the tuple inside a careful `or` is hidden in {name}")
     return problems
 
 
