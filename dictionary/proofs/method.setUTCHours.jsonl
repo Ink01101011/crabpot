@@ -31,4 +31,4 @@
 {"id": "not-a-date", "program": "const o: any = {}; result = o.setUTCHours(1);", "expect": "refused", "note": "Node: TypeError o.setUTCHours is not a function; the subset refuses"}
 {"id": "plain-object", "program": "const o: any = { setUTCHours: (x: number) => x + 1 }; result = o.setUTCHours(1);", "note": "a function held by a plain object is called"}
 {"id": "b2-cancel", "program": "const d = new Date(0); const r = d.setUTCHours(2000000000001, 0, 0, -7200000000003600000); result = [r, d.getTime()];", "note": "J105-DTX (DTR B2): V8's doubles give 0, exact integers -384"}
-{"id": "b2-fused-rounding", "program": "const d = new Date(0); const r = d.setUTCHours(5070, -218695, -8.433751944265152e+16, 8.433751943839254e+19); result = [r, d.getTime()];", "expect": "refused", "note": "J105-DTX (DTR B2): the fused and the unfused rounding differ: refused"}
+{"id": "b2-fused-rounding", "host": "darwin-arm64", "program": "const d = new Date(0); const r = d.setUTCHours(5070, -218695, -8.433751944265152e+16, 8.433751943839254e+19); result = [r, d.getTime()];", "expect": "refused", "note": "J105-DTX (DTR B2): the fused and the unfused rounding differ: refused"}

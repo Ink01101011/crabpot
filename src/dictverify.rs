@@ -443,6 +443,34 @@ struct Case {
     /// J105-DT1: `"tz"`, the time zone both Node and Python run the case in (`TZ`); `None` is
     /// `UTC`, as every case ran before.
     tz: Option<String>,
+    /// J105-OC12: `"host"`, the machine the case's recording belongs to (one of `HOSTS`). On another one the
+    /// recording is not compared: live Node is what Python must equal, or the case may be refused.
+    host: Option<String>,
+}
+
+/// J105-OC12: the machines a case's `"host"` may name (Node's `process.platform`-`process.arch`).
+const HOSTS: [&str; 6] = [
+    "darwin-arm64",
+    "darwin-x64",
+    "linux-arm64",
+    "linux-x64",
+    "win32-arm64",
+    "win32-x64",
+];
+
+/// J105-OC12: this machine, named as in `HOSTS`.
+fn this_machine() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        "windows" => "win32",
+        os => os,
+    };
+    let arch = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        arch => arch,
+    };
+    format!("{os}-{arch}")
 }
 
 /// J105-DT1: the zone a case runs in when it names none.
@@ -659,6 +687,7 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
                     | "note"
                     | "guard"
                     | "tz"
+                    | "host"
                     | "at"
             ) {
                 return Err(at(format!("unknown key `{k}`")));
@@ -702,6 +731,11 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
                     "`tz` is a time zone name (a non-empty string)".to_string()
                 ));
             }
+        };
+        let host = match obj.get("host") {
+            None => None,
+            Some(Json::Str(h)) if HOSTS.contains(&h.as_str()) => Some(h.clone()),
+            Some(_) => return Err(at(format!("`host` is one of {}", HOSTS.join(", ")))),
         };
         let at_text = match obj.get("at") {
             None => None,
@@ -757,6 +791,7 @@ fn parse_proof(row: &Meaning, text: &str) -> Result<Vec<Case>, String> {
             arg_classes,
             guard_off,
             tz,
+            host,
         });
     }
     Ok(cases)
@@ -935,6 +970,7 @@ fn generate(row: &Meaning, dictionary: &dictionary::Dictionary) -> Result<Vec<Ca
                 arg_classes: Vec::new(),
                 guard_off: false,
                 tz: None,
+                host: None,
             });
         }
     };
@@ -1069,6 +1105,7 @@ fn callback_cases(row: &Meaning) -> Vec<Case> {
             arg_classes: Vec::new(),
             guard_off: false,
             tz: None,
+            host: None,
         })
         .collect()
 }
@@ -1260,6 +1297,8 @@ pub struct Outcome {
     pub cases: usize,
     pub matched: usize,
     pub refused: usize,
+    /// J105-OC12: cases whose `"host"` is not the machine the run is on.
+    pub other_host: usize,
     pub failures: Vec<Failure>,
 }
 
@@ -1310,6 +1349,16 @@ fn read_answers(path: &Path) -> Result<BTreeMap<String, String>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(parse_lines(&String::from_utf8_lossy(&bytes)))
+}
+
+/// Case `key`'s answer and what it wrote, taken from `from` into `to`.
+fn take_answer(key: &str, from: &Answers, to: &mut Answers) {
+    for k in std::iter::once(key.to_string()).chain(STREAMS.map(|s| stream_key(key, s))) {
+        match from.get(&k) {
+            Some(t) => to.insert(k, t.clone()),
+            None => to.remove(&k),
+        };
+    }
 }
 
 /// `node --version` is exactly `v26.13.0` (spec 5.3 step 2), else the message of an exit 2.
@@ -1570,6 +1619,10 @@ pub struct Setup {
     pub selects: bool,
     /// J105-LMF3: the answers a mutation run holds (`mutate`), else every run is made.
     pub memo: Option<std::sync::Arc<mutate::Memo>>,
+    /// J105-OC12: the machine the verifier takes itself to be on (`HOSTS`). Not a user's switch: only a
+    /// test sets another than this one.
+    #[doc(hidden)]
+    pub machine: String,
 }
 
 impl Setup {
@@ -1581,6 +1634,7 @@ impl Setup {
             generated: true,
             selects: true,
             memo: None,
+            machine: this_machine(),
         }
     }
 
@@ -1843,6 +1897,10 @@ pub fn verify_row_with(
         cases.extend(facts::cases(row));
     }
     outcome.cases = cases.len();
+    let foreign = |c: &Case| c.host.as_ref().is_some_and(|h| *h != setup.machine);
+    outcome.other_host = cases.iter().filter(|c| foreign(c)).count();
+    // J105-OC12: cases of another machine that no Node here answers, so nothing judges their value.
+    let mut unjudged: BTreeSet<usize> = BTreeSet::new();
 
     let hands: Vec<&Case> = cases.iter().filter(|c| c.hand).collect();
     // J105-GE1: a guarded row's proof shows the site where its guard does not hold too.
@@ -1903,6 +1961,30 @@ pub fn verify_row_with(
                             ),
                         }
                     }
+                    // J105-OC12: another machine's recording answers nothing here: live Node does,
+                    // where there is one.
+                    if outcome.other_host > 0 {
+                        if check_node(&tools.node).is_ok() {
+                            let (all, _) =
+                                program_text(&cases, &vec![false; cases.len()], &setup.header);
+                            let mut live = BTreeMap::new();
+                            for tz in zones_of(&cases) {
+                                let run =
+                                    run_node(tools, &row.node_flags, &work, &all, cases.len(), tz)?;
+                                take_zone(&cases, tz, run, &mut live);
+                            }
+                            for (n, _) in cases.iter().enumerate().filter(|(_, c)| foreign(c)) {
+                                take_answer(&format!("c{n}"), &live, &mut by_key);
+                            }
+                        } else {
+                            unjudged = (0..cases.len()).filter(|&n| foreign(&cases[n])).collect();
+                            eprintln!(
+                                "dict verify: {}: {} cases recorded on another host, no Node v{NODE} here: their values are not checked",
+                                row.id,
+                                unjudged.len()
+                            );
+                        }
+                    }
                     by_key
                 }
                 Ok(None) => {
@@ -1932,12 +2014,29 @@ pub fn verify_row_with(
                     take_zone(&cases, tz, run, &mut live);
                 }
                 if source == NodeSource::Record {
-                    write_recording(&recording, &row.node_flags, &cases, &live)?;
+                    // J105-OC12: a recording of another machine stays that machine's.
+                    let mut kept = live.clone();
+                    if let Ok(Some(map)) = &recorded {
+                        for (n, c) in cases.iter().enumerate() {
+                            if foreign(c) && map.contains_key(&c.id) {
+                                let mut then = BTreeMap::new();
+                                let key = format!("c{n}");
+                                then.insert(key.clone(), map[&c.id].clone());
+                                for s in STREAMS {
+                                    if let Some(wrote) = map.get(&stream_key(&c.id, s)) {
+                                        then.insert(stream_key(&key, s), wrote.clone());
+                                    }
+                                }
+                                take_answer(&key, &then, &mut kept);
+                            }
+                        }
+                    }
+                    write_recording(&recording, &row.node_flags, &cases, &kept)?;
                 } else if source == NodeSource::Live {
                     match &recorded {
                         Ok(Some(map)) => {
                             for (n, c) in cases.iter().enumerate() {
-                                if !c.props.is_empty() {
+                                if !c.props.is_empty() || foreign(c) {
                                     continue;
                                 }
                                 let key = format!("c{n}");
@@ -2221,7 +2320,8 @@ pub fn verify_row_with(
             let wrote = STREAMS
                 .map(|s| stream_key(&key, s))
                 .into_iter()
-                .find(|k| py.iter().any(|answers| answers.get(k) != node.get(k)));
+                .find(|k| py.iter().any(|answers| answers.get(k) != node.get(k)))
+                .filter(|_| !unjudged.contains(&n));
             match verdict {
                 "match" if wrote.is_some() => {
                     let stream = wrote.unwrap_or_default();
@@ -2236,7 +2336,7 @@ pub fn verify_row_with(
                     });
                 }
                 "match" => {
-                    if c.expect_refused {
+                    if c.expect_refused && !foreign(c) {
                         outcome.failures.push(Failure {
                             case: c.id.clone(),
                             reason: "expected a refusal, Python answered as Node does".to_string(),
@@ -2251,7 +2351,7 @@ pub fn verify_row_with(
                 }
                 "refused" => {
                     outcome.refused += 1;
-                    if c.hand && !c.expect_refused {
+                    if c.hand && !c.expect_refused && !foreign(c) {
                         outcome.failures.push(Failure {
                             case: c.id.clone(),
                             reason: "a hand-written case was refused; it must match (or say \"expect\": \"refused\")"
@@ -2261,6 +2361,7 @@ pub fn verify_row_with(
                         });
                     }
                 }
+                _ if unjudged.contains(&n) => {}
                 _ => outcome.failures.push(Failure {
                     case: c.id.clone(),
                     reason: "mismatch".to_string(),
@@ -2659,6 +2760,12 @@ pub fn render(outcomes: &[Outcome], names: &[Outcome]) -> (String, String) {
             names.len()
         ));
     }
+    let elsewhere: usize = outcomes.iter().map(|o| o.other_host).sum();
+    if elsewhere > 0 {
+        text.push_str(&format!(
+            "dict verify: {elsewhere} cases recorded on another host: not compared with their recording\n"
+        ));
+    }
     text.push_str(&format!(
         "dict verify: {} rows, {failed} failed\n",
         outcomes.len()
@@ -2708,6 +2815,7 @@ pub fn host_checks(host: &crate::Host, shown: &str) -> Result<Vec<HostCheck>, St
             generated: false,
             selects: false,
             memo: None,
+            machine: this_machine(),
         };
         let row = dictionary::adapter_meaning(&a.label, &local, &a.proof, shown)
             .map_err(|e| format!("crabpot: dict verify: {}: {e}", a.label))?;

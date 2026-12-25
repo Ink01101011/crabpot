@@ -258,6 +258,7 @@ fn case(id: String, body: Body, about: About, arg_classes: Vec<Option<u16>>) -> 
         arg_classes,
         guard_off: false,
         tz: None,
+        host: None,
     }
 }
 

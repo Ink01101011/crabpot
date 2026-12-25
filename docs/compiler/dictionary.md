@@ -1030,8 +1030,11 @@ crabpot dict verify --mutate FILE|ROW|all [--mutate ...] [--jobs N]      (5.7)
   Node's answer now with the recording and fails a difference (`stale recording`), a missing recording and a header whose Node or
   flags differ from the row's.
 - **Proof file keys** are `id`, `receiver`, `args`, `program`, `expect`, `property`, `repeat` (calls per property case, default 100),
-  `note`, `guard` (5.4d), `at` (5.1) and `tz` (J105-DT1, 5.1: a non-empty string; anything else fails the row); any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
+  `note`, `guard` (5.4d), `at` (5.1), `host` (J105-OC12, below) and `tz` (J105-DT1, 5.1: a non-empty string; anything else fails the row); any other key fails the row. `args` may use the typed values of 5.1; a lone surrogate in a JSON string is refused
   (write `{"$": "units", ...}`).
+- **`host`** (J105-OC12: `darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-x64`, `win32-arm64` or `win32-x64`; other text fails the row) names the machine whose Node
+  answer the case's recording holds. There nothing changes. On another machine that recording is not compared: Python must equal live Node or refuse (a wrong answer still
+  fails), and `dict verify` prints how many cases were on another host. `cargo test` there asks live Node, and without Node says that their values are not checked.
 - **The generator** reads each argument's value classes from the guard (`any` when unguarded). `any` and `defined` get the first
   two of each family plus `undefined` and `null`; any narrower type gets its whole list (5.2). Varying argument `p` calls the
   helper with the ordinary values before it and none after (padded to the row's minimum arity), so `parseInt(x)` and
