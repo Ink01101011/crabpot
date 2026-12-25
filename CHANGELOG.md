@@ -4,7 +4,7 @@ All notable changes to crabpot. `#N` is the pull request.
 
 ## 1.0.0 (not released)
 
-This section covers the changes after 0.1.0 development reached #47 (`615f25d`). 0.1.0 itself was never published.
+This section covers the changes after 0.1.0 development reached #47 (`615f25d`). No stable 0.1.0 was published: npm holds the prerelease `crabpot` `0.1.0-alpha.0` (2026-12-15) and the placeholder `0.0.0-stage`, and 1.0.0 is not published.
 Gate results on the release commit: G1 11 of 16; G2 135 as-is, 491 with the rename device; G3 0 as-is, 0 with the rename device; G4 0; G5 equal (15 of 15 eval cases); G6 0 refusals, imports 88 of 88, 0 changes unexplained; G7 0 refusal lines in 169 files; G7b B3 61 of 61, R16 72 of 72, methodology scenarios 23/26/23/26/25, Python pass; dictionary 605 rows, 0 failed; Python 3.11: 2,381 passed, 0 failed, 2 ignored; Python 3.12: 2,376 passed, 0 failed, 2 ignored. Each entry ends with the tests or script behind it (files
 under `tests/` unless a path is given).
 
