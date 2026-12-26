@@ -6,7 +6,7 @@ crabpot, its npm packages and the `crabpot-runtime` package carry one version, r
 ## What 1.0.0 promises
 
 - **The dictionary rows as gated.** A row marked verified has a proof recorded on Node v26.13.0, and `crabpot dict
-  verify` runs every proof (`tests/dict_verify.rs`). Rows and failures on the release commit: 605 rows, 0 failed.
+  verify` runs every proof (`tests/dict_verify.rs`). Rows and failures on the release commit: 606 rows, 0 failed.
 - **The refusals as gated.** A refusal on the gate's corpus is in a named class with a reason
   ([refusal classes left](../compiler/subset.md#refusal-classes-left-for-100)); refusal lines outside a named class
   there: 0 as-is, 0 with the rename device.
