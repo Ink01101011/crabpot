@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_modern` (J105-OC2): the ES2023 to ES2025 methods, `toPrecision`, `JSON.parse`'s reviver.
+# crabpot runtime submodule `_modern`: the ES2023 to ES2025 methods, `toPrecision`, `JSON.parse`'s reviver.
 from .runtime import (  # noqa: F401
     _JS_EXACT, _JS_UNDEFINED, _JsBound, _JsMap, _JsNullProto, _JsRangeError, _JsSet, _JsTypeError, _js_array,
     _JS_CODES, _js_b_hasattr, _js_b_next, _js_code, _js_decimal, _js_helper, _js_is_number, _js_iterable,
@@ -222,7 +222,7 @@ def _js_m_toPrecision(receiver, *args):
 
 
 def _js_md_sees(fn, count):
-    # J105-GF6: whether `fn` can tell that it is handed more than `count` arguments: by a parameter, a rest parameter or
+    # Whether `fn` can tell that it is handed more than `count` arguments: by a parameter, a rest parameter or
     # `arguments` (`*_js_extra` is what a lowered function never reads), a builtin by the most it takes, a bound function by
     # its target. A callable of any other kind is taken to.
     if type(fn) is _JsBound:
@@ -265,7 +265,7 @@ def _js_md_json_revive(text, reviver):
     return walk("", value)
 
 
-# ---- J105-MYC1: functions compiled with mypyc
+# ---- Functions compiled with mypyc
 #
 # A function of a module compiled with mypyc has no code object (an `async def` one that says it takes no
 # parameter), and what it takes is not to be asked: a method or a nested function has no signature either. The
@@ -299,9 +299,11 @@ def _js_md_table(module):
             if type(c) is not type(code):
                 continue
             name = c.co_name
-            if name[0] == "<" and name != "<lambda>":  # a comprehension
+            # A comprehension
+            if name[0] == "<" and name != "<lambda>":
                 walk(c, outer, owner)
-            elif not c.co_flags & 2:  # a class body
+            elif not c.co_flags & 2:
+                # A class body
                 walk(c, outer, "_" + name)
             else:
                 if not outer and not owner:
@@ -320,13 +322,15 @@ def _js_md_code(fn, key):
         module, name = kind.__module__, kind.__name__
     else:
         module, name = fn.__module__, fn.__name__
-        if kind.__name__[0] == "F":  # a module's `async def`, which mypyc gives no module
+        # A module's `async def`, which mypyc gives no module
+        if kind.__name__[0] == "F":
             path = fn.__code__.co_filename.replace("\\", "/")
             for at in list(_js_sys.modules.values()):
                 if getattr(at, "__dict__", {}).get(name) is fn and _js_md_source(at).replace("\\", "/").endswith(path):
                     module = fn.__module__ = at.__name__
         elif type(fn.__self__) is not type(_js_sys):
-            return None  # a method of a builtin object
+            # A method of a builtin object
+            return None
     table = _js_md_table(module)
     name = _js_re.sub(r"__mypyc_lambda__\d+", "<lambda>", _js_re.sub(r"___comprehension_\d+__", "", name))
     codes = table.get(name) or table.get(_js_re.sub(r"_\d+$", "", name))

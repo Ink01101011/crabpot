@@ -159,10 +159,44 @@ fn refused_forms_are_named() {
             "import { work } from './lib.js';\nexport async function f(): Promise<number> {\n  const p = work(1);\n  return await p;\n}\n",
             "src/main.ts:3:13: unsupported async call anywhere but as the operand of await: work(1)",
         ),
-        // `return f()` from an async function (a rejection would escape its try).
+        // J105-PT2: `return f()` guarded by a try: its rejection escapes the catch, and a finally
+        // runs before it settles.
         (
-            "import { work } from './lib.js';\nexport async function f(): Promise<number> {\n  return work(1);\n}\n",
+            "import { fail } from './lib.js';\nexport async function f(): Promise<number> {\n  try {\n    return fail('x');\n  } catch {\n    return 0;\n  }\n}\n",
+            "src/main.ts:4:12: unsupported return of an async call inside a try (its rejection is not caught there and a finally does not wait for it: return await it, or return it after the try): fail('x')",
+        ),
+        (
+            "import { work } from './lib.js';\nexport async function f(c: boolean): Promise<number> {\n  try {\n    await work(1);\n  } catch {\n    return c ? work(2) : 0;\n  } finally {\n    await work(3);\n  }\n  return 1;\n}\n",
+            "src/main.ts:6:16: unsupported return of an async call inside a try (its rejection is not caught there and a finally does not wait for it: return await it, or return it after the try): work(2)",
+        ),
+        // ... or left inside a loop over a generator whose finally then runs before it settles.
+        (
+            "import { log, work } from './lib.js';\nfunction* g(): Generator<number> {\n  try {\n    yield 1;\n  } finally {\n    log.push('closed');\n  }\n}\nexport async function f(): Promise<number> {\n  for (const x of g()) {\n    return work(x);\n  }\n  return 0;\n}\n",
+            "src/main.ts:11:12: unsupported return of an async call inside a for...of that may close a generator (its finally does not wait for the call: return await it, or return it after the loop): work(x)",
+        ),
+        // ... from a sync function: the call of that function is not seen to be an async call.
+        (
+            "import { work } from './lib.js';\nexport function f(): Promise<number> {\n  return work(1);\n}\n",
             "src/main.ts:3:10: unsupported async call anywhere but as the operand of await: work(1)",
+        ),
+        // J105-PT2: a local async arrow is held to what an async function is: its call dropped,
+        // the arrow read as a value, or named above the const.
+        (
+            "export async function f(): Promise<void> {\n  const g = async () => 1;\n  g();\n}\n",
+            "src/main.ts:3:3: unsupported async call anywhere but as the operand of await: g()",
+        ),
+        (
+            "export async function f(): Promise<unknown> {\n  const g = async () => 1;\n  return [g];\n}\n",
+            "src/main.ts:3:11: unsupported Promise-callable binding read as a value (it may only be called, as the operand of await): g",
+        ),
+        (
+            "export async function f(): Promise<unknown> {\n  const h = () => typeof (g() as unknown);\n  const g = async () => 1;\n  return h();\n}\n",
+            "src/main.ts:3:9: unsupported async arrow function named before the const that holds it (declare the const first): g",
+        ),
+        // Promise.resolve held, not awaited or returned.
+        (
+            "export function f(): number {\n  const p = Promise.resolve(1);\n  return 2;\n}\n",
+            "src/main.ts:2:13: unsupported Promise (each async call is awaited where it is made): Promise.resolve(1)",
         ),
         // An operand of `await` that is not itself the call.
         (
@@ -252,7 +286,7 @@ fn refused_forms_are_named() {
             "export async function f(xs: number[]): Promise<number> {\n  let t = 0;\n  for await (const x of xs) {\n    t = t + x;\n  }\n  return t;\n}\n",
             "src/main.ts:3:3: unsupported for await; to run work at once, give f and the async functions it starts async_kept rows: for await (const x of xs) { ...",
         ),
-        // Async arrows: a module const, a callback, a local.
+        // Async arrows: a module const, a callback of a builtin.
         (
             "export const f = async (): Promise<number> => 1;\n",
             "src/main.ts:1:18: unsupported async arrow function (declare an async function instead): async (): Promise<number> => 1",
@@ -520,4 +554,182 @@ fn an_undeclared_receiver_is_still_held_to_the_async_member_set() {
         "missing refusals:\n  {}",
         missing.join("\n  ")
     );
+}
+
+/// J105-PT2: what an erased async function returns is awaited by its caller, so an async call there
+/// (itself, or a branch of a conditional) is one that is awaited; async arrows a `const` holds or a
+/// Promise-callable parameter or member takes; `Promise.resolve(v)` awaited or returned.
+const TAILS: &str = r#"import { fail, log, work } from './lib.js';
+
+type Num = (x: number) => Promise<number>;
+
+async function plain(x: number): Promise<number> {
+  return work(x);
+}
+async function branch(x: number): Promise<number> {
+  return x > 2 ? work(x) : x < 0 ? fail('neg') : x + 10;
+}
+async function down(n: number): Promise<number> {
+  return n <= 0 ? work(0) : down(n - 1);
+}
+async function fromCatch(): Promise<number> {
+  try {
+    await fail('in');
+  } catch {
+    return fail('from catch');
+  }
+  return 0;
+}
+async function fromFinally(): Promise<number> {
+  try {
+    await fail('dropped');
+  } finally {
+    return work(8);
+  }
+}
+async function guarded(n: Num, x: number): Promise<string> {
+  try {
+    return `v${(await n(x)) + 1}`;
+  } catch (e) {
+    return `caught ${(e as Error).message}`;
+  } finally {
+    log.push('finally');
+  }
+}
+async function handOn(n: Num | null, x: number): Promise<number> {
+  return n === null ? -1 : n(x);
+}
+class Relay {
+  send: Num;
+  constructor(send: Num) {
+    this.send = send;
+  }
+  async go(x: number): Promise<number> {
+    return this.send(x);
+  }
+}
+async function arrows(n: number): Promise<string> {
+  const seen: number[] = [];
+  const add = async (x: number = 5) => {
+    seen.push(x);
+    await work(x);
+    return seen;
+  };
+  const sum = async (k: number): Promise<number> => (k <= 0 ? 0 : k + (await sum(k - 1)));
+  const pick = async (x: number) => (x > 5 ? fail('picked') : sum(x));
+  const alias = await add();
+  alias.push(9);
+  await add(n);
+  let inner = 0;
+  for (let i = 0; i < 3; i += 1) {
+    const mul = async (x: number) => x * i;
+    inner = inner + (await mul(n));
+  }
+  {
+    const add = (x: number) => x + 1;
+    inner = inner + add(1);
+  }
+  return `${seen.join('/')} ${await pick(n)} ${inner} ${await guarded(pick, 6)}`;
+}
+async function resolved(x: number): Promise<number> {
+  try {
+    return Promise.resolve(x + 1);
+  } finally {
+    log.push('resolved');
+  }
+}
+async function nothing(): Promise<void> {
+  return Promise.resolve();
+}
+async function adopted(c: boolean): Promise<unknown> {
+  const t = { then(r: (v: number) => void) { r(42); } };
+  return c ? Promise.resolve(t) : work(1);
+}
+export async function probe(): Promise<string> {
+  const out: string[] = [];
+  out.push(`${(await plain(3)) + 1}`);
+  for (const x of [3, 1, -1]) {
+    try {
+      out.push(`${(await branch(x)) + 1}`);
+    } catch (e) {
+      out.push((e as Error).message);
+    }
+  }
+  out.push(`${await down(3)}`);
+  try {
+    await fromCatch();
+  } catch (e) {
+    out.push((e as Error).message);
+  }
+  out.push(`${await fromFinally()}`);
+  out.push(await guarded(async (x) => x * 2, 1));
+  out.push(await guarded(async (x) => fail(`z${x}`), 2));
+  out.push(`${await handOn(async (x) => { const y = await work(x); return y * 2; }, 3)} ${await handOn(null, 3)}`);
+  const relay = new Relay(async (x) => x + 1);
+  out.push(`${await relay.go(1)}`);
+  relay.send = async (x) => work(x * 7);
+  out.push(`${await relay.go(1)}`);
+  out.push(await arrows(2));
+  out.push(`${await resolved(1)} ${(await nothing()) === undefined} ${(await Promise.resolve(3)) + 1}`);
+  out.push(`${String(await adopted(true))} ${String(await adopted(false))}`);
+  return `${out.join('\n')}\nlog ${log.join(',')}`;
+}
+"#;
+
+/// What `probe()` of `main` prints on Python and on Node.
+fn both(name: &str, main: &str) -> (String, String) {
+    let modules = compile(main).unwrap_or_else(|lines| panic!("refused:\n{}", lines.join("\n")));
+    let dir = scratch(name);
+    let (package, node_dir) = (dir.join("pkg"), dir.join("node"));
+    std::fs::create_dir_all(&package).unwrap();
+    std::fs::create_dir_all(&node_dir).unwrap();
+    let host = options().host;
+    let mut files = vec![
+        ("__init__.py".to_string(), String::new()),
+        (
+            "_crabpot_runtime.py".to_string(),
+            host.shipped(crabpot::runtime_single()),
+        ),
+        (
+            "_crabpot_adapters.py".to_string(),
+            host.adapters_module("._crabpot_runtime").unwrap(),
+        ),
+    ];
+    files.extend(
+        modules
+            .iter()
+            .map(|m| (format!("{}.py", m.py_module), m.code.clone())),
+    );
+    for (file, text) in files {
+        std::fs::write(package.join(file), text).unwrap();
+    }
+    for (file, text) in [("lib.ts", LIB), ("main.ts", main)] {
+        let text = text.replace("'./lib.js'", "'./lib.ts'");
+        std::fs::write(node_dir.join(file), text).unwrap();
+    }
+    std::fs::write(
+        node_dir.join("run.mjs"),
+        "const m = await import(new URL('./main.ts', import.meta.url));\nconsole.log(await m.probe());\n",
+    )
+    .unwrap();
+    let python = Command::new(std::env::var("CRABPOT_PYTHON").unwrap_or_else(|_| "python3".into()))
+        .args(["-c", "import sys\nsys.path.insert(0, sys.argv[1])\nfrom pkg import main as m\nprint(m.probe())\n"])
+        .arg(&dir)
+        .output()
+        .expect("CRABPOT_PYTHON must name a working Python interpreter");
+    let node = Command::new("node")
+        .arg(node_dir.join("run.mjs"))
+        .output()
+        .expect("Node is required to check JS semantics");
+    let answers = (stdout(python, "python"), stdout(node, "node"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    answers
+}
+
+#[test]
+fn returned_async_calls_and_async_arrows_answer_like_node() {
+    let (py, js) = both("async-tails", TAILS);
+    assert!(js.contains("from catch"), "{js}");
+    assert!(js.contains("5/9/2 3 8 caught failed: picked"), "{js}");
+    assert_eq!(py, js, "the generated Python differs from Node");
 }

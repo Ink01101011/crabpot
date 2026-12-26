@@ -1,4 +1,4 @@
-"""J105-HP1 (crabpot #4): the in-tree PEP 517 backend of the `crabpot-runtime` distribution.
+"""The in-tree PEP 517 backend of the `crabpot-runtime` distribution.
 
 Standard library only, so a build needs no network and no installed build tool. The wheel holds the
 package `crabpot_runtime`: `__init__.py` is `crabpot/runtime.py` byte for byte (the core, the text the
@@ -8,7 +8,7 @@ reads:
     __version__ = "<crabpot's version>"
     RUNTIME_SHA256 = "<sha256 of the core and its submodules' sources, as crabpot computes it>"
 
-and each submodule of the core's index (J105-HP3), `crabpot_runtime/<name>.py`, importing the core as
+and each submodule of the core's index, `crabpot_runtime/<name>.py`, importing the core as
 `from . import (`, and `py.typed` (PEP 561), so mypy and mypyc read the package's own types.
 
 The build is reproducible: the entries are sorted, their timestamps come from `SOURCE_DATE_EPOCH`
@@ -61,7 +61,7 @@ def runtime_source():
 
 
 def submodule_names(core):
-    """J105-HP3: the runtime's submodules, in the order of the core's index `_JS_SUBMODULES`."""
+    """The runtime's submodules, in the order of the core's index `_JS_SUBMODULES`."""
     import ast
 
     for node in ast.parse(core).body:
@@ -142,7 +142,7 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     files = {
         f"{MODULE}/__init__.py": text,
         **submodule_files(),
-        # J105-HP3 (F-HP2-1): PEP 561. Without it mypy reads `crabpot_runtime` as `Any` in a build that
+        # PEP 561. Without it mypy reads `crabpot_runtime` as `Any` in a build that
         # imports it, and mypyc then drops the runtime base classes of compiled classes.
         f"{MODULE}/py.typed": b"",
         f"{dist}/METADATA": _metadata(ver),

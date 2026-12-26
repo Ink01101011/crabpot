@@ -244,6 +244,7 @@ impl<'s> Lowerer<'s> {
                             &f.params,
                             f.return_type.as_deref(),
                         );
+                        self.note_readers(id.name.as_str(), &f.params, f.span); // J105-PT103
                         // J89-4a: a generator has one body, untyped (a guarded entry would have
                         // to `yield from` its typed twin), and its call answers a generator.
                         if f.generator
@@ -403,6 +404,7 @@ impl<'s> Lowerer<'s> {
                                     if v.kind == VariableDeclarationKind::Const {
                                         self.module_consts.insert(id.name.to_string());
                                         self.note_const_key(id.name.as_str(), init.as_ref()); // J105-LMF6
+                                        self.note_regex_const(id.name.as_str(), init.as_ref()); // J105-PT98
                                         // J105-FM4: `const O = Object` at module level (checked
                                         // unshadowed where it is used, `builtin_named`).
                                         if let Some(Expression::Identifier(b)) =
@@ -624,6 +626,13 @@ impl<'s> Lowerer<'s> {
                 .map(|(py, src)| format!("{}: {}", py_str(py), py_str(src)))
                 .collect();
             items.insert(0, vec![format!("_JS_TDZ_NAMES = {{{}}}", pairs.join(", "))]);
+        }
+        // J105-PT104: the callees that may hold no function (`checked_callee`), for a compiled `catch`.
+        if !self.called_names.is_empty() {
+            let pairs: Vec<String> = (self.called_names.iter())
+                .map(|(py, name)| format!("{}: {}", py_str(py), py_str(name)))
+                .collect();
+            items.insert(0, vec![format!("_JS_CALLED = {{{}}}", pairs.join(", "))]);
         }
         // J105-MS2 (C01): a CommonJS module's `module.exports` and `exports` are one fresh object
         // from its start (Node's module wrapper), before anything it requires can read them.
@@ -1460,6 +1469,7 @@ pub(super) fn tla_binds(lines: &[String]) -> Vec<String> {
 pub(super) fn item_binds(lines: &[String]) -> Vec<String> {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut names = Vec::new();
+    let mut seen = HashSet::new();
     for line in lines {
         let rest = line
             .strip_prefix("async def ")
@@ -1476,7 +1486,7 @@ pub(super) fn item_binds(lines: &[String]) -> Vec<String> {
                 }
             }
         };
-        if !name.is_empty() && !names.contains(&name) {
+        if !name.is_empty() && seen.insert(name.clone()) {
             names.push(name);
         }
     }
@@ -1504,6 +1514,18 @@ fn hoist_function_items(items: Vec<Vec<String>>, fn_items: &[bool]) -> Vec<Vec<S
         .zip(fn_items)
         .map(|((p, own), &is_fn)| module_needs(p, &bodies, if is_fn { own } else { &[] }))
         .collect();
+    // The items that need each function item's names.
+    let mut users: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (own, _) in binds.iter().zip(fn_items).filter(|(_, is_fn)| **is_fn) {
+        users.extend(own.iter().map(|n| (n.as_str(), Vec::new())));
+    }
+    for (k, names) in needs.iter().enumerate() {
+        for name in names {
+            if let Some(found) = users.get_mut(name.as_str()) {
+                found.push(k);
+            }
+        }
+    }
     // Where each item stands: a function item at the first place an item standing before it
     // needs it, until nothing moves.
     let mut at: Vec<usize> = (0..items.len()).collect();
@@ -1513,10 +1535,9 @@ fn hoist_function_items(items: Vec<Vec<String>>, fn_items: &[bool]) -> Vec<Vec<S
             if !fn_items[j] {
                 continue;
             }
-            let first = (0..items.len())
-                .filter(|&k| k != j && at[k] < at[j])
-                .filter(|&k| binds[j].iter().any(|n| needs[k].contains(n)))
-                .map(|k| at[k])
+            let first = (binds[j].iter().flat_map(|n| &users[n.as_str()]))
+                .filter(|&&k| k != j && at[k] < at[j])
+                .map(|&k| at[k])
                 .min();
             if let Some(place) = first {
                 at[j] = place;
@@ -1599,12 +1620,14 @@ pub(super) fn item_parts(lines: &[String]) -> ItemParts {
     }
     // A class item's own module-level `def`s are its methods' bodies (`_js_method_C_m`, bound in
     // the class body by name): they run when the class's methods do, not when they are named.
-    if let Some(at) = parts.bodies.iter().position(|(name, _)| {
-        lines.iter().any(|l| {
-            l.strip_prefix("class ")
-                .is_some_and(|r| r.starts_with(name.as_str()))
-        })
-    }) {
+    let classes: Vec<&str> = (lines.iter())
+        .filter_map(|l| l.strip_prefix("class "))
+        .collect();
+    if let Some(at) = parts
+        .bodies
+        .iter()
+        .position(|(name, _)| classes.iter().any(|class| class.starts_with(name.as_str())))
+    {
         let (class, mut methods) = parts.bodies.remove(at);
         for (_, body) in parts.bodies.drain(..) {
             methods.push('\n');
@@ -1715,27 +1738,6 @@ pub(super) fn statement_kind(s: &Statement<'_>) -> &'static str {
         }
         _ => "statement",
     }
-}
-
-/// J105-PM1 (object model 6.1): `name` is used as a constructor in `text` (a module's code): `new
-/// name` or `name.prototype` appears.
-pub(super) fn named_ctor(text: &str, name: &str) -> bool {
-    let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-    text.match_indices(name).any(|(at, _)| {
-        let before = &text[..at];
-        let after = &text[at + name.len()..];
-        if before.chars().next_back().is_some_and(ident) || after.chars().next().is_some_and(ident)
-        {
-            return false;
-        }
-        let head = before.trim_end();
-        let is_new = head.ends_with("new")
-            && !head[..head.len() - 3]
-                .chars()
-                .next_back()
-                .is_some_and(ident);
-        is_new || after.trim_start().starts_with(".prototype")
-    })
 }
 
 /// J105-FM3: whether a CommonJS source assigns `exports` or `module.exports` (rewritten

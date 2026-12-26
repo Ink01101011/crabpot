@@ -333,6 +333,8 @@ impl<'s> Lowerer<'s> {
         let mut methods: Vec<&MethodDefinition<'_>> = Vec::new();
         let mut statics: Vec<&MethodDefinition<'_>> = Vec::new();
         let mut constructor: Option<&MethodDefinition<'_>> = None;
+        // J105-PT1: the constructor's parameter properties.
+        let mut param_fields: BTreeSet<String> = BTreeSet::new();
         let mut own: BTreeSet<String> = BTreeSet::new();
         let mut own_methods: BTreeSet<String> = BTreeSet::new();
         let mut own_getters: BTreeSet<String> = BTreeSet::new();
@@ -434,6 +436,9 @@ impl<'s> Lowerer<'s> {
                         static_inits.push(StaticInit::Field(p, key));
                         continue;
                     }
+                    if param_fields.contains(&key) {
+                        self.refuse(p.span, "duplicate class member");
+                    }
                     own.insert(key);
                     fields.push(p);
                 }
@@ -506,19 +511,20 @@ impl<'s> Lowerer<'s> {
                     match m.kind {
                         // J103-U4: an Error subclass's constructor opens with `super(...)`.
                         MethodDefinitionKind::Constructor => {
-                            // ADLC B3 (#27, B3-X4): a parameter property (`public` / `private` /
-                            // `protected` / `readonly` / `override` on a constructor parameter)
-                            // makes an own field tsc and Node set; the subset does not, so refuse.
-                            if let Some(p) =
-                                m.value.params.items.iter().find(|p| {
-                                    p.accessibility.is_some() || p.readonly || p.r#override
-                                })
-                            {
-                                self.refuse(
-                                    p.span,
-                                    "constructor parameter property (public/private/protected/readonly) is outside the subset",
-                                );
-                                continue;
+                            // J105-PT1: a parameter property is a field of the class.
+                            for p in m.value.params.items.iter().filter(|p| makes_field(p)) {
+                                let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+                                    self.refuse(p.span, "destructuring parameter");
+                                    continue;
+                                };
+                                let Some(key) = self.member_named(&id.name, p.span, is_error)
+                                else {
+                                    continue;
+                                };
+                                param_fields.insert(key.clone());
+                                if !own.insert(key) || declares_function(m, &id.name) {
+                                    self.refuse(p.span, "duplicate class member");
+                                }
                             }
                             constructor = Some(m);
                         }
@@ -550,7 +556,7 @@ impl<'s> Lowerer<'s> {
             }
         }
 
-        // J105-SY1 (row 2): each setter after every getter (its `@x.setter` needs the property);
+        // J105-SY1 (row 2): each setter behind the getter of its name (its `@x.setter` needs the property);
         // a setter alone reads `undefined`, as a JS accessor without a getter does.
         let mut setter_only: BTreeSet<String> = BTreeSet::new();
         let mut setter_keys: BTreeSet<String> = BTreeSet::new();
@@ -572,10 +578,9 @@ impl<'s> Lowerer<'s> {
         }
         let mut real_getters = own_getters.clone();
         own_getters.extend(setter_only.iter().cloned());
-        methods.extend(setters.iter().copied());
         // J105-SY1 (row 4): the private accessors: a getter alone writes Node's TypeError, a
         // setter alone reads it (`'#x' was defined without a setter / getter`).
-        let mut private_getter_only: Vec<String> = Vec::new();
+        let mut private_getter_only: BTreeSet<String> = BTreeSet::new();
         for m in methods.iter() {
             if m.kind == MethodDefinitionKind::Get
                 && let PropertyKey::PrivateIdentifier(id) = &m.key
@@ -585,20 +590,21 @@ impl<'s> Lowerer<'s> {
                 if !private_setters.iter().any(
                     |s| matches!(&s.key, PropertyKey::PrivateIdentifier(k) if k.name == id.name),
                 ) {
-                    private_getter_only.push(id.name.to_string());
+                    private_getter_only.insert(id.name.to_string());
                 }
             }
         }
-        methods.extend(private_setters.iter().copied());
+        let methods =
+            accessor_pairs::paired(methods, setters.iter().chain(&private_setters).copied());
+        let statics = accessor_pairs::paired(statics, std::iter::empty());
         // J105-SYX (B4): a static field is apart from the instance members (`_js_s_<name>`); it
         // still may not share a name with a static method or accessor of the class, nor be
         // `toString` / `valueOf`, which `String(C)` would call.
+        let named: HashSet<String> = (statics.iter())
+            .filter_map(|m| property_key_name(&m.key))
+            .collect();
         for name in static_fields.iter() {
-            if statics
-                .iter()
-                .any(|m| property_key_name(&m.key).as_deref() == Some(name.as_str()))
-                || matches!(name.as_str(), "toString" | "valueOf")
-            {
+            if named.contains(name) || matches!(name.as_str(), "toString" | "valueOf") {
                 self.refuse(c.span, "duplicate class member");
             }
         }
@@ -762,7 +768,15 @@ impl<'s> Lowerer<'s> {
         // J105-SYX (B3): the names this class's fields must DEFINE (an accessor of that name
         // somewhere in the chain of an instance of it) and its accessors an own property of
         // that name may shadow (a field of that name in such a chain).
-        let (define_fields, shadowed_accessors) = self.chain_clashes(&class_key);
+        let (define_fields, shadowed_accessors, accessors) = self.chain_clashes(&class_key);
+        // J105-PT1: a parameter property `ClassInfo::field_names` does not list: the class of the
+        // accessor does not know that an own property may shadow it.
+        if param_fields
+            .iter()
+            .any(|p| accessors.contains(p) && !define_fields.contains(p))
+        {
+            self.refuse(c.span, "duplicate class member");
+        }
         let saved_class = self.cur_class.replace(class_key.clone());
         // J105-MYC1: how an async method names its class: a module's class by its name; one made in a
         // function (another at each call) by `__class__`, which mypyc has not (it refuses such a class).
@@ -992,7 +1006,11 @@ impl<'s> Lowerer<'s> {
             // `*_js_extra`, as an arrow callback's do; `def __init__(self, _, b, *_)` would not import.
             if params.iter().any(|(_, py)| py.starts_with('*')) {
                 // ADLC B3 (#27), R2.14: a rest parameter already catches the extra arguments.
-            } else if params.iter().any(|(_, py)| py == "_") || self.is_local("_") {
+            } else if params
+                .iter()
+                .any(|(_, py)| py.split('=').next() == Some("_"))
+                || self.is_local("_")
+            {
                 signature.push("*_js_extra".to_string());
             } else {
                 signature.push("*_".to_string());
@@ -1022,6 +1040,7 @@ impl<'s> Lowerer<'s> {
                 // `_js_user_defines` is false for each key there, a new instance is never
                 // frozen, and `Exception.__init__` would store the same `args` again.
                 if fields.is_empty()
+                    && param_fields.is_empty()
                     && let Some(writes) = python_args_fast_writes(body)
                 {
                     let mut keys = vec![py_str("message")];
@@ -1080,9 +1099,19 @@ impl<'s> Lowerer<'s> {
             let renamed = first.and_then(|at| self.block_renames.remove(&at));
             if let Some(ctor) = constructor {
                 self.bind_params(&ctor.value.params, &[]);
+                let mut unbound = false;
                 if !forwards {
                     self.rest_param_line(&ctor.value.params, 2, out);
+                    let from = out.len();
                     self.param_defaults(&ctor.value.params, &params, 2, out);
+                    // J105-PT105: no `this` before `super(...)` returned: `_js_self`, bound then, which a
+                    // function a default makes may read later. Read too early it is Python's NameError,
+                    // which `_js_catch` makes V8's ReferenceError.
+                    for line in out[from..].iter_mut().filter(|_| derived) {
+                        let late = late_self(line);
+                        unbound |= late != *line;
+                        *line = late;
+                    }
                     self.hoist_params(&ctor.value.params, 2, out);
                 }
                 let undo = renamed.clone().map(|r| self.open_block(r, 2, out));
@@ -1093,14 +1122,59 @@ impl<'s> Lowerer<'s> {
                     self.block(opening, 2, out);
                     super_lines = Some((super_at, out.len()));
                     self.super_base = None;
+                    if unbound {
+                        out.push("        _js_self = self".to_string());
+                    }
                 }
                 if let Some(undo) = undo {
                     self.exit_renames(undo);
                 }
             }
+            // J105-PT105: a base class's fields are set before its parameters are bound: the lines
+            // from `bind_at` to here go behind them, where running one could tell.
+            let fields_first = !derived
+                && constructor.is_some_and(|ctor| {
+                    self.params_tell_fields(
+                        &ctor.value.params,
+                        &fields,
+                        !param_fields.is_empty() || brand.is_some(),
+                    )
+                });
+            let bound_to = out.len();
             // J105-SY1 (row 4): the private methods' brand, before the fields, as JS adds it.
             if let Some(brand) = &brand {
                 out.push(format!("        self.__dict__[{}] = True", py_str(brand)));
+            }
+            // J105-PT1: tsc (ES2022) declares the parameter properties before the class's own fields
+            // and assigns them after all of these ran: an initializer finds them `undefined`.
+            // Where none can look, the assignment alone stands in the declaration's place.
+            let assigned: Vec<&FormalParameter<'_>> = constructor
+                .map(|ctor| ctor.value.params.items.iter().filter(|p| makes_field(p)))
+                .into_iter()
+                .flatten()
+                .collect();
+            let assigned_at = constructor
+                .and_then(|ctor| ctor.value.body.as_ref())
+                .map_or(c.span, |b| Span::new(b.span.start, b.span.start));
+            let unseen = !fields_first
+                && param_fields.is_disjoint(&define_fields)
+                && fields.iter().all(|f| f.value.as_ref().is_none_or(quiet));
+            if unseen {
+                self.assign_param_fields(&assigned, assigned_at, out);
+            } else {
+                for p in &assigned {
+                    let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+                        continue;
+                    };
+                    out.push(if define_fields.contains(id.name.as_str()) {
+                        format!(
+                            "        _js_define_field(self, {}, _JS_UNDEFINED)",
+                            py_str(&id.name)
+                        )
+                    } else {
+                        format!("        self.{} = _JS_UNDEFINED", id.name)
+                    });
+                }
             }
             for field in &fields {
                 let key = self
@@ -1174,6 +1248,12 @@ impl<'s> Lowerer<'s> {
                     out.push(format!("        self.{key} = {value}"));
                 }
             }
+            if fields_first {
+                out[bind_at..].rotate_left(bound_to - bind_at);
+            }
+            if !unseen {
+                self.assign_param_fields(&assigned, assigned_at, out);
+            }
             let undo = renamed.clone().map(|r| self.enter_renames(r));
             self.block(body, 2, out);
             if let Some(undo) = undo {
@@ -1193,9 +1273,13 @@ impl<'s> Lowerer<'s> {
                 && !is_error
                 && from < to
                 && !forwards
-                && (!fields.is_empty() || !body.is_empty() || brand.is_some())
+                && (!fields.is_empty()
+                    || !param_fields.is_empty()
+                    || !body.is_empty()
+                    || brand.is_some())
             {
                 let simple = body.is_empty()
+                    && param_fields.is_empty()
                     && brand.is_none()
                     && rebound_fields.iter().all(|(k, _, ok)| *ok && !k.is_empty());
                 let pairs = if simple {
@@ -1235,6 +1319,7 @@ impl<'s> Lowerer<'s> {
                 out.splice(bind_at..bind_at, reads);
             }
             if fields.is_empty()
+                && param_fields.is_empty()
                 && body.is_empty()
                 && opening.is_empty()
                 && !forwards
@@ -1271,7 +1356,13 @@ impl<'s> Lowerer<'s> {
             .filter_map(|m| property_key_name(&m.key))
             .filter(|k| shadowed_accessors.contains(k))
             .collect();
-        for m in methods {
+        // J105-PT103: a method with a loop may be written twice (`guarded_methods.rs`).
+        let mut guarded: Option<super::guarded_methods::Guarded> = None;
+        for (m, second) in methods.into_iter().flat_map(|m| [(m, false), (m, true)]) {
+            if second && guarded.is_none() {
+                continue;
+            }
+            let written_at = out.len();
             let key = self.element_key(&m.key).expect("checked by member_name");
             let f = &m.value;
             let statements: &[Statement<'_>] =
@@ -1280,10 +1371,12 @@ impl<'s> Lowerer<'s> {
             let mut locals = self.param_locals(&f.params, &names);
             let mut stack = vec![locals.clone()];
             self.collect_block(statements, &mut stack, &mut locals);
-            self.push_scope(locals, m.span.start);
+            // The second body's facts are its own (`Key::Var`'s owner).
+            self.push_scope(locals, if second { f.span.start } else { m.span.start });
             self.note_own_binds(&f.params, f.span);
             self.rets.push(None);
-            self.bind_params(&f.params, &[]);
+            let proven = guarded.as_ref().map_or(&[][..], |g| g.params.as_slice());
+            self.bind_params(&f.params, proven);
             // J103-UM4: the mode a method row gives it. A kept method is an `async def` whose
             // every `await` is a real one (it runs work at once: a host or a kept function may
             // await it beside other work); a boundary method stays a `def` and crosses into a
@@ -1465,16 +1558,25 @@ impl<'s> Lowerer<'s> {
             self.cur_fn = saved_fn;
             self.rets.pop();
             self.pop_scope();
-        }
-        for id in private_getter_only {
-            let attr = self.private(&id).map(|p| p.attr).unwrap_or_default();
-            out.push(String::new());
-            out.push(format!("    @{attr}.setter"));
-            out.push(format!("    def {attr}(self, _js_value):"));
-            out.push(format!(
-                "        raise _JsTypeError({})",
-                py_str(&format!("'#{id}' was defined without a setter"))
-            ));
+            guarded = match guarded.take() {
+                Some(plan) => {
+                    self.join_guarded(plan, written_at, out);
+                    None
+                }
+                None => self.guarded_method(c, m, &names, out, written_at),
+            };
+            if let PropertyKey::PrivateIdentifier(id) = &m.key
+                && m.kind == MethodDefinitionKind::Get
+                && private_getter_only.contains(id.name.as_str())
+            {
+                out.push(String::new());
+                out.push(format!("    @{key}.setter"));
+                out.push(format!("    def {key}(self, _js_value):"));
+                out.push(format!(
+                    "        raise _JsTypeError({})",
+                    py_str(&format!("'#{}' was defined without a setter", id.name))
+                ));
+            }
         }
         // J105-SYX (B3): an accessor some class's field may shadow with an own property defers
         // to that own property (`_js_shadowable`), as JS's lookup finds it first.
@@ -1528,6 +1630,11 @@ impl<'s> Lowerer<'s> {
             let saved_pm = std::mem::replace(
                 &mut self.pm_async,
                 pm.then_some((self.rets.len(), self.lambda_caps.len())),
+            );
+            // J105-PT3: an erased one returns as an instance's does (`async_answer`, `note_tail_calls`).
+            let saved_async_ret = std::mem::replace(
+                &mut self.async_ret_depth,
+                (f.r#async && !pm).then_some((self.rets.len(), false)),
             );
             let saved_pm_yields = std::mem::replace(&mut self.pm_yields, 0);
             if pm {
@@ -1597,6 +1704,7 @@ impl<'s> Lowerer<'s> {
                 wrapper.insert(1, format!("    @{kind}"));
                 out.extend(wrapper);
             }
+            self.async_ret_depth = saved_async_ret;
             self.pm_async = saved_pm;
             self.pm_yields = saved_pm_yields;
             self.rets.pop();
@@ -1734,6 +1842,17 @@ impl<'s> Lowerer<'s> {
             self.refuse(span, "class member key");
             return None;
         };
+        self.member_named(&name, span, is_error)
+    }
+
+    /// `member_name` of a name.
+    fn member_named(&mut self, name: &str, span: Span, is_error: bool) -> Option<String> {
+        // `property_key_name` answers no other; a parameter may be named so.
+        if !name.is_ascii() || name.contains('$') {
+            self.refuse(span, "class member key");
+            return None;
+        }
+        let name = name.to_string();
         if is_py_keyword(&name) && !name.starts_with("__") {
             // J105-SY3 (q14): kept, spelled through `kwattr` where Python syntax cannot.
             self.kw_members.push((name.clone(), span));
@@ -1749,6 +1868,91 @@ impl<'s> Lowerer<'s> {
             return None;
         }
         Some(name)
+    }
+
+    /// J105-PT105: whether binding the parameters of a base class's constructor (a default, a pattern) before the
+    /// class's `fields` could be told from JS's order, the fields first. Not where one of the two only makes values,
+    /// unless a parameter names `this`, which has the fields already in JS (`others`: the class has parameter
+    /// properties or private methods, which `this` has by then too).
+    fn params_tell_fields(
+        &self,
+        params: &FormalParameters<'_>,
+        fields: &[&PropertyDefinition<'_>],
+        others: bool,
+    ) -> bool {
+        let mut before: Vec<&str> = Vec::new();
+        let mut acts = params
+            .rest
+            .as_ref()
+            .is_some_and(|r| !matches!(r.rest.argument, BindingPattern::BindingIdentifier(_)));
+        for p in &params.items {
+            let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+                acts = true;
+                break;
+            };
+            acts |= p.initializer.as_ref().is_some_and(|e| {
+                let earlier = matches!(strip(e), Expression::Identifier(read) if before.contains(&read.name.as_str()));
+                !earlier && !self.only_makes(e)
+            });
+            before.push(id.name.as_str());
+        }
+        let field_acts =
+            |f: &&PropertyDefinition<'_>| f.value.as_ref().is_some_and(|e| !self.only_makes(e));
+        acts && (fields.iter().any(field_acts)
+            || (others || !fields.is_empty()) && mentions(self.text(params.span), "this"))
+    }
+
+    /// Evaluating `e` makes a value and does nothing else: it runs no code of the program, reads no binding and
+    /// cannot throw. A template that holds an expression may call its `toString`.
+    fn only_makes(&self, e: &Expression<'_>) -> bool {
+        let unshadowed = Builtins {
+            number: false,
+            math: false,
+        };
+        match strip(e) {
+            Expression::Identifier(id) => id.name == "undefined",
+            Expression::NewExpression(n) => {
+                n.arguments.is_empty()
+                    && matches!(&n.callee, Expression::Identifier(id)
+                        if matches!(id.name.as_str(), "Map" | "Set" | "WeakMap" | "WeakSet") && self.names_global(&id.name))
+            }
+            e => pure_value(e, unshadowed) && !self.text(e.span()).contains("${"),
+        }
+    }
+
+    /// J105-PT1: `this.x = x`, the statement tsc writes for each parameter property, in order. It
+    /// stands at the brace that opens the body, where no reference of the source can.
+    fn assign_param_fields(
+        &mut self,
+        params: &[&FormalParameter<'_>],
+        at: Span,
+        out: &mut Vec<String>,
+    ) {
+        for p in params {
+            let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+                continue;
+            };
+            let allocator = Allocator::default();
+            let text = format!("this.{0} = {0}", id.name);
+            let Ok(Expression::AssignmentExpression(mut a)) =
+                Parser::new(&allocator, &text, SourceType::ts()).parse_expression()
+            else {
+                self.refuse(p.span, "class member key");
+                continue;
+            };
+            a.span = at;
+            if let AssignmentTarget::StaticMemberExpression(m) = &mut a.left {
+                m.span = at;
+                m.property.span = at;
+                if let Expression::ThisExpression(this) = &mut m.object {
+                    this.span = at;
+                }
+            }
+            if let Expression::Identifier(value) = &mut a.right {
+                value.span = at;
+            }
+            self.assignment(&a, 2, out);
+        }
     }
 
     /// J105-CM1 (C05): what the compiled base class `name` (and its compiled bases) give a
@@ -1901,31 +2105,41 @@ impl<'s> Lowerer<'s> {
 
     /// J105-SYX (B3): over every chain an instance of class `key` may have (its own and its
     /// subclasses'), the names of `key`'s fields some class there has an accessor for, and the
-    /// names of `key`'s accessors some class there has a field for.
-    fn chain_clashes(&self, key: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+    /// names of `key`'s accessors some class there has a field for; and every accessor of theirs.
+    fn chain_clashes(&self, key: &str) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
         let Some(own) = self.ctx.class_infos.get(key) else {
             return Default::default();
         };
         let mut fields = BTreeSet::new();
         let mut accessors = BTreeSet::new();
-        for other in self.ctx.class_infos.keys() {
-            let chain = self.class_chain(other);
-            if !chain.iter().any(|k| k == key) {
-                continue;
+        let members = self.chain_members.get_or_init(|| {
+            let mut members: HashMap<String, Vec<String>> = HashMap::new();
+            for other in self.ctx.class_infos.keys() {
+                for k in self.class_chain(other) {
+                    members.entry(k).or_default().push(other.clone());
+                }
             }
-            for k in &chain {
-                if k == key {
-                    continue;
-                }
-                if let Some(info) = self.ctx.class_infos.get(k) {
-                    fields.extend(info.field_names.iter().cloned());
-                    accessors.extend(info.accessor_names.iter().cloned());
-                }
+            members
+        });
+        // Every class above or below `key`, once.
+        let mut near: BTreeSet<String> = BTreeSet::new();
+        let below = members.get(key).into_iter().flatten();
+        for other in below {
+            // What is above `key` is above each of them.
+            let mut at = Some(other.clone());
+            while let Some(k) = at.filter(|k| near.insert(k.clone())) {
+                at = self.ctx.base_key(&k);
+            }
+        }
+        for k in near.iter().filter(|k| *k != key) {
+            if let Some(info) = self.ctx.class_infos.get(k) {
+                fields.extend(info.field_names.iter().cloned());
+                accessors.extend(info.accessor_names.iter().cloned());
             }
         }
         let define = own.field_names.intersection(&accessors).cloned().collect();
         let shadowed = own.accessor_names.intersection(&fields).cloned().collect();
-        (define, shadowed)
+        (define, shadowed, accessors)
     }
 
     /// `this.<name>` inside a class: the attribute, which the class (or Error) must declare.
@@ -2062,6 +2276,13 @@ impl<'s> Lowerer<'s> {
             };
             let generator =
                 matches!(element, ClassElement::MethodDefinition(m) if m.value.generator);
+            let takes = match element {
+                ClassElement::MethodDefinition(m) => {
+                    let params = &m.value.params;
+                    Some((params.items.len(), params.rest.is_some()))
+                }
+                _ => None,
+            };
             let PropertyKey::PrivateIdentifier(id) = key else {
                 continue;
             };
@@ -2091,6 +2312,7 @@ impl<'s> Lowerer<'s> {
                     derived,
                     checked,
                     generator,
+                    takes,
                     brand: None,
                 },
             );
@@ -2479,6 +2701,7 @@ impl<'s> Lowerer<'s> {
             }
             _ => {
                 let text = format!("{}[#{name}]", self.text(strip(&p.object).span()));
+                let text = self.iterated_text(c, text);
                 let value = self.private_read(p);
                 self.spread_call = true;
                 let Some(args) = self.args(&c.arguments, None, false) else {
@@ -2493,7 +2716,30 @@ impl<'s> Lowerer<'s> {
         let Some(args) = self.args(&c.arguments, None, false) else {
             return Py::atom("None");
         };
-        Py::atom(format!("{callee}({})", args.join(", ")))
+        // J105-PT104: how many it takes is known here, so a spread call pads and cuts for itself.
+        let spread = args.iter().position(|a| a.starts_with('*'));
+        let Some(((takes, rest), first)) = private.takes.zip(spread) else {
+            return Py::atom(format!("{callee}({})", args.join(", ")));
+        };
+        let items = args[first].strip_prefix("*_js_spread_args(");
+        let (given, items, least) = match items.and_then(|a| a.strip_suffix(')')) {
+            Some(items) if first + 1 == args.len() && first <= takes => {
+                (&args[..first], items.to_string(), takes - first)
+            }
+            _ => (
+                &args[..0],
+                format!("[{}], None, True", args.join(", ")),
+                takes,
+            ),
+        };
+        let most = if rest {
+            String::new()
+        } else {
+            format!(", {least}")
+        };
+        let fitted = format!("*_js_spread_fit({items}, {least}{most})");
+        let given: Vec<String> = given.iter().chain([&fitted]).cloned().collect();
+        Py::atom(format!("{callee}({})", given.join(", ")))
     }
 
     /// J105-SY1 (row 2): the class (its Python name and static fields) a member read names:
@@ -2501,9 +2747,13 @@ impl<'s> Lowerer<'s> {
     pub(super) fn static_receiver(
         &self,
         object: &Expression<'_>,
-    ) -> Option<(String, BTreeSet<String>)> {
+        key: &str,
+    ) -> Option<(String, bool)> {
         match strip(object) {
-            Expression::ThisExpression(_) => self.static_this.clone(),
+            Expression::ThisExpression(_) => {
+                let (py, known) = self.static_this.as_ref()?;
+                Some((py.clone(), known.contains(key)))
+            }
             // J105-SYX (B4, M1): any class the module knows (its static fields known or not):
             // what is no known static field reads through `_js_get`, which answers a static
             // accessor, refuses a static method as a value and answers `undefined` for a name
@@ -2513,8 +2763,7 @@ impl<'s> Lowerer<'s> {
                 let known = self
                     .class_statics
                     .get(id.name.as_str())
-                    .cloned()
-                    .unwrap_or_default();
+                    .is_some_and(|known| known.contains(key));
                 Some((py.clone(), known))
             }
             _ => None,
@@ -2603,6 +2852,87 @@ impl<'s> Lowerer<'s> {
         };
         info.base.as_deref() == Some("Error") && global
     }
+}
+
+/// J105-PT105: the Python line `line` with `_js_self` for each name `self` outside a string's text; what an f-string
+/// holds between braces is code.
+fn late_self(line: &str) -> String {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let chars: Vec<char> = line.chars().collect();
+    // What each open part is: a string (its quote, whether an f-string) or the code in an f-string's braces (None).
+    let mut open: Vec<Option<(char, bool)>> = Vec::new();
+    let mut braces: Vec<usize> = Vec::new();
+    let (mut out, mut at) = (String::new(), 0);
+    while at < chars.len() {
+        let c = chars[at];
+        let before = at.checked_sub(1).map(|i| chars[i]);
+        let twice = chars.get(at + 1) == Some(&c);
+        match open.last().copied().flatten() {
+            Some((_, formatted)) if c == '\\' || formatted && twice && (c == '{' || c == '}') => {
+                out.push(c);
+                at += 1;
+                out.extend(chars.get(at));
+            }
+            Some((quote, _)) if c == quote => {
+                open.pop();
+                out.push(c);
+            }
+            Some((_, true)) if c == '{' => {
+                open.push(None);
+                braces.push(0);
+                out.push(c);
+            }
+            Some(_) => out.push(c),
+            None if chars[at..].starts_with(&['s', 'e', 'l', 'f'])
+                && !chars.get(at + 4).copied().is_some_and(word)
+                && !before.is_some_and(|b| word(b) || b == '.') =>
+            {
+                out.push_str("_js_self");
+                at += 3;
+            }
+            None => {
+                match (c, braces.last_mut()) {
+                    ('"' | '\'', _) => open.push(Some((c, before == Some('f')))),
+                    ('{', Some(depth)) => *depth += 1,
+                    ('}', Some(0)) => {
+                        braces.pop();
+                        open.pop();
+                    }
+                    ('}', Some(depth)) => *depth -= 1,
+                    _ => {}
+                }
+                out.push(c);
+            }
+        }
+        at += 1;
+    }
+    out
+}
+
+/// J105-PT1: tsc makes a constructor parameter with a modifier a field of the class.
+fn makes_field(p: &FormalParameter<'_>) -> bool {
+    p.accessibility.is_some() || p.readonly || p.r#override
+}
+
+/// The body of `m` declares a function `name`, which tsc's `this.name = name` would read.
+fn declares_function(m: &MethodDefinition<'_>, name: &str) -> bool {
+    let body = m.value.body.iter().flat_map(|b| &b.statements);
+    body.into_iter().any(|s| {
+        matches!(s, Statement::FunctionDeclaration(f)
+            if f.id.as_ref().is_some_and(|id| id.name == name))
+    })
+}
+
+/// Evaluating `e` runs no code that could look at the instance.
+fn quiet(e: &Expression<'_>) -> bool {
+    let e = strip(e);
+    e.is_literal()
+        || matches!(
+            e,
+            Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
+        )
+        || matches!(e, Expression::ArrayExpression(a) if a.elements.is_empty())
+        || matches!(e, Expression::ObjectExpression(o) if o.properties.is_empty())
 }
 
 /// J105-LM5c: the core row of `x instanceof <name>` tests a runtime class: the runtime makes every instance
@@ -2959,4 +3289,32 @@ fn python_args_fast_writes(body: &[Statement<'_>]) -> Option<Vec<(String, String
         writes.push((key, value));
     }
     Some(writes)
+}
+
+#[cfg(test)]
+mod late_self_tests {
+    use super::late_self;
+
+    #[test]
+    fn renames_the_name_and_no_text() {
+        for (line, late) in [
+            ("b = self.x", "b = _js_self.x"),
+            (
+                r#"b = "self" + myself + o.self"#,
+                r#"b = "self" + myself + o.self"#,
+            ),
+            (
+                r#"b = f"self {self.x} self""#,
+                r#"b = f"self {_js_self.x} self""#,
+            ),
+            (
+                r#"b = f"{{self}} {f({'self': self})} self""#,
+                r#"b = f"{{self}} {f({'self': _js_self})} self""#,
+            ),
+            (r#"b = "a\"self", self"#, r#"b = "a\"self", _js_self"#),
+            ("return super(D, self).m()", "return super(D, _js_self).m()"),
+        ] {
+            assert_eq!(late_self(line), late);
+        }
+    }
 }

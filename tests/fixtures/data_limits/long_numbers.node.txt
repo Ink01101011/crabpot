@@ -1,0 +1,220 @@
+parseInt 999 5000: number Infinity
+parseInt 111 4301: number Infinity
+parseInt 999 20: number 100000000000000000000
+parseInt 900 17: number 90071992547409940
+parseInt ² 1: number NaN
+parseInt ٣ 1: number NaN
+parseInt 1² 2: number 1
+parseInt, no radix 999 5000: number Infinity
+parseInt, no radix 111 4301: number Infinity
+parseInt, no radix 999 20: number 100000000000000000000
+parseInt, no radix 900 17: number 90071992547409940
+parseInt, no radix ² 1: number NaN
+parseInt, no radix ٣ 1: number NaN
+parseInt, no radix 1² 2: number 1
+parseInt, negative 999 5000: number -Infinity
+parseInt, negative 111 4301: number -Infinity
+parseInt, negative 999 20: number -100000000000000000000
+parseInt, negative 900 17: number -90071992547409940
+parseInt, negative ² 1: number NaN
+parseInt, negative ٣ 1: number NaN
+parseInt, negative 1² 2: number -1
+parseInt, zeros first 999 5000: number 129
+parseInt, zeros first 111 4301: number 121
+parseInt, zeros first 999 20: number 129
+parseInt, zeros first 900 17: number 129
+parseInt, zeros first ² 1: number 12
+parseInt, zeros first ٣ 1: number 12
+parseInt, zeros first 1² 2: number 121
+parseInt, radix 16 999 5000: number Infinity
+parseInt, radix 16 111 4301: number Infinity
+parseInt, radix 16 999 20: number 7.253554917687775e+23
+parseInt, radix 16 900 17: number 166052671721142520000
+parseInt, radix 16 ² 1: number NaN
+parseInt, radix 16 ٣ 1: number NaN
+parseInt, radix 16 1² 2: number 2
+parseFloat 999 5000: number Infinity
+parseFloat 111 4301: number Infinity
+parseFloat 999 20: number 100000000000000000000
+parseFloat 900 17: number 90071992547409940
+parseFloat ² 1: number NaN
+parseFloat ٣ 1: number NaN
+parseFloat 1² 2: number 1
+Number 999 5000: number Infinity
+Number 111 4301: number Infinity
+Number 999 20: number 100000000000000000000
+Number 900 17: number 90071992547409940
+Number ² 1: number NaN
+Number ٣ 1: number NaN
+Number 1² 2: number NaN
+a loose comparison 999 5000: boolean true
+a loose comparison 111 4301: boolean true
+a loose comparison 999 20: boolean true
+a loose comparison 900 17: boolean true
+a loose comparison ² 1: boolean false
+a loose comparison ٣ 1: boolean false
+a loose comparison 1² 2: boolean false
+an element 999 5000: undefined undefined
+an element 111 4301: undefined undefined
+an element 999 20: undefined undefined
+an element 900 17: undefined undefined
+an element ² 1: undefined undefined
+an element ٣ 1: undefined undefined
+an element 1² 2: undefined undefined
+a code unit 999 5000: undefined undefined
+a code unit 111 4301: undefined undefined
+a code unit 999 20: undefined undefined
+a code unit 900 17: undefined undefined
+a code unit ² 1: undefined undefined
+a code unit ٣ 1: undefined undefined
+a code unit 1² 2: undefined undefined
+in 999 5000: boolean false
+in 111 4301: boolean false
+in 999 20: boolean false
+in 900 17: boolean false
+in ² 1: boolean false
+in ٣ 1: boolean false
+in 1² 2: boolean false
+hasOwn of an array 999 5000: boolean false
+hasOwn of an array 111 4301: boolean false
+hasOwn of an array 999 20: boolean false
+hasOwn of an array 900 17: boolean false
+hasOwn of an array ² 1: boolean false
+hasOwn of an array ٣ 1: boolean false
+hasOwn of an array 1² 2: boolean false
+hasOwn of a string 999 5000: boolean false
+hasOwn of a string 111 4301: boolean false
+hasOwn of a string 999 20: boolean false
+hasOwn of a string 900 17: boolean false
+hasOwn of a string ² 1: boolean false
+hasOwn of a string ٣ 1: boolean false
+hasOwn of a string 1² 2: boolean false
+Reflect 999 5000: string ,false
+Reflect 111 4301: string ,false
+Reflect 999 20: string ,false
+Reflect 900 17: string ,false
+Reflect ² 1: string ,false
+Reflect ٣ 1: string ,false
+Reflect 1² 2: string ,false
+a descriptor 999 5000: undefined undefined
+a descriptor 111 4301: undefined undefined
+a descriptor 999 20: undefined undefined
+a descriptor 900 17: undefined undefined
+a descriptor ² 1: undefined undefined
+a descriptor ٣ 1: undefined undefined
+a descriptor 1² 2: undefined undefined
+a match 999 5000: undefined undefined
+a match 111 4301: undefined undefined
+a match 999 20: undefined undefined
+a match 900 17: undefined undefined
+a match ² 1: undefined undefined
+a match ٣ 1: undefined undefined
+a match 1² 2: undefined undefined
+a pattern 999 5000: undefined undefined
+a pattern 111 4301: undefined undefined
+a pattern 999 20: undefined undefined
+a pattern 900 17: undefined undefined
+a pattern ² 1: undefined undefined
+a pattern ٣ 1: undefined undefined
+a pattern 1² 2: undefined undefined
+a proxy 999 5000: undefined undefined
+a proxy 111 4301: undefined undefined
+a proxy 999 20: undefined undefined
+a proxy 900 17: undefined undefined
+a proxy ² 1: undefined undefined
+a proxy ٣ 1: undefined undefined
+a proxy 1² 2: undefined undefined
+arguments 999 5000: undefined undefined
+arguments 111 4301: undefined undefined
+arguments 999 20: undefined undefined
+arguments 900 17: undefined undefined
+arguments ² 1: undefined undefined
+arguments ٣ 1: undefined undefined
+arguments 1² 2: undefined undefined
+a Uint8Array 999 5000: undefined undefined
+a Uint8Array 111 4301: undefined undefined
+a Uint8Array 999 20: undefined undefined
+a Uint8Array 900 17: undefined undefined
+a Uint8Array ² 1: undefined undefined
+a Uint8Array ٣ 1: undefined undefined
+a Uint8Array 1² 2: undefined undefined
+a Buffer 999 5000: undefined undefined
+a Buffer 111 4301: undefined undefined
+a Buffer 999 20: undefined undefined
+a Buffer 900 17: undefined undefined
+a Buffer ² 1: undefined undefined
+a Buffer ٣ 1: undefined undefined
+a Buffer 1² 2: undefined undefined
+keys in order 999 5000: string 7,4294967294,b,999999999999,4294967295
+keys in order 111 4301: string 7,4294967294,b,111111111111,4294967295
+keys in order 999 20: string 7,4294967294,b,999999999999,4294967295
+keys in order 900 17: string 7,4294967294,b,900719925474,4294967295
+keys in order ² 1: string 7,4294967294,b,²,4294967295
+keys in order ٣ 1: string 7,4294967294,b,٣,4294967295
+keys in order 1² 2: string 7,4294967294,b,1²,4294967295
+keys of JSON 999 5000: number 5018
+keys of JSON 111 4301: number 4319
+keys of JSON 999 20: number 38
+keys of JSON 900 17: number 35
+keys of JSON ² 1: number 19
+keys of JSON ٣ 1: number 19
+keys of JSON 1² 2: number 20
+keys of a loop 999 5000: string 1,1,5000,
+keys of a loop 111 4301: string 1,1,4301,
+keys of a loop 999 20: string 1,1,20,
+keys of a loop 900 17: string 1,1,17,
+keys of a loop ² 1: string 1,1,1,
+keys of a loop ٣ 1: string 1,1,1,
+keys of a loop 1² 2: string 1,1,2,
+a write on an array 999 5000: string 6,1,5001,2,true,true,[1]
+a write on an array 111 4301: string 6,1,4302,2,true,true,[1]
+a write on an array 999 20: string 6,1,21,2,true,true,[1]
+a write on an array 900 17: string 6,1,18,2,true,true,[1]
+a write on an array ² 1: string 6,1,2,2,true,true,[1]
+a write on an array ٣ 1: string 6,1,2,2,true,true,[1]
+a write on an array 1² 2: string 6,1,3,2,true,true,[1]
+a write on a frozen array 999 5000: TypeError: Cannot add property 9999999999999999999999999999999999999999
+a write on a frozen array 111 4301: TypeError: Cannot add property 1111111111111111111111111111111111111111
+a write on a frozen array 999 20: TypeError: Cannot add property 99999999999999999999, object is not exte
+a write on a frozen array 900 17: TypeError: Cannot add property 90071992547409930, object is not extensi
+a write on a frozen array ² 1: TypeError: Cannot add property ², object is not extensible
+a write on a frozen array ٣ 1: TypeError: Cannot add property ٣, object is not extensible
+a write on a frozen array 1² 2: TypeError: Cannot add property 1², object is not extensible
+a port 999 5000: TypeError: Invalid URL
+a port 111 4301: TypeError: Invalid URL
+a port 999 20: TypeError: Invalid URL
+a port 900 17: TypeError: Invalid URL
+a port ² 1: TypeError: Invalid URL
+a port ٣ 1: TypeError: Invalid URL
+a port 1² 2: TypeError: Invalid URL
+a port set 999 5000: string http://h/
+a port set 111 4301: string http://h/
+a port set 999 20: string http://h/
+a port set 900 17: string http://h/
+a port set ² 1: string http://h/
+a port set ٣ 1: string http://h/
+a port set 1² 2: string http://h:1/
+a host 999 5000: TypeError: Invalid URL
+a host 111 4301: TypeError: Invalid URL
+a host 999 20: TypeError: Invalid URL
+a host 900 17: TypeError: Invalid URL
+a host ² 1: string 0.0.0.2
+a host ٣ 1: TypeError: Invalid URL
+a host 1² 2: string 0.0.0.12
+a host in hex 999 5000: TypeError: Invalid URL
+a host in hex 111 4301: TypeError: Invalid URL
+a host in hex 999 20: TypeError: Invalid URL
+a host in hex 900 17: TypeError: Invalid URL
+a host in hex ² 1: string 0.0.0.2
+a host in hex ٣ 1: TypeError: Invalid URL
+a host in hex 1² 2: string 0.0.0.18
+a host in octal 999 5000: TypeError: Invalid URL
+a host in octal 111 4301: TypeError: Invalid URL
+a host in octal 999 20: TypeError: Invalid URL
+a host in octal 900 17: TypeError: Invalid URL
+a host in octal ² 1: string 0.0.0.2
+a host in octal ٣ 1: TypeError: Invalid URL
+a host in octal 1² 2: string 0.0.0.10
+a BigInt key: number 5001
+a BigInt element: string ,2,,false
+a BigInt of a typed array: string ,0,

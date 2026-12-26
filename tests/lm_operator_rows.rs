@@ -30,7 +30,7 @@ const INSTANCEOF: &[(&str, &str, &str)] = &[
     ("Set", "_js_instanceof_builtin", ", \"Set\""),
     ("Date", "_js_is_date", ""),
     ("RegExp", "_js_instanceof", ", _JsRegExp"),
-    ("Error", "_js_instanceof", ", _JsError"),
+    ("Error", "_js_is_error", ", _JsError"),
     ("TypeError", "_js_instanceof", ", _JsTypeError"),
     ("RangeError", "_js_instanceof", ", _JsRangeError"),
     ("SyntaxError", "_js_instanceof", ", _JsSyntaxError"),
@@ -42,6 +42,7 @@ const INSTANCEOF: &[(&str, &str, &str)] = &[
     ("DataView", "_js_instanceof_builtin", ", \"DataView\""),
     ("Uint8Array", "_js_instanceof_builtin", ", \"Uint8Array\""),
     ("Uint32Array", "_js_instanceof_builtin", ", \"Uint32Array\""),
+    ("Buffer", "_js_bin_buffer_is_buffer", ""),
     ("URL", "_js_instanceof", ", _JsURL"),
     ("URLSearchParams", "_js_instanceof", ", _JsURLSearchParams"),
     ("File", "_js_instanceof_builtin", ", \"File\""),
@@ -111,7 +112,7 @@ fn a_refused_instanceof_is_refused_by_its_row() {
         )],
     );
     assert!(text.contains("unsupported the row's own words, "), "{text}");
-    for name in ["Uint16Array", "WeakMap", "Buffer", "undefined"] {
+    for name in ["Uint16Array", "WeakMap", "undefined"] {
         let text = refused(&format!("x instanceof {name}"), &[]);
         assert!(
             text.contains("unsupported instanceof anything but a compiled or Error class"),

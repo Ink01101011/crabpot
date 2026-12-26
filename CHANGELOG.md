@@ -2,10 +2,10 @@
 
 All notable changes to crabpot. `#N` is the pull request.
 
-## 1.0.0 (not released)
+## 1.0.0
 
-This section covers the changes after 0.1.0 development reached #47 (`615f25d`). No stable 0.1.0 was published: npm holds the prerelease `crabpot` `0.1.0-alpha.0` (2026-12-15) and the placeholder `0.0.0-stage`, and 1.0.0 is not published.
-Gate results on the release commit: G1 11 of 16; G2 135 as-is, 491 with the rename device; G3 0 as-is, 0 with the rename device; G4 0; G5 equal (15 of 15 eval cases); G6 0 refusals, imports 88 of 88, 0 changes unexplained; G7 0 refusal lines in 169 files; G7b B3 61 of 61, R16 72 of 72, methodology scenarios 23/26/23/26/25, Python pass; dictionary 605 rows, 0 failed; Python 3.11: 2,381 passed, 0 failed, 2 ignored; Python 3.12: 2,376 passed, 0 failed, 2 ignored. Each entry ends with the tests or script behind it (files
+This section covers the changes after 0.1.0 development reached #47 (`615f25d`). No stable 0.1.0 was published: npm holds the prerelease `crabpot` `0.1.0-alpha.0` (2026-12-15) and the placeholder `0.0.0-stage`.
+Gate results on the release commit: G1 11 of 16; G2 134 as-is, 490 with the rename device; G3 0 as-is, 0 with the rename device; G4 0; G5 equal (15 of 15 eval cases); G6 0 refusals, imports 88 of 88, 0 changes unexplained; G7 0 refusal lines in 169 files; G7b B3 61 of 61, R16 72 of 72, methodology scenarios 23/26/23/26/25, Python pass; dictionary 606 rows, 0 failed; Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed. Each entry ends with the tests or script behind it (files
 under `tests/` unless a path is given).
 
 ### Packaging and runtime
@@ -75,7 +75,7 @@ under `tests/` unless a path is given).
 - CH (#58): the bantamkit comparison checks every function body in order. (scripts/corpus/g6.py)
 - CS (#79): differential cases for six corpus packages. (corpus_harness, tests/corpus/cases/)
 
-### After #100 (merged for the release candidate; no pull request number yet)
+### After #100
 
 Packages, gate cases and the object model:
 
@@ -113,7 +113,22 @@ The dictionary move (job LM) and the lowering split:
 - LM0a, LM0b, LM0c: new row forms (return kinds, runtime classes, bound arguments, dotted paths, property reads, operator and name-list rows) (lw_schema, lw_names, lw_reads, lw_operators).
 - LM1 to LM10: constants, constructors, static and global calls, property reads, operators, name lists, fast methods, type facts, callbacks and fused phrases are rows (lm_static_rows, lm_ctor_rows, lm_callback_rows, lm_fused_rows, lm_operator_rows, lm_assign_rows, lm_facts, lm7b_facts, lm7c_gaps, lm8b_facts, lm8c_proofs, lw_fast, lw_shadow, lw_values).
 - LMF, LMX: review fixes: order of evaluation, temporal dead zones, host rows, an object's own method of a built-in's name, and `dict verify` failing a wrong row (lm_order, lm_dead_zone, lm_receiver_first, lm_host_rows, lm_object_methods, lm_verify_cases, dict_verify_strict).
-- P1M: the dictionary rows and the object model are one tree (on the joined tree `dict verify` reported 521 rows, 0 failed; the release figure is 605 rows, 0 failed).
+- P1M: the dictionary rows and the object model are one tree (on the joined tree `dict verify` reported 521 rows, 0 failed; the release figure is 606 rows, 0 failed).
+
+The release branch (the last work before 1.0.0):
+
+- Classes: a constructor parameter property is a field of the class, inherited ones too; a base class sets its fields before its parameters are bound; a setter is written directly behind its getter, so mypy reads the pair.
+- Async: an async arrow, a returned async call, `Promise.resolve`, and an async value a member or a `const` is filled with compile to plain `async` Python.
+- Loops: `for (const end = f(); test; update)`, a constant in the head, compiles (const_loop_head).
+- Calls: `(a ?? b)(...)`, a spread into a host function, and a call of a name that holds no function throws V8's error in V8's words.
+- Host rows: a host's exceptions reach a compiled `catch`; `import.meta.url`; a row's plain members are read as Python. A host name the program never imported by name is bound as `_jsh_<name>` in the generated module, so that no name of the program's takes its place. Python code that replaced such a name in a generated module (a test, for example) uses the new one.
+- Numbers and keys thousands of digits long, or in digits that are not ASCII, answer as in Node. `repeat`, `padStart`, `padEnd`, `join`, `replaceAll`, `Array(n).fill` and `Array.from` throw Node's RangeError for a length no engine can hold, before memory is taken (data_limits).
+- Keys such as `args` or `__cause__` on errors and instances are ordinary properties. Writing `__proto__` on a class, a Proxy or a frozen object stops with a reason (data_limits).
+- The command line: a run replaces its files whole, follows no link below the output folder, and keeps a `.crabpot-src.json` it did not write. Two inputs whose outputs differ only in case are refused. `--runtime-module`, `--adapter-module` and a host file's names are checked. Messages, headers and docstrings write control and unusual characters as escapes.
+- Compile time grows with the length of a program, no longer with its square. A program that nests deeper than the compiler or CPython reads is refused with its line.
+- A conditional on the right of `&&`, an array written behind brackets or a cast, and a value shared by two rows of a loop could give a wrong answer (operand_positions, private_facts, int_loop_writes).
+- Speed of the generated code: `matchAll` and sticky patterns, counted loops over text and bytes, whole-number arithmetic and match arrays are written as plain Python where the facts allow it.
+- Packages: the compiler is on npm for macOS and Linux, arm64 and x64 (`crabpot` with `@crabpot/cli-<system>-<cpu>`). The launcher starts only the platform package of its own installation. Every binary carries the licence texts of the crates linked into it.
 
 Tooling (not shipped to users):
 

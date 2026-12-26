@@ -41,6 +41,11 @@ pub struct Fact {
     /// J91-1 (#341): `type(v) is int` and `0 <= v <= 2**52` (so also `int_`): an index. The sum of
     /// two is within 2**53, so `+` of two is exact Python arithmetic (`types::IDX_MAX`).
     pub idx: bool,
+    /// J105-PT98: `type(v) is int`, made by counting alone (so also `int_`, and within 2**52 of zero): a whole literal
+    /// or a length (each far below 2**51), or a `count` plus or minus a literal of at most `COUNT_STEP`. A
+    /// property of the value, however it got here: each such sum moves it by 16 at most, so it takes 2**47 of
+    /// them, a month of nothing else, to reach 2**52. The sum of two counts is no count (it may double).
+    pub count: bool,
     /// What `re.exec` returns: `None` or a match array, whose element 0 is the matched `str`.
     pub match_: bool,
     /// A FRESH array (an array literal, or what a function returns when every return statement
@@ -91,6 +96,11 @@ pub struct Fact {
     /// float, a wrap), a literal, or a value of another type. A native float sum (`s + 0.5`) is
     /// not. A Python caller reads such a value as Node's number without a wrap (`is_canon`).
     pub canon: bool,
+    /// J105-PT103 (`lower/decimals.rs`): a `str` (so also `str_`) that `float(...)` reads as `Number(...)` does.
+    pub dec: bool,
+    /// J105-PT94: `type(v) is` the Python class of this row of `AdapterTable::rows` (an `ImportedClass` with `plain`
+    /// members): a guard tested it, or a row promises it of its member's value. A property of the value.
+    pub host: Option<u32>,
 }
 
 impl Fact {
@@ -101,6 +111,13 @@ impl Fact {
         }
     }
 
+    /// J105-PT94: an instance of the class of the adapter row `row`.
+    pub fn host(row: u32) -> Fact {
+        Fact {
+            host: Some(row),
+            ..Fact::default()
+        }
+    }
     pub fn str_() -> Fact {
         Fact {
             str_: true,
@@ -198,6 +215,7 @@ impl Fact {
             || self.set
             || self.bigint
             || self.dict_
+            || self.host.is_some()
     }
 
     /// J105-TF2: `canon`, or a value no float can be: a string, a safe int, a boolean, an array,
@@ -215,6 +233,7 @@ impl Fact {
                 || self.big
                 || self.bigint
                 || self.dict_
+                || self.host.is_some()
                 || self.match_
                 || self.is_null
                 || self.is_undef
@@ -243,6 +262,7 @@ impl Fact {
             set: self.set,
             int_: self.int_,
             idx: self.idx,
+            count: self.count,
             match_: self.match_,
             tuple: self.tuple.clone(),
             elem: self.elem.clone(),
@@ -253,6 +273,8 @@ impl Fact {
             dict_: self.dict_,
             finite: self.finite,
             canon: self.canon,
+            dec: self.dec,
+            host: self.host,
             ..Fact::default()
         }
     }
@@ -293,6 +315,7 @@ impl Fact {
             set: self.set && other.set,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
+            count: self.count && other.count,
             match_: self.match_ && other.match_,
             own: self.own && other.own,
             big: self.big && other.big,
@@ -300,6 +323,8 @@ impl Fact {
             dict_: self.dict_ && other.dict_,
             finite: self.finite && other.finite,
             canon: self.is_canon() && other.is_canon(),
+            dec: self.dec && other.dec,
+            host: self.host.filter(|_| self.host == other.host),
             tuple: match (&self.tuple, &other.tuple) {
                 (Some(a), Some(b)) if a.len() == b.len() => {
                     Some(a.iter().zip(b).map(|(x, y)| x.meet(y)).collect())
@@ -340,6 +365,7 @@ impl Fact {
             set: self.set && other.set,
             int_: self.int_ && other.int_,
             idx: self.idx && other.idx,
+            count: self.count && other.count,
             own: self.own && other.own,
             match_: matchish(self) && matchish(other) && !(self.is_null && other.is_null),
             tuple: match (&self.tuple, &other.tuple) {
@@ -363,6 +389,8 @@ impl Fact {
             dict_: self.dict_ && other.dict_,
             finite: self.finite && other.finite,
             canon: self.is_canon() && other.is_canon(),
+            dec: self.dec && other.dec,
+            host: self.host.filter(|_| self.host == other.host),
         }
     }
 
@@ -378,10 +406,13 @@ impl Fact {
                 && (!need.set || self.set)
                 && (!need.int_ || self.int_)
                 && (!need.idx || self.idx)
+                && (!need.count || self.count)
+                && (!need.dec || self.dec)
                 && (!need.big || self.big)
                 && (!need.bigint || self.bigint)
                 && (!need.dict_ || self.dict_)
                 && (!need.finite || self.finite)
+                && (need.host.is_none() || self.host == need.host)
     }
 
     /// What a BINDING may keep of a value: no array contents, here or in what it is when defined
@@ -462,6 +493,10 @@ const CONTENTS_SIZE: usize = 1 << 14;
 /// J91-1 (#341): the largest `idx`. No index the compiler proves one exceeds it (a length is far
 /// below it: `lower.rs`, `len_idx`), and two of them add up to at most `2**53`, a double's exact int.
 pub const IDX_MAX: u64 = 1 << 52;
+
+/// J105-PT98: the largest step and the largest literal a `Fact::count` is made of.
+pub const COUNT_STEP: u64 = 16;
+pub const COUNT_START: u64 = 1 << 31;
 
 /// The key a fact is recorded under, across the fixpoint's rounds.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -755,6 +790,9 @@ pub struct TypeDecls {
     /// J103-U5 (row 2): the aliases and interfaces of a string-keyed record (`Record<string, T>`,
     /// an object type whose only members are string index signatures): `decl_ty`'s `record`.
     pub records: BTreeSet<String>,
+    /// J105-PT94: the local names of the imported adapter classes with `plain` members, and their rows. A parameter
+    /// annotated with one gets the guard `type(p) is <class>` (`param_fact`).
+    pub hosts: BTreeMap<String, u32>,
 }
 
 impl TypeDecls {
@@ -850,7 +888,11 @@ impl TypeDecls {
         match t {
             TSType::TSTypeReference(r) => match &r.type_name {
                 TSTypeName::IdentifierReference(id) if r.type_arguments.is_none() => {
-                    self.facts.get(id.name.as_str()).cloned()
+                    let name = id.name.as_str();
+                    self.facts
+                        .get(name)
+                        .cloned()
+                        .or_else(|| self.hosts.get(name).map(|row| Fact::host(*row)))
                 }
                 _ => env.fact_of(t, 0),
             },
@@ -1368,12 +1410,23 @@ pub struct DeclTy {
     pub classes: Option<BTreeSet<String>>,
     /// A tuple type: each element's declared type.
     pub tuple: Option<Vec<DeclTy>>,
+    /// J105-PT4: every non-nullish member is `Uint8Array` or `Buffer`, a claim a counted loop checks once before it
+    /// reads the bytes themselves (`loops.rs`, `int_loop`).
+    pub bytes: bool,
+    /// J105-PT91: every non-nullish member is `RegExpExecArray` or `RegExpMatchArray`: which test a read of an
+    /// index, `index` or `input` in a loop asks first (`members.rs`), never a proof.
+    pub match_array: bool,
 }
 
 impl DeclTy {
     /// Nothing is declared (no proof).
     pub fn is_empty(&self) -> bool {
-        self.fields.is_none() && !self.record && self.classes.is_none() && self.tuple.is_none()
+        self.fields.is_none()
+            && !self.record
+            && self.classes.is_none()
+            && self.tuple.is_none()
+            && !self.bytes
+            && !self.match_array
     }
 
     /// The type of a value that is either `a` or `b`: what both prove.
@@ -1389,6 +1442,8 @@ impl DeclTy {
                 _ => None,
             },
             tuple: None,
+            bytes: a.bytes && b.bytes,
+            match_array: a.match_array && b.match_array,
         }
     }
 }
@@ -1769,16 +1824,44 @@ pub fn class_infos(program: &Program<'_>, decls: &TypeDecls) -> BTreeMap<String,
                 ClassElement::StaticBlock(_) => {}
             }
         }
-        // A constructor's parameter properties (`private readonly data: Buffer`) make it nominal.
+        // J105-PT1: a constructor's parameter properties (`private readonly data: Buffer`) are fields.
         for element in &c.body.body {
-            if let ClassElement::MethodDefinition(m) = element
-                && m.kind == MethodDefinitionKind::Constructor
-                && m.value.params.items.iter().any(|p| {
-                    p.accessibility
-                        .is_some_and(|a| a != TSAccessibility::Public)
-                })
-            {
-                info.nominal = true;
+            let ClassElement::MethodDefinition(m) = element else {
+                continue;
+            };
+            if m.kind != MethodDefinitionKind::Constructor || m.value.body.is_none() {
+                continue;
+            }
+            for p in &m.value.params.items {
+                let BindingPattern::BindingIdentifier(id) = &p.pattern else {
+                    continue;
+                };
+                if p.accessibility.is_none() && !p.readonly && !p.r#override {
+                    continue;
+                }
+                if p.accessibility
+                    .is_some_and(|a| a != TSAccessibility::Public)
+                {
+                    info.nominal = true;
+                }
+                let name = id.name.to_string();
+                info.field_names.insert(name.clone());
+                let data = p
+                    .type_annotation
+                    .as_ref()
+                    .is_some_and(|a| decls.shallow_data(&a.type_annotation));
+                if data {
+                    info.uncalled.insert((false, name.clone()));
+                    candidates.insert(name);
+                } else if let Some(a) = &p.type_annotation
+                    && let TSType::TSTypeReference(r) = &a.type_annotation
+                    && r.type_arguments.is_none()
+                    && let TSTypeName::IdentifierReference(t) = &r.type_name
+                {
+                    info.ref_fields.insert(name, t.name.to_string());
+                } else {
+                    callable.insert(name);
+                }
             }
         }
         info.fields = candidates.difference(&callable).cloned().collect();
@@ -1872,10 +1955,15 @@ pub fn decl_ty(
             let TSTypeName::IdentifierReference(id) = &r.type_name else {
                 return DeclTy::default();
             };
-            if r.type_arguments.is_some() {
-                return DeclTy::default();
-            }
             let name = id.name.as_str();
+            // `Uint8Array<ArrayBuffer>` too.
+            let bytes = matches!(name, "Uint8Array" | "Buffer") && !classes.contains_key(name);
+            if r.type_arguments.is_some() {
+                return DeclTy {
+                    bytes,
+                    ..DeclTy::default()
+                };
+            }
             if let Some(key) = classes.get(name) {
                 return DeclTy {
                     fields: Some(infos.get(key).map(|i| i.fields.clone()).unwrap_or_default()),
@@ -1886,6 +1974,8 @@ pub fn decl_ty(
             DeclTy {
                 fields: decls.fields.get(name).cloned(),
                 record: decls.records.contains(name),
+                bytes,
+                match_array: matches!(name, "RegExpExecArray" | "RegExpMatchArray"),
                 ..DeclTy::default()
             }
         }

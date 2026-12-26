@@ -1,19 +1,24 @@
 # Artifact provenance and integrity
 
-This preparation does not attest any build. Native header validation checks format and architecture only; synthetic headers can pass. Tarball revalidation compares bytes to a local manifest, which is not a signature or trusted attestation.
+What ties a published binary to a commit, and where that ends.
 
-## Build record contract
+## The build record
 
-For each real compiler build, record schemaVersion (1), repository, full sourceCommit (40 hex), clean checkout status, target from config/platforms.json, compiler version, rustc and cargo versions, Cargo.lock SHA256, binary SHA256, build command and builder identity. Generate records from the actual build environment, not manually asserted metadata. Bind records to an independently approved commit and authenticated builder before trusting them. Reject fixture builds. Require native execution and compiler conformance tests.
+`node scripts/validate-native.cjs TARGET FILE NEW_RECORD.json`, run by the Delivery workflow straight after each build, writes
+`record.json`: `schemaVersion` (1), `commit`, `target`, `version`, the binary's `sha256`, `rustc`, and `builder` (the URL of the
+workflow run, or `local`). It writes none when the checkout is not clean, when the binary is of another target or version, or
+when the binary does not run on the machine.
 
-## Release handoff
+`scripts/package-release.cjs` refuses a binary without a record, a record of other bytes, and records of different commits.
+Their commit goes into `manifest.json`, and `scripts/release-gate.cjs` compares it with the commit that is checked out
+([the gate's conditions](distribution.md#2-package-and-check)).
 
-Run node scripts/revalidate-tarballs.cjs VERIFIED_DIR immediately before future publication. Compare the manifest digest against an independently approved digest and verify package identity and release version. Never regenerate approved tarballs. No publication is enabled.
+The record is not signed. A person who can change the downloaded files can change the record too, so the run it names is
+compared with the run on GitHub before publishing. The hashes in `manifest.json`, `verified-tarballs.json` and the `.sha256` files
+show that bytes did not change; they do not show who made them. Builds are not claimed to be reproducible.
 
-## License gate
+## Licence texts
 
-After import, replace the placeholder THIRD_PARTY_NOTICES.md with audited notices and full applicable license texts. Include these in all native/npm/Python artifacts and verify exact archive contents. Until inventory and packaging enforcement exist, publication remains blocked. Do not distribute the placeholder as evidence of compliance.
-
-## Pending
-
-Build record generation, authenticated provenance, integration of native header checks into real build/staging paths, notice bundling, independent manifest approval and native execution remain required. No compiler has been imported.
+`THIRD_PARTY_LICENSES.txt` holds the texts of what a binary links ([dependency licences](dependency-licences.md)). Every npm
+package and every archive with a binary carries it and `LICENSE`. Packaging stops when it is missing, and the release gate
+stops when it is of another `Cargo.lock` or another Rust than the binaries.

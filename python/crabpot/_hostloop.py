@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_hostloop` (J105-RTS): the erased async model and the host's event loops: the crossing from sync code into a kept
+# crabpot runtime submodule `_hostloop`: the erased async model and the host's event loops: the crossing from sync code into a kept
 
 # function (`_js_run_sync`), the eager task factory of 3.11, the loop a host drives (`_JsHostLoop`), and `await`,
 # `.then`, `Promise.all` and `for await` of a module compiled without package mode.
@@ -27,7 +27,7 @@ __all__ = [
 
 
 def _js_invoke_kept(receiver, name, *args):
-    """J103-UM5: `receiver.name(...args)` for a kept method some compiled class answers under its
+    """`receiver.name(...args)` for a kept method some compiled class answers under its
     private name (`_js_kept_<name>`: a public method of an exported class, whose Python public
     name is a sync wrapper or absent). The class nearest the receiver's own that defines either
     name answers: with its private kept body, else with its method under the public name (a class
@@ -55,16 +55,16 @@ def _js_invoke_kept(receiver, name, *args):
 
 
 async def _js_kept_value(value):
-    """J103-UM5: the coroutine of a kept method's answer that was no coroutine."""
+    """The coroutine of a kept method's answer that was no coroutine."""
     return value
 
 
-# J103-UM1 (owner ruling 2026-12-12, mixed mode 3): the one crossing from erased (sync) code into a
+# The one crossing from erased (sync) code into a
 # kept function (`async def`), written only where a host `[[async_boundary]]` row names the caller.
 # `asyncio`, `threading` and `contextvars` are imported at the crossing: a module that never crosses
 # pays nothing at import.
 def _js_run_sync(coro):
-    """J103-UM1: run the coroutine of a kept function to its end and answer its value; its
+    """Run the coroutine of a kept function to its end and answer its value; its
     exception leaves as itself. With no event loop running in this thread: `asyncio.Runner`, the
     eager task factory installed (JS runs an async function up to its first `await` at the call).
     With one running (a kept function reached this boundary through erased code): a private loop
@@ -103,7 +103,8 @@ def _js_run_sync(coro):
                 loop.set_task_factory(_js_eager_factory())
                 loops.append(loop)
                 box.append((True, runner.run(_js_run_main(coro))))
-        except BaseException as error:  # noqa: BLE001 -- handed to the caller as itself
+        except BaseException as error:  # noqa: BLE001
+            # Handed to the caller as itself
             box.append((False, error))
         finally:
             done.set()
@@ -116,7 +117,7 @@ def _js_run_sync(coro):
     base = len(getattr(host, "_ready", ()))
     worker.start()
     try:
-        # J103-UX3 (review 2, minor): the kept body may wait on work only this thread's loop can
+        # The kept body may wait on work only this thread's loop can
         # do (`asyncio.run_coroutine_threadsafe(..., host)`), which cannot run until this call
         # answers. Seen from here (`_js_run_sync_stalled`) and refused after
         # `_JS_RUN_SYNC_STALL` seconds of it, instead of waiting for ever.
@@ -142,7 +143,8 @@ def _js_run_sync(coro):
         while not done.is_set():
             try:
                 done.wait()
-            except BaseException:  # noqa: BLE001 -- the first one leaves below
+            except BaseException:  # noqa: BLE001
+                # The first one leaves below
                 continue
         worker.join()
         raise
@@ -153,7 +155,7 @@ def _js_run_sync(coro):
     raise value
 
 
-# J103-UX3: seconds a boundary called on a running loop's thread may stay stalled on that loop
+# Seconds a boundary called on a running loop's thread may stay stalled on that loop
 # before it is refused (a list: a host may set `[0]`).
 _JS_RUN_SYNC_STALL: list = [10.0]
 
@@ -166,7 +168,7 @@ _JS_RUN_SYNC_DEADLOCK: _Final = (
 
 
 def _js_run_sync_stalled(host, base, loop):
-    """J103-UX3: the boundary's private `loop` has nothing it could do by itself (nothing ready,
+    """The boundary's private `loop` has nothing it could do by itself (nothing ready,
     no timer, no descriptor watched, none of its executor jobs in flight) while the blocked
     `host` loop holds a hand-off from another thread that arrived after the block began (its
     ready queue grew past `base`; only another thread can add to it now). Read-only on both
@@ -181,7 +183,8 @@ def _js_run_sync_stalled(host, base, loop):
             if not handle._cancelled:
                 return False
         return len(loop._selector.get_map()) <= 1
-    except Exception:  # noqa: BLE001 -- a loop read from another thread mid-change: not stalled
+    except Exception:  # noqa: BLE001
+        # A loop read from another thread mid-change: not stalled
         return False
 
 
@@ -199,7 +202,7 @@ _JS_CROSS_AWAITABLE: _Final = (
 
 
 def _js_cross(value):
-    """J103-UX3 (review 2, M2): `await f(...)` in a boundary, where `f` is a value (a
+    """`await f(...)` in a boundary, where `f` is a value (a
     Promise-callable parameter, a field, a local): the call itself when it answered a plain value
     (the erased protocol), and one more crossing when it answered a coroutine: the caller handed
     an `async def`, as it does for the kept chain this boundary serves."""
@@ -211,7 +214,7 @@ def _js_cross(value):
 
 
 def _js_erased(value):
-    """J103-UX3 (review 2, M2): `await f(...)` of a value `f` in an erased function that is no
+    """`await f(...)` of a value `f` in an erased function that is no
     boundary: the call itself; a coroutine or any other awaitable it answered is refused (and a
     coroutine closed, so nothing is left never awaited): it used to flow on as the value."""
     if getattr(value, "__await__", None) is None:
@@ -223,7 +226,7 @@ def _js_erased(value):
 
 
 def _js_run_sync_cancel(loop):
-    """J103-UM1: cancel every task of `_js_run_sync`'s worker loop (called on that loop)."""
+    """Cancel every task of `_js_run_sync`'s worker loop (called on that loop)."""
     import asyncio
 
     for task in asyncio.all_tasks(loop):
@@ -231,7 +234,7 @@ def _js_run_sync_cancel(loop):
 
 
 async def _js_run_main(coro):
-    """J103-UM2: `_js_run_sync`'s main task: the kept call. J103-UX (F3, UM2 residual 2): a task
+    """`_js_run_sync`'s main task: the kept call. A task
     the call left running when it settles (a member of a `Promise.all` that rejected, the loser of
     a `Promise.race`) is outside the subset: Node runs it on after its caller resumes, which a
     synchronous caller cannot let happen; it is cancelled and the crossing refuses
@@ -253,7 +256,7 @@ async def _js_run_main(coro):
 
 
 def _js_rejected_late():
-    """J103-UX3 (M4): a promise a throw left pending and unobserved (`_js_unobserved`) rejected
+    """A promise a throw left pending and unobserved (`_js_unobserved`) rejected
     before the kept call settled: refused here, as Node reports the rejection and exits."""
     import asyncio
 
@@ -263,7 +266,7 @@ def _js_rejected_late():
 
 
 def _js_quiet(loop, task):
-    """J103-UX3 (M4): `task` left running can be dropped with no difference a JS program sees:
+    """`task` left running can be dropped with no difference a JS program sees:
     a HOST's coroutine (a timer, a read: no generated code runs when it settles), observed only
     as a member of combinators that have all settled (so its rejection is handled, as on Node),
     with no `.then` on it. The timeout idiom's timer: `Promise.race([work(), wait(ms)])`."""
@@ -283,9 +286,9 @@ _JS_LEFT_RUNNING: _Final = (
 
 
 async def _js_left_running(error):
-    """J103-UX (F3): cancel every task but the current one left on this loop and wait for each to
+    """Cancel every task but the current one left on this loop and wait for each to
     end; when there was one, refuse (`_JS_LEFT_RUNNING`), unless the call already raised a
-    refusal of its own (`error`), which then leaves as itself. J103-UX3 (M4): not when every one
+    refusal of its own (`error`), which then leaves as itself. Not when every one
     left is a host's coroutine nothing waits on any more (`_js_quiet`): those are cancelled and
     the call answers, as Node answers while the timer runs out unobserved."""
     import asyncio
@@ -313,13 +316,13 @@ async def _js_left_running(error):
 
 @_mypyc_attr(native_class=False)
 class _JsMacrotask:
-    """J103-UX (F3, UM2 residual 1): a timer's or an I/O event's callback on a loop that runs JS
+    """A timer's or an I/O event's callback on a loop that runs JS
     jobs first (`_js_jobs_first`): it runs only when no JS job (any other ready callback: a task's
     step, a future's done callback) is ready, else it waits behind them, as Node runs every
     microtask before a timer or an I/O callback, and the jobs a timer makes before the next.
     `pending` (an I/O event's): the loop's set of reader/writer handles already waiting, so a
     descriptor that stays ready while its callback waits is not queued again at every poll.
-    `context` (J103-UX3): the context the caller gave the timer or the hand-off; a callback that
+    `context`: the context the caller gave the timer or the hand-off; a callback that
     waits is queued again in that same context, not in a copy of it."""
 
     def __init__(self, loop, callback, args, handle, pending=None, context=None):
@@ -352,12 +355,11 @@ _JS_FOREIGN_LOOP: _Final = (
 
 
 def _js_jobs_first(loop):
-    """J103-UX (F3, UM2 residual 1): make `loop` run JS jobs first, once: every timer it schedules
+    """Make `loop` run JS jobs first, once: every timer it schedules
     (`call_at`, which `call_later` and `asyncio.sleep` reach), every I/O event it reads
     (`_add_callback`), every signal it takes (`_add_callback_signalsafe`) and every callback
     another thread hands it (`call_soon_threadsafe`: an executor's answer) runs through
-    `_JsMacrotask`, as Node runs every microtask before a timer or an I/O callback. J103-UX3
-    (B1): ONLY a loop `_js_run_sync` made gets it, when it is made: nothing else runs on that
+    `_JsMacrotask`, as Node runs every microtask before a timer or an I/O callback. ONLY a loop `_js_run_sync` made gets it, when it is made: nothing else runs on that
     loop, so nothing else can be starved by it. A host's loop is never touched (`_js_host`)."""
     if getattr(loop, "_js_jobs_first", False):
         return
@@ -368,10 +370,10 @@ def _js_jobs_first(loop):
     loop._add_callback_signalsafe = types.MethodType(_js_jobs_add_signal, loop)
     loop.call_soon_threadsafe = types.MethodType(_js_jobs_call_soon_threadsafe, loop)
     loop.run_in_executor = types.MethodType(_js_jobs_run_in_executor, loop)
-    # J103-UX3: executor jobs of this loop in flight (`_js_run_sync_stalled`).
+    # Executor jobs of this loop in flight (`_js_run_sync_stalled`).
     loop._js_threads = [0]
     loop._js_io_pending = set()
-    # J103-UX3 (M4): what `_js_run_main` reads when the kept call settles: each combinator
+    # What `_js_run_main` reads when the kept call settles: each combinator
     # member with its combinators, the promises a `.then` reacts to, and the rejections of
     # promises a throw left pending and unobserved.
     loop._js_members = {}
@@ -381,7 +383,7 @@ def _js_jobs_first(loop):
 
 
 def _js_jobs_run_in_executor(loop, executor, func, *args):
-    """J103-UX3: `run_in_executor` on a boundary's loop, counted while the job runs: a loop that
+    """`run_in_executor` on a boundary's loop, counted while the job runs: a loop that
     waits on one of its own executor jobs is not stalled (`_js_run_sync_stalled`)."""
     import asyncio
 
@@ -438,7 +440,7 @@ def _js_jobs_call_soon_threadsafe(loop, callback, *args, context=None):
 
 
 def _js_jobs_add_signal(loop, handle):
-    """J103-UX3 (B1): a signal's handler is a macrotask of its own each time the signal arrives
+    """A signal's handler is a macrotask of its own each time the signal arrives
     (no pending set: two deliveries are two calls), and the loop is woken as asyncio wakes it."""
     import asyncio
 
@@ -462,7 +464,7 @@ def _js_jobs_add_callback(loop, handle):
     loop._ready.append(asyncio.Handle(fire, (), loop))
 
 
-# J103-UM2: the concurrent forms of a kept function (SUBSET.md, *Kept async functions and
+# The concurrent forms of a kept function (SUBSET.md, *Kept async functions and
 # boundaries*). A JS promise is an `asyncio.Future`; a kept call held, combined or chained is an
 # EAGER task (JS runs an async function up to its first `await` at the call). Each JS microtask job
 # is one loop callback (`call_soon`, or a future's done callback), so a JS await resumes one loop
@@ -473,14 +475,14 @@ _JS_DONE: _Final = object()
 
 def _js_eager_factory():
     """The task factory that starts a coroutine at its call, as JS starts an async function:
-    asyncio's own from Python 3.12, `_js_eager_311` on 3.11 (J103-UX3, M1)."""
+    asyncio's own from Python 3.12, `_js_eager_311` on 3.11 (M1)."""
     import asyncio
 
     return getattr(asyncio, "eager_task_factory", _js_eager_311)
 
 
 def _js_eager_311(loop, coro, name=None, context=None):
-    """J103-UX3 (M1): `asyncio.eager_task_factory` for Python 3.11, which has none: a task whose
+    """`asyncio.eager_task_factory` for Python 3.11, which has none: a task whose
     first step runs here, in the task's own context and as the current task, so it is registered
     on what it first waits for with no loop turn in between (a plain 3.11 task takes one turn to
     start). It is asyncio's own Python task (`asyncio.tasks._PyTask`), made without the
@@ -518,8 +520,8 @@ def _js_eager_311(loop, coro, name=None, context=None):
     return task
 
 
-# J103-UX3 (B1): kept work on a HOST's loop (a host callback the host awaits on its own loop,
-# J103-UM3; a kept body some host code awaits). That loop is never changed: no attribute is set on
+# Kept work on a HOST's loop (a host callback the host awaits on its own loop;
+# a kept body some host code awaits). That loop is never changed: no attribute is set on
 # it, none of its methods is replaced, none of its callbacks is wrapped, so the host's timers, I/O
 # callbacks, signals, thread hand-offs and tasks run as the host's loop runs them. What Node
 # guarantees is kept on the kept side alone: a kept step that waited on the host resumes only once
@@ -536,7 +538,7 @@ _JS_KEPT_MODULES: set = {__name__}
 
 
 def _js_kept_module(name):
-    """J103-UX3 (B1): a generated module that defines an `async def` names itself, so the
+    """A generated module that defines an `async def` names itself, so the
     coroutine of a kept function is told from a host's (`_js_is_kept`)."""
     _JS_KEPT_MODULES.add(name)
     return _JS_UNDEFINED
@@ -553,7 +555,7 @@ def _js_is_kept(coro):
 
 @_mypyc_attr(native_class=False)
 class _JsHostLoop:
-    """J103-UX3 (B1): the kept work in flight on one host loop. `jobs`: kept JS jobs queued for
+    """The kept work in flight on one host loop. `jobs`: kept JS jobs queued for
     their turn (a step that yields one turn, a reaction on a settled promise, an adoption job).
     `waits`: what each waiting kept step or reaction waits on (a kept promise that is done has a
     job queued). `kept`: the promises this runtime made. `driven`: the tasks of host `async def`s
@@ -652,7 +654,7 @@ def _js_host(loop):
 
 @_mypyc_attr(native_class=False)
 class _JsDriven:
-    """J103-UX3 (B1): the coroutine of a host `async def` started on a host loop, awaited through
+    """The coroutine of a host `async def` started on a host loop, awaited through
     this object so that what it yields is seen: a bare yield (one loop turn) is a kept JS job
     while it waits for its turn; a future means it waited on the host (`waited`), and its
     completion is then a host completion. Everything else passes through untouched."""
@@ -704,7 +706,7 @@ async def _js_drive(driven):
 
 @_mypyc_attr(native_class=False)
 class _JsWake:
-    """J103-UX3 (B1): a reaction on a pending promise, on a host loop: a kept promise's runs as
+    """A reaction on a pending promise, on a host loop: a kept promise's runs as
     the job it is; a host awaitable's runs when the completion may be observed
     (`_JsHostLoop.arrived`), else it is asked again each turn until it may."""
 
@@ -815,12 +817,12 @@ def _js_promise(value):
     return future
 
 
-# J105-FMX (M2): types `await` never adopts (lower.rs `adopt`'s inline test).
+# Types `await` never adopts (lower.rs `adopt`'s inline test).
 _JS_NO_THEN: _Final = frozenset({str, int, float, bool, list, type(None), _JsUndefined})
 
 
 def _js_adopt(value):
-    """J105-FM3 (CMR M2): `await value` (and an async `return value`) in erased code:
+    """`await value` (and an async `return value`) in erased code:
     NewPromiseResolveThenableJob run at the `await` (erased code runs no other job in between, so
     Node's later job is not observable; AS1's package mode queues it). `then` is called once with
     two `_JsAdoptFn`, `this` the thenable; the first call wins: a value is adopted again, a
@@ -835,7 +837,7 @@ def _js_adopt(value):
     then = _js_then_of(value)
     if then is None:
         if kind.__name__ == "_JsPromise":
-            # J105-ASX: a package-mode promise reached erased code (a host file's): its JS jobs
+            # A package-mode promise reached erased code (a host file's): its JS jobs
             # and timers run until it settles, as `JsPromise.result()` runs them for Python.
             return _js_helper("_js_p_adopt_erased")(value)
         return value
@@ -855,7 +857,7 @@ def _js_adopt(value):
 
 
 def _js_kept_return(value):
-    """J105-FM3 (CMR M2): `return value` in a kept async function: a thenable (adopted in JS
+    """`return value` in a kept async function: a thenable (adopted in JS
     jobs whose turns are not modelled) stops loudly; any other value is itself."""
     if _js_then_of(value) is not None or type(value).__name__ == "_JsPromise":
         raise TypeError(
@@ -867,12 +869,12 @@ def _js_kept_return(value):
 async def _js_await(value):
     """`await value` in a kept function that runs work at once: one loop turn after `value` settles
     (at once when it is not a promise), then its value, or its rejection raised as itself. A
-    coroutine (the answer of an `async def` reached through a value the compiler could not type,
-    J103-UX F1) is started first: it is the promise JS's call would have answered."""
+    coroutine (the answer of an `async def` reached through a value the compiler could not type)
+     is started first: it is the promise JS's call would have answered."""
     import asyncio
 
     if _js_then_of(value) is not None:
-        # J105-FM3 (CMR M2): Node's thenable job beside concurrent work is not modelled.
+        # Node's thenable job beside concurrent work is not modelled.
         raise TypeError(
             "crabpot: awaiting a thenable in a function that runs work at once is outside the subset"
         )
@@ -886,7 +888,7 @@ async def _js_await(value):
             return value.result()
         await asyncio.sleep(0)
         return value
-    # J103-UX3 (B1): on a host loop.
+    # On a host loop.
     if asyncio.isfuture(value) and not value.done():
         return await _js_host_wait(host, value)
     host.jobs += 1
@@ -900,7 +902,7 @@ async def _js_await(value):
 
 
 async def _js_host_wait(host, future):
-    """J103-UX3 (B1): a kept step waits on a pending promise, on a host loop. A kept promise:
+    """A kept step waits on a pending promise, on a host loop. A kept promise:
     the step resumes as the JS job it is. A host awaitable: once it settles, the step goes on
     only when no kept JS job is ready, behind the host completions that arrived before it (it
     asks again each turn; it never holds the host's loop)."""
@@ -911,7 +913,8 @@ async def _js_host_wait(host, future):
     key = host.wait(future)
     try:
         value = await future
-    except Exception as error:  # noqa: BLE001 -- raised again below, once it may be observed
+    except Exception as error:  # noqa: BLE001
+        # Raised again below, once it may be observed
         failed = error
     finally:
         del host.waits[key]
@@ -943,7 +946,7 @@ _JS_UNOBSERVED_PENDING: _Final = (
 
 
 def _js_seen(live, promise):
-    """J103-UX (F3, UM2 residual 3): a promise `const` observed: out of its block's live list."""
+    """A promise `const` observed: out of its block's live list."""
     for at, held in enumerate(live):
         if held is promise:
             del live[at]
@@ -952,9 +955,9 @@ def _js_seen(live, promise):
 
 
 def _js_unobserved(live):
-    """J103-UX (F3): a throw leaves a block of a kept body while `live` holds promises it never
+    """A throw leaves a block of a kept body while `live` holds promises it never
     observed. One fulfilled is harmless (Node answers the same); one rejected is refused: on Node
-    its rejection goes unhandled and ends the process. J103-UX3 (M4): one still pending is
+    its rejection goes unhandled and ends the process. One still pending is
     watched under a boundary: fulfilled later it is harmless too, rejected before the kept call
     settles it is refused there (`_js_rejected_late`), still running then it is work left running
     (`_js_left_running`). On a host's loop no boundary reads the watch: refused at the throw."""
@@ -981,7 +984,7 @@ def _js_unobserved(live):
 
 @_mypyc_attr(native_class=False)
 class _JsLate:
-    """J103-UX3 (M4): the watch on a promise a throw left pending: its rejection is noted for
+    """The watch on a promise a throw left pending: its rejection is noted for
     the boundary (and marked seen: the boundary reports it)."""
 
     def __init__(self, late):
@@ -1035,7 +1038,7 @@ def _js_started(value):
 
 
 def _js_settle_reason(error):
-    """The JS value a rejection carries (J105-GF3): a thrown value that is no Error, or the Error."""
+    """The JS value a rejection carries: a thrown value that is no Error, or the Error."""
     return error.value if type(error) is _JsThrownValue else error
 
 
@@ -1067,7 +1070,8 @@ def _js_then(promise, on_fulfilled, on_rejected):
             return
         try:
             answer = handler(done.result() if error is None else _js_settle_reason(error))
-        except Exception as thrown:  # noqa: BLE001 -- a handler's throw rejects the promise
+        except Exception as thrown:  # noqa: BLE001
+            # A handler's throw rejects the promise
             out.set_exception(thrown)
             return
         _js_resolve(out, answer)

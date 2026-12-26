@@ -111,59 +111,77 @@ fn is_key(text: &str, at: usize, len: usize) -> bool {
 
 /// The first hoisted function of `stmts` a statement names before a binding the function reads is declared: that
 /// binding, and the statement. `tokens` are the places that count.
+///
+/// J105-PM2: a mention inside another hoisted declaration of the body is a use only once that declaration is used, so
+/// the names that stand for a function are its own and those of every hoisted declaration that names one of them
+/// (`function Inner() { ... Outer ... }`).
 fn early_use(
     stmts: &[Statement<'_>],
     hoisted: &HashSet<u32>,
     tokens: &[Token],
 ) -> Option<(String, Span)> {
-    let named = |at: Span, name: &str| {
-        let mut places = tokens.iter().filter(|t| t.name == name);
-        places.any(|t| at.start <= t.at && t.at < at.end)
+    let mut places: Vec<(u32, &str)> = tokens.iter().map(|t| (t.at, t.name.as_str())).collect();
+    places.sort_unstable();
+    let named = |at: Span| {
+        let first = places.partition_point(|p| p.0 < at.start);
+        let inside = places[first..].iter().take_while(move |p| p.0 < at.end);
+        inside.map(|p| p.1)
     };
-    let functions: Vec<(&str, Span)> = stmts
-        .iter()
-        .filter_map(|s| match s {
-            Statement::FunctionDeclaration(f) if hoisted.contains(&f.span.start) => {
-                Some((f.id.as_ref()?.name.as_str(), f.span))
-            }
-            _ => None,
-        })
-        .collect();
-    functions.iter().find_map(|&(own, at)| {
-        // J105-PM2: a mention inside another hoisted declaration of the body is a use only once
-        // that declaration is used, so the names that stand for the function are its own and those of every
-        // hoisted declaration that names one of them (`function Inner() { ... Outer ... }`).
-        let mut names = vec![own];
-        while let Some((more, _)) = functions
-            .iter()
-            .find(|(g, at)| !names.contains(g) && names.iter().any(|n| named(*at, n)))
+    let mut functions: Vec<(&str, Span)> = Vec::new();
+    // By name: the functions its functions name.
+    let mut names_of: HashMap<&str, Vec<&str>> = HashMap::new();
+    // Each lexical name with the statements that declare it, and its place among the names of each.
+    let mut declared: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
+    for (i, s) in stmts.iter().enumerate() {
+        if let Statement::FunctionDeclaration(f) = s
+            && hoisted.contains(&f.span.start)
         {
-            names.push(more);
+            if let Some(id) = &f.id {
+                functions.push((id.name.as_str(), f.span));
+                let named = named(f.span);
+                names_of.entry(id.name.as_str()).or_default().extend(named);
+            }
+            continue;
         }
-        let used = |at: Span| names.iter().any(|n| named(at, n));
-        let mut first_use = None;
-        for s in stmts {
-            if matches!(s, Statement::FunctionDeclaration(g) if hoisted.contains(&g.span.start)) {
-                continue;
-            }
-            // `F.prototype = v` / `F.k = v` writes a property of the function and calls nothing.
-            if let Statement::ExpressionStatement(e) = s
-                && let Expression::AssignmentExpression(a) = &e.expression
-                && let AssignmentTarget::StaticMemberExpression(m) = &a.left
-                && matches!(strip(&m.object), Expression::Identifier(o) if names.contains(&o.name.as_str()))
-                && !used(a.right.span())
+        for (k, name) in lexical_names(s).into_iter().enumerate() {
+            declared.entry(name).or_default().push((i, k));
+        }
+    }
+    // The first statement that uses each function: what is found in the order of the statements stays.
+    let mut first_use: HashMap<&str, usize> = HashMap::new();
+    for (i, s) in stmts.iter().enumerate() {
+        // `F.prototype = v` / `F.k = v` writes a property of the function and calls nothing.
+        let used = match s {
+            Statement::FunctionDeclaration(g) if hoisted.contains(&g.span.start) => continue,
+            Statement::ExpressionStatement(e) => match &e.expression {
+                Expression::AssignmentExpression(a)
+                    if matches!(&a.left, AssignmentTarget::StaticMemberExpression(m)
+                        if matches!(strip(&m.object), Expression::Identifier(_))) =>
+                {
+                    a.right.span()
+                }
+                _ => s.span(),
+            },
+            _ => s.span(),
+        };
+        let mut todo: Vec<&str> = named(used).collect();
+        while let Some(name) = todo.pop() {
+            if let Some(more) = names_of.get(name)
+                && !first_use.contains_key(name)
             {
-                continue;
-            }
-            if first_use.is_none() && used(s.span()) {
-                first_use = Some(s.span());
-            }
-            if let Some(span) = first_use
-                && let Some(name) = lexical_names(s).into_iter().find(|n| named(at, n))
-            {
-                return Some((name, span));
+                first_use.insert(name, i);
+                todo.extend(more);
             }
         }
-        None
+    }
+    functions.iter().find_map(|(own, at)| {
+        let from = *first_use.get(own)?;
+        let late = named(*at).filter_map(|name| {
+            let sites = declared.get(name)?;
+            let site = sites.get(sites.partition_point(|site| site.0 < from))?;
+            Some((site, name))
+        });
+        let (_, name) = late.min()?;
+        Some((name.to_string(), stmts[from].span()))
     })
 }

@@ -331,7 +331,9 @@ fn m03_a_host_adapter_wins() {
     )
     .unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        modules[0].code.contains("[host_env(\"HOME\"), host_pid()]"),
+        modules[0]
+            .code
+            .contains("[_jsh_host_env(\"HOME\"), _jsh_host_pid()]"),
         "{}",
         modules[0].code
     );

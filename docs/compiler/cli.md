@@ -26,4 +26,8 @@ ADLC B3 (#27, owner ruling 2026-12-18): with `--package-root`, the opt-in `--pac
 
 Compiler diagnostics use `<path>:<line>:<col>: unsupported <construct>: <snippet>` on stderr (syntax errors report the parser message). Source line and column are one-based. Generated modules include a generator header and input SHA-256. Compiling the same input and options in the same checkout is deterministic. Unsupported constructs do not silently generate best-effort output.
 
+The files of a run are all written beside their places first (`.crabpot-*.tmp`) and then renamed onto them, with the permissions of the files they replace: an error while writing leaves the earlier files as they were. A link at the place of an output is replaced, not followed; a link in place of a folder below the output directory is refused (the output directory itself may be a link), and so is a `<stem>.crabpot-src.json` that crabpot did not write. `-o` to a pipe or a device (`/dev/stdout`) writes directly, without that file. Two inputs whose outputs differ only in case (`Mod.ts`, `mod.ts`) are refused on every system.
+
+A path, and the `generator` of a host file, stand in the header comment and the docstring with control characters, `"`, `\`, `#` and invisible characters as Python escapes, so the docstring reads back the path. Messages show control characters as escapes. `--runtime-module` and `--adapter-module` have to be names of Python modules, and so has the file name of `--emit-runtime` unless an absolute `--runtime-module` is given (exit 2).
+
 A compile failure emits no compiled modules; explicit runtime/adapter emission is a separate requested output and may happen before compilation. Output paths must be writable. See [supported subset](subset.md).

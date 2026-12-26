@@ -1,0 +1,10 @@
+{"id": "v0", "program": "const v: any = new Uint8Array(2); result = v instanceof Buffer;"}
+{"id": "v1", "program": "const v: any = Buffer.from(\"ab\"); result = v instanceof Buffer;"}
+{"id": "v2", "program": "const v: any = Buffer.from(\"ab\").subarray(1); result = v instanceof Buffer;"}
+{"id": "v3", "program": "const v: any = new ArrayBuffer(2); result = v instanceof Buffer;"}
+{"id": "v4", "program": "const v: any = [1, 2]; result = v instanceof Buffer;"}
+{"id": "v5", "program": "const v: any = \"ab\"; result = v instanceof Buffer;"}
+{"id": "plain", "program": "result = ({ a: 1 } as any) instanceof Buffer;"}
+{"id": "null", "program": "result = (null as any) instanceof Buffer;"}
+{"id": "undefined", "program": "result = (undefined as any) instanceof Buffer;"}
+{"id": "shadowed", "program": "class K {} const f = (Buffer: any, v: any) => v instanceof Buffer; result = [f(K, new K()), f(K, {})];", "guard": false}

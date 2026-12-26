@@ -8,8 +8,7 @@
     "prepare": "husky",
     "check:quick": "node scripts/local-ci.cjs quick",
     "check": "node scripts/local-ci.cjs full",
-    "release:local": "node scripts/local-ci.cjs release",
-    "check:managers": "node scripts/check-package-managers.cjs"
+    "release:local": "node scripts/local-ci.cjs release"
   },
   "devDependencies": {
     "husky": "9.1.7"

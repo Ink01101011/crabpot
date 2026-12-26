@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_async` (J105-AS1, C11; docs/compiler/async-model.md): the JS promise model of package
+# crabpot runtime submodule `_async` (C11; docs/compiler/async-model.md): the JS promise model of package
 
 # mode. A JS promise is a `_JsPromise` (public name `JsPromise`), settled through this thread's own job queue in
 # ECMA-262 order (27.2 Promise Objects, 27.7.5.3 Await); no asyncio is involved. An async function's body is a Python
@@ -75,13 +75,13 @@ class _JsAsyncAgent(_js_p_threading.local):
 
     def __init__(self):
         self.jobs = _js_p_collections.deque()
-        # J105-ASX (ASR m2): an insertion-ordered dict (promise -> None), so a handle is O(1).
+        # An insertion-ordered dict (promise -> None), so a handle is O(1).
         self.rejections = {}
         self.draining = False
-        # J105-ASX (merge of NG): the loop's iterations running (a timer's or an immediate's
+        # The loop's iterations running (a timer's or an immediate's
         # callback runs inside one): a tick queued there runs at the next checkpoint.
         self.looping = 0
-        # J105-AS2 (async-model.md 4): process.nextTick's queue, run before the jobs at each
+        # Async model 4: process.nextTick's queue, run before the jobs at each
         # checkpoint; the timer lists (one per duration, `lib/internal/timers.js`'s
         # `timerListMap`) and their heap keyed by (expiry, list id); the ref'd timers; the
         # immediate queue and its ref'd count; the timers a number or string id names
@@ -203,7 +203,7 @@ class _JsPromise:
     def __await__(self):
         """`await p` in asyncio: JS jobs and due callbacks run at once; while the next JS timer is
         not due the awaiting task yields to asyncio's loop (`asyncio.sleep`), so other tasks run
-        meanwhile (J105-AS2)."""
+        meanwhile."""
         _js_p_python_handles(self)
         agent = _JS_P_AGENT
         _js_p_checkpoint()
@@ -243,7 +243,7 @@ JsPromise = _JsPromise
 def _js_p_python_handles(p):
     if type(p) is not _JsPromise:
         raise TypeError("crabpot: not a JsPromise")
-    # J105-ASX (ASR m1): another thread's promise is driven by that thread's loop, never this one.
+    # Another thread's promise is driven by that thread's loop, never this one.
     if p.jobs is not _JS_P_AGENT.jobs:
         raise TypeError(_JS_P_THREAD)
     if not p.handled:
@@ -825,7 +825,7 @@ def _js_p_step(r, throw, argument, resumed=False):
                 awaited = gen.send(argument)
         except _js_b_StopIteration as stop:
             # The body ended: its two reactions (each holding the record) are dropped, so the
-            # record is freed at once, not left as a cycle for the collector (J105-AS2 perf).
+            # record is freed at once, not left as a cycle for the collector.
             r.on_fulfill = r.on_reject = None
             _js_p_do_resolve(r.promise, stop.value)
             return
@@ -900,7 +900,7 @@ def _js_p_checkpoint(jobs_first=False):
     ticks = agent.ticks
     agent.draining = True
     try:
-        # J105-AS2: Node's processTicksAndRejections: the nextTick queue, then the microtasks,
+        # Node's processTicksAndRejections: the nextTick queue, then the microtasks,
         # again while a microtask queued a tick.
         while True:
             while ticks and not jobs_first:
@@ -948,7 +948,7 @@ def _js_p_microtask_job(callback, _unused):
 
 
 def _js_p_tick_queue():
-    """J105-ASX (merge of NG, NGR L5): the nextTick queue (`_js_p_next_tick`) where a later tick
+    """The nextTick queue (`_js_p_next_tick`) where a later tick
     will run: inside the loop (a checkpoint, or a timer's or immediate's callback), or in a
     compiled program whose entry ends by running the loop (its trailer's `_js_p_main` or
     `_js_program_loop`). Else None: a synchronous call from Python has no later tick, so what
@@ -964,7 +964,7 @@ def _js_p_tick_queue():
 
 
 def _js_p_next_tick(callback, a, b):
-    """J105-AS2: queue `callback(a, b)` on the nextTick queue (`process.nextTick`'s; J105-NGX's
+    """Queue `callback(a, b)` on the nextTick queue (`process.nextTick`'s;
     `process.emitWarning` prints through it): it runs at the next checkpoint, before the jobs."""
     _JS_P_AGENT.ticks.append((callback, a, b))
 
@@ -1011,7 +1011,7 @@ def _js_p_check_callback(callback):
 
 
 def _js_p_warn(text, kind):
-    """A timer delay Node warns about: `process.emitWarning(text, kind)` (J105-NGX's row, in
+    """A timer delay Node warns about: `process.emitWarning(text, kind)` (in
     `_node`); until that row is in the runtime, the delay is refused loudly."""
     try:
         emit = _js_module_getattr("_js_node_emit_warning")
@@ -1432,11 +1432,11 @@ def _js_p_iteration(agent):
 
 def _js_p_main(tla=None, record=None, script=False):
     """A compiled program's entry, after its module body ran: run the loop to its end as Node does.
-    An unhandled rejection prints Node's line on stderr and exits with status 1. J105-AS2: so does
+    An unhandled rejection prints Node's line on stderr and exits with status 1. So does
     a JS exception thrown out of a callback (a timer's, an immediate's, a microtask's): Python's
-    traceback, then Node's `<name>: <message>` line. J105-ASX: `tla`, the module's own async
+    traceback, then Node's `<name>: <message>` line. `tla`, the module's own async
     evaluation (top-level `await`): its rejection ends the program as an uncaught exception, and
-    a loop that ends with it still pending prints Node's warning and exits with status 13. J105-OC2: an ES module's
+    a loop that ends with it still pending prints Node's warning and exits with status 13. An ES module's
     body is itself a job, so the jobs it queued run before its ticks; not a CommonJS module's (`script`)."""
     agent = _JS_P_AGENT
     if tla is not None:
@@ -1466,7 +1466,7 @@ def _js_p_fatal(error):
         _js_sys.stderr.flush()
         raise SystemExit(1) from None
     if type(error) is _JsAsyncTlaFailed:
-        # J105-ASX: the module's evaluation rejected: its reason, uncaught.
+        # The module's evaluation rejected: its reason, uncaught.
         error = _js_throw(error.reason)
         _js_p_traceback.print_exception(error)
     else:
@@ -1476,7 +1476,7 @@ def _js_p_fatal(error):
     raise SystemExit(1) from None
 
 
-# ---- top-level await (J105-ASX; ECMA-262 16.2.1.5.3 InnerModuleEvaluation, async modules)
+# ---- top-level await (ECMA-262 16.2.1.5.3 InnerModuleEvaluation, async modules)
 @_mypyc_attr(native_class=False)
 class _JsAsyncTla:
     """A module's top-level await sites, `(line, column, source line)` each, and the one its
@@ -1560,7 +1560,7 @@ def _js_p_tla_start(body, record, name):
 
 
 def _js_p_adopt_erased(p):
-    """J105-ASX: `await p` in erased code (a host file's), `p` a package-mode promise: this
+    """`await p` in erased code (a host file's), `p` a package-mode promise: this
     thread's JS work runs until `p` settles (`JsPromise.result()`'s drive); its value, or its
     reason thrown as JS throws it. Erased code runs no job of its own in between, so the turns
     Node would take are not observable there."""
@@ -1663,7 +1663,7 @@ _JS_P_END: _Final = object()
 
 def _js_p_symbol_method(value, which):
     """GetMethod(value, @@asyncIterator / @@iterator) for a value that is no builtin iterable:
-    J105-RF1's symbol keys (`_js_get`'s symbol read; filled in J105-RFX). A plain dict holds no
+    its symbol keys (`_js_get`'s symbol read). A plain dict holds no
     symbol key; `undefined` and `null` answer `None` (no method), as GetMethod does."""
     if type(value) is dict:
         return None
@@ -1955,7 +1955,7 @@ class _JsAsyncGenerator(_JsViewBase):
         if key == "throw":
             return self._js_throw
         if key is _JS_SYM_ASYNC_ITERATOR:
-            # J105-RFX: `gen[Symbol.asyncIterator]()`, %AsyncIteratorPrototype%'s `return this`.
+            # `gen[Symbol.asyncIterator]()`, %AsyncIteratorPrototype%'s `return this`.
             return self._js_self
         raise TypeError(f"crabpot: .{key}() of an async generator is outside the subset")
 
@@ -2254,7 +2254,7 @@ def _js_p_exit_note():
     """Owner ruling Q-AS0-1: JS work left queued when an importing interpreter exits is not run;
     one stderr line names it."""
     agent = _JS_P_AGENT
-    # J105-ASX (ASR m3): a compiled program entry whose module body threw: Node (an ES module)
+    # A compiled program entry whose module body threw: Node (an ES module)
     # still runs the microtasks queued before the throw, then reports it; no timer runs, and the
     # importer's advice does not apply.
     main = _js_sys.modules.get("__main__")
@@ -2265,12 +2265,13 @@ def _js_p_exit_note():
     ):
         try:
             _js_p_checkpoint()
-        except BaseException:  # noqa: BLE001 - the body's own throw is the one reported
+        except BaseException:  # noqa: BLE001
+            # The body's own throw is the one reported
             pass
         _js_sys.stdout.flush()
         error = _js_sys.last_value
         if isinstance(error, _js_b_RecursionError):
-            # J105-ASX (ASR M3): named, not left as Python's bare traceback (subset.md).
+            # Named, not left as Python's bare traceback (subset.md).
             _js_sys.stderr.write(
                 "crabpot: Python's recursion limit was reached (an async call is four Python "
                 f"frames; limit {_js_sys.getrecursionlimit()}); Node would go far deeper\n"

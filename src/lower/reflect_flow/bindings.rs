@@ -104,6 +104,12 @@ impl<'a> Walk<'a> {
             nodes.push(n);
             let to = self.bind(&p.pattern, true, Some(n));
             self.note_any(p.type_annotation.as_deref(), to);
+            // J105-PT1: a parameter property hands the parameter to a field.
+            if (p.accessibility.is_some() || p.readonly || p.r#override)
+                && let Some(binding) = to.node
+            {
+                self.nodes[binding].flags |= ESC | HANDED;
+            }
             if let Some(init) = &p.initializer {
                 self.expr(init, to);
             }

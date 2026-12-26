@@ -19,20 +19,20 @@
   "shipped_total": 1000000
  },
  "sizes": {
-  "runtime": 452881,
-  "shipped": 292023,
-  "submodule_max": 147486,
-  "total": 1390640,
-  "shipped_total": 993423
+  "runtime": 451590,
+  "shipped": 295482,
+  "submodule_max": 145662,
+  "total": 1390597,
+  "shipped_total": 999200
  },
  "corpus": {
   "as_is": {
-   "refusal_lines": 135,
+   "refusal_lines": 134,
    "classes": {
     "C01": 2,
     "C02": 1,
     "C03": 1,
-    "C06": 17,
+    "C06": 16,
     "C08": 5,
     "C11": 2,
     "C12a": 32,
@@ -43,12 +43,12 @@
    "c14": 0
   },
   "rename": {
-   "refusal_lines": 491,
+   "refusal_lines": 490,
    "classes": {
     "C01": 362,
     "C02": 1,
     "C03": 2,
-    "C06": 17,
+    "C06": 16,
     "C08": 5,
     "C11": 2,
     "C12a": 32,
@@ -149,8 +149,8 @@
    "files": 76,
    "loc": 10587,
    "compiles": false,
-   "as_is_refusal_lines": 8,
-   "rename_refusal_lines": 8,
+   "as_is_refusal_lines": 7,
+   "rename_refusal_lines": 7,
    "as_is_c14": 0,
    "rename_c14": 0,
    "cases_total": 118,
@@ -1112,56 +1112,67 @@
    "modules": 88,
    "failed": 0
   },
-  "identical": 5,
-  "changed": 64,
+  "identical": 4,
+  "changed": 65,
   "unexplained": 0,
   "order_unchecked_lines": 5,
   "identical_files": [
    "_ts2py_adapters.py",
    "charsets.py",
    "docerror.py",
-   "errors.py",
-   "htmlentities.py"
+   "errors.py"
   ],
   "order_only_files": [
    "index.py"
   ],
   "undone_only_files": [
-   "selfupdatecore.py"
+   "htmlentities.py"
   ],
   "classes": {
    "affix-tuple": 3,
    "arrow-param-defaults": 45,
    "b3-lowering": 58,
    "builtin-alias": 1,
+   "called-names": 18,
    "class-call-check": 1,
    "class-tostring": 1,
    "def-arity-head": 18,
    "destructure-guard": 14,
    "destructure-text": 12,
+   "dispatch-inline": 2,
    "for-of-wrap": 47,
+   "guarded-body": 7,
    "hole-name": 1,
    "host-class-method-dispatch": 1,
+   "host-row-alias": 42,
    "import-order": 18,
+   "instanceof-error": 5,
+   "int-loop": 2,
    "int-when-exact": 11,
    "isinteger-once": 2,
    "js-sub": 44,
    "kept-arrow-defaults": 1,
+   "match-read": 18,
+   "matched-number": 4,
    "maybe-float": 33,
+   "own-array": 8,
    "own-method-asked": 16,
    "proven-receiver-direct": 2,
    "push-bound-first": 42,
    "push-general": 3,
    "receiver-first": 36,
-   "regex-engine": 58,
+   "regex-direct": 25,
+   "regex-engine": 57,
    "rethrow-value": 27,
-   "runtime-emission": 81,
+   "runtime-emission": 82,
    "sidecar": 65,
    "sort-claim": 1,
    "swap-tuple": 2,
+   "tested-logical": 37,
    "this-field-call": 2,
-   "typed-twin": 50,
-   "weak-claim": 45
+   "typed-twin": 49,
+   "weak-claim": 44,
+   "whole-number": 43
   },
   "ok": true
  },
@@ -1212,13 +1223,13 @@
   }
  },
  "dictionary": {
-  "rows": 605,
+  "rows": 606,
   "failed": 0
  },
  "parse": {
   "outputs": {
-   "alone": 2855,
-   "packages": 1600,
+   "alone": 2866,
+   "packages": 1603,
    "also": 17133
   },
   "failed": 0,

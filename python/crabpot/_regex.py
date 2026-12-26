@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_regex` (J105-HP3): the JavaScript RegExp engine. The core (`runtime.py`)
+# crabpot runtime submodule `_regex`: the JavaScript RegExp engine. The core (`runtime.py`)
 
 # imports it on first use, so a program without a regex never loads it; docs/compiler/architecture.md,
 # "The runtime's submodules". Every name here is also a name of the core (`__all__`).
@@ -6,13 +6,14 @@ from .runtime import (  # noqa: F401
     _JS_FROZEN, _JS_LEAD_MAX, _JS_LEAD_MIN, _JS_REGEXP_METHODS, _JS_REGEXP_PROPS, _JS_SAFE_MAX, _JS_SMI_MAX,
     _JS_SURROGATE, _JS_TRAIL_MAX, _JS_TRAIL_MIN, _JS_UNDEFINED, _Final, _js_arraylib, _js_b_format, _js_b_map,
     _js_b_next, _js_b_RecursionError, _js_b_tuple, _js_bisect, _js_code_units, _js_from_units, _js_is_number,
-    _js_math, _js_method_value, _js_module_getattr, _js_num, _js_re, _js_replace_build, _js_replacement_plan, _js_str,
+    _js_lacks_surrogate, _js_math, _js_method_value, _js_module_getattr, _js_num, _js_re, _js_replace_build, _js_replacement_plan, _js_str,
     _JsLiveIter, _JsMatchArray, _JsNullProto, _JsRegExp, _JsSyntaxError, _JsTypeError, _mypyc_attr,
 )
 
 __all__ = [
     "_JsRegExpProgram", "_JS_REGEXP_PROGRAMS", "_JS_REGEXP_PROGRAM_ENTRIES", "_JS_REGEXP_PROGRAMS_LOCK",
-    "_js_regexp_program", "_js_regexp_memo", "_JsRegExpRefusal", "_js_regexp_fresh", "_js_regexp_program_literal",
+    "_js_regexp_program", "_JS_RE_BMP", "_js_regexp_re", "_js_regexp_sticky", "_js_regexp_memo", "_JsRegExpRefusal",
+    "_js_regexp_fresh", "_js_regexp_program_literal",
     "_js_regexp_new", "_js_regexp_to_length", "_JS_REGEXP_LINE_ESCAPES", "_js_regexp_source", "_js_regexp_to_string",
     "_JS_REGEXP_FLAG_PROPS", "_js_regexp_get", "_js_regexp_bare", "_js_regexp_delete", "_js_regexp_put",
     "_js_regexp_smi", "_js_regexp_match", "_js_regexp_span", "_js_regexp_advance", "_js_regexp_pairs",
@@ -27,7 +28,8 @@ __all__ = [
     "_js_regexp_parse", "_JS_RE_FAST_SPACE", "_JS_RE_FAST_NON_SPACE", "_JS_RE_FAST_HOLE", "_JS_RE_FAST_MAX_DEPTH",
     "_JS_RE_FAST_MAX_REPEAT", "_JS_RE_FAST_PUNCT", "_JS_RE_FAST_HEX", "_JS_RE_FAST_DIGITS", "_JsReFastWidth",
     "_js_re_fast_hex", "_js_regex_ascii_pattern", "_js_re_fast_term", "_js_re_fast_repeat", "_js_re_fast_unit_text",
-    "_js_re_fast_class", "_js_regex_fast", "_js_re_fast_atoms", "_js_re_negated_capture", "_js_regexp_fast_plan",
+    "_js_re_fast_class", "_js_regex_fast", "_js_re_fast_atoms", "_js_re_negated_capture",
+    "_js_regexp_fast_plan",
     "_JS_RE_STACK_CAP", "_JS_RE_MEMO_MODE", "_JS_RE_MEMO_MAX", "_JS_RE_SET_MEMO", "_js_re_refuse", "_JsReSet",
     "_js_re_is_word", "_js_re_is_word_x", "_JS_RE_FOLD_FIX", "_JS_RE_CANON_N", "_JS_RE_CANON_U", "_JS_RE_CANON_MEMO",
     "_JS_RE_INVERSE", "_JS_RE_UNI", "_js_re_uni", "_js_re_canon_raw", "_js_re_canon", "_js_re_members",
@@ -41,13 +43,17 @@ __all__ = [
 class _JsRegExpProgram:
     """DR1/DR10: what `new RegExp(source, flags)` compiles to, shared by every object of the same
     `(source, flags)`. `flags` are in `dgimsuvy` order; `ast` is the `_JsReRoot` the parser made of
-    `source` (J105-GY4: of `pattern`, a literal's `\\p` written out, if set), `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
+    `source` (of `pattern`, a literal's `\\p` written out, if set), `ncaps` and `names` its capture count and group names; `fast` is the compiled `re`
     pattern of the fast path (`_js_regexp_fast_plan`) or `None`; `engine` is the ECMAScript engine's
     program (`_js_re_compile`) when `fast` is `None`; `quick` is `fast` when the flags have no `g`
-    and no `y` (a search from 0 that leaves `lastIndex` alone, J105-RX1; a sticky search reads it,
-    J105-RXX), else `None`."""
+    and no `y` (a search from 0 that leaves `lastIndex` alone; a sticky search reads it), else `None`. `step` is the bound `re` call that makes one `exec` at `lastIndex`:
+    `fast.search` under `g`; for a sticky program, which the engine holds, `False` until its first
+    `exec` or `test` plans it (`_js_regexp_sticky`); `None` where `_js_regexp_match` must do it.
+    `narrow` is the `re` pattern of a `u` program the engine holds, for a subject without a
+    surrogate (`_js_regexp_re`): until it is planned, the units the engine may still
+    read first; `None` where there is none."""
 
-    __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine", "quick", "pattern")
+    __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine", "quick", "step", "pattern", "narrow")
 
     def __init__(self, source, flags, ast, fast, engine, pattern=None):
         self.source = source
@@ -58,7 +64,12 @@ class _JsRegExpProgram:
         self.names = ast.names
         self.fast = fast
         self.engine = engine
+        self.narrow = len(source) if engine and "u" in flags else None
         self.quick = fast if "g" not in flags and "y" not in flags else None
+        if "y" in flags:
+            self.step = None if engine is None else False
+        else:
+            self.step = fast.search if fast is not None and "g" in flags else None
 
 
 _JS_REGEXP_PROGRAMS: dict = {}
@@ -67,7 +78,7 @@ _JS_REGEXP_PROGRAMS: dict = {}
 _JS_REGEXP_PROGRAM_ENTRIES: _Final = 512
 
 
-# J105-FX1 (the cache note of J105-RXX): one thread at a time evicts and inserts. Two threads that
+# One thread at a time evicts and inserts. Two threads that
 # both found the cache full picked the same oldest key, and the second `del` raised KeyError (or the
 # bound was passed). A read (`get`) takes no lock: it is one dict operation.
 _JS_REGEXP_PROGRAMS_LOCK: _Final = __import__("_thread").allocate_lock()
@@ -92,7 +103,9 @@ def _js_regexp_program(source, flags, force_engine=False, pattern=None):
     wide = not read.isascii() and max(_js_b_map(ord, read)) > 0xFF
     engine = _js_re_compile(ast, flags, wide) if fast is None else None
     program = _JsRegExpProgram(source, flags, ast, fast, engine, pattern)
-    if not force_engine:
+    if force_engine:
+        program.step = program.narrow = None
+    else:
         with _JS_REGEXP_PROGRAMS_LOCK:
             # A racing thread may have built and cached the same key first: that program is the
             # shared one, and the key is not inserted twice.
@@ -103,6 +116,45 @@ def _js_regexp_program(source, flags, force_engine=False, pattern=None):
                 del _JS_REGEXP_PROGRAMS[_js_b_next(iter(_JS_REGEXP_PROGRAMS))]
             _JS_REGEXP_PROGRAMS[key] = program
     return program
+
+
+_JS_RE_BMP: _Final = [None]
+
+
+def _js_regexp_re(program, units):
+    """The `re` pattern that answers a program the engine holds over `units`, or `None`. Under `u`
+    a subject without a surrogate has one code point per unit, so there `re` reads what JS reads, a negated
+    class and an astral range included; any other subject is the engine's. The plan is made once the
+    engine has read as many units as the pattern has: compiling a long class costs about that. The last
+    subject without a surrogate is kept, so an `exec` loop does not check it again."""
+    fast = program.narrow
+    if type(fast) is int:
+        program.narrow = fast = fast - len(units)
+        if fast > 0:
+            return None
+        # A scan the engine keeps linear (`[^x]+y`: a failed attempt skips its first run) is quadratic in
+        # `re`: it stays, unless nothing after the run can fail.
+        head, *ops = program.engine
+        text = (not head[4] or {op[0] for op in ops[head[4] : -1]} <= {6, 20}) and _js_regexp_fast_plan(
+            program.pattern or program.source, program.flags, program.ast, True
+        )
+        fast = program.narrow = _js_re.compile(text, _js_re.ASCII) if text else None
+    if fast is None or units.isascii() or units is _JS_RE_BMP[0]:
+        return fast
+    if not _js_lacks_surrogate(units):
+        return None
+    _JS_RE_BMP[0] = units
+    return fast
+
+
+def _js_regexp_sticky(program):
+    """Plans `step` of a sticky program: a pattern the fast path takes without the `y` is
+    tried at `lastIndex` alone by `re`'s `match`, which reads what stands before the position (`^`,
+    `\\b`, a lookbehind) as `search` does; any other stays the engine's (`None`)."""
+    read = "u" in program.flags and program.pattern or program.source
+    text = _js_regexp_fast_plan(read, program.flags.replace("y", ""), program.ast)
+    program.step = None if text is None else _js_re.compile(text, _js_re.ASCII).match
+    return program.step
 
 
 def _js_regexp_memo(r):
@@ -259,7 +311,7 @@ def _js_regexp_get(r, key):
 
 
 def _js_regexp_bare(r, what):
-    """J105-PMX: a RegExp's expandos are read, written and deleted by name only; anything that
+    """A RegExp's expandos are read, written and deleted by name only; anything that
     lists or serialises its own keys (`Object.keys`, `JSON.stringify`, `Object.hasOwn`, inspect)
     while it holds one stops loudly. Without one, the answer the caller had (`[]`, `"{}"`, False)."""
     if r.props:
@@ -268,7 +320,7 @@ def _js_regexp_bare(r, what):
 
 
 def _js_regexp_delete(r, key):
-    """J105-PMX: `delete re.key` removes an expando; `lastIndex` (non-configurable) stops loudly."""
+    """`delete re.key` removes an expando; `lastIndex` (non-configurable) stops loudly."""
     if not isinstance(key, str):
         key = _js_str(key)
     if key == "lastIndex":
@@ -282,7 +334,7 @@ def _js_regexp_put(r, key, value):
     """DR12 / DR10: `re.lastIndex = value` stores a number as written (ToLength runs where `exec`
     reads it). A value that is not a number (JS would run ToLength on it later, its `valueOf`
     included) is outside the subset, and so is a write of an accessor (`source`, `flags`, the flag
-    names) or a method name, or on a frozen RegExp. J105-PMX: any other key is an expando (`props`;
+    names) or a method name, or on a frozen RegExp. Any other key is an expando (`props`;
     picomatch's `regex.state = state`)."""
     if not isinstance(key, str):
         key = _js_str(key)
@@ -329,8 +381,9 @@ def _js_regexp_match(r, units):
         and _JS_LEAD_MIN <= units[start - 1] <= _JS_LEAD_MAX
     ):
         start -= 1
-    if program.engine is None:
-        found = program.fast.search(units, start)
+    fast = program.fast if program.engine is None else _js_regexp_re(program, units)
+    if fast is not None:
+        found = fast.match(units, start) if "y" in flags else fast.search(units, start)
     else:
         found = _js_re_run(program.engine, units, start, "y" in flags, "u" in flags)
     if found is None:
@@ -338,15 +391,15 @@ def _js_regexp_match(r, units):
             r.last_index = 0
         return None
     if moves:
-        r.last_index = found[1] if program.engine is not None else found.end()
+        r.last_index = found[1] if type(found) is list else found.end()
     return found
 
 
 def _js_regexp_span(program, found):
     """The `(start, end)` of a match `_js_regexp_match` answered."""
-    if program.engine is None:
-        return found.start(), found.end()
-    return found[0], found[1]
+    if type(found) is list:
+        return found[0], found[1]
+    return found.span()
 
 
 def _js_regexp_advance(units, index, unicode):
@@ -391,24 +444,40 @@ def _js_regexp_pairs(program, found, units):
 def _js_regexp_exec(r, text):
     """`re.exec(s)` on a `_JsRegExp` (RegExpBuiltinExec): a `_JsMatchArray` with `index`, `input`
     and `groups` (and `indices` under `d`), or `null`."""
-    subject = _js_str(text)
-    units = _js_code_units(subject)
-    quick = r.program.quick
-    found = _js_regexp_match(r, units) if quick is None else quick.search(units)
-    if found is None:
-        return None
-    return _js_regexp_array(r.program, found, units, subject)
+    subject = text if type(text) is str else _js_str(text)
+    ascii_ = subject.isascii()
+    units = subject if ascii_ else _js_code_units(subject)
+    program = r.program
+    quick = program.quick
+    if quick is not None:
+        found = quick.search(units)
+    else:
+        step = program.step
+        if step is False:
+            step = _js_regexp_sticky(program)
+        at = r.last_index
+        # What `_js_regexp_match` does, for an index inside the subject; under `u` only where no
+        # position can stand inside a pair.
+        if step is not None and type(at) is int and 0 <= at <= len(units) and (ascii_ or "u" not in program.flags):
+            found = step(units, at)
+            r.last_index = 0 if found is None else found.end()
+        else:
+            found = _js_regexp_match(r, units)
+    return None if found is None else _js_regexp_array(program, found, units, subject)
 
 
 def _js_regexp_array(program, found, units, subject):
     """The match array of a match `_js_regexp_match` answered over `units` (of `subject`)."""
-    if program.engine is None:
-        if units.isascii():
-            out = _JsMatchArray((found.group(), *found.groups(_JS_UNDEFINED)))
+    if type(found) is not list:
+        if len(units) == len(subject):
+            # No astral character in the subject, so no half of one in a capture.
+            out = _JsMatchArray([found[0], *found.groups(_JS_UNDEFINED)])
         else:
             out = _JsMatchArray(
-                _JS_UNDEFINED if group is None else _js_from_units(group)
-                for group in [found.group(0), *found.groups()]
+                [
+                    _JS_UNDEFINED if one is None else one if one.isascii() else _js_from_units(one)
+                    for one in (found[0], *found.groups())
+                ]
             )
         out.index = found.start()
     else:
@@ -438,9 +507,18 @@ def _js_regexp_array(program, found, units, subject):
 def _js_regexp_test(r, text):
     """`re.test(s)` on a `_JsRegExp`."""
     quick = r.program.quick
+    units = _js_code_units(_js_str(text))
     if quick is not None:
-        return quick.search(_js_code_units(_js_str(text))) is not None
-    return _js_regexp_match(r, _js_code_units(_js_str(text))) is not None
+        return quick.search(units) is not None
+    step = r.program.step
+    if step is False:
+        step = _js_regexp_sticky(r.program)
+    at = r.last_index
+    if step is not None and type(at) is int and 0 <= at <= len(units) and (units.isascii() or "u" not in r.program.flags):
+        found = step(units, at)
+        r.last_index = 0 if found is None else found.end()
+        return found is not None
+    return _js_regexp_match(r, units) is not None
 
 
 def _js_regexp_all(r, units):
@@ -451,10 +529,11 @@ def _js_regexp_all(r, units):
     unicode = "u" in program.flags
     r.last_index = 0
     out = []
-    if program.engine is None:
-        # J105-RX1: up to its first empty match `finditer` searches where the last match ended, as
+    fast = program.fast if program.engine is None or "y" in program.flags else _js_regexp_re(program, units)
+    if fast is not None:
+        # Up to its first empty match `finditer` searches where the last match ended, as
         # the loop below does; from there (or where `u` would step back into a pair) the loop goes on.
-        for found in program.fast.finditer(units):
+        for found in fast.finditer(units):
             out.append(found)
             start, end = found.span()
             if start == end:
@@ -484,20 +563,23 @@ def _js_regexp_matches(r, text):
     program = r.program
     if program.engine is None:
         if program.fast.groups == 0 and "u" not in program.flags:
-            # J105-RX1: `findall` is `finditer`'s texts; with no empty one among them every search
+            # `findall` is `finditer`'s texts; with no empty one among them every search
             # started where the last match ended, as the step loop's would. It answers whole matches
-            # only for a compiled pattern without a group (J105-RXX: its own count, not `ncaps`).
+            # only for a compiled pattern without a group (its own count, not `ncaps`).
             found = program.fast.findall(units)
             if "" not in found:
                 r.last_index = 0
                 if not units.isascii():
                     found = [_js_from_units(one) for one in found]
                 return found if found else None
-        found = [one.group() for one in _js_regexp_all(r, units)]
-        if not units.isascii():
-            found = [_js_from_units(one) for one in found]
+    found = _js_regexp_all(r, units)
+    if program.engine is None:
+        found = [one.group() for one in found]
     else:
-        found = [_js_from_units(units[one[0] : one[1]]) for one in _js_regexp_all(r, units)]
+        # After the engine's matches (lists) `re`'s may follow, never before them.
+        found = [units[one[0] : one[1]] if type(one) is list else one[0] for one in found]
+    if not units.isascii():
+        found = [_js_from_units(one) for one in found]
     return found if found else None
 
 
@@ -516,6 +598,26 @@ def _js_regexp_each(r, text):
 def _js_regexp_each_walk(clone, units, text):
     program = clone.program
     unicode = "u" in program.flags
+    at = clone.last_index
+    fast = program.fast if program.engine is None or "y" in program.flags else _js_regexp_re(program, units)
+    if fast is not None and at <= len(units) and (not unicode or fast is not program.fast or units.isascii()):
+        # `finditer` up to the first empty match, as in `_js_regexp_all`. Where no name and no astral
+        # character is in play the array is `_js_regexp_array`'s, built here without the call.
+        plain = not program.names and len(units) == len(text)
+        for found in fast.finditer(units, at):
+            if plain:
+                out = _JsMatchArray([found[0], *found.groups(_JS_UNDEFINED)])
+                out.index = found.start()
+                out.input = text
+                out.groups = out.indices = _JS_UNDEFINED
+            else:
+                out = _js_regexp_array(program, found, units, text)
+            yield out
+            if not found[0]:
+                clone.last_index = _js_regexp_advance(units, found.end(), unicode)
+                break
+        else:
+            return
     while True:
         found = _js_regexp_match(clone, units)
         if found is None:
@@ -530,7 +632,7 @@ def _js_regexp_hit(program, found, units):
     """DR-TX1: a match as `_js_replace_build` reads it: `(start, end, caps, groups)`, `caps` the
     code units of each capture (`None` for one that did not take part), `groups` the named ones
     by name (`None` when the pattern has no named group)."""
-    if program.engine is None:
+    if type(found) is not list:
         start, end = found.span()
         caps = list(found.groups())
     else:
@@ -558,7 +660,7 @@ def _js_regexp_replace(r, text, replacement):
     `g` every match, found first and then replaced where it stands (DR-TX1: a function, or a string
     with its `$` patterns)."""
     program = r.program
-    # J105-RX1: a str replacement has no ToString to run, so the search may come first and a text
+    # A str replacement has no ToString to run, so the search may come first and a text
     # with no match is answered before the plan is made.
     plain = type(replacement) is str
     plan = None if plain else _js_replacement_plan(replacement, program.ncaps, bool(program.names))
@@ -573,7 +675,7 @@ def _js_regexp_replace(r, text, replacement):
         return text
     if plain:
         plan = _js_replacement_plan(replacement, program.ncaps, bool(program.names))
-        if plan[0] == "lit" and program.engine is None:
+        if plan[0] == "lit" and type(matches[0]) is not list:
             pieces = []
             at = 0
             for one in matches:
@@ -632,7 +734,7 @@ def _js_regexp_split(text, r):
             q = _js_regexp_advance(units, q, unicode) if sticky else max(q, start) + 1
             continue
         out.append(_js_from_units(units[p:start]))
-        if splitter.program.engine is None:
+        if type(found) is not list:
             out.extend(_JS_UNDEFINED if g is None else _js_from_units(g) for g in found.groups())
         else:
             for at in range(2, len(found), 2):
@@ -1742,9 +1844,10 @@ def _js_re_fast_unit_text(unit):
     return "\\u" + _js_b_format(unit, "04x")
 
 
-def _js_re_fast_class(chars, open_at, out):
+def _js_re_fast_class(chars, open_at, out, narrow=False):
     """A port of `regex_class`: the class at `chars[open_at]` is written to `out`; returns the
-    index of its `]`, or -1 where the compiler refuses."""
+    index of its `]`, or -1 where the compiler refuses. `narrow`: an astral character is one
+    character, and what no subject without a surrogate holds is written `\\ud800`."""
     i = open_at + 1
     n = len(chars)
     out.append("[")
@@ -1773,6 +1876,8 @@ def _js_re_fast_class(chars, open_at, out):
                 text, unit = "0-9", -1
             elif nxt == "w":
                 text, unit = "A-Za-z0-9_", -1
+            elif nxt == "s" and narrow:
+                text, unit = _JS_RE_FAST_SPACE[1:-1], -1
             elif nxt == "b":
                 text, unit = "\\b", 0x08
             elif nxt == "n":
@@ -1806,7 +1911,7 @@ def _js_re_fast_class(chars, open_at, out):
             code = ord(ch)
             if 0xD800 <= code <= 0xDFFF:
                 return -1
-            if code >= 0x10000:
+            if code >= 0x10000 and not narrow:
                 code -= 0x10000
                 for unit in (0xD800 + (code >> 10), 0xDC00 + (code & 0x3FF)):
                     texts.append(_js_re_fast_unit_text(unit))
@@ -1822,7 +1927,7 @@ def _js_re_fast_class(chars, open_at, out):
     while k < count:
         is_range = k + 2 < count and dashes[k + 1] and not dashes[k]
         if not is_range:
-            out.append(texts[k])
+            out.append(texts[k] if units[k] <= 0xFFFF else "\\ud800")
             k += 1
             continue
         lo = units[k]
@@ -1831,9 +1936,12 @@ def _js_re_fast_class(chars, open_at, out):
             return -1
         if lo > hi:
             return -1
-        out.append(texts[k])
-        out.append("-")
-        out.append(texts[k + 2])
+        if lo <= 0xFFFF:
+            out.append(texts[k])
+            out.append("-")
+            out.append(texts[k + 2] if hi <= 0xFFFF else "\\uffff")
+        else:
+            out.append("\\ud800")
         k += 3
         if k + 1 < count and dashes[k]:
             return -1
@@ -1841,11 +1949,20 @@ def _js_re_fast_class(chars, open_at, out):
     return i
 
 
-def _js_regex_fast(source):
+def _js_regex_fast(source, narrow=False):
     """A line-for-line port of the compiler's `translate_regex` (flags none): the Python `re`
     text (compiled with `re.ASCII`) for `source`, or `None` where the compiler refuses it. It has
-    no `${...}` hole: the private-use character U+F0000, and a lone surrogate, answer `None`."""
+    no `${...}` hole: the private-use character U+F0000, and a lone surrogate, answer `None`.
+    `narrow` reads a `u` pattern for a subject without a surrogate, a named group as a plain
+    one."""
     chars = source
+    if narrow:
+        # `\u{61}` is `\u0061`; which astral character an escape names is no matter to such a subject.
+        chars = _js_re.sub(
+            r"(?is)\\(?:u\{0*(\w{1,4})\}|(u(?:\{\w+\}|d[89ab]..\\ud[c-f]..))|.)",
+            lambda m: "\\u" + m[1].zfill(4) if m[1] else "\U0010ffff" if m[2] else m[0],
+            source,
+        )
     n = len(chars)
     out = []
     groups = []
@@ -1898,7 +2015,7 @@ def _js_regex_fast(source):
             else:
                 return None
         elif c == "[":
-            i = _js_re_fast_class(chars, i, out)
+            i = _js_re_fast_class(chars, i, out, narrow)
             if i < 0:
                 return None
             quantifiable = True
@@ -1910,7 +2027,10 @@ def _js_regex_fast(source):
                 return None
             out.append("(")
             lookahead = False
-            if i + 1 < n and chars[i + 1] == "?":
+            if narrow and chars.startswith("?<", i + 1) and chars[i + 3] not in "=!":
+                i = chars.index(">", i)
+                widths.append(_JsReFastWidth(True))
+            elif i + 1 < n and chars[i + 1] == "?":
                 if i + 2 >= n:
                     return None
                 kind = chars[i + 2]
@@ -2058,7 +2178,7 @@ def _js_regex_fast(source):
             return None
         elif 0xD800 <= ord(c) <= 0xDFFF:
             return None
-        elif ord(c) >= 0x10000:
+        elif ord(c) >= 0x10000 and not narrow:
             code = ord(c) - 0x10000
             out.append(_js_re_fast_unit_text(0xD800 + (code >> 10)))
             out.append(_js_re_fast_unit_text(0xDC00 + (code & 0x3FF)))
@@ -2146,16 +2266,17 @@ def _js_re_negated_capture(node, negated):
     return False
 
 
-def _js_regexp_fast_plan(source, flags, ast):
+def _js_regexp_fast_plan(source, flags, ast, narrow=False):
     """DR6: the `re` text (for `re.ASCII`) that answers a pattern, or `None` where the engine must.
     FP-0: flags within `g` and `i`, `i` only on an all-ASCII pattern, and the fast translator
     accepts the pattern. FP-U: flags `u` or `gu`, the translator accepts the pattern, and `ast`
     (the `u`-mode tree) has no atom that may match a surrogate or an astral code point and a
-    least width of at least 1. Neither takes a capture inside a negative lookahead (J105-RXX: CPython
-    before 3.11 keeps what the failed body captured; JS answers it undefined)."""
+    least width of at least 1. Neither takes a capture inside a negative lookahead (CPython
+    before 3.11 keeps what the failed body captured; JS answers it undefined). `narrow`: the plan of a `u`
+    pattern for a subject without a surrogate (`_js_regexp_re`), whose atoms and empty matches are FP-0's."""
     unicode = "u" in flags
     for ch in flags:
-        if ch != "g" and ch != "i" and ch != "u":
+        if ch not in ("guy" if narrow else "giu"):
             return None
     if len(set(flags)) != len(flags):
         return None
@@ -2167,12 +2288,12 @@ def _js_regexp_fast_plan(source, flags, ast):
             return None
     elif ignore_case and not _js_regex_ascii_pattern(source):
         return None
-    text = _js_regex_fast(source)
+    text = _js_regex_fast(source, narrow)
     if text is None:
         return None
     if ast is not None and _js_re_negated_capture(ast.body, False):
         return None
-    if unicode and _js_re_fast_atoms(ast.body) < 1:
+    if unicode and not narrow and _js_re_fast_atoms(ast.body) < 1:
         return None
     if ignore_case:
         return "(?i)" + text
@@ -2272,7 +2393,7 @@ def _js_re_is_word_x(c):
 # it is not one unit, or when it would turn a non-ASCII unit into an ASCII one); with `u` it is
 # simple case folding. Python's `casefold` is the full folding, so a character it folds to several
 # characters takes its one-character lower case, and `_JS_RE_FOLD_FIX` holds the characters where
-# that is still not V8's simple fold (found by tests/dr_fold_check.rs). J105-PY1: those answers, and
+# that is still not V8's simple fold (found by tests/dr_fold_check.rs). Those answers, and
 # the categories of a group name's characters, are Unicode 17.0's (Node 26.13's) on every Python:
 # `scripts/gen-unidata.py` writes them below under Python 3.15.2 (tests/dr_unidata.rs checks them
 # against its `unicodedata` for every code point), and the engine decodes a table on first use only.
@@ -2296,7 +2417,7 @@ _JS_RE_UNI: list = [None, None, None, None]
 
 
 def _js_re_uni(which):
-    """The table `which` of the `_unidata` submodule, decoded on first use (J105-PYX: the Unicode 17.0 tables
+    """The table `which` of the `_unidata` submodule, decoded on first use (the Unicode 17.0 tables
     live there, loaded when the first non-ASCII fold or group name needs one): 0 and 1, the fold without and
     with `u` as `{code point: fold}`; 2 and 3, ID_Start and ID_Continue as the sorted bounds of their ranges
     (a code point is in when `bisect_right` of it is odd)."""
@@ -2947,7 +3068,7 @@ def _js_re_v8_anchored(node, end, multiline, unicode):
 
 
 def _js_re_v8_from_end(ast, flags, wide):
-    """J105-RXX (p1 of J105-RXR): V8 (Node 26.13) starts the search of a regexp anchored at the end and not
+    """V8 (Node 26.13) starts the search of a regexp anchored at the end and not
     at the start (not sticky) no earlier than the subject's length less V8's count of its longest match
     (`_js_re_v8_longest`), when that count is below 1024 and the pattern's source has no code unit above
     U+00FF (`wide`): `/[^a]$/u.exec("\\u{1F600}")` is `null` there, `/[^\\u0100a]$/u` answers. Under `u`
@@ -2981,7 +3102,7 @@ def _js_re_compile(ast, flags, wide=False):
     except _js_b_RecursionError:
         _js_re_refuse("a RegExp nested this deeply")
     compiler.code.append((0,))
-    # J105-RXX: where V8 starts the search (`_js_re_v8_from_end`): `(count, g)`, else False. Under `g` a
+    # Where V8 starts the search (`_js_re_v8_from_end`): `(count, g)`, else False. Under `g` a
     # start inside a surrogate pair then steps back to the pair's start, as from a lastIndex there.
     longest = _js_re_v8_from_end(ast, flags, wide)
     from_end = False if longest is None else (longest, "g" in flags)
@@ -3018,7 +3139,7 @@ _JS_RE_DATA_LAST: _Final = [(None, None, False)]
 
 def _js_re_data(units):
     """The code units of the subject as integers and whether it holds a surrogate (the last one is
-    kept, so a `g` loop does not redo it at every call): `(units, data, surrogate)`. J105-RXX: the
+    kept, so a `g` loop does not redo it at every call): `(units, data, surrogate)`. The
     triple is built in locals and published whole, so a thread never reads another subject's data."""
     held = _JS_RE_DATA_LAST[0]
     if held[0] is not units:

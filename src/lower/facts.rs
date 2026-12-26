@@ -130,6 +130,9 @@ impl<'s> Lowerer<'s> {
             .iter()
             .any(|word| src.contains(word)),
             comments: Vec::new(),
+            code_words: std::cell::OnceCell::new(),
+            lines: std::cell::OnceCell::new(),
+            chain_members: std::cell::OnceCell::new(),
             refusals: Vec::new(),
             regex_programs: Vec::new(),
             fn_sources: Vec::new(),
@@ -141,6 +144,7 @@ impl<'s> Lowerer<'s> {
             codepoint_fns: HashSet::new(),
             hash_fns: HashSet::new(),
             catch_params: Vec::new(),
+            handlers: Vec::new(),
             catch_depths: Vec::new(),
             exports: Vec::new(),
             scopes: Vec::new(),
@@ -207,6 +211,9 @@ impl<'s> Lowerer<'s> {
             rets: Vec::new(),
             sigs: HashMap::new(),
             module_consts: HashSet::new(),
+            regex_consts: HashMap::new(),
+            exec_consts: HashMap::new(),
+            direct_tests: HashSet::new(),
             fn_objects: HashMap::new(),
             entries_aliases: HashSet::new(),
             builtin_aliases: HashMap::new(),
@@ -292,7 +299,11 @@ impl<'s> Lowerer<'s> {
             next_gen: false,
             async_fns: HashSet::new(),
             async_locals: HashSet::new(),
+            declared_strings: HashSet::new(),
             awaited_call: None,
+            iterated: HashMap::new(),
+            yielded: None,
+            called_names: BTreeMap::new(),
             cur_class: None,
             in_kept_method: false,
             kept_callees: HashSet::new(),
@@ -328,6 +339,7 @@ impl<'s> Lowerer<'s> {
             seal: None,
             imported_rets: HashMap::new(),
             str_fns: HashSet::new(),
+            host_arities: HashMap::new(),
             code_points: HashSet::new(),
             bool_fns: HashSet::new(),
             namespaces: HashMap::new(),
@@ -367,6 +379,9 @@ impl<'s> Lowerer<'s> {
             fresh_arrays: HashSet::new(),
             open_blocks: Vec::new(),
             own_arrays: HashSet::new(),
+            text_arrays: HashSet::new(),
+            array_readers: HashSet::new(),
+            guarded_fields: HashMap::new(),
             fast: None,
             fast_init_done: false,
             fast_carry_failed: false,
@@ -411,7 +426,7 @@ impl<'s> Lowerer<'s> {
             pattern_hold: Hold::No,
             shadow_sites: Vec::new(),
             collect_catches: Vec::new(),
-            collect_outer: HashSet::new(),
+            collect_params: HashSet::new(),
             collect_defaults: String::new(),
             collect_fn: None,
             tdz_cells: HashSet::new(),
@@ -564,6 +579,22 @@ impl<'s> Lowerer<'s> {
     /// the binding to there (SUBSET.md, Types: narrowing).
     fn narrowings(&mut self, test: &Expression<'_>, when: bool) -> Vec<(Key, Fact)> {
         use BinaryOperator as Op;
+        // J105-PT103: `x.m(...)` answered, so `x` is neither `null` nor `undefined`.
+        if let Expression::CallExpression(c) = strip_parens(test)
+            && !c.optional
+            && let Expression::StaticMemberExpression(m) = strip_parens(&c.callee)
+            && !m.optional
+            && let Some(key) = self.narrowable(strip(&m.object))
+            && let Some(defined) = self.defined_narrowing(key, true, true)
+        {
+            return vec![defined];
+        }
+        if when
+            && let Expression::CallExpression(c) = strip_parens(test)
+            && let Some(decimal) = self.decimal_narrowing(c)
+        {
+            return vec![decimal];
+        }
         match strip_parens(test) {
             Expression::LogicalExpression(l) => match (l.operator, when) {
                 // Both hold (the right one tested where the left one holds).
@@ -794,6 +825,9 @@ impl<'s> Lowerer<'s> {
             TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_)
         ) {
             self.annotated.insert(key.clone());
+        }
+        if matches!(annotation.type_annotation, TSType::TSStringKeyword(_)) {
+            self.declared_strings.insert(key.clone());
         }
         if let Some(props) = self.types.annotation_sync_fns(&annotation.type_annotation) {
             self.declared_sync.insert(key.clone(), props);

@@ -19,7 +19,7 @@ point is probed, so no code point is refused at run time:
   right-to-left label holding either). Runs `gap,count,group`, merged across code points that are not valid (no
   label holds one).
 - `_JS_URL_VIRAMA`, `_JS_URL_JOIN_LD`, `_JS_URL_JOIN_RD`: Ada's ContextJ lists (base-36 code points split by a
-  comma): the viramas, joining type L or D, joining type R or D.
+  comma, `first-last` for three or more in a row, as `_JS_URL_ADA_CLASS0`): the viramas, joining type L or D, joining type R or D.
 - `_JS_URL_ADA_CLASS0`: code points with a canonical combining class (Unicode 17.0, the core's) that Ada's
   normalization reads as 0 (its tables are older); `_JS_URL_ADA_UNPAIRED`: the pairs of the core's
   `_JS_NFC_PAIRS_NODE` Ada neither composes nor decomposes. Both are read from Node's answers and checked against
@@ -184,6 +184,20 @@ def ada_normalization(tmp, mapping):
     return class0, unpaired
 
 
+def runs(cps):
+    """The sorted code points `cps` as base-36 entries, `first-last` for three or more in a row."""
+    out, at = [], 0
+    while at < len(cps):
+        end = at
+        while end + 1 < len(cps) and cps[end + 1] == cps[end] + 1:
+            end += 1
+        if end - at < 2:
+            end = at
+        out.append(b36(cps[at]) + (f"-{b36(cps[end])}" if end > at else ""))
+        at = end + 1
+    return out
+
+
 def text_lines(entries, sep=" ", width=100):
     lines, line = [], ""
     for e in entries:
@@ -206,13 +220,13 @@ def block():
         class0, unpaired = ada_normalization(tmp, mapping)
     entries = kinds_table(mapping, probe)
     bidi = bidi_table(probe)
-    joins = [[b36(cp) for cp, bits in sorted(probe.items()) if bits >> bit & 1] for bit in (7, 8, 9)]
+    joins = [runs([cp for cp, bits in sorted(probe.items()) if bits >> bit & 1]) for bit in (7, 8, 9)]
     out = BEGIN + f"# {len(entries)} entries, {len(bidi)} bidi runs\n"
     out += "_JS_URL_IDNA: _Final = (\n" + text_lines(entries) + ")\n"
     out += "_JS_URL_BIDI: _Final = (\n" + text_lines(bidi) + ")\n"
     for name, cps in zip(("_JS_URL_VIRAMA", "_JS_URL_JOIN_LD", "_JS_URL_JOIN_RD"), joins):
         out += f"{name}: _Final = (\n" + text_lines(cps, ",") + ")\n"
-    out += f'_JS_URL_ADA_CLASS0: _Final = "{",".join(b36(cp) for cp in class0)}"\n'
+    out += f'_JS_URL_ADA_CLASS0: _Final = "{",".join(runs(sorted(class0)))}"\n'
     out += f'_JS_URL_ADA_UNPAIRED: _Final = "{" ".join(",".join(b36(x) for x in p) for p in unpaired)}"\n' + END
     return out
 

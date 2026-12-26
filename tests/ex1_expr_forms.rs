@@ -70,7 +70,7 @@ fn an_update_on_the_right_of_and_stays_inline() {
     let c = code(
         "export function f(s: string): number {\n  let p = 2;\n  let n = 0;\n  const t: any = s;\n  for (let i = 0; i < s.length; i++) {\n    const c = s.charCodeAt(i);\n    if (c === 41 && --p === 0) return i;\n    if (t && ++n) p = 2;\n  }\n  return n;\n}\n",
     );
-    has_line(&c, "        if c == 41 and (p := _js_num(p - 1)) == 0:");
+    has_line(&c, "        if c == 41 and (p := p - 1) == 0:");
     assert!(!c.contains("lambda"), "{c}");
 }
 

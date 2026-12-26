@@ -220,7 +220,7 @@ impl<'s> Lowerer<'s> {
     }
 
     pub(super) fn note_site(&mut self, recv: crate::reflect::Recv, span: Span) {
-        let (line, col) = crate::line_col(self.src, span.start);
+        let (line, col) = self.line_col(span.start);
         self.reflect_sites.push(crate::reflect::Site {
             recv,
             span,

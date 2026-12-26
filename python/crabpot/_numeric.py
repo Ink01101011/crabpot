@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_numeric` (J105-RTS): number and BigInt operators few programs use: loose equality
+# crabpot runtime submodule `_numeric`: number and BigInt operators few programs use: loose equality
 
 # (`==`, `!=`), unary `+`, `**`, the bitwise and shift operators, and `Math.fround`. Moved out of the core unchanged
 # (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads this file only when one of these
@@ -18,7 +18,7 @@ __all__ = [
 
 
 def _js_big_eq_decimal(value, text):
-    """J105-OPX: `value == StringToBigInt(text)` for a signed decimal `text`, the answer `int(text)`
+    """`value == StringToBigInt(text)` for a signed decimal `text`, the answer `int(text)`
     gives without its limit: Python refuses to convert more than 4,300 digits (`ValueError`), JS
     answers. A value whose bit length cannot match the digit count is not equal (no conversion); a
     long one that can is read in chunks."""
@@ -47,7 +47,7 @@ def _js_loose_eq(left, right):
     a string or a boolean by ToNumber; a BigInt by its exact value (a string read as StringToBigInt,
     false where it is none); an object against a primitive through ToPrimitive (hint default); two
     objects by identity."""
-    # J105-OP1: the exact types first, each the answer of the general path below.
+    # The exact types first, each the answer of the general path below.
     kind_l, kind_r = type(left), type(right)
     if kind_l is str and kind_r is str:
         return left == right
@@ -58,7 +58,7 @@ def _js_loose_eq(left, right):
     if nullish_l or nullish_r:
         return nullish_l and nullish_r
     if kind_l is _JsSymbol or kind_r is _JsSymbol:
-        # J105-TF1X (B3): a Symbol is a primitive equal only to itself; against an object, that
+        # A Symbol is a primitive equal only to itself; against an object, that
         # object's ToPrimitive (hint default), which may answer a Symbol.
         other = right if kind_l is _JsSymbol else left
         if type(other) is _JsSymbol or _js_is_primitive(other):
@@ -116,11 +116,11 @@ def _js_pos(value):
 
 
 def _js_pow(base, exponent):
-    """`base ** exponent` (J105-OP2, `**=`): Number::exponentiate on doubles (a NaN exponent, `±1 **
+    """`base ** exponent` (`**=`): Number::exponentiate on doubles (a NaN exponent, `±1 **
     ±Infinity` and a negative base to a non-integer power are NaN; a zero base to a negative power
     and an overflow are a signed Infinity); two BigInts exactly (a negative exponent and an answer
     wider than V8's limit are its RangeErrors)."""
-    # J105-BIX: two doubles (a float, or an int in the exact range) are their own ToNumeric: the
+    # Two doubles (a float, or an int in the exact range) are their own ToNumeric: the
     # number answer straight away (`**` of any operands compiles to this helper since the owner
     # ruling of 2026-12-22).
     kind_b, kind_e = type(base), type(exponent)
@@ -135,7 +135,7 @@ def _js_pow(base, exponent):
             raise _JsRangeError("Exponent must be positive")
         if abs(a) > 1 and b > 0 and (
             (abs(a).bit_length() - 1) * b >= _JS_BIG_MAX_BITS
-            # J105-BIX (M3): b * log2|a| is the answer's width to well within one bit (a double's
+            # B * log2|a| is the answer's width to well within one bit (a double's
             # log2 of an int is exact to 1e-15), so past the limit plus one it is V8's RangeError
             # before any work; only a width within a bit or two of the limit is computed.
             or b * _js_math.log2(abs(a)) > _JS_BIG_MAX_BITS + 2
@@ -156,7 +156,7 @@ def _js_pow_double(x, y):
         return 1
     if x != x or (abs(x) == 1 and y in (_js_math.inf, -_js_math.inf)):
         return _js_math.nan
-    # J105-BIX: V8's `math::pow` (src/numbers/ieee754.cc, Node v26.13.0 = V8 14.6.202.34, default
+    # V8's `math::pow` (src/numbers/ieee754.cc, Node v26.13.0 = V8 14.6.202.34, default
     # `--use-std-math-pow`) answers `x ** 2` as `x * x` and `x ** 0.5` as `sqrt(x + 0)` (`Infinity`
     # for -Infinity) before `std::pow`, which can differ from pow in the last bit (proof:
     # docs/compiler/bigint.md section 4, 1.8M pairs by bits).
@@ -191,12 +191,11 @@ def _js_shl(left, right):
     return n - 0x100000000 if n >= 0x80000000 else n
 
 
-# J103-U6 (B4): the bitwise operators on numbers, each operand ToInt32 (`>>>`'s left ToUint32) as
-# `<<` and `>>` take them (J88-2, J89-4a); a BigInt operand is outside these (the compiler lowers
+# The bitwise operators on numbers, each operand ToInt32 (`>>>`'s left ToUint32) as
+# `<<` and `>>` take them; a BigInt operand is outside these (the compiler lowers
 # an operator with a proven BigInt operand to the `_js_big_*` helpers below instead).
 def _js_bitwise_int32(left, right):
-    """The two operands as Int32, or `None` where one is a BigInt or an object (J105-OPX, J105-BI1:
-    the caller answers through `_js_bitwise_slow`: ToNumeric once, then the `_js_big_*` operator
+    """The two operands as Int32, or `None` where one is a BigInt or an object (the caller answers through `_js_bitwise_slow`: ToNumeric once, then the `_js_big_*` operator
     for a BigInt, exact for two, JS's TypeError for a mix)."""
     kind_l, kind_r = type(left), type(right)
     if (kind_l is not int and kind_l is not float or kind_r is not int and kind_r is not float) and (
@@ -240,7 +239,7 @@ def _js_ushr(left, right):
 
 
 def _js_bnot(value):
-    """`~value`: ToInt32, its complement (an int in Int32 range); J105-BI1: ToNumeric first, so a
+    """`~value`: ToInt32, its complement (an int in Int32 range); ToNumeric first, so a
     BigInt (or an object whose `valueOf` answers one) is complemented exactly."""
     kind = type(value)
     if kind is not int and kind is not float and kind not in _JS_BIT_PLAIN:

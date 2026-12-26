@@ -1,12 +1,13 @@
-"""Create and verify a native archive, without publishing."""
+"""Create and verify a native archive (the binary and the licence texts it carries), without publishing."""
 import hashlib
 import json
 import pathlib
 import sys
 import tarfile
-import zipfile
 
-TARGETS = {target for _, target in json.loads((pathlib.Path(__file__).resolve().parents[1] / 'config/platforms.json').read_text(encoding='utf-8'))}
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+TARGETS = {target for _, target in json.loads((ROOT / 'config/platforms.json').read_text(encoding='utf-8'))}
+LICENCES = ("LICENSE", "THIRD_PARTY_LICENSES.txt")
 
 def require(condition):
     if not condition:
@@ -15,41 +16,32 @@ def require(condition):
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-def archive(target, binary, output):
+def archive(target, binary, output, root=ROOT):
     if target not in TARGETS:
         raise ValueError("Unsupported target")
-    windows = target.endswith("windows-msvc")
-    expected = "crabpot.exe" if windows else "crabpot"
-    if binary.name != expected or not binary.is_file() or not binary.stat().st_size:
+    if binary.name != "crabpot" or not binary.is_file() or not binary.stat().st_size:
         raise ValueError("Missing or invalid binary")
-    license_file = pathlib.Path(__file__).resolve().parents[1] / "LICENSE"
+    for name in LICENCES:
+        if not (root / name).is_file() or not (root / name).stat().st_size:
+            raise ValueError("Missing licence file: " + name)
     output.mkdir(parents=True, exist_ok=True)
-    dest = output / ("crabpot-" + target + (".zip" if windows else ".tar.gz"))
-    if dest.exists():
-        raise FileExistsError(dest)
-    if windows:
-        with zipfile.ZipFile(dest, "x", compression=zipfile.ZIP_DEFLATED) as z:
-            z.write(binary, expected)
-            z.write(license_file, "LICENSE")
-        with zipfile.ZipFile(dest) as z:
-            require(sorted(z.namelist()) == sorted([expected, "LICENSE"]))
-            require(z.read(expected) == binary.read_bytes())
-            require(z.read("LICENSE") == license_file.read_bytes())
-    else:
-        with tarfile.open(dest, "x:gz") as t:
-            info = t.gettarinfo(str(binary), expected)
-            info.mode = 0o755
-            with binary.open("rb") as f:
-                t.addfile(info, f)
-            t.add(license_file, arcname="LICENSE")
-        with tarfile.open(dest, "r:gz") as t:
-            require(sorted(t.getnames()) == sorted([expected, "LICENSE"]))
-            require(t.getmember(expected).mode == 0o755)
-            require(t.extractfile(expected).read() == binary.read_bytes())
-            require(t.extractfile("LICENSE").read() == license_file.read_bytes())
+    dest = output / ("crabpot-" + target + ".tar.gz")
+    with tarfile.open(dest, "x:gz") as t:
+        info = t.gettarinfo(str(binary), "crabpot")
+        info.mode = 0o755
+        with binary.open("rb") as f:
+            t.addfile(info, f)
+        for name in LICENCES:
+            t.add(root / name, arcname=name)
+    with tarfile.open(dest, "r:gz") as t:
+        require(sorted(t.getnames()) == sorted(["crabpot", *LICENCES]))
+        require(t.getmember("crabpot").mode == 0o755)
+        require(t.extractfile("crabpot").read() == binary.read_bytes())
+        for name in LICENCES:
+            require(t.extractfile(name).read() == (root / name).read_bytes())
     checksum = dest.with_name(dest.name + ".sha256")
     checksum.write_text(digest(dest.read_bytes()) + "  " + dest.name + "\n", encoding="ascii")
-    require(checksum.read_text().split()[0] == digest(dest.read_bytes()))
+    require(checksum.read_text(encoding="ascii").split()[0] == digest(dest.read_bytes()))
     print(dest)
 
 if __name__ == "__main__":

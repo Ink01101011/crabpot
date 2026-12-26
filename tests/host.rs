@@ -271,7 +271,7 @@ fn host_rows_load_with_their_stamps_and_take_precedence_over_core_rows() {
     );
     assert_eq!(host.adapter_proofs.len(), 2);
     let py = crabpot::compile(LAYER_APP, "src/app.ts", &options(host.clone())).unwrap();
-    assert!(py.contains("b: _JsAny = math_expm1(-3)"), "{py}");
+    assert!(py.contains("b: _JsAny = _jsh_math_expm1(-3)"), "{py}");
     assert!(py.contains("c: _JsAny = ext_name(\"x.ts\")"), "{py}");
     // The lowering reads the host's row: three arguments are outside its arity ...
     assert_eq!(
@@ -661,7 +661,7 @@ fn an_import_from_a_facade_is_an_import_from_the_module_it_stands_for() {
     );
     let py = crabpot::compile(FACADE_APP, "src/app.ts", &options(Arc::new(with))).unwrap();
     assert!(py.contains("a: _JsAny = ext_name(\"x.ts\")"), "{py}");
-    assert!(py.contains("b: _JsAny = ext_name(\"y.md\")"), "{py}");
+    assert!(py.contains("b: _JsAny = _jsh_ext_name(\"y.md\")"), "{py}");
     // Without the row, the facade is a module neither compiled nor adapted: refused, as before.
     let without = crabpot::Host::parse(FACADE_ROWS, &base).unwrap();
     let lines =

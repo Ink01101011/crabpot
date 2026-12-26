@@ -11,7 +11,11 @@ pub mod dictverify;
 pub mod esm;
 pub mod fnsrc;
 pub mod host;
+mod lines;
 pub mod lower;
+mod nesting;
+mod output;
+mod outside;
 mod proxies;
 pub mod pyfmt;
 pub mod reflect;
@@ -798,10 +802,78 @@ pub fn compile(source: &str, display_path: &str, options: &Options) -> Result<St
 /// Compile several modules together (J86): each TypeScript module becomes one Python module, and an
 /// import of one of them from another is a relative import of the generated module. An import of
 /// anything else goes through the host's adapter seam (`adapters.rs`, `host.rs`) or is refused.
+/// Each refusal and each warning is one line, its control characters written as escapes.
 pub fn compile_modules(
     sources: &[(&str, &str)],
     options: &Options,
 ) -> Result<Vec<Compiled>, Vec<String>> {
+    let show = |lines: &mut Vec<String>| {
+        for line in lines {
+            *line = outside::shown(line);
+        }
+    };
+    let named = [
+        ("--runtime-module", &options.runtime_module),
+        ("--runtime-module", &options.shared_runtime),
+        ("--adapter-module", &options.adapter_module),
+    ];
+    for (flag, module) in named {
+        if let Some(module) = module.as_deref().filter(|m| !outside::is_module(m)) {
+            let module = outside::shown(module);
+            return Err(vec![format!(
+                "crabpot: {flag} {module} is not the name of a Python module"
+            )]);
+        }
+    }
+    match compile_unit(sources, options) {
+        Ok(mut modules) => {
+            modules.iter_mut().for_each(|m| show(&mut m.warnings));
+            Ok(modules)
+        }
+        Err(mut lines) => {
+            show(&mut lines);
+            Err(lines)
+        }
+    }
+}
+
+fn compile_unit(sources: &[(&str, &str)], options: &Options) -> Result<Vec<Compiled>, Vec<String>> {
+    // The TypeScript files the host's rows name are parsed too.
+    let mut read: BTreeMap<&str, String> = BTreeMap::new();
+    for module in (options.host.adapters.rows.iter()).filter_map(|r| r.module.as_deref()) {
+        if module.ends_with(".ts")
+            && !read.contains_key(module)
+            && !sources.iter().any(|(path, _)| *path == module)
+            && let Ok(text) = std::fs::read_to_string(module)
+        {
+            read.insert(module, text);
+        }
+    }
+    let parsed: Vec<(&str, &str)> = (sources.iter().copied())
+        .chain(read.iter().map(|(path, text)| (*path, text.as_str())))
+        .collect();
+    let depths: Vec<_> = (parsed.iter())
+        .map(|(_, source)| nesting::Depth::of(source))
+        .collect();
+    let too_deep: Vec<String> = (parsed.iter().zip(&depths))
+        .filter_map(|((path, source), depth)| Some(nested_line(path, source, depth.refused()?)))
+        .collect();
+    if !too_deep.is_empty() {
+        return Err(too_deep);
+    }
+    nesting::with_room(&depths, || compile_all(sources, options))
+}
+
+/// The line that refuses what nests too deep in `source`.
+fn nested_line(path: &str, source: &str, (at, construct): (usize, String)) -> String {
+    let (line, col) = line_col(source, at as u32);
+    let text = source[at..].lines().next().unwrap_or_default();
+    let end = at + text.char_indices().nth(80).map_or(text.len(), |(i, _)| i);
+    let snippet = snippet(source, Span::new(at as u32, end as u32));
+    format!("{path}:{line}:{col}: unsupported {construct}: {snippet}")
+}
+
+fn compile_all(sources: &[(&str, &str)], options: &Options) -> Result<Vec<Compiled>, Vec<String>> {
     // J105-DX4: the lowering reads the host's effective dictionary (host > core) while this runs.
     let _dictionary =
         dictionary::Active::set(options.host.dictionary.as_ref().map(|l| l.dictionary));
@@ -1137,6 +1209,10 @@ pub fn compile_modules(
                     errors.push(format!(
                         "{display_path}:1:1: unsupported module name: {stem} is not a distinct Python identifier"
                     ));
+                } else if let Some(other) = stems.iter().find(|s| s.eq_ignore_ascii_case(&stem)) {
+                    errors.push(format!(
+                        "{display_path}:1:1: unsupported module name: {stem}.py and {other}.py differ only in case: they are one file where the file system ignores case"
+                    ));
                 }
                 stem
             }
@@ -1159,6 +1235,17 @@ pub fn compile_modules(
                     if let Some((other, _)) = clash {
                         errors.push(format!(
                             "{display_path}:1:1: unsupported module name: {dotted} is not a distinct Python module (it collides with {other})"
+                        ));
+                    }
+                    let file = layout.file();
+                    if clash.is_none()
+                        && let Some(other) = layouts
+                            .values()
+                            .map(Layout::file)
+                            .find(|f| f.eq_ignore_ascii_case(&file))
+                    {
+                        errors.push(format!(
+                            "{display_path}:1:1: unsupported module name: {file} and {other} differ only in case: they are one file where the file system ignores case"
                         ));
                     }
                     layouts.insert(display_path.to_string(), layout);
@@ -1957,8 +2044,9 @@ pub fn compile_modules(
             let mut seen = std::collections::HashSet::new();
             refusals.retain(|r| seen.insert((r.span.start, r.span.end, r.construct.clone())));
             refusals.sort_by_key(|r| (r.span.start, r.span.end));
+            let lines = lines::Lines::of(source);
             errors.extend(refusals.iter().map(|r| {
-                let (line, col) = line_col(source, r.span.start);
+                let (line, col) = lines.line_col(r.span.start);
                 format!(
                     "{display_path}:{line}:{col}: unsupported {}: {}",
                     r.construct,
@@ -2021,15 +2109,20 @@ pub fn compile_modules(
         if let Some(at) = at {
             profile.emit += at.elapsed();
         }
+        if let Some(over) = nesting::too_deep_for_python(source, &code) {
+            errors.push(nested_line(display_path, source, over));
+            continue;
+        }
         let file = layout.map_or_else(|| format!("{stem}.py"), Layout::file);
         let digest = Sha256::digest(source.as_bytes());
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         let sidecar = fnsrc::sidecar(source, program, &lowerer.fn_sources, &code, &hex);
+        let lines = lines::Lines::of(source);
         let warnings = lowerer
             .warnings()
             .iter()
             .map(|(span, text)| {
-                let (line, col) = line_col(source, span.start);
+                let (line, col) = lines.line_col(span.start);
                 format!("{display_path}:{line}:{col}: warning: {text}")
             })
             .collect();
@@ -2037,7 +2130,7 @@ pub fn compile_modules(
             .selected_rows()
             .into_iter()
             .map(|(span, id)| {
-                let (line, col) = line_col(source, span.start);
+                let (line, col) = lines.line_col(span.start);
                 ((line, col, id), (span.start as usize, span.end as usize))
             })
             .unzip();
@@ -2156,9 +2249,10 @@ fn emit(
         || body.contains("    async def ");
 
     let mut out = String::new();
-    let generator = &options.host.generator;
+    let generator = outside::comment_text(&options.host.generator);
+    let shown_path = outside::comment_text(display_path);
     out.push_str(&format!(
-        "# Generated by {generator} from {display_path}. DO NOT EDIT: change the TypeScript and regenerate.\n"
+        "# Generated by {generator} from {shown_path}. DO NOT EDIT: change the TypeScript and regenerate.\n"
     ));
     out.push_str(&format!("# source-sha256: {hex}\n"));
     // Generated lines are not wrapped; and every lambda is a callback a helper calls before the
@@ -2168,7 +2262,7 @@ fn emit(
     // (UP034).
     out.push_str("# ruff: noqa: E501, B023, E741, UP034\n");
     out.push_str(&format!(
-        "\"\"\"Generated from `{display_path}` by {generator}; the TypeScript source is the documentation.\"\"\"\n\n"
+        "\"\"\"Generated from `{shown_path}` by {generator}; the TypeScript source is the documentation.\"\"\"\n\n"
     ));
     match &options.runtime_module {
         None => out.push_str(runtime_single()),
@@ -2188,6 +2282,9 @@ fn emit(
                     uses_ident(&idents, body, n)
                         || (*n == "_JsAny" && imported_rebound)
                         || (*n == "_js_kept_module" && keeps)
+                        // J105-PT97: every module of a program that declares host exceptions holds the name:
+                        // the runtime tells a frame of compiled code by it.
+                        || (*n == "_JS_HOST_RAISES" && options.host.adapters.any_raises())
                         || (*n == "_js_p_main" && pm_used)
                         || (*n == "_js_program_loop" && !pm_used && program_loop(options, lowerer))
                         || (*n == "_js_program_end" && lowerer.program_end)
@@ -2261,7 +2358,15 @@ fn emit(
     let marked = body.contains(lower::IMPORTS_MARK);
     let mut imp = String::new();
     for (module, mut names) in lines {
-        names.sort_by_key(|n| (n.to_uppercase() != *n, n.to_lowercase(), n.to_string()));
+        // J105-PT101: a host row under the compiler's alias (`Lowerer::host_row`) stands where its name would.
+        names.sort_by_key(|n| {
+            let name = n.split_once(" as _jsh_").map_or(*n, |(name, _)| name);
+            (
+                name.to_uppercase() != name,
+                name.to_lowercase(),
+                n.to_string(),
+            )
+        });
         // J105-G1A (row 3): what follows the line importing a CommonJS module's names.
         let after: Vec<&String> = lowerer
             .cjs_after
@@ -2296,6 +2401,11 @@ fn emit(
     // from the module's globals at each use (it binds an imported name to its definition).
     for name in &bound_imports {
         imp.push_str(&format!("{name}: _JsAny = _js_bound_{name}\n"));
+    }
+    // J105-PT97: the exceptions a compiled `catch` takes from each host function or class imported here.
+    for line in lowerer.host_raises() {
+        imp.push_str(&line);
+        imp.push('\n');
     }
     // J105-MOX (MOR M3): what the module runs, wrapped (`esm_scope`) so that an error escaping its
     // evaluation gets Node's decoration (`_js_esm_scope`).

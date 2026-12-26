@@ -1,21 +1,55 @@
 'use strict';
-const test=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), os=require('node:os'), path=require('node:path'), crypto=require('node:crypto'), {execFileSync}=require('node:child_process');
-test('stage five targets and exact dependency versions',()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'crabpot-stage-'));
- try {
- const input=path.join(root,'input'), output=path.join(root,'output');
- for(const target of ['aarch64-apple-darwin','x86_64-apple-darwin','x86_64-unknown-linux-gnu','aarch64-unknown-linux-gnu','x86_64-pc-windows-msvc']){
- const dir=path.join(input,target); fs.mkdirSync(dir,{recursive:true}); fs.writeFileSync(path.join(dir,target.includes('windows')?'crabpot.exe':'crabpot'),target);
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
+const {stage}=require('../../scripts/package-release.cjs'),{sha256}=require('../../scripts/validate-native.cjs');
+const h=require('./helpers.cjs');
+
+function setup(t){
+ const dir=h.tmp(t),root=h.fakeRepository(path.join(dir,'repo'));
+ return {dir,root,input:h.writeInput(path.join(dir,'input'),root),output:path.join(dir,'output')};
+}
+test('stages one package per target and a launcher that names them at the exact version',t=>{
+ const s=setup(t),manifest=stage(s),read=p=>JSON.parse(fs.readFileSync(path.join(s.output,p)));
+ const launcher=read('launcher/package.json');
+ assert.deepEqual(launcher.optionalDependencies,{'@crabpot/cli-darwin-arm64':h.VERSION,'@crabpot/cli-darwin-x64':h.VERSION,'@crabpot/cli-linux-arm64':h.VERSION,'@crabpot/cli-linux-x64':h.VERSION});
+ assert.equal(launcher.name,'crabpot');assert.equal(launcher.dependencies,undefined);assert.equal(launcher.scripts,undefined);
+ assert.deepEqual(manifest.artifacts.map(a=>a.target),h.TARGETS.map(([,target])=>target));
+ for(const a of manifest.artifacts)assert.equal(a.sha256,sha256(fs.readFileSync(path.join(s.output,a.file))));
+ for(const [suffix] of h.TARGETS){
+  const p=read(suffix+'/package.json'),[os,cpu]=suffix.split('-');
+  assert.deepEqual([p.os,p.cpu,p.libc,p.crabpot],[[os],[cpu],os==='linux'?['glibc']:undefined,os==='linux'?{glibc:'2.34'}:undefined]);
+  assert.deepEqual(fs.readFileSync(path.join(s.output,suffix,'THIRD_PARTY_LICENSES.txt')),fs.readFileSync(path.join(s.root,'THIRD_PARTY_LICENSES.txt')));
+  assert.equal(fs.statSync(path.join(s.output,suffix,'bin/crabpot')).mode&0o777,0o755);
  }
- const script=path.join(__dirname,'../../scripts/package-release.cjs');
- execFileSync(process.execPath,[script,'0.1.0-alpha.1','crabpot-test','@crabpot-test',input,output]);
- const read=p=>JSON.parse(fs.readFileSync(path.join(output,p),'utf8'));
- const launcher=read('launcher/package.json'), manifest=read('manifest.json');
- assert.equal(Object.keys(launcher.optionalDependencies).length,5);
- assert.ok(Object.values(launcher.optionalDependencies).every(v=>v==='0.1.0-alpha.1'));
- assert.equal(manifest.artifacts.length,5);
- for(const a of manifest.artifacts) assert.equal(a.sha256,crypto.createHash('sha256').update(fs.readFileSync(path.join(output,a.file))).digest('hex'));
- assert.deepEqual(read('linux-x64/package.json').libc,['glibc']);
- assert.throws(()=>execFileSync(process.execPath,[script,'0.1.0','crabpot-test','@crabpot-test',input,output],{stdio:'pipe'}));
- } finally {fs.rmSync(root,{recursive:true,force:true});}
+ assert.throws(()=>stage(s),/EEXIST/);
+});
+test('the scope is a setting',t=>{
+ const s=setup(t);stage({...s,scope:'@another'});
+ assert.equal(JSON.parse(fs.readFileSync(path.join(s.output,'linux-x64/package.json'))).name,'@another/cli-linux-x64');
+ assert.throws(()=>stage({...s,scope:'another'}),/Bad scope/);
+});
+const refused={
+ 'without the licence file':[s=>fs.rmSync(path.join(s.root,'THIRD_PARTY_LICENSES.txt')),/Missing licence file/],
+ 'with an empty licence file':[s=>fs.writeFileSync(path.join(s.root,'THIRD_PARTY_LICENSES.txt'),''),/Missing licence file/],
+ 'without a binary':[s=>fs.rmSync(path.join(s.input,'x86_64-apple-darwin/crabpot')),/Missing binary/],
+ 'without a build record':[s=>fs.rmSync(path.join(s.input,'x86_64-apple-darwin/record.json')),/ENOENT/],
+ 'with the test fixture as a binary':[s=>fs.writeFileSync(path.join(s.input,'x86_64-apple-darwin/crabpot'),Buffer.concat([h.fakeBinary('x86_64-apple-darwin').subarray(0,64),Buffer.from('fixture-only 0.0.0\n')])),/does not say it is crabpot/],
+ 'with a binary that is not the recorded one':[s=>fs.appendFileSync(path.join(s.input,'x86_64-apple-darwin/crabpot'),'x'),/not of this binary/],
+ 'with a binary that holds a home folder':[s=>fs.appendFileSync(path.join(s.input,'x86_64-apple-darwin/crabpot'),'/Users/some.one/.cargo/x'),/home folder/],
+ 'with binaries of two commits':[s=>h.editJson(path.join(s.input,'x86_64-apple-darwin/record.json'),r=>{r.commit='0'.repeat(40);}),/different commits/],
+};
+for(const [name,[change,message]] of Object.entries(refused))test('packages nothing '+name,t=>{
+ const s=setup(t);change(s);
+ assert.throws(()=>stage(s),message);assert.ok(!fs.existsSync(s.output));
+});
+test('an archive carries the licence texts and stops without them',t=>{
+ const dir=h.tmp(t),script=path.join(dir,'scripts/archive-artifact.py'),binary=path.join(dir,'crabpot');
+ fs.mkdirSync(path.join(dir,'scripts'));fs.mkdirSync(path.join(dir,'config'));
+ fs.copyFileSync(path.join(h.ROOT,'scripts/archive-artifact.py'),script);
+ fs.copyFileSync(path.join(h.ROOT,'config/platforms.json'),path.join(dir,'config/platforms.json'));
+ fs.writeFileSync(binary,'b');fs.writeFileSync(path.join(dir,'LICENSE'),'l');
+ const run=()=>execFileSync('python3',[script,'x86_64-apple-darwin',binary,path.join(dir,'out')],{encoding:'utf8',stdio:'pipe'});
+ assert.throws(run,/Missing licence file: THIRD_PARTY_LICENSES.txt/);
+ fs.writeFileSync(path.join(dir,'THIRD_PARTY_LICENSES.txt'),'t');
+ const listed=execFileSync('tar',['-tzf',run().trim()],{encoding:'utf8'}).trim().split('\n');
+ assert.deepEqual(listed.sort(),['LICENSE','THIRD_PARTY_LICENSES.txt','crabpot']);
 });

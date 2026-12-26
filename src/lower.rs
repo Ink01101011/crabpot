@@ -23,6 +23,7 @@ pub(crate) mod cjs_names;
 pub(crate) mod kwattr;
 mod local_class;
 use local_class::local_class_binding;
+mod accessor_pairs;
 // J105-G1B (row 3): an array literal with a hole.
 mod array_holes;
 // J105-LMF4: a module-level `const` alias of a builtin, read in its dead zone.
@@ -37,7 +38,9 @@ mod asyncs;
 mod builtins;
 mod calls;
 mod classes;
+mod code_words;
 mod control;
+mod decimals;
 mod destructure;
 mod early_reads;
 mod facts;
@@ -45,6 +48,7 @@ mod field_names;
 mod fn_arguments;
 mod functions;
 mod globals;
+mod guarded_methods;
 mod held;
 mod hoisted_reads;
 mod imports;
@@ -67,6 +71,7 @@ mod reflect;
 pub mod reflect_flow;
 mod reflect_values;
 mod regex;
+mod regex_direct;
 mod regex_properties;
 mod rows;
 mod scope;
@@ -74,6 +79,7 @@ mod static_methods;
 mod temps;
 mod tested;
 mod text;
+mod text_arrays;
 use answers::*;
 use assign::*;
 use asyncs::*;
@@ -141,7 +147,8 @@ const ATOM: u8 = 16;
 #[derive(Clone, Copy)]
 enum PatternSource<'a, 'b> {
     Init(Option<&'a Expression<'b>>),
-    Param(&'a str, bool),
+    /// The last: whom V8 names when it does not iterate (`param_said`).
+    Param(&'a str, bool, Option<&'a str>),
     /// J105-MA2 (C09): a for-of item's temporary (V8 words its `null` / `undefined` as `.for`).
     /// J105-GY5: or the value a `catch` pattern takes apart (`.catch`).
     ForOf(&'a str, &'a str),
@@ -232,6 +239,8 @@ struct Py {
     is_int: bool,
     /// J91-1: always an index (`types::Fact::idx`); set only with `is_int`.
     is_idx: bool,
+    /// J105-PT98: made by counting (`types::Fact::count`); set only with `is_int`.
+    is_count: bool,
     /// J91-3: a list, Map or Set nothing else can reach (`types::Fact::own`).
     own: bool,
     /// J87: a fresh array of exactly these element facts (`types::Fact::tuple`).
@@ -267,6 +276,10 @@ struct Py {
     /// a helper of the number model, or a wrap. `exact` adds what the other flags and a literal
     /// prove.
     canon: bool,
+    /// J105-PT94: an instance of an adapter row's class (`types::Fact::host`).
+    host: Option<u32>,
+    /// J105-PT94: a host's `walk`: a for-of iterates it as it stands. Never part of the value's own fact.
+    walks: bool,
 }
 
 impl Py {
@@ -301,6 +314,8 @@ impl Py {
             set: self.is_set,
             int_: self.is_int && self.is_num && self.is_double,
             idx: self.is_idx && self.is_int && self.is_num && self.is_double,
+            count: self.is_count && self.is_int && self.is_num && self.is_double,
+            dec: false,
             match_: self.is_match,
             tuple: self.tuple.clone(),
             elem: self.elem.clone(),
@@ -316,6 +331,7 @@ impl Py {
             dict_: self.is_dict,
             finite: self.is_finite,
             canon: self.exact(),
+            host: self.host,
         }
     }
 
@@ -333,6 +349,7 @@ impl Py {
                 || self.is_set
                 || self.is_dict
                 || self.is_bigint
+                || self.host.is_some()
                 || self.is_match
                 || self.is_null
                 || self.is_undef
@@ -356,6 +373,7 @@ impl Py {
                 self.is_set = true;
                 self.is_int = true;
                 self.is_idx = true;
+                self.is_count = true;
                 self.own = true;
                 self.is_big = true;
                 self.is_bigint = true;
@@ -388,11 +406,13 @@ impl Py {
                     self.is_int = true;
                     self.is_idx = true;
                 }
+                self.is_count |= f.count;
                 self.is_big |= f.big;
                 self.is_bigint |= f.bigint || f.big;
                 self.is_dict |= f.dict_;
                 self.is_finite |= f.finite;
                 self.canon |= f.canon;
+                self.host = self.host.or(f.host);
                 self.own |= f.own;
                 self.is_match |= f.match_;
                 self.no_null |= f.no_null;
@@ -427,6 +447,7 @@ impl Py {
             is_set: both.set,
             is_int: both.int_,
             is_idx: both.idx,
+            is_count: both.count,
             own: both.own,
             tuple: both.tuple,
             elem: both.elem,
@@ -440,6 +461,7 @@ impl Py {
             is_dict: both.dict_,
             is_finite: both.finite,
             canon: both.canon,
+            host: both.host,
             ..code
         }
     }
@@ -713,6 +735,9 @@ struct Breaks {
     /// Frames popped since the statement being lowered began (`Lowerer::stmt` drains them).
     finished: Vec<JumpFrame>,
     next_id: usize,
+    /// J105-PT2: the code of this function a returned async call may not stand in, and why
+    /// (`Lowerer::open_guard`).
+    guards: Vec<(Span, &'static str)>,
 }
 
 impl Breaks {
@@ -764,6 +789,12 @@ pub struct Lowerer<'s> {
     /// ADLC B3 (#27), R2.24: the spans of the module's comments, delimiters included, in source
     /// order (`program.comments`), so a textual check can read code without them.
     comments: Vec<Span>,
+    /// The words of the code, gathered when first asked for (`code_words.rs`).
+    code_words: std::cell::OnceCell<code_words::CodeWords>,
+    /// Where the lines of `src` start (`Lowerer::line_col`).
+    lines: std::cell::OnceCell<crate::lines::Lines<'s>>,
+    /// Each compiled class with the classes whose chain holds it (`Lowerer::chain_clashes`).
+    chain_members: std::cell::OnceCell<HashMap<String, Vec<String>>>,
     pub refusals: Vec<Refusal>,
     /// Hoisted regex constants: translated pattern and whether it has the `g` flag, in first-use order.
     /// ADLC DR (#48, DR8.2): the literals that take the run-time RegExp path, `(source, flags)` in
@@ -794,6 +825,8 @@ pub struct Lowerer<'s> {
     /// J87-3: the enclosing `catch (e)` bindings, innermost last: (source name, the temporary
     /// holding what was caught). The only use accepted is rethrowing it (`throw e`).
     catch_params: Vec<(String, String)>,
+    /// J105-PT97: the `catch` handlers open here: what each caught, and the function (`rets`' depth) it is in.
+    handlers: Vec<(String, usize)>,
     /// J105-SC1: per entry of `catch_params`, how many renames were in force when it was bound:
     /// a rename of its name pushed since (a block `let` of the same name in the handler) is the
     /// binding a reference reaches (`catch_param`).
@@ -968,6 +1001,11 @@ pub struct Lowerer<'s> {
     sigs: HashMap<String, Sig>,
     /// J87: module-level `const` bindings of a value (not an arrow).
     module_consts: HashSet<String>,
+    /// J105-PT98: the module `const`s bound to a regex literal (`regex_direct.rs`, `decimals.rs`).
+    regex_consts: HashMap<String, decimals::RegexConst>,
+    /// J105-PT103: the locals `const m = P.exec(s)` read by literal index only, and their `P`.
+    exec_consts: HashMap<Binding, String>,
+    direct_tests: HashSet<Span>,
     /// J90-P: module-level `const` arrows `(v) => Object.entries(v)`, which `new Map(f(x))`
     /// reads as `new Map(Object.entries(x))`.
     entries_aliases: HashSet<String>,
@@ -1179,8 +1217,17 @@ pub struct Lowerer<'s> {
     /// J103-C1: bindings (parameters, `const`s, `let`s) annotated with a function type answering
     /// a `Promise`: a call through one must be the operand of `await`; the value may be passed on.
     async_locals: HashSet<DeclKey>,
+    /// J105-PT101: bindings annotated `string` (`string_receiver`).
+    declared_strings: HashSet<DeclKey>,
     /// J103-C1: the call that is the operand of the `await` being lowered.
     awaited_call: Option<Span>,
+    /// J105-PT101: the calls whose answer is iterated where it is made (`iterates`), and what iterates it.
+    iterated: HashMap<Span, Iterated>,
+    /// J105-PT105: the call that is the operand of a `yield*` whose value nothing reads.
+    yielded: Option<Span>,
+    /// J105-PT104: the Python names the module calls that nothing proves to hold a function, and the JavaScript
+    /// name of each (`checked_callee`), for `_JS_CALLED`.
+    called_names: BTreeMap<String, String>,
     /// J103-UM1: the names (module functions and imported adapters) a call of which runs a kept
     /// function: an `async def` in Python, a coroutine until awaited.
     kept_callees: HashSet<String>,
@@ -1274,6 +1321,8 @@ pub struct Lowerer<'s> {
     imported_rets: HashMap<String, Fact>,
     /// J91-3 (#341): adapter functions whose row promises a `str` (`Contract::Str`).
     str_fns: HashSet<String>,
+    /// J105-PT101: the arguments an adapter function takes (`AdapterTable::arities`), by its name here.
+    host_arities: HashMap<String, Option<usize>>,
     /// J94-3P: the `const` bindings of a for-of over a proven `str`, each element one code point
     /// (Python iterates a `str` by code point, as a JS for-of does), so `ch.codePointAt(0)` is
     /// `ord(ch)`.
@@ -1386,6 +1435,12 @@ pub struct Lowerer<'s> {
     /// code reaches.
     open_blocks: Vec<own_arrays::OpenBlock>,
     own_arrays: HashSet<Binding>,
+    /// J105-PT103 (`text_arrays.rs`): the locals that hold an array nothing else reaches, and the parameters of module
+    /// functions that are only read.
+    text_arrays: HashSet<Key>,
+    array_readers: HashSet<(String, usize)>,
+    /// J105-PT103 (`guarded_methods.rs`): the `const x = this.f` a method's second body starts under proofs of.
+    guarded_fields: HashMap<u32, Fact>,
     /// J89-3: the proven copy of a counted loop being lowered (`fast_loop`).
     fast: Option<FastLoop>,
     /// J89-3: `fast_loop` emitted the loop's init already; `c_for_loop` skips it once.
@@ -1504,7 +1559,7 @@ pub struct Lowerer<'s> {
     /// J105-SCX (SCR B1): while a function made inside another is collected, the names its
     /// enclosing functions bind where it is made, and its source range: a declaration of such a
     /// name the function also reads outside the declaration's reach is a shadowing one.
-    collect_outer: HashSet<String>,
+    collect_params: HashSet<String>,
     /// J105-G1F: the text of the parameter defaults of the function being collected (`default_texts`).
     /// JS reads their names outside the body, so a binding the body makes of one is another.
     collect_defaults: String,
@@ -1728,6 +1783,8 @@ struct DeclSite {
     value: (u32, u32),
     /// J105-MYC2: that value is a function, so the binding is a `def`.
     def: bool,
+    /// Where the last block ends of this site and those before it (`DeclSite::order`).
+    reach: u32,
 }
 
 impl DeclSite {
@@ -1739,11 +1796,31 @@ impl DeclSite {
     /// The declaration a reference at `at` reaches: the innermost whose block holds it. Blocks
     /// nest or are disjoint and a name is never declared again in a block nested inside one that
     /// declares it (`shadowed binding`), so at most one per depth holds `at`.
+    ///
+    /// `sites` are in `order`, so those before `at` are read backwards, up to where none reaches `at`: what starts
+    /// last of those that hold it is innermost.
     fn resolve(sites: &[DeclSite], at: u32) -> Option<&DeclSite> {
-        sites
-            .iter()
-            .filter(|site| site.start <= at && at < site.end)
-            .max_by_key(|site| site.depth)
+        let started = &sites[..sites.partition_point(|site| site.start <= at)];
+        let mut found: Option<&DeclSite> = None;
+        for site in started.iter().rev().take_while(|site| at < site.reach) {
+            if found.is_some_and(|f| f.start != site.start) {
+                break;
+            }
+            if at < site.end && found.is_none_or(|f| f.depth < site.depth) {
+                found = Some(site);
+            }
+        }
+        found
+    }
+
+    /// Puts the sites of a name in the order `resolve` reads.
+    fn order(sites: &mut [DeclSite]) {
+        sites.sort_by_key(|site| site.start);
+        let mut reach = 0;
+        for site in sites {
+            reach = reach.max(site.end);
+            site.reach = reach;
+        }
     }
 }
 
@@ -1832,8 +1909,12 @@ impl<'s> Lowerer<'s> {
     /// separates the tokens around it, as in JS).
     fn code_text(&self, span: Span) -> String {
         let mut bytes = self.text(span).as_bytes().to_vec();
-        for c in &self.comments {
-            if c.start >= span.start && c.end <= span.end {
+        let first = self.comments.partition_point(|c| c.start < span.start);
+        for c in self.comments[first..]
+            .iter()
+            .take_while(|c| c.start < span.end)
+        {
+            if c.end <= span.end {
                 bytes[(c.start - span.start) as usize..(c.end - span.start) as usize].fill(b' ');
             }
         }
@@ -2085,25 +2166,14 @@ impl<'s> Lowerer<'s> {
                     // J91-3 (#341): `return x` hands the caller `x` (`Seal::Return`).
                     self.seal_next(arg, Seal::Return);
                     let own = self.own_typed_ret();
+                    self.note_tail_calls(arg);
                     self.exit_wrap = true;
                     self.exit_typed = own;
                     let value = self.expr(arg);
                     let value = self.ret_out(arg, value, own);
                     self.observe_return(value.fact());
                     self.unobserved_before(r.span);
-                    // J105-FM3 (CMR M2): an async function's promise adopts a thenable returned.
-                    let code = match self.async_ret_depth {
-                        Some((depth, kept))
-                            if depth == self.rets.len()
-                                && may_be_thenable(arg, &value)
-                                && !matches!(strip(arg), Expression::CallExpression(c)
-                                    if self.is_async_callee(&c.callee)) =>
-                        {
-                            let helper = if kept { "_js_kept_return" } else { "_js_adopt" };
-                            format!("{helper}({})", value.code)
-                        }
-                        _ => value.code,
-                    };
+                    let code = self.async_answer(arg, value);
                     out.push(format!("{p}return {code}"));
                 }
                 None => {
@@ -2251,18 +2321,34 @@ impl<'s> Lowerer<'s> {
             }
             // J87-3: a C-style loop with a `let` init, a test and an assignment update.
             Statement::ForStatement(f) => self.c_for(f, indent, out),
-            Statement::TryStatement(t) => self.try_stmt(t, indent, out),
+            Statement::TryStatement(t) => {
+                self.breaks.guards.push(guarded_by_try(t));
+                self.try_stmt(t, indent, out);
+                self.breaks.guards.pop();
+            }
             Statement::SwitchStatement(sw) => self.switch(sw, indent, out),
             Statement::ThrowStatement(t) => {
                 let value = self.expr(&t.argument);
                 self.unobserved_before(t.span);
-                if self.is_error_construction(&t.argument) {
+                if let Some((caught, depth)) = self.handlers.last()
+                    && *depth == self.rets.len()
+                {
+                    out.push(format!("{p}raise _js_over({caught}, {})", value.code));
+                } else if self.is_error_construction(&t.argument) {
                     out.push(format!("{p}raise {}", value.code));
                 } else {
                     out.push(format!("{p}raise _js_throw({})", value.code));
                 }
             }
-            Statement::ForOfStatement(f) => self.for_of(f, indent, out),
+            Statement::ForOfStatement(f) => {
+                if self.ctx.gen_closes {
+                    self.breaks.guards.push(guarded_by_loop(f));
+                }
+                self.for_of(f, indent, out);
+                if self.ctx.gen_closes {
+                    self.breaks.guards.pop();
+                }
+            }
             Statement::ForInStatement(f) => self.for_in(f, indent, out),
             Statement::BlockStatement(b) => self.block(&b.body, indent, out),
             Statement::BreakStatement(b) => {
@@ -2393,6 +2479,7 @@ impl<'s> Lowerer<'s> {
                         is_f64,
                         is_int,
                         is_idx,
+                        is_count: is_int && n.value <= crate::types::COUNT_START as f64,
                         pure: true,
                         ..Py::new(code, prec)
                     }
@@ -2449,7 +2536,11 @@ impl<'s> Lowerer<'s> {
                 }
                 // J103-C1: an async function (or a Promise adapter) is only ever called, so every
                 // call of it is seen and awaited; `Promise` itself is not in the subset.
-                if !self.is_scoped(name) && self.async_fns.contains(name) && !self.ctx.promise_model
+                // J105-PT3: or, erased, handed to a Promise-callable binding, member or parameter.
+                if !self.is_scoped(name)
+                    && self.async_fns.contains(name)
+                    && !self.ctx.promise_model
+                    && !(self.erases_values() && self.async_read_ok.contains(&id.span))
                 {
                     return self.refuse(id.span, "async function used as a value (it may only be called, as the operand of await)");
                 }
@@ -2522,6 +2613,13 @@ impl<'s> Lowerer<'s> {
                 py
             }
             Expression::NewExpression(n) => self.new_expr(n),
+            Expression::StaticMemberExpression(m)
+                if !m.optional
+                    && m.property.name == "url"
+                    && matches!(strip(&m.object), Expression::ImportMeta(_)) =>
+            {
+                self.import_meta_url(m.span)
+            }
             Expression::StaticMemberExpression(m) => self.static_member(m),
             Expression::ComputedMemberExpression(m) => self.computed_member(m),
             Expression::RegExpLiteral(r) => self.regex(r),
@@ -2638,23 +2736,10 @@ impl<'s> Lowerer<'s> {
                 let value = self.expr(&a.argument);
                 self.awaited_call = saved;
                 if !kept {
-                    // J103-UX3 (M2): erased, the await of a call through a VALUE (a
-                    // Promise-callable parameter, a field, a local) is the call itself. In a host
-                    // file that keeps functions that value may be an `async def` (the one a kept
-                    // chain is handed): its coroutine is run to its end where a boundary awaits it
-                    // (`_js_cross`: the boundary's row names the crossing), and refused anywhere
-                    // else (`_js_erased`), never left un-awaited.
-                    if self.ctx.mixed
-                        && let Expression::CallExpression(c) = strip(&a.argument)
-                        && self.calls_a_value(&c.callee)
+                    if let Expression::CallExpression(c) = strip(&a.argument)
+                        && let Some(crossed) = self.value_call(&c.callee, &value)
                     {
-                        let depth = self.rets.len();
-                        let crossing = matches!(
-                            self.async_fn,
-                            Some((AsyncMode::Boundary, at, ..)) if at == depth
-                        );
-                        let helper = if crossing { "_js_cross" } else { "_js_erased" };
-                        return Py::atom(format!("{helper}({})", value.code));
+                        return crossed;
                     }
                     // J105-FM3 (CMR M2): `await` of a value that may be a thenable (an object
                     // whose `then` is a function) calls its `then` (`_js_adopt`); a compiled
@@ -2676,7 +2761,7 @@ impl<'s> Lowerer<'s> {
                             return self.refuse(a.span, KEPT_IN_LAMBDA_REFUSAL);
                         }
                         *n += 1;
-                        Py::atom(format!("(await {})", value.code))
+                        Py::atom(format!("(await {})", value.at(ATOM)))
                     }
                     Some((AsyncMode::Boundary, at, _, n)) if *at == depth => {
                         *n += 1;
@@ -2746,10 +2831,34 @@ impl<'s> Lowerer<'s> {
                 is_bigint: true,
                 ..Py::atom(format!("_JsBigInt({})", b.value.as_str()))
             },
+            Expression::ImportMeta(m) => self.refuse(m.span, IMPORT_META_REFUSAL),
             other => self.refuse(other.span(), "expression"),
         }
     }
+
+    /// J105-PT6: `import.meta.url` is what the host's row of that name answers for this module's source path (as
+    /// the generated header prints it): where a module's file stands is a fact of the host's package, not of the
+    /// TypeScript. No row, no answer.
+    fn import_meta_url(&mut self, span: Span) -> Py {
+        let row = self.ctx.adapters.global("import.meta.url");
+        let Some(row) = row.filter(|a| a.kind == AdapterKind::Function) else {
+            return self.refuse(span, IMPORT_META_REFUSAL);
+        };
+        self.imports
+            .entry(self.ctx.adapter_module.clone())
+            .or_default()
+            // Under a name of the compiler's own: a parameter or a local may be called what the row's is.
+            .insert(format!("{} as _js_import_meta_url", row.py_name));
+        Py {
+            is_str: row.contract == Some(Contract::Str),
+            ..Py::atom(format!("_js_import_meta_url({})", py_str(&self.ctx.path)))
+        }
+    }
 }
+
+/// J105-PT6: `import.meta` in any other use, or with no row for it.
+const IMPORT_META_REFUSAL: &str =
+    "import.meta (only a read of import.meta.url, through the host's [[adapter]] row of that name)";
 
 // -------------------------------------------------------------------- J86: modules and classes
 
@@ -2771,6 +2880,8 @@ struct Private {
     checked: bool,
     /// J105-SYX (B2): a generator method (`*#m() {}`).
     generator: bool,
+    /// J105-PT104: how many parameters a method has, and whether a rest parameter follows them.
+    takes: Option<(usize, bool)>,
     /// For such a class with private methods or accessors: the slot (`_js_p_<hash>_`) its
     /// constructor writes where JS adds the methods' brand (before the fields), which a call
     /// or an accessor checks (`None`: being an instance of the class is the brand).
@@ -2781,6 +2892,17 @@ impl Private {
     fn brand_arg(&self) -> String {
         self.brand.as_deref().map_or("None".to_string(), py_str)
     }
+}
+
+/// J105-PT104: what iterates the answer of a call (`iterates`).
+#[derive(Clone, Copy, PartialEq)]
+enum Iterated {
+    /// A helper the call is the first argument of, `_js_for_of(f(), "f", True)`: the failed call's bytecode says so.
+    Helper,
+    /// Something else: the program says so at the call.
+    Held,
+    /// A `for await`.
+    Awaited,
 }
 
 #[derive(Clone, Copy, PartialEq)]

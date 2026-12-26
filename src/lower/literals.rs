@@ -102,6 +102,7 @@ impl<'s> Lowerer<'s> {
                         matches!(strip(&s.argument), Expression::CallExpression(_));
                     // J103-U3: `[...xs]` iterates `xs` where it is read (`Seal::Use`).
                     self.seal_next(&s.argument, Seal::Use);
+                    self.iterates(&s.argument);
                     let value = self.expr(&s.argument);
                     self.generator_call_ok = false;
                     // ADLC B3 (#27): a value proven an array, a string or a Map, or a `new Set`,

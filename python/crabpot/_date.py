@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_date` (J105-DT1, C12c `Date`): the Date value as Node 26.13 answers it. A Date is one
+# crabpot runtime submodule `_date` (C12c `Date`): the Date value as Node 26.13 answers it. A Date is one
 
 # time value (`_JsDate._t`: whole milliseconds since the epoch within TimeClip's range, or the float NaN); every
 # field is computed when it is read. Local time follows ECMA-262 21.4.1.25-26 as V8 does (a gap moves forward, an
@@ -104,10 +104,10 @@ def _js_dt_make(year, month, day, hours, minutes, seconds, ms):
     """MakeDate(MakeDay(year, month, day), MakeTime(hours, minutes, seconds, ms)) on numbers: NaN when any is not
     finite or (V8) the year is past 1e6 or the month past 1e7 in magnitude, else each truncated toward zero
     (ToIntegerOrInfinity) and a month outside 0..11 carried into the year.
-    J105-DTX (DTR B2): V8 computes in doubles, not exact integers: MakeDay is `double(first day - 1) + date`, MakeTime
+    V8 computes in doubles, not exact integers: MakeDay is `double(first day - 1) + date`, MakeTime
     `h * 3.6e6 + m * 6e4 + s * 1e3 + ms` and MakeDate `day * 8.64e7 + time`, and Node v26.13.0 here (arm64) fuses each
     multiply with the add after it (`fma(s, 1e3, fma(h, 3.6e6, m * 6e4)) + ms`, `fma(day, 8.64e7, time)`: measured on
-    4,000 cancelling cases, J105-DTX-scripts/b2). When every step is an integer within 2**53 both are the exact sum;
+    4,000 cancelling cases). When every step is an integer within 2**53 both are the exact sum;
     when the fused and the unfused rounding differ (fields that cancel past 2**53), the answer depends on how V8 was
     built, so it is refused, never guessed."""
     fields = (year, month, day, hours, minutes, seconds, ms)
@@ -315,7 +315,7 @@ class _JsDate(_JsTimeBase):
         return offset // 60_000 if offset % 60_000 == 0 else offset / 60_000
 
     def _js_read(self, key):
-        # J105-G1CXc: a Date owns no property and its prototype's are methods (`get...`, `set...`, `to...`, `valueOf`)
+        # A Date owns no property and its prototype's are methods (`get...`, `set...`, `to...`, `valueOf`)
         # and Object.prototype's names; any other name (`length`) is `undefined`.
         if type(key) is str and key not in _JS_OBJECT_PROTO_NAMES and not key.startswith(("get", "set", "to")):
             return _JS_UNDEFINED
@@ -384,7 +384,7 @@ class _JsDate(_JsTimeBase):
 
 def _js_dt_other(receiver, key, args):
     """`receiver.key(...args)` where `receiver` is not a Date: a nullish receiver is Node's TypeError, a function
-    held under `key` is called and its answer passed through unchanged, as Node does (J105-DTX, DTR M1: the row's
+    held under `key` is called and its answer passed through unchanged, as Node does (the row's
     `returns` binds only for a Date, and the site claims no type), and anything else (JS: `... is not a function`,
     worded by the source text) is outside the subset."""
     fn = _js_call_member(receiver, key, key)
@@ -571,13 +571,13 @@ def _js_m_toLocaleTimeString(receiver, *args):
 
 def _js_m_toLocaleString(receiver, *args, _js_text=None):
     """`receiver.toLocaleString(...)`: a Date's local date and time in en-US, `1/2/2026, 3:04:05 PM`, no arguments; `Invalid Date` for an invalid Date.
-    J105-RFX (RFR B6): with `_js_text` (the callee's text), an object that is not a Date is its [[Get]]'s call."""
+    With `_js_text` (the callee's text), an object that is not a Date is its [[Get]]'s call."""
     if _js_text is not None and type(receiver) in (_JsObj, _JsNullProto):
         return _js_call_member(receiver, "toLocaleString", _js_text)(*args)
     return _js_dt_read(receiver, "toLocaleString", args)
 
 
-# J105-DT3: `Date.parse` / `new Date(string)` beyond ISO. V8's legacy parser reads far more than is listed here (a
+# `Date.parse` / `new Date(string)` beyond ISO. V8's legacy parser reads far more than is listed here (a
 # weekday is ignored, any word of three letters or more is a month by its first three, `Feb 30` rolls over, `10:60`
 # is read oddly); only the shapes below are answered, each proven against Node 26.13.0 in both zones, and every other
 # string with a digit in it is refused. A string with no ASCII digit is NaN (probed on 337,000 such strings: none
@@ -607,7 +607,7 @@ _JS_DT_FORMS: _Final = (
         "named",
         _js_re.compile(
             rf"{_JS_DT_WEEKDAY_RE}(?:{_JS_DT_MONTH_RE} (\d{{1,2}}),? {_JS_DT_YEAR}|(\d{{1,2}}) {_JS_DT_MONTH_RE} {_JS_DT_YEAR})"
-            # J105-DTX (DTR B1): a bare `+0530` only after a time; with no time V8 reads it as NaN (`Dec 21 2026
+            # A bare `+0530` only after a time; with no time V8 reads it as NaN (`Dec 21 2026
             # +0530`), while `GMT+0530`, `GMT`, `UTC` and `Z` alone are an offset.
             rf"(?:(?: {_JS_DT_TIME})(?: (GMT|UTC|Z|(?:GMT)?[+-]\d{{4}}))?|(?: (GMT|UTC|Z|GMT[+-]\d{{4}})))?"
             rf"(?: \([A-Za-z ]+\))?\Z",

@@ -1,6 +1,7 @@
 # Versioning and stability
 
-crabpot and the `crabpot-runtime` package carry one version, read from `Cargo.toml` (`tests/runtime_package.rs`).
+crabpot, its npm packages and the `crabpot-runtime` package carry one version, read from `Cargo.toml`
+(`tests/runtime_package.rs`, `tests/distribution/`).
 
 ## What 1.0.0 promises
 
@@ -25,4 +26,5 @@ crabpot and the `crabpot-runtime` package carry one version, read from `Cargo.to
 - Verified behaviour on platforms other than the one the gate ran on (macOS arm64), or a Node other than
   v26.13.0 as the reference.
 - Python below 3.11.
-- Published binaries. Publishing is a separate step the owner takes.
+- Ready-made binaries beyond the npm package's four: macOS and Linux with glibc, arm64 and x64. Elsewhere the compiler is
+  built with `cargo install`; Windows is not tested.

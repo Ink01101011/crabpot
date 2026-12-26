@@ -23,9 +23,11 @@ import ast
 import bisect
 import collections
 import difflib
+import functools
 import json
 import re
 import sys
+import textwrap
 import tomllib
 from pathlib import Path
 
@@ -135,8 +137,9 @@ def undo_import_order(ref_text, out_text):
 
 
 KINDS = ("unwrap","binop", "regex-test", "regex-method", "dispatch-replace", "twin-names", "pair", "rewrite", "line", "relocate",
-         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once",
-         "receiver-first", "own-method-asked", "weak-claim")
+         "this-call", "sort-rows", "swap-tuple", "destructure-guard", "def-arity-head", "push-bound", "push-general", "isinteger-once", "int-loop",
+         "match-read", "regex-direct", "whole-number", "tested-logical", "guarded-body", "matched-number", "own-array", "receiver-first", "own-method-asked", "weak-claim",
+         "host-row", "error-test", "called-names")
 PLACEHOLDER = "\u00a7"
 # J105-SCX (driver ruling 2026-12-22, n32 / n34): the one line shape the `destructure-guard` kind explains, fixed here so the
 # allow-list cannot widen it: `_js_destructure_guard(<source>, "<V8 text>", "<first key>")`, alone on its line (a guard with no
@@ -191,8 +194,9 @@ def load_allow(path):
         elif kind == "def-arity-head":
             item["functions"] = {f: list(names) for f, names in rule["functions"].items()}
         elif kind not in ("regex-test", "dispatch-replace", "twin-names", "this-call", "sort-rows", "swap-tuple",
-                          "destructure-guard", "push-bound", "push-general", "isinteger-once", "receiver-first",
-                          "own-method-asked", "weak-claim"):
+                          "destructure-guard", "push-bound", "push-general", "isinteger-once", "int-loop", "match-read",
+                          "regex-direct", "whole-number", "tested-logical", "guarded-body", "matched-number", "own-array", "receiver-first",
+                          "own-method-asked", "weak-claim", "host-row", "error-test", "called-names"):
             item["rx"] = re.compile(rule["pattern"])
         if kind == "relocate":
             item["indent"] = rule.get("indent", True)
@@ -1256,14 +1260,648 @@ def undo_asked(ref_text, out_text, rules):
     return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), origin, {cls: undone}
 
 
+INT_VIEW = re.compile(
+    r"^( *)(_js_view\d+) = (?:_js_code_units\((\w+)\)(?: if type\(\3\) is str else None)?|(\w+) if type\(\4\) is bytes or type\(\4\) is bytearray else \4\._js_view if "
+    r"isinstance\(\4, _JsTypedBase\) and type\(\4\)\.__name__ in \(\"_JsBinUint8Array\", \"_JsBinBuffer\"\) else None)$")
+_VIEW = r"(?:_js_view\d+|_jsu_\w+)"
+INT_TEST = re.compile(
+    rf"_js_view\d+ is not None|type\(\w+\) is int|0 <= \w+|-?\d+ <= \w+ <= \d+|(?:len\({_VIEW}\)|\w+) <= (?:4294967296|len\({_VIEW}\))")
+INT_FOR = re.compile(rf"^( *)for (\w+) in range\(\2, (?:len\({_VIEW}\)|\w+)(?:, \d+)?\):  # noqa: B020$")
+INT_READ = re.compile(rf"\bord\({_VIEW}\[\w+\]\)|\blen\({_VIEW}\)")
+INT_WORD = re.compile(r"^( *)(?:(if|return|raise)\b.*|(else:|pass|break|continue)|(\w+) = .+)$")
+
+
+def _int_shape(lines, base):
+    """What each statement of a loop body is (depth, keyword or assigned name), or None for a statement `int-loop` never writes."""
+    shape = []
+    for line in lines:
+        m = INT_WORD.match(line)
+        if m is None:
+            return None
+        shape.append((len(m[1]) - base, m[2] or m[3] or m[4]))
+    return shape
+
+
+def undo_int_loops(ref_text, out_text, rules):
+    """J105-PT4, `int-loop`: a counted loop over bytes or code units that computes with whole numbers alone stands twice, as
+    Python's own operators under one guard and, in its `else`, as the general loop the reference has. The views, the guard and
+    the copy go, and the general loop comes back to its place, only where the views and the guard are the compiler's, whole, the
+    copy calls nothing but `ord` / `len` of a view, and its statements are the general loop's, one for one (the update aside).
+    `_JsTypedBase` leaves the imports when only views read it.
+    -> (text, the output line number of each of its lines, {class: loops undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "int-loop"), None)
+    lines, undone = out_text.splitlines(), 0
+    origin = list(range(1, len(lines) + 1))
+    at = 0
+    while cls and at + 1 < len(lines):
+        head, loop = re.match(r"^( *)if (.+):$", lines[at]), INT_FOR.match(lines[at + 1])
+        at += 1
+        if not head or not loop or not all(INT_TEST.fullmatch(t) for t in head[2].split(" and ")):
+            continue
+        pad, first = head[1], at - 1
+        other = _block_end(lines, first)
+        if other >= len(lines) or lines[other] != f"{pad}else:":
+            continue
+        end = _block_end(lines, other)
+        copy, general = lines[first + 2 : other], [line[4:] for line in lines[other + 1 : end]]
+        while first and (view := INT_VIEW.match(lines[first - 1])) and view[1] == pad and view[2] in lines[at - 1]:
+            first -= 1
+        if not re.match(rf"^{pad}while .+:$", general[0]) or re.search(r"\w\(", INT_READ.sub("", "\n".join(
+                line for line in copy if not re.match(r" *(?:return|raise)\b", line)))):
+            continue
+        shape = _int_shape(copy, len(pad) + 8)
+        if shape is None or [*shape, (0, loop[2])] != _int_shape(general[1:], len(pad) + 4):
+            continue
+        lines[first:end], origin[first:end] = general, origin[other + 1 : end]
+        undone += 1
+    if not undone:
+        return out_text, list(range(1, len(out_text.splitlines()) + 1)), {}
+    entry = "    _JsTypedBase,"
+    if entry not in split_import_block(ref_text)[1] and not _uses([line for _, line in split_import_block("\n".join(lines))[0]], "_JsTypedBase"):
+        kept = [(line, no) for line, no in zip(lines, origin) if line != entry]
+        lines, origin = [line for line, _ in kept], [no for _, no in kept]
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), origin, {cls: undone}
+
+
+MATCH_ITEM = re.compile(r"\((\w+)\[(\d+)\] if (?:\1|isinstance\(\1, list\)) and \2 < len\(\1\) else _js_get\(\1, \2\)\)"
+                        r"|\((\w+)\[(0)\] if (?:isinstance\(\3, list\) and )?\3 else _js_get\(\3, 0\)\)")
+MATCH_ATTR = re.compile(r'\((\w+)\.(index|input) if (?:\1|type\(\1\) is _JsMatchArray) else _js_get\(\1, "\2"\)\)')
+
+
+def undo_match_reads(ref_text, out_text, rules):
+    """J105-PT91, `match-read`: a read of a match array (`(m[1] if m and 1 < len(m) else _js_get(m, 1))`) goes back to the
+    call it holds, or to the list test the reference's compiler writes in a loop: the one that makes the line one of the
+    reference's as the other classes compare them, else the one whose text the reference holds.
+    -> (text, {class: output lines undone}). No line is added or taken away."""
+    cls = next((r["class"] for r in rules if r["kind"] == "match-read"), None)
+    if cls is None or not (MATCH_ITEM.search(out_text) or MATCH_ATTR.search(out_text)):
+        return out_text, {}
+    general = [r for r in rules if r["kind"] != "pair"]
+    bases = set(re.findall(r"(?<![\w])_?(\w+?)__typed\b", ref_text + "\n" + out_text))
+    held = {normalise(line, general, bases)[0].strip() for line in ref_text.splitlines()}
+
+    def call(m):
+        return f"_js_get({m[1] or m[3]}, {m[2] or m[4]})"
+
+    def listed(m):
+        name, key = m[1] or m[3], m[2] or m[4]
+        return f"({name}[{key}] if type({name}) is list and {key} < len({name}) else _js_get({name}, {key}))"
+
+    lines, undone = out_text.splitlines(), 0
+    for at, line in enumerate(lines):
+        plain = MATCH_ATTR.sub(r'_js_get(\1, "\2")', line)
+        forms = [MATCH_ITEM.sub(form, plain) for form in (listed, call)]
+        if forms[1] == line:
+            continue
+        found = [form for form in forms if normalise(form, general, bases)[0].strip() in held]
+        if not found:
+            found = [MATCH_ITEM.sub(lambda m: listed(m) if listed(m) in ref_text else call(m), plain)]
+        lines[at] = found[0]
+        undone += 1
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), {cls: undone}
+
+
+REGEX_TEST = re.compile(r"\((\w+)\.program\.quick\.search\((\w+) if \2\.isascii\(\) else _js_code_units\(\2\)\) is not None if \1\.program\.quick "
+                        r"else (_js_m_test\(\1, \2\))\)")
+REGEX_EXEC = re.compile(r"\(\[(_js_h\d+)\[0\], \*\1\.groups\(_JS_UNDEFINED\)\] if \(\1 := (\w+)\.program\.quick\.search\((\w+)\)\) else None\) "
+                        r"if \2\.program\.quick and \3\.isascii\(\) else (_js_m_exec\(\2, \3\))")
+REGEX_MATCH = re.compile(r"\b_js_regexp_matches\((\w+), (\w+)\)")
+
+
+def undo_regex_direct(ref_text, out_text, rules):
+    """J105-PT98, `regex-direct`: a constant pattern asked where it stands goes back to the call the expansion holds (`test`,
+    `exec`), or to the dispatch it left out (`match`). `_js_regexp_matches` leaves the imports, where only such calls read it.
+    -> (text, {class: output lines undone}). A `_js_hN` the expansion took is given back: the later ones of the file move down, and any
+    other read of it is a line of no class."""
+    cls = next((r["class"] for r in rules if r["kind"] == "regex-direct"), None)
+    if cls is None:
+        return out_text, {}
+    lines, undone, taken = out_text.splitlines(), 0, []
+    for at, line in enumerate(lines):
+        taken += [int(m[1][5:]) for m in REGEX_EXEC.finditer(line)]
+        plain = REGEX_EXEC.sub(r"\4", REGEX_TEST.sub(r"\3", line))
+        plain = REGEX_MATCH.sub(r"_js_m_match(\2, \1)", plain)
+        undone += plain != line
+        lines[at] = plain
+    if not undone:
+        return out_text, {}
+    text = "\n".join(lines) + ("\n" if out_text.endswith("\n") else "")
+    text = re.sub(r"\b_js_h(\d+)\b", lambda m: m[0] + "_taken" if int(m[1]) in taken else f"_js_h{int(m[1]) - sum(t < int(m[1]) for t in taken)}", text)
+    return text, {cls: undone}
+
+
+_SMALL, _SAFE = ("-{0} <= {{0}} <= {0}".format(2**n) for n in (52, 53))
+WHOLE_SUM = re.compile(r"(?<![\w.\"'])(-?\w+ [+-] -?\w+)(?![\w.(\[\"']| if type\()")
+WHOLE_INDEX = re.compile(r"\(((\w+)\[(\w+)\] if (?:type\(\2\) is list and )?type\(\3\) is int and )(\3 < len\(\2\) else _js_(?:get|list_at)\(\2, \3\)\))")
+WHOLE_PAIR = re.compile(r"\((\w+) (\+|-|==|!=) (\w+) if type\(\1\) is int and (?:-(\d+) <= \1 <= \4 and )?type\(\3\) is int(?: and -(\d+) <= (?:\1|\3) <= \5)? else ")
+
+
+def _defs(lines):
+    """For each line, the names of the `def`s around it, joined."""
+    out, stack = [], []
+    for line in lines:
+        depth = len(line) - len(line.lstrip())
+        while line.strip() and stack and depth <= stack[-1][0]:
+            stack.pop()
+        if m := DEF_LINE.match(line):
+            stack.append((len(m[1]), m[2]))
+        out.append(".".join(name for _, name in stack))
+    return out
+
+
+def undo_whole_numbers(ref_text, out_text, rules):
+    """J105-PT98, `whole-number`: what counting made needs fewer tests: `i + 1` is not rounded (`_js_num(i + 1)`), an index
+    that only grows from 0 is not asked `0 <= i`, a number near zero is not asked its range before a guarded sum or `==`. Each
+    goes back where the same `def` of the reference holds it and nowhere holds the short form; the list test of an index
+    (`type(xs) is list and ... else _js_get`) is `weak-claim`'s, judged next. `_js_num` comes back to the imports with its calls.
+    -> (text, the output line number of each of its lines, {class: output lines undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "whole-number"), None)
+    lines = out_text.splitlines()
+    origin = list(range(1, len(lines) + 1))
+    if cls is None:
+        return out_text, origin, {}
+    ref_lines, held = ref_text.splitlines(), collections.defaultdict(str)
+    for line, where in zip(ref_lines, _defs(ref_lines)):
+        held[where] += line + "\n"
+    undone = 0
+    for at, (line, where) in enumerate(zip(lines, _defs(lines))):
+        ref = held[where]
+
+        def total(m):
+            text = m[1]
+            before = m.string[: m.start()]
+            bare = re.search(rf"(?<!_js_num\()(?<![\w.]){re.escape(text)}(?!\w)", ref)
+            return m[0] if before.endswith("_js_num(") or bare or f"_js_num({text})" not in ref else f"_js_num({text})"
+
+        def index(m):
+            asked = f"type({m[3]}) is int and 0 <= {m[3]} < len({m[2]})"
+            weak = "is list and" in m[1] and f"_js_list_at({m[2]}, {m[3]})" in ref
+            return f"({m[1]}0 <= {m[4]}" if weak or asked in ref and asked.replace("0 <= ", "") not in ref else m[0]
+
+        def pair(m):
+            a, op, b, *ranges = m.groups()
+            if {*ranges} - {None, str(2**52 if op in ("+", "-") else 2**53)}:
+                return m[0]
+            if op in ("+", "-"):
+                full = f"({a} {op} {b} if type({a}) is int and type({b}) is int and {_SMALL.format(b)} and {_SMALL.format(a)} else "
+            else:
+                full = f"({a} {op} {b} if type({a}) is int and {_SAFE.format(a)} and type({b}) is int and {_SAFE.format(b)} else "
+            return full if full in ref and m[0] not in ref else m[0]
+
+        lines[at] = WHOLE_PAIR.sub(pair, WHOLE_INDEX.sub(index, WHOLE_SUM.sub(total, line)))
+        undone += lines[at] != line
+    if not undone:
+        return out_text, origin, {}
+    entry = "    _js_num,"
+    if entry in ref_lines and entry not in lines:
+        after = [n for n, line in enumerate(lines) if re.fullmatch(r"    _js\w*,", line) and line < entry]
+        if after:
+            lines.insert(after[-1] + 1, entry)
+            origin.insert(after[-1] + 1, origin[after[-1]])
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), origin, {cls: undone}
+
+
+ANSWERS = frozenset(("isinstance", "any", "all", "_js_lt", "_js_gt", "_js_le", "_js_ge", "_js_strict_eq", "_js_loose_eq", "_js_object_has_own", "_js_m_includes",
+                     "_js_m_has", "_js_m_test", "_js_m_startsWith", "_js_m_endsWith", "_js_instanceof", "cr_eq"))
+
+
+def _kind(node, bools, texts):
+    """"bool" or "str" where the form of an expression, or the names in `bools` and `texts`, make it one; else None."""
+    of = lambda n: _kind(n, bools, texts)
+    if isinstance(node, ast.IfExp):
+        return of(node.body) if of(node.body) == of(node.orelse) else None
+    if isinstance(node, ast.BoolOp):
+        return of(node.values[0]) if len({*map(of, node.values)}) == 1 else None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ANSWERS or isinstance(node, ast.Compare):
+        return "bool"
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not) or isinstance(node, ast.Constant) and isinstance(node.value, bool):
+        return "bool"
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("startswith", "endswith"):
+        return "bool"
+    if isinstance(node, ast.Constant) and isinstance(node.value, str) or isinstance(node, ast.JoinedStr) or ast.unparse(node).startswith("''.join("):
+        return "str"
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and "str" in (of(node.left), of(node.right)):
+        return "str"
+    name = getattr(node.func, "id", None) if isinstance(node, ast.Call) else getattr(node, "id", None)
+    return "bool" if name in bools else "str" if name in texts else None
+
+
+@functools.lru_cache(4)
+def _name_kinds(text):
+    """-> `kinds(def path)`: (names, names), what a module gives truth values only, and texts only: a name by every assignment to it
+    in the `def` that binds it, a function by every `return` of its own."""
+    tree, given = ast.parse(text), collections.defaultdict(list)
+
+    def walk(node, path):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                own = f"{path}.{child.name}".lstrip(".")
+                if not isinstance(child, ast.ClassDef):
+                    a = child.args
+                    for arg in [*a.posonlyargs, *a.args, *a.kwonlyargs, *filter(None, (a.vararg, a.kwarg))]:
+                        given[own, arg.arg].append((path, entry[child.name, arg.arg]) if (child.name, arg.arg) in entry else None)
+                    if isinstance(child, ast.AsyncFunctionDef) or not isinstance(child.body[-1], (ast.Return, ast.Raise)):
+                        given[path, child.name].append(None)
+                    returned[own] = (path, child.name)
+                walk(child, own)
+                continue
+            if isinstance(child, ast.Return):
+                given[returned[path]].append(child.value and (path, child.value))
+            elif isinstance(child, ast.Assign) and all(isinstance(t, ast.Name) for t in child.targets):
+                for t in child.targets:
+                    given[path, t.id].append((path, child.value))
+            elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store) and not isinstance(node, ast.Assign):
+                given[path, child.id].append(None)
+            walk(child, path)
+
+    returned, entry = {}, {}  # a `__typed` function's arguments are what the function that calls it has asked them to be
+    for test, name in re.findall(r"^    if (type\(.*):\n        return .*?\b(\w+__typed)\(", text, re.M):
+        for arg, kind in re.findall(r"type\((\w+)\) is (bool|str)\b", test):
+            entry[name, arg] = ast.Constant(kind == "bool" or "")
+    walk(tree, "")
+    known = {}
+
+    def kinds(path):
+        names, at = {}, ""
+        for part in ["", *path.split(".")]:
+            at = f"{at}.{part}".strip(".")
+            names.update({name: known.get((at, name)) for name in by_path.get(at, ())})
+        return tuple(frozenset(n for n, kind in names.items() if kind == k) for k in ("bool", "str"))
+
+    by_path = collections.defaultdict(list)
+    for path, name in given:
+        by_path[path].append(name)
+    for _ in range(4):
+        at = {path: kinds(path) for path in {*by_path, *returned}}
+        found = {key: {v and _kind(v[1], *at.get(v[0]) or kinds(v[0])) for v in values} for key, values in given.items()}
+        known = {key: next(iter(kind)) for key, kind in found.items() if len(kind) == 1}
+    return functools.cache(kinds)
+
+
+class _Tested(ast.NodeTransformer):
+    """One text for a condition, whichever way its `&&` and `||` are written: `_js_truthy(_js_and(a, lambda: b))`,
+    `_js_truthy(_js_and_value(a, b))` and `_js_truthy(a) and _js_truthy(b)`. A leaf keeps its own `_js_truthy`, unless its form is
+    a truth value's."""
+
+    CALLS = {"_js_and": ast.And, "_js_and_value": ast.And, "_js_or": ast.Or, "_js_or_value": ast.Or}
+
+    def __init__(self, kinds):
+        self.kinds = kinds
+
+    def tested(self, node, whole=False, strings=()):
+        """`whole`: the value stands bare in a test, so Python's truth is asked of it."""
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            return ast.UnaryOp(ast.Not(), self.tested(node.operand, True, strings))
+        name = node.func.id if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None
+        if name == "_js_truthy" and len(node.args) == 1:
+            return self.tested(node.args[0], False, strings)
+        op, values = (type(node.op), node.values) if isinstance(node, ast.BoolOp) else (self.CALLS.get(name), None)
+        if op and values is None and len(node.args) == 2:
+            values = [node.args[0], node.args[1]]
+            if isinstance(values[1], ast.Lambda) and not name.endswith("_value"):
+                given = values[1].args
+                if [a.arg for a in given.args] == [getattr(d, "id", None) for d in given.defaults]:
+                    values[1] = values[1].body
+        if op and values:
+            out = []
+            for value in values:
+                value = self.tested(value, whole and isinstance(node, ast.BoolOp), strings)
+                out += value.values if isinstance(value, ast.BoolOp) and isinstance(value.op, op) else [value]
+                strings = (*strings, *(ast.unparse(v.args[0]) for v in out if op is ast.And and ast.unparse(v).startswith("isinstance(") and ast.unparse(v.args[1]) == "str"))
+            return ast.BoolOp(op(), out)
+        text = isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.NotEq) and ast.unparse(node.comparators[0]) == "''"
+        if text and (ast.unparse(node.left) in {*strings, *self.kinds[1]} or ast.unparse(node.left).startswith("_js_m_trim(")):
+            whole, node = False, node.left
+        node = self.visit(node)
+        return node if whole or _kind(node, *self.kinds) == "bool" else ast.Call(ast.Name("_js_truthy"), [node], [])
+
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Name) and node.func.id == "_js_truthy" and len(node.args) == 1:
+            return self.tested(node)
+        return self.generic_visit(node)
+
+    def visit_UnaryOp(self, node):
+        return self.tested(node, True) if isinstance(node.op, ast.Not) else self.generic_visit(node)
+
+    def _test(self, node):
+        test = self.tested(node.test, True)
+        node.test = ast.Constant(0)
+        node = self.generic_visit(node)
+        node.test = test
+        return node
+
+    visit_If = visit_While = visit_IfExp = _test
+
+    def visit_comprehension(self, node):
+        tests, node.ifs = [self.tested(t, True) for t in node.ifs], []
+        node = self.generic_visit(node)
+        node.ifs = tests
+        return node
+
+
+@functools.cache
+def _tested_text(line, kinds):
+    """The line with every condition in the one text of `_Tested`, or None where it holds none or is no statement of its own."""
+    text = line.strip()
+    if not re.search(r"\b(?:_js_truthy|_js_and|_js_or|and|or)\b", text):
+        return None
+    head = re.sub(r"^el(?=if )", "", text)
+    try:
+        tree = ast.parse(head + (" pass" if head.endswith(":") else ""))
+    except SyntaxError:
+        return None
+    done = ast.unparse(ast.fix_missing_locations(_Tested(kinds).visit(tree)))
+    if '"' not in done and "\\" not in done:
+        done = done.replace("'", '"')  # the compiler's quotes
+    return text[: len(text) - len(head)] + done
+
+
+VALUE_MADE = re.compile(r"\b_js_(?:and|or)(?:_value)?\(")
+
+
+def _loose(text):
+    """A tested line as other classes would leave it: a step not rounded (`whole-number`), an iterable not asked for its bound, a
+    pattern of the module by its number, searched by itself (`regex-test`)."""
+    text = re.sub(r"\b_js_num\((\w+ [+-] \d+)\)", r"\1", text)
+    text = re.sub(r"\b_js_regexp_fresh\(_JS_REP_(\d+)\)", r"_JS_RE_\1", text)
+    text = re.sub(r"\((_JS_RE_\d+)\.search\((\w+) if \2\.isascii\(\) else _js_code_units\(\2\)\) is not None\)", r"_js_m_test(\1, \2)", text)
+
+    class Bounded(ast.NodeTransformer):
+        def visit_Call(self, node):
+            node = self.generic_visit(node)
+            name = getattr(node.func, "id", "")
+            asked = name == "_js_array" and ast.unparse(node.args[0]) == "'filter'"
+            return node.args[-1] if asked or name in ("_js_bounded", "_js_bounded_map") else node
+
+    head = re.sub(r"^el(?=if )", "", text.strip())
+    return ast.unparse(Bounded().visit(ast.parse(head)))
+
+
+def undo_tested_logical(ref_text, out_text, rules):
+    """J105-PT103, `tested-logical`: an `&&` or `||` that is only asked for its truth is Python's `and` or `or`, where the
+    reference's compiler made the value with `_js_and(a, lambda: b)` and asked that. A line goes back to the reference's where the
+    same `def` holds one whose conditions have the same operands in the same order, each with the same test of its own (what the
+    output asks bare is a truth value's form, a predicate of the runtime, or a name or function that the output gives truth values
+    only, `_name_kinds`); a line that
+    other classes change as well is compared as they leave it, `weak-claim` too. -> (text, {class: output lines undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "tested-logical"), None)
+    if cls is None:
+        return out_text, {}
+    ref_lines, lines, held, others, undone = ref_text.splitlines(), out_text.splitlines(), {}, collections.defaultdict(list), 0
+    kinds = _name_kinds(out_text)
+    general = [r for r in rules if r["kind"] != "pair"]
+    home = lambda path: re.sub(r"(^|\.)_*(\w+?)(?:__typed)?(?=\.|$)", r"\1\2", path)  # a function and its twin have the same lines
+    bases = set(re.findall(r"(?<![\w])_?(\w+?)__typed\b", ref_text + "\n" + out_text))
+    last = functools.cache(lambda text: normalise(text, general, bases)[0])
+    careful = weak_claim.Lines(last, {name for r in general if r["kind"] == "unwrap" for name in r["names"]}.__contains__)
+    for line, where in zip(ref_lines, _defs(ref_lines)):
+        if VALUE_MADE.search(line) and (text := _tested_text(line, kinds(where))):
+            held.setdefault((home(where), text), line)
+            held.setdefault((home(where), last(text)), line)
+            others[home(where)].append((where, text, line))
+    for at, (line, where) in enumerate(zip(lines, _defs(lines))):
+        text = _tested_text(line, kinds(where)) if re.search(r" (?:and|or) ", line) else None
+        back = text and (held.get((home(where), text)) or held.get((home(where), last(text))))
+        if text and not back:
+            mine = _loose(text)
+            near = sorted(others[home(where)], key=lambda other: other[0] != where)
+            back = next((was for _, form, was in near if _loose(form) == mine or careful.match(form.strip(), text.strip())), None)
+        if back and len(VALUE_MADE.findall(back)) > len(VALUE_MADE.findall(line)):
+            lines[at] = line[: len(line) - len(line.lstrip())] + back.lstrip()
+            undone += 1
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), {cls: undone} if undone else {}
+
+
+FORWARD = re.compile(r"^        return (?:await )?(_js_method_(\w+?)_+(\w+))\(")
+
+
+def undo_kept_methods(ref_text, out_text, rules):
+    """J105-PT103, `tested-logical` too: a method that holds a function is written as a module-level one its class forwards to
+    (`_js_method_<Class>_<name>`, a mypyc fault); without the lambda of its `&&` it stays in the class. Its body goes out again
+    where the reference forwards and the output's method holds no function, in the order of the class.
+    -> (text, the output line number of each of its lines, {class: methods moved})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "tested-logical"), None)
+    lines, ref_lines = out_text.splitlines(), ref_text.splitlines()
+    origin, moved = list(range(1, len(lines) + 1)), 0
+    owner, wanted = "", {}
+    for before, line in zip(ref_lines, ref_lines[1:]):
+        owner = m[1] if (m := re.match(r"class (\w+)", before)) else owner
+        m, head = FORWARD.match(line), re.match(r"    (async )?def (\w+)\(", before)
+        if m and head and m[1] == f"_js_method_{owner}_{head[2]}":
+            wanted[(owner, head[2])] = line
+    if cls is None or not wanted:
+        return out_text, origin, {}
+    for owner in dict.fromkeys(owner for owner, _ in wanted):
+        first = next((n for n, line in enumerate(lines) if re.match(rf"class {owner}\b", line)), None)
+        if first is None:
+            continue
+        end = first + 1
+        while end < len(lines) and (not lines[end].strip() or lines[end].startswith("    ")):
+            end += 1
+        after = end  # behind the functions of the methods before
+        at = first
+        while at < end:
+            head = re.match(r"    ((?:async )?def )(\w+)(\(.*)", lines[at])
+            at += 1
+            if not head or (owner, head[2]) not in wanted:
+                continue
+            name = f"_js_method_{owner}_{head[2]}"
+            if FORWARD.match(lines[at]):
+                after = next((n for n, line in enumerate(lines) if re.match(rf"(?:async )?def {name}\(", line)), after - 1) + 1
+                while after < len(lines) and (not lines[after].strip() or lines[after].startswith("    ")):
+                    after += 1
+                continue
+            stop = at
+            while stop < end and (not lines[stop].strip() or lines[stop].startswith("        ")):
+                stop += 1
+            while not lines[stop - 1].strip():
+                stop -= 1
+            body, places = lines[at:stop], origin[at:stop]
+            if any(re.search(r"\blambda\b|^\s*(?:async )?def ", line) for line in body):
+                continue
+            lines[after:after] = [head[1] + name + head[3], *(line[4:] for line in body), "", ""]
+            origin[after:after] = [origin[at - 1], *places, places[-1], places[-1]]
+            after += len(body) + 3
+            lines[at:stop], origin[at:stop] = [wanted[(owner, head[2])]], [origin[at - 1]]
+            end -= len(body) - 1
+            after -= len(body) - 1
+            moved += 1
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), origin, {cls: moved} if moved else {}
+
+
+HOLDER = re.compile(r"\b(_js_(?:h|arg|r|fn|caught|error|[a-z]+))(\d+)\b")
+_KIND = r"type\(\w+\) is (?:str|bool|list|int and -2147483648 <= \w+ <= 2147483648)"
+GUARDED_BODY = re.compile(rf"^( +)if {_KIND}(?: and {_KIND})*:$")
+
+
+def _skeleton(lines):
+    """What a body does, statement for statement: the kind of each, the names it binds, the texts it holds."""
+    out = []
+    for node in ast.walk(ast.parse(textwrap.dedent("\n".join(lines)))):
+        if isinstance(node, ast.stmt):
+            out.append(type(node).__name__)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and not node.id.startswith("_js_"):
+            out.append(node.id)
+    return collections.Counter(out)
+
+
+def undo_guarded_bodies(ref_text, out_text, rules):
+    """J105-PT103, `guarded-body`: a method with a loop has a second body behind a test of its arguments' kinds, and the body it
+    had follows for everything else. The test and the second body go, where the reference's `def` holds no such test and the two
+    bodies have the same statements and bind the same names. -> (text, the output line number of each of its lines, {class: lines})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "guarded-body"), None)
+    lines = out_text.splitlines()
+    origin, undone, dropped = list(range(1, len(lines) + 1)), 0, []
+    if cls is None:
+        return out_text, origin, {}
+    ref_lines = set(ref_text.splitlines())
+    at = 0
+    while at < len(lines):
+        m = GUARDED_BODY.match(lines[at])
+        at += 1
+        if not m or lines[at - 1] in ref_lines:
+            continue
+        depth = len(m[1])
+        inside = lambda n, deep: n < len(lines) and (not lines[n].strip() or len(lines[n]) - len(lines[n].lstrip()) >= deep)
+        end = at
+        while inside(end, depth + 1):
+            end += 1
+        rest = end
+        while inside(rest, depth):
+            rest += 1
+        second, first = _skeleton(lines[at:end]), _skeleton(lines[end:rest])
+        extra = second - first
+        if first - second or extra and (extra != {"Return": 1} or lines[end - 1].strip() not in ("return", "return _JS_UNDEFINED")):
+            continue
+        undone += end - at + 1
+        dropped += lines[at - 1 : end]
+        del lines[at - 1 : end], origin[at - 1 : end]
+    text = "\n".join(lines)
+    # the compiler counted the second body's temporaries before the later ones: `_js_h` on its own, every other kind together
+    numbers = lambda lines: {(kind == "_js_h", int(n)) for kind, n in HOLDER.findall(lines)}
+    gone = numbers("\n".join(dropped)) - numbers(text)
+    lines = HOLDER.sub(lambda m: m[1] + str(int(m[2]) - sum(own == (m[1] == "_js_h") and n < int(m[2]) for own, n in gone)), text).split("\n")
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), origin, {cls: undone} if undone else {}
+
+
+MATCH_READ = r"\((\w+)\[(\d+)\] if \1 and \2 < len\(\1\) else (_js_get\(\1, \2\))\)"  # `undo_match_reads` puts this one back
+MATCHED_NUMBER = re.compile(r"\(int\((_js_h\d+)\) if len\(\1 := (.+?)\) <= 15 else _js_number\(\1\)\)")
+
+
+def undo_matched_numbers(ref_text, out_text, rules):
+    """J105-PT103, `matched-number`: `Number` of a group that holds one to fifteen digits is `int`, of a text a pattern of
+    numbers matched `float`; `_js_number` comes back with the same operand, where the same `def` of the reference calls it. The
+    holder of the group is given back, as in `undo_regex_direct`. -> (text, {class: output lines undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "matched-number"), None)
+    if cls is None:
+        return out_text, {}
+    ref_lines, held = ref_text.splitlines(), collections.defaultdict(str)
+    for line, where in zip(ref_lines, _defs(ref_lines)):
+        held[where] += line + "\n"
+    lines, undone, taken = out_text.splitlines(), 0, []
+    for at, (line, where) in enumerate(zip(lines, _defs(lines))):
+        def back(m):
+            text = f"_js_number({m[m.lastindex]})"
+            if text not in held[where] and re.sub(MATCH_READ, r"\3", text) not in held[where]:
+                return m[0]
+            if m.lastindex == 2:
+                taken.append(int(m[1][5:]))
+            return text
+
+        plain = re.sub(r"_js_double_out\(float\((\w+)\)\)", back, MATCHED_NUMBER.sub(back, line))
+        undone += plain != line
+        lines[at] = plain
+    if not undone:
+        return out_text, {}
+    text = "\n".join(lines) + ("\n" if out_text.endswith("\n") else "")
+    text = re.sub(r"\b_js_h(\d+)\b", lambda m: m[0] + "_taken" if int(m[1]) in taken else f"_js_h{int(m[1]) - sum(t < int(m[1]) for t in taken)}", text)
+    return text, {cls: undone}
+
+
+OWN_POP = re.compile(r"\((\w+)\.pop\(\) if \1 else _JS_UNDEFINED\)")
+OWN_SHIFT = re.compile(r"\((\w+)\.pop\(0\) if \1 else _JS_UNDEFINED\)")
+
+
+def undo_own_arrays(ref_text, out_text, rules):
+    """J105-PT103, `own-array`: an array that only its function reaches is a `list` of what the function put in it, so `pop` and
+    `shift` are Python's an element that is a `str` is searched without a dispatch, one that is a number compared with no helper; the helper comes back with the same
+    receiver and text, where the same `def` of the reference calls it. -> (text, {class: output lines undone})."""
+    cls = next((r["class"] for r in rules if r["kind"] == "own-array"), None)
+    if cls is None:
+        return out_text, {}
+    ref_lines, held = ref_text.splitlines(), collections.defaultdict(str)
+    for line, where in zip(ref_lines, _defs(ref_lines)):
+        held[where] += line + "\n"
+    lines, undone = out_text.splitlines(), 0
+    for at, (line, where) in enumerate(zip(lines, _defs(lines))):
+        def back(form):
+            return lambda m: text if (text := m.expand(form)) in held[where] and m[0] not in held[where] else m[0]
+
+        plain = OWN_SHIFT.sub(back(r"_js_m_shift(\1)"), OWN_POP.sub(back(r"_js_m_pop(\1)"), line))
+        plain = re.sub(r"\b(\w+) (?:>|<) (\w+)\b", lambda m: back(f"_js_{'gt' if '>' in m[0] else 'lt'}({m[1]}, {m[2]})")(m), plain)
+        plain = re.sub(r"\bin _js_bounded_map\((\w+)\)\]", back(r'in _js_array("map", \1)]'), plain)
+        plain = re.sub(r"\b_js_str_index_of\((\w+, \"[^\"]*\")\)", back(r"_js_m_indexOf(\1)"), plain)
+        undone += plain != line
+        lines[at] = plain
+    return "\n".join(lines) + ("\n" if out_text.endswith("\n") else ""), {cls: undone} if undone else {}
+
+
+HOST_ALIAS = re.compile(r"\b([A-Za-z_]\w*) as (_jsh_\1)\b")
+CALLED_NAMES = re.compile(r'_JS_CALLED: _Final = \{((?:"\w+": "[\w$]+"(?:, |(?=\})))+)\}')
+ERROR_TEST = re.compile(r"\b_js_is_error\((?=(?:[^()]|\((?:[^()]|\([^()]*\))*\))*, _JsError\))")
+
+
+def undo_call_faults(out_text, rules):
+    """J105-PT101, line for line. `host-row-alias`: a host row's function that the adapter module's import line binds as
+    `f as _jsh_f` is `f` again, there and where the alias is used (an alias no such line binds stays). `instanceof-error`:
+    `_js_is_error(x, _JsError)` is `_js_instanceof(x, _JsError)`. J105-PT104, `called-names`: the table `_JS_CALLED` goes
+    where each of its names is called in the file and is the Python spelling of the JavaScript name beside it. -> (text, {class: lines undone})."""
+    classes = {r["kind"]: r["class"] for r in rules if r["kind"] in ("host-row", "error-test", "called-names")}
+
+    def same(py, name):
+        return py.replace("_", "").lower() == name.replace("_", "").lower()
+
+    def table(line):
+        found = CALLED_NAMES.fullmatch(line)
+        pairs = re.findall(r'"(\w+)": "([\w$]+)"', found[1]) if found else []
+        return "" if pairs and all(same(py, name) and re.search(rf"(?<![\w.]){py}\b[^\n]*\(", out_text) for py, name in pairs) else line
+
+    lines, counts = out_text.split("\n"), collections.Counter()
+    aliases = {m[2]: m[1] for line in lines if re.match(r"from \.+\w*_adapters import ", line) for m in HOST_ALIAS.finditer(line)}
+    for i, line in enumerate(lines):
+        for kind, change in (
+            ("host-row", lambda t: re.sub(r"\b_jsh_\w+\b", lambda m: aliases.get(m[0], m[0]), HOST_ALIAS.sub(r"\1", t))),
+            ("error-test", lambda t: ERROR_TEST.sub("_js_instanceof(", t)),
+            ("called-names", table),
+        ):
+            undone = change(lines[i]) if kind in classes else lines[i]
+            if undone != lines[i]:
+                counts[classes[kind]] += 1
+                lines[i] = undone
+    return "\n".join(lines), dict(counts)
+
+
 def undo_rewrites(ref_text, out_text, rules):
-    """`undo_asked`, `undo_receiver` on what it leaves (the plain call of a question holds its receiver's check), then `undo_push`
+    """`undo_guarded_bodies`, `undo_kept_methods`, `undo_matched_numbers`, `undo_own_arrays`, `undo_tested_logical`, `undo_regex_direct`, `undo_match_reads` (line for line), `undo_int_loops`, `undo_whole_numbers`, `undo_asked`, `undo_receiver` on what it leaves (the plain call of a question holds its receiver's check), then `undo_push`
     (a receiver's check stands inside or before the push it belongs to), then `undo_weak_claim`."""
-    text, asked, questions = undo_asked(ref_text, out_text, rules)
+    out_text, faults = undo_call_faults(out_text, rules)  # line for line, so before all others
+    text, bodies, guarded = undo_guarded_bodies(ref_text, out_text, rules)
+    text, places, kept = undo_kept_methods(ref_text, text, rules)
+    text, numbers = undo_matched_numbers(ref_text, text, rules)
+    text, direct = undo_regex_direct(ref_text, text, rules)
+    text, reads = undo_match_reads(ref_text, text, rules)
+    text, loops, ints = undo_int_loops(ref_text, text, rules)
+    text, counts, whole = undo_whole_numbers(ref_text, text, rules)
+    text, own = undo_own_arrays(ref_text, text, rules)
+    text, tested = undo_tested_logical(ref_text, text, rules)
+    text, asked, questions = undo_asked(ref_text, text, rules)
     text, first, receivers = undo_receiver(ref_text, text, rules)
     text, second, pushes = undo_push(ref_text, text, rules)
     text, third, weak = undo_weak_claim(ref_text, text, rules)
-    return text, [asked[first[second[no - 1] - 1] - 1] for no in third], {**questions, **receivers, **pushes, **weak}
+    text, again = undo_tested_logical(ref_text, text, rules)  # a line that the ones since changed too
+    tested = {name: tested.get(name, 0) + n for name, n in again.items()} or tested
+    origin = [bodies[places[loops[counts[asked[first[second[no - 1] - 1] - 1] - 1] - 1] - 1] - 1] for no in third]
+    return text, origin, {**faults, **guarded, **numbers, **own, **kept, **tested, **direct, **reads, **whole, **ints, **questions, **receivers, **pushes, **weak}
 
 
 def undo_weak_claim(ref_text, out_text, rules):
@@ -2311,6 +2949,283 @@ def selftest_rethrow(allow, rules):
     return problems
 
 
+MATCH_REF = """def f(text, m, k):
+    head = _js_get(m, 0)
+    while k:
+        rest = _js_add(head, (m[2] if type(m) is list and 2 < len(m) else _js_get(m, 2)))
+    return [rest, _js_get(m, "index"), _js_get(k, 0), _js_get(k, 1)]
+"""
+MATCH_OUT = """def f(text, m, k):
+    head = (m[0] if m else _js_get(m, 0))
+    while k:
+        rest = _js_add(head, (m[2] if m and 2 < len(m) else _js_get(m, 2)))
+    return [rest, (m.index if m else _js_get(m, "index")), (k[0] if isinstance(k, list) and k else _js_get(k, 0)), (k[1] if isinstance(k, list) and 1 < len(k) else _js_get(k, 1))]
+"""
+
+
+def selftest_match_read(allow, rules):
+    """J105-PT91: `match-read` explains only a read of the same name and key as the call it stands for, with its bound."""
+    if "match-read" not in {c["name"] for c in allow["class"]}:
+        return ["no class match-read in the allow-list"]
+    problems = []
+
+    def judge(out):
+        text, undone = undo_match_reads(MATCH_REF, out, rules)
+        return undone, classify_file(MATCH_REF, text, rules)[1]
+
+    declared = MATCH_OUT.replace("(m.index if m else", "(m.index if type(m) is _JsMatchArray else")
+    for out in (MATCH_OUT, declared):
+        counts, unexplained = judge(out)
+        if unexplained or counts != {"match-read": 3}:
+            problems.append(f"the match reads are not explained: {counts} {unexplained}")
+    for old, new, label in (
+        ("(m[0] if m", "(m[1] if m", "another index"),
+        ("(m[0] if m", "(k[0] if m", "another name"),
+        ("(m[0] if m", "(m[0] if k", "a test of another name"),
+        ("if m and 2 < len(m)", "if m", "an index above 0 without its bound"),
+        ("if m and 2 < len(m)", "if m and 1 < len(m)", "a bound of another index"),
+        ("2 < len(m) else _js_get(m, 2)", "2 < len(m) else _js_get(m, 1)", "another index in the call"),
+        ("(m.index if m", "(m.input if m", "another attribute"),
+        ("(m.index if m", "(m.index if k", "an attribute behind a test of another name"),
+        ("(m.index if m else", "(m.index if type(m) is list else", "an attribute behind a test for a list"),
+        ("(k[1] if isinstance(k, list) and 1", "(k[1] if isinstance(m, list) and 1", "a type test of another name"),
+    ):
+        out = MATCH_OUT.replace(old, new)
+        if out == MATCH_OUT or not judge(out)[1]:
+            problems.append(f"{label} is hidden")
+    return problems
+
+
+DIRECT_REF = """def f(s, xs):
+    if _js_m_test(_A, s):
+        return 1
+    m = _js_m_exec(_B, s)
+    k = _js_m_match(s, _C)
+    if _js_h1 := xs:
+        return _js_h1
+    return m
+"""
+DIRECT_OUT = """def f(s, xs):
+    if (_A.program.quick.search(s if s.isascii() else _js_code_units(s)) is not None if _A.program.quick else _js_m_test(_A, s)):
+        return 1
+    m = ([_js_h1[0], *_js_h1.groups(_JS_UNDEFINED)] if (_js_h1 := _B.program.quick.search(s)) else None) if _B.program.quick and s.isascii() else _js_m_exec(_B, s)
+    k = _js_regexp_matches(_C, s)
+    if _js_h2 := xs:
+        return _js_h2
+    return m
+"""
+
+
+def selftest_regex_direct(allow, rules):
+    """J105-PT98: `regex-direct` explains a direct search only beside the general call of the same pattern and subject."""
+    name = "regex-direct"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    text, _, counts = undo_rewrites(DIRECT_REF, DIRECT_OUT, rules)
+    if text != DIRECT_REF or counts != {name: 3}:
+        problems.append(f"the direct searches are not undone: {counts} {text}")
+    for out, label in (
+        (DIRECT_OUT.replace("_A.program.quick.search", "_B.program.quick.search"), "a search with another pattern"),
+        (DIRECT_OUT.replace("_js_m_test(_A, s)", "_js_m_test(_B, s)"), "a fallback on another pattern"),
+        (DIRECT_OUT.replace("_js_m_exec(_B, s)", "_js_m_exec(_B, xs)"), "a fallback on another subject"),
+        (DIRECT_OUT.replace("s if s.isascii() else _js_code_units(s)", "s"), "a search without the code units"),
+        (DIRECT_OUT.replace(" and s.isascii()", ""), "a match read without the ASCII test"),
+        (DIRECT_OUT.replace("is not None", "is None"), "the opposite answer"),
+        (DIRECT_OUT.replace("groups(_JS_UNDEFINED)", "groups()"), "an absent group as null"),
+        (DIRECT_OUT.replace("_js_regexp_matches(_C, s)", "_js_regexp_matches(_A, s)"), "a match with another pattern"),
+        (DIRECT_OUT.replace("return _js_h2", "return _js_h1"), "a read of the match's own name"),
+    ):
+        if out == DIRECT_OUT or not classify_text(DIRECT_REF, out, rules, None, "a.py")[1]:
+            problems.append(f"{label} is hidden")
+    if not classify_text(DIRECT_REF, DIRECT_OUT, [x for x in rules if x["class"] != name], None, "a.py")[1]:
+        problems.append("the direct searches are explained without the class")
+    return problems
+
+
+WHOLE_REF = """def f(xs, ys):
+    i = 0
+    while i < len(xs):
+        c = (xs[i] if type(xs) is list and type(i) is int and 0 <= i < len(xs) else _js_get(xs, i))
+        d = (i + c if type(i) is int and type(c) is int and -4503599627370496 <= c <= 4503599627370496 and -4503599627370496 <= i <= 4503599627370496 else _js_add(i, c))
+        i = _js_num(i + 1)
+    j = _js_num(i - 1)
+    return d
+"""
+WHOLE_OUT = (WHOLE_REF.replace("0 <= i < len", "i < len").replace(" and -4503599627370496 <= i <= 4503599627370496", "")
+             .replace("_js_num(i + 1)", "i + 1").replace("_js_num(i - 1)", "i - 1"))
+
+
+def selftest_whole_number(allow, rules):
+    """J105-PT98: `whole-number` explains a dropped range test or rounding, and no other operand, sign or list."""
+    name = "whole-number"
+    if name not in {c["name"] for c in allow["class"]}:
+        return [f"no class {name} in the allow-list"]
+    problems = []
+    text, _, counts = undo_rewrites(WHOLE_REF, WHOLE_OUT, rules)
+    if text != WHOLE_REF or counts != {name: 4}:
+        problems.append(f"the whole numbers are not undone: {counts} {text}")
+    for out, label in (
+        (WHOLE_OUT.replace("i = i + 1", "i = i + 2"), "another step"),
+        (WHOLE_OUT.replace("i = i + 1", "i = i - 1"), "another sign"),
+        (WHOLE_OUT.replace("j = i - 1", "j = c - 1"), "another counter"),
+        (WHOLE_OUT.replace("i < len(xs) else", "i < len(ys) else"), "the length of another list"),
+        (WHOLE_OUT.replace("i < len(xs) else", "i <= len(xs) else"), "an index one past the end"),
+        (WHOLE_OUT.replace("type(i) is int and i <", "i <"), "an index of any type"),
+        (WHOLE_OUT.replace("type(c) is int and -", "-"), "a sum with an operand of any type"),
+        (WHOLE_OUT.replace("<= c <= 4503599627370496", "<= c <= 9007199254740992"), "a wider range"),
+    ):
+        if out == WHOLE_OUT or not classify_text(WHOLE_REF, out, rules, None, "a.py")[1]:
+            problems.append(f"{label} is hidden")
+    return problems
+
+
+LOGICAL_REF = """def f(a, b, n, m):
+    if _js_truthy(_js_and(a, lambda: b)) or n == 1:
+        return _js_and(a, lambda: b)
+    if _js_truthy(_js_and(_js_or(n == 1, lambda: a), lambda: _js_get(b, "k"))):
+        return 1
+    if _js_truthy(_js_and_value(isinstance(m, str), m)):
+        return 2
+"""
+LOGICAL_OUT = """def f(a, b, n, m):
+    if _js_truthy(a) and _js_truthy(b) or n == 1:
+        return _js_and(a, lambda: b)
+    if (n == 1 or _js_truthy(a)) and _js_truthy(_js_get(b, "k")):
+        return 1
+    if isinstance(m, str) and m != "":
+        return 2
+"""
+KEPT_REF = """class C:
+    def m(self, a):
+        return _js_method_C_m(self, a)
+
+    def n(self):
+        return 1
+
+
+def _js_method_C_m(self, a):
+    if _js_truthy(_js_and(a, lambda: self.n())):
+        return 2
+    return 3
+
+
+X = 1
+"""
+KEPT_OUT = """class C:
+    def m(self, a):
+        if _js_truthy(a) and _js_truthy(self.n()):
+            return 2
+        return 3
+
+    def n(self):
+        return 1
+
+
+X = 1
+"""
+
+
+def _hidden(name, ref, out, changes, rules):
+    """The faults of `changes` ((old, new, label)) on `out` that the rules explain."""
+    problems = [f"{label} is hidden" for old, new, label in changes
+                if out.count(old) == 0 or not classify_text(ref, out.replace(old, new, 1), rules, None, "a.py")[1]]
+    if not classify_text(ref, out, [r for r in rules if r["class"] != name], None, "a.py")[1]:
+        problems.append(f"{name}: explained without the class")
+    if left := classify_text(ref, out, rules, None, "a.py")[1]:
+        problems.append(f"{name} is not explained: {left}")
+    return problems
+
+
+def selftest_tested_logical(allow, rules):
+    """J105-PT103: `tested-logical` explains another way to ask the same operands, and no other operand, order, operator or test."""
+    return _hidden("tested-logical", LOGICAL_REF, LOGICAL_OUT, (
+        ("_js_truthy(a) and _js_truthy(b)", "_js_truthy(b) and _js_truthy(a)", "another order"),
+        ("_js_truthy(a) and _js_truthy(b)", "_js_truthy(a) or _js_truthy(b)", "another operator"),
+        ("_js_truthy(a) and _js_truthy(b)", "_js_truthy(a)", "a dropped operand"),
+        ("_js_truthy(a) and _js_truthy(b)", "_js_truthy(a) and b", "a value asked for Python's truth"),
+        ("(n == 1 or _js_truthy(a)) and", "n == 1 or _js_truthy(a) and", "another grouping"),
+        ("isinstance(m, str) and m != \"\"", "m != \"\"", "a text test of any value"),
+        ("return _js_and(a, lambda: b)", "return _js_truthy(a) and _js_truthy(b)", "a value that is not only tested"),
+    ), rules) + _hidden("tested-logical", KEPT_REF, KEPT_OUT, (
+        ("return 2", "return 4", "another line in a method that stays in its class"),
+        ("        return 3\n", "", "a line dropped from a method that stays in its class"),
+    ), rules)
+
+
+GUARDED_REF = """class C:
+    def m(self, at, on):
+        text = self.text
+        n = 0
+        while _js_lt(at, _js_len(text)):
+            n = _js_num(n + 1)
+            if _js_truthy(on):
+                break
+        return n
+"""
+GUARDED_OUT = GUARDED_REF.replace("        n = 0\n", """        if type(at) is int and -2147483648 <= at <= 2147483648 and type(on) is bool and type(text) is str:
+            n = 0
+            while at < len(text):
+                n = n + 1
+                if on:
+                    break
+            return n
+        n = 0
+""", 1)
+
+
+def selftest_guarded_body(allow, rules):
+    """J105-PT103: `guarded-body` explains a second body of the same statements behind a test of kinds, and leaves the first judged."""
+    return _hidden("guarded-body", GUARDED_REF, GUARDED_OUT, (
+        ("type(on) is bool", "on", "a test of a value"),
+        ("<= 2147483648", "<= 9007199254740992", "a wider range"),
+        ("                if on:\n                    break\n", "", "a second body without a statement"),
+        ("                n = n + 1", "                at = n + 1", "a second body that binds another name"),
+        ("            return n\n        n = 0", "        n = 0", "a second body that runs into the first"),
+        ("            if _js_truthy(on):", "            if on:\n                pass\n            if _js_truthy(n):", "a change of the first body"),
+    ), rules)
+
+
+NUMBER_REF = """def f(s):
+    m = _js_m_exec(_A, s)
+    y = _js_number(_js_get(m, 1))
+    return _js_add(y, _js_number(s))
+"""
+NUMBER_OUT = NUMBER_REF.replace("_js_number(_js_get(m, 1))", "(int(_js_h1) if len(_js_h1 := (m[1] if m and 1 < len(m) else _js_get(m, 1))) <= 15 else _js_number(_js_h1))").replace(
+    "_js_number(s)", "_js_double_out(float(s))")
+
+
+def selftest_matched_number(allow, rules):
+    """J105-PT103: `matched-number` explains `int` and `float` of the operand the call had, up to fifteen digits."""
+    return _hidden("matched-number", NUMBER_REF, NUMBER_OUT, (
+        ("m[1] if m and 1 < len(m) else _js_get(m, 1)", "m[2] if m and 2 < len(m) else _js_get(m, 2)", "another group"),
+        ("<= 15", "<= 16", "a digit too many"),
+        ("else _js_number(_js_h1)", "else int(_js_h1)", "a long number as an int"),
+        ("float(s)", "float(m)", "another text"),
+        ("_js_double_out(float(s))", "float(s)", "a float that is not made a number of JavaScript"),
+    ), rules)
+
+
+OWN_REF = """def f(xs, line):
+    a = _js_m_pop(xs)
+    b = _js_m_indexOf(line, ":")
+    return _js_gt(a, b)
+"""
+OWN_OUT = OWN_REF.replace("_js_m_pop(xs)", "(xs.pop() if xs else _JS_UNDEFINED)").replace("_js_m_indexOf", "_js_str_index_of").replace("_js_gt(a, b)", "a > b")
+
+
+def selftest_own_array(allow, rules):
+    """J105-PT103: `own-array` explains Python's own operation on the same receiver and texts."""
+    return _hidden("own-array", OWN_REF, OWN_OUT, (
+        ("(xs.pop() if xs", "(line.pop() if line", "another array"),
+        ("else _JS_UNDEFINED", "else None", "null of an empty array"),
+        ("xs.pop()", "xs.pop(0)", "the other end"),
+        ('(line, ":")', '(line, ";")', "another text"),
+        ("a > b", "b > a", "another order"),
+        ("a > b", "a >= b", "another comparison"),
+    ), rules)
+
+
 AFFIX_REF = """def f(name):
     return name.startswith("a-") and (name.endswith(".b") if type(name) is str else _js_m_endsWith(name, ".b"))
 """
@@ -2523,6 +3438,109 @@ def selftest_proven_receiver_direct(allow, rules):
     return problems
 
 
+DPI_REF = """def f(media, first, entry, seen, k):
+    for i in [1]:
+        a = _js_dispatch(media, "get", _js_m_get, first)
+        b = _js_dispatch(_js_get(entry, "v"), "get", _js_m_get, "queries")
+        if _js_truthy(_js_dispatch(seen, "has", _js_m_has, k)):
+            return a
+"""
+DPI_KEY = "(type({k}) is str or type({k}) is int and -9007199254740992 <= {k} <= 9007199254740992)"
+DPI_OUT = (DPI_REF.replace('_js_dispatch(media, "get", _js_m_get, first)',
+                           "(media._entries.get(first, _JS_UNDEFINED) if type(media) is _JsMap and " + DPI_KEY.format(k="first")
+                           + ' else _js_dispatch(media, "get", _js_m_get, first))')
+           .replace('_js_dispatch(_js_get(entry, "v"), "get", _js_m_get, "queries")',
+                    '(_js_h1._entries.get("queries", _JS_UNDEFINED) if type(_js_h1 := _js_get(entry, "v")) is _JsMap'
+                    ' else _js_dispatch(_js_h1, "get", _js_m_get, "queries"))')
+           .replace('_js_dispatch(seen, "has", _js_m_has, k)',
+                    "(k in seen._entries if type(seen) is _JsMap and " + DPI_KEY.format(k="k") + " else k in seen._items if type(seen) is _JsSet and "
+                    + DPI_KEY.format(k="k") + ' else _js_dispatch(seen, "has", _js_m_has, k))'))
+
+
+def selftest_dispatch_inline(allow, rules):
+    """J105-PT94: `dispatch-inline` explains the inline Map/Set read before a `_js_dispatch` of `get`/`has`, only in a file
+    it names; another method, another map or key in one of its places, or another object bound are red."""
+    if "dispatch-inline" not in {c["name"] for c in allow["class"]}:
+        return ["no class dispatch-inline in the allow-list"]
+    problems = []
+    own = [r for r in rules if r["class"] == "dispatch-inline"]
+    if not own or any(r.get("only_files") is None for r in own):
+        problems.append("a dispatch-inline rule names no files (`only_files`)")
+    named = min((f for r in own for f in r.get("only_files") or ()), default="docread.py")
+    counts, unexplained, _ = classify_file(DPI_REF, DPI_OUT, rules, named)
+    if unexplained or "dispatch-inline" not in counts:
+        problems.append(f"the inline dispatch is not explained: {counts} {unexplained}")
+    for old, new, name, label in (
+        ("", "", "other.py", "a file the class does not name"),
+        ("_js_m_get, first))", "_js_m_get, k))", named, "another key in the dispatch"),
+        ("media._entries", "seen._entries", named, "another map in the inline read"),
+        ("k in seen._items", "k in media._items", named, "another set in the inline read"),
+        ("k in seen._entries", "k not in seen._entries", named, "a negated membership"),
+        ('_js_get(entry, "v")', '_js_get(entry, "w")', named, "another object bound"),
+        ('else _js_dispatch(media, "get", _js_m_get', 'else _js_dispatch(media, "has", _js_m_has', named, "another method"),
+    ):
+        counts, unexplained, _ = classify_file(DPI_REF, DPI_OUT.replace(old, new) if old else DPI_OUT, rules, name)
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+def selftest_call_faults(allow, rules):
+    """J105-PT101: `host-row-alias` explains a host row's name under the compiler's alias, `instanceof-error` the helper of
+    `instanceof Error`; another function under the alias, another alias, class or value are red."""
+    missing = {"host-row-alias", "instanceof-error"} - {c["name"] for c in allow["class"]}
+    if missing:
+        return [f"no class {name} in the allow-list" for name in sorted(missing)]
+    problems = []
+    ref = (
+        "from ._crabpot_adapters import env_get, now_ms\n\n\ndef f(e, x):\n    a = env_get(\"HOME\")\n"
+        "    return _js_instanceof(_js_get(e, \"x\"), _JsError) or a or now_ms()\n"
+    )
+    good = (
+        ref.replace("import env_get, now_ms", "import env_get as _jsh_env_get, now_ms as _jsh_now_ms")
+        .replace("= env_get(", "= _jsh_env_get(").replace("or now_ms(", "or _jsh_now_ms(").replace("_js_instanceof", "_js_is_error")
+    )
+    counts, unexplained = classify_text(ref, good, rules, name="other.py")[:2]
+    if unexplained or not {"host-row-alias", "instanceof-error"} <= set(counts):
+        problems.append(f"the alias or the helper is not explained: {counts} {unexplained}")
+    for old, new, label in (
+        ("env_get as _jsh_env_get", "now_ms as _jsh_env_get", "another function under the alias"),
+        ("= _jsh_env_get(", "= _jsh_now_ms(", "another alias"),
+        ("env_get as _jsh_env_get", "env_get", "an alias nothing binds"),
+        ("_jsh_now_ms()", "_jsh_now_ms(1)", "another argument"),
+        ('"x"), _JsError', '"x"), _JsTypeError', "another class"),
+        ('_js_get(e, "x")', '_js_get(x, "x")', "another value"),
+        ("_js_is_error(", "not _js_is_error(", "a turned test"),
+    ):
+        counts, unexplained = classify_text(ref, good.replace(old, new), rules, name="other.py")[:2]
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
+def selftest_called_names(allow, rules):
+    """J105-PT104: `called-names` explains the table of the called names; a name that nothing calls, another JavaScript
+    name, another table or a change of a call are red."""
+    if "called-names" not in {c["name"] for c in allow["class"]}:
+        return ["no class called-names in the allow-list"]
+    problems = []
+    ref = "X = 1\n\n\ndef f(on_event, listed, u):\n    on_event(u)\n    return [*_js_spread_list(listed(u), \"listed\", True)]\n"
+    good = '_JS_CALLED: _Final = {"on_event": "onEvent"}\n' + ref
+    counts, unexplained = classify_text(ref, good, rules, name="other.py")[:2]
+    if unexplained or "called-names" not in counts:
+        problems.append(f"the table is not explained: {counts} {unexplained}")
+    for old, new, label in (
+        ('"on_event": "onEvent"', '"on_even": "onEven"', "a name nothing calls"),
+        ('"onEvent"', '"onEvents"', "another JavaScript name"),
+        ("on_event(u)", "on_event(listed)", "another argument"),
+        ("_JS_CALLED", "_JS_CALLS", "another table"),
+    ):
+        counts, unexplained = classify_text(ref, good.replace(old, new), rules, name="other.py")[:2]
+        if not unexplained:
+            problems.append(f"{label} is hidden: {counts}")
+    return problems
+
+
 def selftest_class_call_check(allow, rules):
     """J105-G1IN item 2: `class-call-check` explains the question before a call of a name that may hold a class, only in the
     file it names; another callee, another name in the question, a turned test or another argument are red."""
@@ -2614,13 +3632,76 @@ def selftest(allow, rules):
     return (problems + selftest_zones(rules) + selftest_import_order(allow, rules) + selftest_destructure_text(allow, rules)
             + selftest_for_of_wrap(allow, rules) + selftest_this_field_call(allow, rules)
             + selftest_sort_rows(allow, rules)
+            + selftest_int_loop(allow, rules)
             + selftest_push(allow, rules) + selftest_receiver(allow, rules) + selftest_asked(allow, rules)
             + selftest_destructure_guard(allow, rules) + selftest_hole_name(allow, rules)
             + selftest_affix_tuple(allow, rules)
             + selftest_swap_tuple(allow, rules) + selftest_def_arity_head(allow, rules)
-            + selftest_proven_receiver_direct(allow, rules) + selftest_class_call_check(allow, rules)
+            + selftest_proven_receiver_direct(allow, rules) + selftest_dispatch_inline(allow, rules) + selftest_called_names(allow, rules) + selftest_call_faults(allow, rules)
+            + selftest_class_call_check(allow, rules)
             + selftest_kept_arrow_defaults(allow, rules)
-            + selftest_weak_claim(allow, rules) + selftest_rethrow(allow, rules))
+            + selftest_weak_claim(allow, rules) + selftest_rethrow(allow, rules)
+            + selftest_match_read(allow, rules) + selftest_regex_direct(allow, rules) + selftest_whole_number(allow, rules)
+            + selftest_tested_logical(allow, rules) + selftest_guarded_body(allow, rules)
+            + selftest_matched_number(allow, rules) + selftest_own_array(allow, rules))
+
+
+INT_LOOP_REF = """def f(s, b, limit):
+    level = 0
+    i = 0
+    while _js_lt(i, _js_len(b)):
+        c = _js_get(b, i)
+        if _js_strict_eq(c, 91):
+            level = _js_num(level + 1)
+            if _js_gt(level, limit):
+                return True
+        i = _js_num(i + 1)
+    return level
+"""
+INT_LOOP_OUT = """def f(s, b, limit):
+    level = 0
+    i = 0
+    _js_view0 = b if type(b) is bytes or type(b) is bytearray else b._js_view if isinstance(b, _JsTypedBase) and type(b).__name__ in ("_JsBinUint8Array", "_JsBinBuffer") else None
+    if _js_view0 is not None and type(level) is int and -5 <= level <= 5 and type(limit) is int and -5 <= limit <= 5 and len(_js_view0) <= 4294967296:
+        for i in range(i, len(_js_view0)):  # noqa: B020
+            c = _js_view0[i]
+            if c == 91:
+                level = level + 1
+                if level > limit:
+                    return True
+    else:
+        while _js_lt(i, _js_len(b)):
+            c = _js_get(b, i)
+            if _js_strict_eq(c, 91):
+                level = _js_num(level + 1)
+                if _js_gt(level, limit):
+                    return True
+            i = _js_num(i + 1)
+    return level
+"""
+
+
+def selftest_int_loop(allow, rules):
+    """J105-PT4: the copy of `int-loop` goes, its general loop comes back byte for byte; a near miss stays unexplained."""
+    text, _, undone = undo_int_loops(INT_LOOP_REF, INT_LOOP_OUT, rules)
+    problems = []
+    if text != INT_LOOP_REF or undone != {"int-loop": 1}:
+        problems.append(f"int-loop: the general loop does not come back: {undone}")
+    for old, new, label in (
+        ("            c = _js_view0[i]\n", "            c = g(_js_view0[i])\n", "a call in the copy"),
+        ("                level = level + 1\n", "                limit = level + 1\n", "another name assigned in the copy"),
+        ("                level = level + 1\n", "", "a statement the copy lost"),
+        ("type(b) is bytes or type(b) is bytearray", "type(b) is bytes or type(b) is list", "a view of another type"),
+        ("type(level) is int and ", "level and ", "a test that is not the guard's"),
+        ("            c = _js_get(b, i)\n", "            c = _js_get(s, i)\n", "a change in the general loop"),
+        ("    return level\n", "    return limit\n", "a change after the loop"),
+    ):
+        assert old in INT_LOOP_OUT
+        if not classify_text(INT_LOOP_REF, INT_LOOP_OUT.replace(old, new, 1), rules)[1]:
+            problems.append(f"int-loop: {label} is hidden")
+    if not classify_text(INT_LOOP_REF, INT_LOOP_OUT, [r for r in rules if r["kind"] != "int-loop"])[1]:
+        problems.append("int-loop: the copy is explained without the class")
+    return problems
 
 
 def selftest_weak_claim(allow, rules):

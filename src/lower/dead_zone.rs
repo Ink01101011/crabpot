@@ -81,15 +81,16 @@ impl RunTimes {
         ordered_cycle: bool,
     ) -> Self {
         units.sort_by_key(|u| (u.at.start, std::cmp::Reverse(u.at.end)));
-        let mut by_name: HashMap<(bool, &str), Vec<usize>> = HashMap::new();
+        let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut by_member: HashMap<&str, Vec<usize>> = HashMap::new();
         // The earliest time of each unit found so far; the units in the order they are reached.
         let mut times = vec![u32::MAX; units.len()];
         let mut queue = BTreeSet::new();
         let ready = |u: &Unit<'_>| if u.hoisted { 0 } else { u.at.start };
         for (i, unit) in units.iter().enumerate() {
             match unit.waits {
-                Some(Wait::Name(Some(name))) => by_name.entry((false, name)).or_default().push(i),
-                Some(Wait::Member(name)) => by_name.entry((true, name)).or_default().push(i),
+                Some(Wait::Name(Some(name))) => by_name.entry(name).or_default().push(i),
+                Some(Wait::Member(name)) => by_member.entry(name).or_default().push(i),
                 Some(Wait::Name(None)) | None => {}
             }
             if unit.waits.is_none() || ordered_cycle {
@@ -101,9 +102,10 @@ impl RunTimes {
             for code in &units[i].code {
                 for (word, member) in words(&src[code.start as usize..code.end as usize]) {
                     let word = word.as_ref();
-                    let name = by_name.get(&(false, word)).filter(|_| !member);
-                    let named = name.into_iter().chain(by_name.get(&(true, word)));
-                    for &n in named.flatten() {
+                    // Once is enough: what is reached later is reached at no earlier time.
+                    let name = (!member).then(|| by_name.remove(word)).flatten();
+                    let members = by_member.remove(word);
+                    for n in name.into_iter().chain(members).flatten() {
                         let at = time.max(ready(&units[n]));
                         if at < times[n] {
                             queue.remove(&(times[n], n));
@@ -493,21 +495,27 @@ fn names_early(stmts: &[Statement<'_>], src: &str) -> bool {
     let Some(last) = declared.iter().map(|(_, _, end)| *end).max() else {
         return false;
     };
+    // By name: where each declaration of it stands and ends.
+    let mut by_name: HashMap<&str, Vec<(u32, u32)>> = HashMap::new();
+    for (name, id, end) in &declared {
+        by_name.entry(name).or_default().push((*id, *end));
+    }
     let names = |at: Span, hoisted: bool| {
         let text = &src[at.start as usize..at.end as usize];
         words(text).any(|(word, member)| {
-            !member && {
-                // Where the word starts (an escaped one has no place in `text`: it counts).
-                let here = match &word {
-                    Cow::Borrowed(w) => {
-                        at.start + (w.as_ptr() as usize - text.as_ptr() as usize) as u32
-                    }
-                    Cow::Owned(_) => 0,
-                };
-                declared.iter().any(|(name, id, end)| {
-                    *name == *word && here != *id && (hoisted || here < *end)
+            !member
+                && by_name.get(&*word).is_some_and(|found| {
+                    // Where the word starts (an escaped one has no place in `text`: it counts).
+                    let here = match &word {
+                        Cow::Borrowed(w) => {
+                            at.start + (w.as_ptr() as usize - text.as_ptr() as usize) as u32
+                        }
+                        Cow::Owned(_) => 0,
+                    };
+                    found
+                        .iter()
+                        .any(|(id, end)| here != *id && (hoisted || here < *end))
                 })
-            }
         })
     };
     stmts.iter().any(|s| {

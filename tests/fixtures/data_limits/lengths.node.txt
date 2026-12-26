@@ -1,0 +1,25 @@
+repeat: 2000,,true,true,ééé
+repeat, one past: true RangeError: Invalid string length
+repeat, far past: true RangeError: Invalid string length
+repeat, further: true RangeError: Invalid string length
+repeat of three: true RangeError: Invalid string length
+repeat of an astral character: true RangeError: Invalid string length
+repeat, a text: true RangeError: Invalid string length
+repeat, no count: true RangeError: Invalid count value: -1
+repeat, a long text: true RangeError: Invalid count value: 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999
+repeat, infinite: true RangeError: Invalid count value: Infinity
+padStart: 2000,x,abc
+padStart, one past: true RangeError: Invalid string length
+padEnd, far past: true RangeError: Invalid string length
+padEnd, infinite: true RangeError: Invalid string length
+join: 14999,4999,1+++x
+join, the glue: true RangeError: Invalid string length
+join, holes: true RangeError: Invalid string length
+join, the items: true RangeError: Invalid string length
+join, numbers: true RangeError: Invalid string length
+join, one long item first: 205000
+replaceAll: bc-bc,30000,-a-b-
+replaceAll, too long: true RangeError: Invalid string length
+an array filled: 1,1,1
+an array filled, too long: true RangeError: Invalid array length
+an array filled, no length: true RangeError: Invalid array length

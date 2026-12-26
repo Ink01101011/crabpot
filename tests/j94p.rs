@@ -240,7 +240,7 @@ fn j94p_a_bool_contract_is_a_proven_bool() {
     plain.adapters.rows[0].contract = None;
     let code_plain = crabpot::compile(BOOL_APP, "src/app.ts", &options(Arc::new(plain))).unwrap();
     assert!(
-        code_plain.contains("_js_truthy(_js_and(is_mark(ch), lambda"),
+        code_plain.contains("if _js_truthy(is_mark(ch)) and ch != "),
         "{code_plain}"
     );
     assert!(

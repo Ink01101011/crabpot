@@ -22,8 +22,8 @@ use oxc_span::Span;
 
 use super::object_methods::{SlotCall, dispatch_with_text, may_be_object};
 use super::{
-    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, callee_text, js_num, len_idx, py_str,
-    ret_of, returned, row_ret, strip,
+    ADD, ATOM, CMP, LAMBDA, Lowerer, MUL, NOT, Py, answered, callee_text, counted, js_num, len_idx,
+    py_str, ret_of, returned, row_ret, strip,
 };
 use crate::dictionary::template::{Binds, Need};
 use crate::dictionary::{
@@ -44,6 +44,8 @@ pub(super) struct RowState {
     /// J105-GEX (GER B1): each site where a row was chosen (`Base`, a refusal or a written row), and
     /// the row's id. `dict verify` reads it to prove a case selected the row under test.
     pub(super) selected: Vec<(Span, String)>,
+    /// J105-PT94: the call being lowered without its host row's `plain` (`Lowerer::host_call`).
+    pub(super) host_general: Option<Span>,
 }
 
 impl RowState {
@@ -1080,7 +1082,7 @@ impl Lowerer<'_> {
             return Ok(self.refuse(m.span, row.why.clone()));
         }
         if let Some(code) = self.fused_length(row, m, &object) {
-            return Ok(len_idx(returned(super::Ret::Num, code)));
+            return Ok(counted(len_idx(returned(super::Ret::Num, code))));
         }
         let split = (object.usual == super::Ret::List).then(|| object.code.clone());
         let value = self.write(row, &call, Some(object), Vec::new());
@@ -1091,6 +1093,7 @@ impl Lowerer<'_> {
                     usual: super::Ret::Num,
                     ..value
                 },
+                None if name == "length" => counted(value),
                 None => value,
             },
         )

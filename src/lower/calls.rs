@@ -1,5 +1,6 @@
 //! calls: arguments, method dispatch, `new` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::held::held_name;
 use super::object_methods::{
     SlotCall, dispatch_with_text, function_literal, is_data_literal, may_be_object,
 };
@@ -64,8 +65,10 @@ impl<'s> Lowerer<'s> {
                     // in order with the other arguments; V8 words a null or undefined `xs` with the
                     // source text of the spread (as `callee_text` prints it) when it is the last
                     // argument, and without it otherwise.
+                    // J105-PT6: a choice's call is worded here as anywhere (`call_inner`).
                     self.generator_call_ok =
-                        matches!(strip(&spread.argument), Expression::CallExpression(_));
+                        matches!(strip(&spread.argument), Expression::CallExpression(_))
+                            && !calls_a_choice(&spread.argument);
                     self.seal_next(&spread.argument, Seal::Use);
                     let value = self.expr(&spread.argument);
                     self.generator_call_ok = false;
@@ -342,6 +345,179 @@ impl<'s> Lowerer<'s> {
         format!("({f} if not isinstance({f}, type) or {builtin} else {throws})")
     }
 
+    /// J105-PT101: `e`, the operand of a spread in an array, of a for-of or of an array pattern: V8 says of a call
+    /// there whose callee is no function that it `is not a function or its return value is not iterable`.
+    pub(super) fn iterates(&mut self, e: &Expression<'_>) {
+        if let Expression::CallExpression(c) = strip(e) {
+            self.iterated.insert(c.span, Iterated::Helper);
+        }
+    }
+
+    /// J105-PT104: `e`, the right side of a pattern that reads it from a name of its own.
+    pub(super) fn iterates_held(&mut self, e: &Expression<'_>) {
+        if let Expression::CallExpression(c) = strip(e) {
+            self.iterated.insert(c.span, Iterated::Held);
+        }
+    }
+
+    /// J105-PT104: `e`, the operand of a `for await`: V8 says `f(...) is not a function or its return value is not
+    /// async iterable` there.
+    pub(super) fn awaits_items(&mut self, e: &Expression<'_>) {
+        if let Expression::CallExpression(c) = strip(e) {
+            self.iterated.insert(c.span, Iterated::Awaited);
+        }
+    }
+
+    /// J105-PT101: `text`, how V8 prints the callee of `c` when it is no function, as the runtime words it
+    /// (`_js_not_fn`): marked `()` where the answer is iterated, and there V8 prints no `(...)` of a call in it;
+    /// `(...)()async ` where a `for await` iterates it.
+    pub(super) fn iterated_text(&self, c: &CallExpression<'_>, text: String) -> String {
+        if self.yielded == Some(c.span) {
+            return "yield* (intermediate value)".to_string();
+        }
+        match self.iterated.get(&c.span) {
+            None => return text,
+            Some(Iterated::Awaited) => return text + "(...)()async ",
+            Some(_) => {}
+        }
+        let mut object = strip(&c.callee);
+        while let Expression::StaticMemberExpression(m) = object {
+            object = strip(&m.object);
+        }
+        let mut text = text.replace("(...)", "");
+        if let Expression::NewExpression(n) = object
+            && let Some(class) = callee_text(&n.callee)
+        {
+            text = text.replacen("(intermediate value)", &class, 1);
+        }
+        text + "()"
+    }
+
+    /// `callee_text` of the callee of `c`, or with `opt` else `callee_text_opt`, as `iterated_text` marks it.
+    pub(super) fn called_text(&self, c: &CallExpression<'_>, opt: bool) -> Option<String> {
+        callee_text(&c.callee)
+            .or_else(|| callee_text_opt(&c.callee).filter(|_| opt))
+            .map(|text| self.iterated_text(c, text))
+    }
+
+    /// J105-PT101: `callee(args)`, a direct call of a `def`. A spread argument passes as many as it holds: JS
+    /// drops those past the last parameter and reads `undefined` for those missing (`_js_call_loose`).
+    fn direct_call(callee: &str, args: &[String]) -> String {
+        Self::spread_call(callee, args, "")
+    }
+
+    /// `direct_call`; `text`: `, ` and how V8 prints a callee that may be no function (`checked_callee`), or nothing.
+    fn spread_call(callee: &str, args: &[String], text: &str) -> String {
+        if !args.iter().any(|a| a.starts_with('*')) {
+            return format!("{callee}({})", args.join(", "));
+        }
+        match args {
+            [only] if only.starts_with("*_js_spread_args(") => {
+                format!("_js_call_loose({callee}, {}{text})", &only[1..])
+            }
+            _ => format!("_js_call_loose({callee}, [{}]{text})", args.join(", ")),
+        }
+    }
+
+    /// J105-PT104: `callee`, what `name(...)` calls, where nothing proves that it holds a function: V8 throws `name
+    /// is not a function` once the arguments ran. A plain name is called as it is, at no cost: Python's own error
+    /// at that call becomes V8's where the program catches it (`_js_cls_this_error`, by the module's `_JS_CALLED`).
+    /// A spread call hands V8's text of the callee to `_js_call_loose` (the second answer, for `spread_call`).
+    /// Tested before the call where Python's error does not say enough: an answer something but a helper iterates
+    /// (`Iterated`), and one Python name that stands for two of JavaScript's.
+    fn checked_callee(
+        &mut self,
+        name: &str,
+        read: &str,
+        callee: String,
+        c: &CallExpression<'_>,
+    ) -> (String, String) {
+        let plain = String::new();
+        if !self.is_scoped(name)
+            && (self.adapter_fns.contains(name) || self.imported_from.contains_key(name))
+        {
+            return (callee, plain);
+        }
+        // `const f = () => ...`, its own local.
+        let sites = (self.scope_of(name, c.span.start))
+            .and_then(|at| self.scope_all_sites.get(at)?.get(name));
+        if sites
+            .and_then(|sites| DeclSite::resolve(sites, c.span.start))
+            .is_some_and(|site| site.konst && site.def)
+        {
+            return (callee, plain);
+        }
+        let spread = |a: &Argument<'_>| matches!(a, Argument::SpreadElement(_));
+        let text = py_str(&self.iterated_text(c, name.to_string()));
+        let bare = held_name(read).is_some();
+        let last = c.arguments.len().saturating_sub(1);
+        // V8 passes a spread that is not the last argument through `Reflect.apply`, which says so.
+        if bare && c.arguments.iter().take(last).any(spread) {
+            let check = format!(
+                "({callee} if callable({read}) else lambda *_, _js_c={read}: _js_ob_reflect_apply(_js_c, None, []))"
+            );
+            return (check, plain);
+        }
+        if c.arguments.last().is_some_and(spread) {
+            return (callee, format!(", {text}"));
+        }
+        if !bare {
+            let check = format!("(lambda *_, _js_f={callee}: _js_call_value(_js_f, {text}, *_))");
+            return (check, plain);
+        }
+        let told = match self.iterated.get(&c.span) {
+            None => self.yielded != Some(c.span) || callee == read,
+            Some(by) => *by == Iterated::Helper && callee == read,
+        };
+        if told {
+            let known = self.called_names.entry(read.to_string());
+            if known.or_insert_with(|| name.to_string()) == name {
+                return (callee, plain);
+            }
+        }
+        let check =
+            format!("({callee} if callable({read}) else lambda *_: _js_call_value(None, {text}))");
+        (check, plain)
+    }
+
+    /// J105-PT101: `callee(args)`, a host's function called with a spread argument: those past its last parameter
+    /// are cut, as JS drops them. Too few stay as they are: a default of the host's own fills them, or Python's
+    /// arity error stops.
+    pub(super) fn host_spread(
+        callee: &str,
+        takes: Option<Option<usize>>,
+        args: &[String],
+    ) -> String {
+        let args = args.join(", ");
+        match takes {
+            Some(None) => format!("{callee}({args})"),
+            Some(Some(takes)) => format!("{callee}(*[{args}][:{takes}])"),
+            None => format!("{callee}(*[{args}][:_js_takes({callee})])"),
+        }
+    }
+
+    /// J105-PT101: the call of a module function with a spread argument: `undefined` for each parameter its `def`
+    /// needs and the arguments before the first spread do not fill, then cut to its parameters. A `def` that takes
+    /// extra arguments cuts none.
+    fn spread_module_call(callee: &str, sig: &Sig, args: &[String]) -> String {
+        let given = args.iter().take_while(|a| !a.starts_with('*')).count();
+        let needs = sig.required.saturating_sub(given);
+        let passed = args.join(", ");
+        if !sig.extra_ok {
+            let pads = ", _JS_UNDEFINED".repeat(needs);
+            return format!("{callee}(*[{passed}{pads}][:{}])", sig.params.len());
+        }
+        if sig.arguments || needs == 0 {
+            return format!("{callee}({passed})");
+        }
+        let names: Vec<String> = (0..sig.required).map(|i| format!("_js_{i}")).collect();
+        format!(
+            "(lambda {}=_JS_UNDEFINED, *_js_r: {callee}({}, *_js_r))({passed})",
+            names.join("=_JS_UNDEFINED, "),
+            names.join(", ")
+        )
+    }
+
     fn module_call(&mut self, name: &str, sig: &Sig, c: &CallExpression<'_>) -> Py {
         self.spread_call = true;
         let Some(args) = self.args_py(&c.arguments, None, false) else {
@@ -380,7 +556,11 @@ impl<'s> Lowerer<'s> {
             if sig.typed() {
                 self.observed.wrapped.insert(name.to_string());
             }
-            return Py::atom(format!("{}({})", sig.py, codes.join(", ")));
+            return Py::atom(if spread {
+                Self::spread_module_call(&sig.py, sig, &codes)
+            } else {
+                format!("{}({})", sig.py, codes.join(", "))
+            });
         }
         let (callee, fact) = if !sig.typed() {
             (sig.py.clone(), self.lookup(&ret(false)))
@@ -419,7 +599,12 @@ impl<'s> Lowerer<'s> {
         };
         // J87-3: what the call proves is what every return of the body proved (the fixpoint's
         // return facts); the `: boolean` annotation the J85 rule trusted is not proof.
-        Py::atom(format!("{callee}({})", codes.join(", "))).with_fact(fact.as_ref())
+        let call = if spread {
+            Self::spread_module_call(&callee, sig, &codes)
+        } else {
+            format!("{callee}({})", codes.join(", "))
+        };
+        Py::atom(call).with_fact(fact.as_ref())
     }
 
     /// J103-UM4: how `m(...)` dispatches. The implementations that may answer it: on `this`, the
@@ -671,6 +856,9 @@ impl<'s> Lowerer<'s> {
     /// float instead). J105-LM9b (M16): a `.reduce` whose row is not the core's keeps the wrap of
     /// each step; `reduceRight` has no row (a compiled class may declare the name).
     pub(super) fn call(&mut self, c: &CallExpression<'_>) -> Py {
+        if let Some(called) = self.string_call(c) {
+            return called;
+        }
         // J105-AS2: the arrows a timer global of package mode is handed.
         if self.ctx.promise_model
             && let Expression::Identifier(id) = strip(&c.callee)
@@ -710,7 +898,11 @@ impl<'s> Lowerer<'s> {
             _ => None,
         };
         let Some(span) = reduce_cb else {
-            return self.call_inner(c);
+            let since = self.fact_seq;
+            let value = self.call_inner(c);
+            let value = self.regex_direct(c, value, since); // J105-PT98
+            let value = self.decimal_number(c, value); // J105-PT103
+            return self.taken_element(c, value); // J105-PT103
         };
         let outer = self.reduce_cb.replace((span, false));
         let value = self.call_inner(c);
@@ -767,6 +959,10 @@ impl<'s> Lowerer<'s> {
         if c.optional {
             return self.optional_call(c);
         }
+        // J105-PT94: a declared method of an adapter class.
+        if let Some(called) = self.host_call(c, generator_ok, as_statement) {
+            return called;
+        }
         // J105-LM3 (M09): a dotted path's row (`process.stdout.write(chunk)` as a whole statement, J105-NGX) is
         // asked before every arm that reads the called name alone (a compiled class's own `write`, say).
         if let Expression::StaticMemberExpression(m) = strip(&c.callee)
@@ -817,11 +1013,13 @@ impl<'s> Lowerer<'s> {
                 return self.refuse(c.span, construct);
             }
         }
+        self.allow_promise_props(&c.arguments);
         // J103-UM3: the arguments a registration adapter takes as host callbacks.
         if let Some(params) = self.callback_params_of(&c.callee) {
             self.callback_args(&params, &c.arguments);
         }
-        // J103-C1: an async call is the operand of `await`, nowhere else. J105-AS1: in package
+        // J103-C1: an async call is the operand of `await`, or (J105-PT2) what an erased async
+        // function returns, nowhere else. J105-AS1: in package
         // mode it answers a promise, a value like any other.
         if !self.ctx.promise_model
             && self.awaited_call != Some(c.span)
@@ -840,6 +1038,9 @@ impl<'s> Lowerer<'s> {
                 }
                 // J103-UM1: a kept function's call held, returned or made from sync code.
                 return self.refuse(c.span, KEPT_UNAWAITED_REFUSAL);
+            }
+            if let Some(answer) = self.tail_call(c) {
+                return answer;
             }
             return self.refuse(c.span, "async call anywhere but as the operand of await");
         }
@@ -871,6 +1072,9 @@ impl<'s> Lowerer<'s> {
                 // J103-UM2: the combinators, in a kept function.
                 if self.in_kept() && matches!(name, "all" | "allSettled" | "race" | "any") {
                     return self.combinator(c, name);
+                }
+                if let Some(value) = self.promise_resolve(c, name) {
+                    return value;
                 }
                 let construct = self.keep_hint(PROMISE_REFUSAL);
                 return self.refuse(c.span, construct);
@@ -937,14 +1141,11 @@ impl<'s> Lowerer<'s> {
                     && self.names_global(name)
                     && let Some((alg, data, digits)) = self.hash_int_chain(c)
                 {
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert("hash_hex_int".to_string());
+                    let host = self.host_row("hash_hex_int");
                     let value = self.expr(data);
                     return len_idx(returned(
                         Ret::Num,
-                        format!("hash_hex_int({}, {}, {digits})", py_str(alg), value.code),
+                        format!("{host}({}, {}, {digits})", py_str(alg), value.code),
                     ));
                 }
                 // J105-MO1 (C02): an export of a `node:` builtin module, called: its row.
@@ -989,7 +1190,7 @@ impl<'s> Lowerer<'s> {
                     self.seal = Some(Seal::Call);
                 }
                 let callee = self.resolve(name, id.span);
-                // J88-2: an adapter function called with `...xs` of an array PROVEN a list.
+                // J88-2: an adapter function called with `...xs`.
                 if self.adapter_fns.contains(name)
                     && !self.is_scoped(name)
                     && c.arguments
@@ -997,17 +1198,22 @@ impl<'s> Lowerer<'s> {
                         .any(|a| matches!(a, Argument::SpreadElement(_)))
                 {
                     let mut codes = Vec::new();
-                    for arg in &c.arguments {
+                    for (i, arg) in c.arguments.iter().enumerate() {
                         match arg {
                             Argument::SpreadElement(spread) => {
                                 let value = self.spread_value(&spread.argument);
-                                if !value.is_list {
-                                    return self.refuse(
-                                        spread.span,
-                                        "spread of a value not proven an array",
-                                    );
-                                }
-                                codes.push(format!("*_js_spread_args({}, None, True)", value.code));
+                                // J105-PT6: a declared array type is a claim: worded as in `args_py`.
+                                let (text, last) = if value.is_list {
+                                    (None, true)
+                                } else {
+                                    (callee_text(&spread.argument), i + 1 == c.arguments.len())
+                                };
+                                codes.push(format!(
+                                    "*_js_spread_args({}, {}, {})",
+                                    value.code,
+                                    text.map_or("None".to_string(), |t| py_str(&t)),
+                                    if last { "True" } else { "False" }
+                                ));
                             }
                             other => {
                                 let e = other.as_expression().expect("not a spread");
@@ -1015,7 +1221,8 @@ impl<'s> Lowerer<'s> {
                             }
                         }
                     }
-                    return Py::atom(format!("{}({})", callee.code, codes.join(", ")));
+                    let takes = self.host_arities.get(name).copied();
+                    return Py::atom(Self::host_spread(&callee.code, takes, &codes));
                 }
                 self.spread_call = true;
                 let Some(lowered) = self.args_py(&c.arguments, None, false) else {
@@ -1027,9 +1234,12 @@ impl<'s> Lowerer<'s> {
                 if self.ctx.reflect.creates.contains(&site) {
                     args.push("{}".to_string());
                 }
-                let callee = Py::atom(self.callable(name, callee, c));
+                let read = callee.code.clone();
+                let callee = self.callable(name, callee, c);
+                let (callee, text) = self.checked_callee(name, &read, callee, c);
+                let callee = Py::atom(callee);
                 let callee = self.in_register(id.span, callee).code;
-                let called = Py::atom(format!("{callee}({})", args.join(", ")));
+                let called = Py::atom(Self::spread_call(&callee, &args, &text));
                 // J91-3 (#341): an adapter whose row promises a `str` (`Contract::Str`): its answer.
                 if self.str_fns.contains(name) && !self.is_scoped(name) {
                     return Py {
@@ -1086,10 +1296,8 @@ impl<'s> Lowerer<'s> {
                         return Py::atom("None");
                     };
                     if known && inherited {
-                        return Py::atom(format!(
-                            "super({class}, self).{method}({})",
-                            args.join(", ")
-                        ));
+                        let callee = format!("super({class}, self).{method}");
+                        return Py::atom(Self::direct_call(&callee, &args));
                     }
                     let mut all = vec![
                         format!("_js_cls_super_get({class}, self, {})", py_str(method)),
@@ -1141,7 +1349,7 @@ impl<'s> Lowerer<'s> {
                             ),
                             false => own,
                         };
-                        return Py::atom(format!("{callee}({})", args.join(", ")));
+                        return Py::atom(Self::direct_call(&callee, &args));
                     }
                     // J105-OC10: a field or an accessor is read of the base, as `super.x` is.
                     let read_of = (self.static_super.as_ref()).filter(|_| {
@@ -1215,7 +1423,7 @@ impl<'s> Lowerer<'s> {
                         let Some(args) = self.args(&c.arguments, None, false) else {
                             return Py::atom("None");
                         };
-                        return Py::atom(format!("self.{method}({})", args.join(", ")));
+                        return Py::atom(Self::direct_call(&format!("self.{method}"), &args));
                     }
                     let open = !declared
                         && !field
@@ -1231,7 +1439,7 @@ impl<'s> Lowerer<'s> {
                         return Py::atom(format!(
                             "_js_call_member(self, {}, {}, {}{})({})",
                             py_str(method),
-                            py_str(&format!("this.{method}")),
+                            py_str(&self.iterated_text(c, format!("this.{method}"))),
                             arg_count(&c.arguments),
                             if bag || open { ", getattr" } else { "" },
                             args.join(", ")
@@ -1262,7 +1470,7 @@ impl<'s> Lowerer<'s> {
                         return Py::atom(format!("_js_invoke_kept({})", all.join(", ")));
                     }
                     let py = self.method_py(method);
-                    return Py::atom(format!("self.{py}({})", args.join(", ")));
+                    return Py::atom(Self::direct_call(&format!("self.{py}"), &args));
                 }
                 // J88-2: `new Date(ms).toISOString()`.
                 if method == "toISOString"
@@ -1327,15 +1535,9 @@ impl<'s> Lowerer<'s> {
                 if method == "digest"
                     && let Some((alg, data)) = self.hash_chain(c, m)
                 {
-                    self.imports
-                        .entry(self.ctx.adapter_module.clone())
-                        .or_default()
-                        .insert("hash_hex".to_string());
+                    let host = self.host_row("hash_hex");
                     let value = self.expr(data);
-                    return returned(
-                        Ret::Str,
-                        format!("hash_hex({}, {})", py_str(alg), value.code),
-                    );
+                    return returned(Ret::Str, format!("{host}({}, {})", py_str(alg), value.code));
                 }
                 // J105-EV: `f.constructor(...)`: what the receiver's `constructor` is (`Function` of a
                 // function), called when the program runs. No builtin row has the name.
@@ -1345,8 +1547,7 @@ impl<'s> Lowerer<'s> {
                     && !matches!(strip(&m.object), Expression::Identifier(ns)
                         if self.is_namespace(ns.name.as_str()))
                     && !self.class_method(method)
-                    && let Some(text) =
-                        callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee))
+                    && let Some(text) = self.called_text(c, true)
                 {
                     let receiver = self.expr(&m.object);
                     self.spread_call = true;
@@ -1394,7 +1595,7 @@ impl<'s> Lowerer<'s> {
                     && self
                         .builtin_named(object.name.as_str(), object.span.start)
                         .is_some_and(|b| b.ends_with("Error"))
-                    && let Some(text) = callee_text(&c.callee)
+                    && let Some(text) = self.called_text(c, false)
                 {
                     let receiver = self.expr(&m.object);
                     self.spread_call = true;
@@ -1455,7 +1656,7 @@ impl<'s> Lowerer<'s> {
                         return Py::atom(format!(
                             "_js_call_member({py}, {}, {}, {})({})",
                             py_str(method),
-                            py_str(&format!("{}.{method}", object.name)),
+                            py_str(&self.iterated_text(c, format!("{}.{method}", object.name))),
                             arg_count(&c.arguments),
                             args.join(", ")
                         ));
@@ -1465,7 +1666,7 @@ impl<'s> Lowerer<'s> {
                     if is_cast(&c.callee) {
                         let mut all = vec![
                             format!("{py}.{def}"),
-                            py_str(&format!("{}.{method}", object.name)),
+                            py_str(&self.iterated_text(c, format!("{}.{method}", object.name))),
                         ];
                         all.extend(args);
                         return Py::atom(format!("_js_call_value({})", all.join(", ")));
@@ -1474,12 +1675,12 @@ impl<'s> Lowerer<'s> {
                         return Py::atom(format!(
                             "_js_call_member({py}, {}, {}, {})({})",
                             py_str(method),
-                            py_str(&format!("{}.{method}", object.name)),
+                            py_str(&self.iterated_text(c, format!("{}.{method}", object.name))),
                             arg_count(&c.arguments),
                             args.join(", ")
                         ));
                     }
-                    return Py::atom(format!("{py}.{def}({})", args.join(", ")));
+                    return Py::atom(Self::direct_call(&format!("{py}.{def}"), &args));
                 }
                 // J105-G1A (row 1): `C.m(...)`, a static method of a function-local class `C`.
                 if let Expression::Identifier(object) = strip(&m.object)
@@ -1493,7 +1694,7 @@ impl<'s> Lowerer<'s> {
                     let Some(args) = self.args(&c.arguments, None, false) else {
                         return Py::atom("None");
                     };
-                    return Py::atom(format!("{py}.{def}({})", args.join(", ")));
+                    return Py::atom(Self::direct_call(&format!("{py}.{def}"), &args));
                 }
                 // J105-PM1 (object model 6.7): `f.k(...)` of a module function is its expando
                 // `k` (`picomatch.test = ...`), never a builtin row of the same name; the
@@ -1514,7 +1715,7 @@ impl<'s> Lowerer<'s> {
                             | "isPrototypeOf"
                             | "propertyIsEnumerable"
                     )
-                    && let Some(text) = callee_text(&c.callee)
+                    && let Some(text) = self.called_text(c, false)
                 {
                     let receiver = self.expr(&m.object);
                     self.spread_call = true;
@@ -1608,9 +1809,7 @@ impl<'s> Lowerer<'s> {
                     {
                         // J105-FM2b (FM1 spec 9.3): in a chain, V8 prints the callee's `?.` as
                         // written (`memo?.attach is not a function`).
-                        let Some(text) =
-                            callee_text(&c.callee).or_else(|| callee_text_opt(&c.callee))
-                        else {
+                        let Some(text) = self.called_text(c, true) else {
                             return self.refuse(
                                 c.span,
                                 "a call whose callee V8 words differently in `is not a function`",
@@ -1701,7 +1900,7 @@ impl<'s> Lowerer<'s> {
                     // `_js_call_member`); a builtin's method read so stops loudly at run time.
                     if this_arg.is_none()
                         && self.receiver_unproven(&m.object)
-                        && let Some(text) = callee_text(&c.callee)
+                        && let Some(text) = self.called_text(c, false)
                     {
                         let receiver = self.expr(&m.object);
                         self.spread_call = true;
@@ -2367,7 +2566,7 @@ impl<'s> Lowerer<'s> {
                     unreachable!("matched above")
                 };
                 let key = key.value.as_str().expect("checked above").to_string();
-                let Some(text) = callee_text(&c.callee) else {
+                let Some(text) = self.called_text(c, false) else {
                     return self.refuse(
                         c.span,
                         "a call whose callee V8 words differently in `is not a function`",
@@ -2394,9 +2593,9 @@ impl<'s> Lowerer<'s> {
                     && !self.class_this(&m.object)
                     && !matches!(strip(&m.object), Expression::Super(_))
                     && !self.is_arguments(&m.object)
-                    && callee_text(&c.callee).is_some() =>
+                    && self.called_text(c, false).is_some() =>
             {
-                let text = callee_text(&c.callee).expect("checked above");
+                let text = self.called_text(c, false).expect("checked above");
                 let receiver = self.expr(&m.object);
                 let key = self.expr(&m.expression);
                 self.spread_call = true;
@@ -2414,8 +2613,8 @@ impl<'s> Lowerer<'s> {
             }
             // J105-FM3 (FM1 spec 9.1): a call's answer called (`f.bind(t)(x)`, `make()(x)`): its
             // value, with no `this`; V8 words the callee `f.bind(...)`.
-            Expression::CallExpression(_) if callee_text(&c.callee).is_some() => {
-                let text = callee_text(&c.callee).expect("checked above");
+            Expression::CallExpression(_) if self.called_text(c, false).is_some() => {
+                let text = self.called_text(c, false).expect("checked above");
                 let callee = self.expr(&c.callee);
                 self.spread_call = true;
                 let Some(args) = self.args(&c.arguments, None, true) else {
@@ -2457,6 +2656,27 @@ impl<'s> Lowerer<'s> {
                     return Py::atom("None");
                 };
                 let mut all = vec![callee.code, py_str("(intermediate value)")];
+                all.extend(args);
+                Py::atom(format!("_js_call_value({})", all.join(", ")))
+            }
+            // J105-PT6: a choice called where it is made (`(options.install ?? currentInstall)()`): its value,
+            // read once, with no `this`; checked to be a function after the arguments, as in JS.
+            choice @ (Expression::LogicalExpression(_) | Expression::ConditionalExpression(_)) => {
+                let Some(text) = choice_text(choice) else {
+                    return self.refuse(
+                        c.span,
+                        "a call whose callee V8 words differently in `is not a function`",
+                    );
+                };
+                if generator_ok {
+                    return self.refuse(c.span, CHOICE_ITERATED_REFUSAL);
+                }
+                let callee = self.expr(choice);
+                self.spread_call = true;
+                let Some(args) = self.args(&c.arguments, None, false) else {
+                    return Py::atom("None");
+                };
+                let mut all = vec![callee.code, py_str(&text)];
                 all.extend(args);
                 Py::atom(format!("_js_call_value({})", all.join(", ")))
             }
@@ -2615,8 +2835,13 @@ impl<'s> Lowerer<'s> {
                 };
                 return Py::atom(format!("_js_p_new({})", args.join(", ")));
             }
+            // J105-PT3: the sleep promise, returned or answered (awaited: `pm_await`).
+            if let Some(slept) = self.sleep_promise(n, false) {
+                return slept;
+            }
             return self.refuse(n.span, PROMISE_REFUSAL);
         }
+        self.allow_promise_props(&n.arguments);
         if !self.is_scoped(name) {
             // J103-UM4: a class holding a parameter for its kept methods (`holder_params`).
             let held = self
@@ -2685,11 +2910,8 @@ impl<'s> Lowerer<'s> {
                 "RegExp" => return self.dynamic_regex(n),
                 _ => match self.ctx.adapters.global(name) {
                     Some(adapter) if matches!(adapter.kind, AdapterKind::Class(_)) => {
-                        self.imports
-                            .entry(self.ctx.adapter_module.clone())
-                            .or_default()
-                            .insert(adapter.py_name.to_string());
-                        Some(adapter.py_name.to_string())
+                        let host = self.host_row(&adapter.py_name);
+                        Some(host)
                     }
                     _ => None,
                 },
@@ -2805,8 +3027,8 @@ impl<'s> Lowerer<'s> {
         let other = if c.arguments.is_empty() && matches!(method, "getTime" | "toISOString") {
             format!("lambda: _js_date_method(_js_o, {name})")
         } else {
-            let text = callee_text(&c.callee)
-                .or_else(|| callee_text_opt(&c.callee))
+            let text = self
+                .called_text(c, true)
                 .unwrap_or_else(|| format!("(intermediate value).{method}"));
             format!(
                 "_js_call_member(_js_o, {name}, {}, {})",
@@ -3022,6 +3244,52 @@ pub(super) fn callee_text(e: &Expression<'_>) -> Option<String> {
             Some(format!("{}(...)", callee_text(&c.callee)?))
         }
         _ => None,
+    }
+}
+
+/// J105-PT6: where V8 iterates a call's answer, it says `... is not a function or its return value is not
+/// iterable` of a callee that is no function, which `_js_call_value` does not.
+pub(super) const CHOICE_ITERATED_REFUSAL: &str =
+    "a call whose callee is a choice, its answer iterated (hold the answer in a const first)";
+
+/// J105-PT6: `e` calls a choice: `(a ?? b)(...)`, `||`, `&&` or `(a ? b : c)(...)`.
+pub(super) fn calls_a_choice(e: &Expression<'_>) -> bool {
+    matches!(strip(e), Expression::CallExpression(c) if matches!(
+        strip(&c.callee),
+        Expression::LogicalExpression(_) | Expression::ConditionalExpression(_)
+    ))
+}
+
+/// J105-PT6: how V8 prints a choice it finds no function (`(o.a ?? f) is not a function`), measured on Node
+/// 26.13.0: each operator in parentheses, a run of one operator written without them flat
+/// (`(a ?? b ?? c)`), a conditional as three intermediate values, an operand holding a `?.` as one. `None`
+/// for an operand whose print is not measured.
+fn choice_text(e: &Expression<'_>) -> Option<String> {
+    fn run<'b, 'a>(l: &'b oxc_ast::ast::LogicalExpression<'a>, out: &mut Vec<&'b Expression<'a>>) {
+        match &l.left {
+            Expression::LogicalExpression(left) if left.operator == l.operator => run(left, out),
+            left => out.push(left),
+        }
+        out.push(&l.right);
+    }
+    match strip(e) {
+        Expression::LogicalExpression(l) => {
+            let mut operands = Vec::new();
+            run(l, &mut operands);
+            let texts: Option<Vec<String>> = operands.into_iter().map(choice_text).collect();
+            Some(format!(
+                "({})",
+                texts?.join(&format!(" {} ", l.operator.as_str()))
+            ))
+        }
+        Expression::ConditionalExpression(_) => Some("(intermediate value)".repeat(3)),
+        Expression::ArrowFunctionExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::NewExpression(_)
+        | Expression::ChainExpression(_) => Some("(intermediate value)".to_string()),
+        Expression::NullLiteral(_) => Some("null".to_string()),
+        Expression::BooleanLiteral(b) => Some(b.value.to_string()),
+        other => callee_text(other),
     }
 }
 

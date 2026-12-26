@@ -498,8 +498,8 @@ fn namespace_registration_compiles() {
     };
     for line in [
         "    async def _js_fn0(r=_JS_UNDEFINED, *_js_extra):",
-        "    on_request(host, \"x\", _js_fn0)",
-        "    on_request(host, \"y\", _k)",
+        "    _jsh_on_request(host, \"x\", _js_fn0)",
+        "    _jsh_on_request(host, \"y\", _k)",
     ] {
         assert!(code.lines().any(|l| l == line), "missing `{line}`:\n{code}");
     }

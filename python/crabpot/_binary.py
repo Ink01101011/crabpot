@@ -10,7 +10,7 @@
 # COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 # OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-# crabpot runtime submodule `_binary` (J105-VR3, C12a core): binary data as Node 26.13 answers it. An `ArrayBuffer`
+# crabpot runtime submodule `_binary` (C12a core): binary data as Node 26.13 answers it. An `ArrayBuffer`
 
 # is a fixed-length `bytearray`; a `Uint8Array` or `Uint32Array` is a view over one (a byte offset and an element
 # count, read and written through a `memoryview`, native byte order as V8's); every element write converts the value
@@ -21,7 +21,7 @@ from .runtime import (  # noqa: F401
     _JS_BYTES, _JS_UNDEFINED, _Final, _js_array_from, _js_b_bytearray, _js_b_bytes, _js_base64, _js_code_units,
     _js_from_units, _JsMap, _js_b_map, _js_b_memoryview, _js_get, _js_importlib, _js_is_primitive, _js_len, _js_loosen,
     _js_num_str, _js_re, _js_slice_bound, _js_str, _js_to_integer, _js_to_number, _js_to_primitive, _js_truthy,
-    _JsBigInt, _JsError, _JsRangeError, _JsSyntaxError, _JsSet, _JsTypedBase, _JsTypeError, _JsViewBase, _mypyc_attr,
+    _JsBigInt, _JsError, _JsRangeError, _JsSymbol, _JsSyntaxError, _JsSet, _JsTypedBase, _JsTypeError, _JsViewBase, _mypyc_attr,
 )
 
 __all__ = [
@@ -50,7 +50,7 @@ __all__ = [
     "_JS_BIN_STATIC_READS", "_js_bin_static_read", "_JsBinTextEncoder", "_js_bin_textencoder_new",
     "_JS_BIN_UTF8_LABELS", "_JS_BIN_UTF16_LABELS", "_JsBinTextDecoder", "_JS_BIN_WHATWG_LABELS",
     "_js_bin_textdecoder_new",
-    # J105-G1B (row 5): `node:crypto` `createHash`.
+    # `node:crypto` `createHash`.
     "_JS_BIN_HASHES", "_JS_BIN_NODE_HASHES", "_JS_BIN_HASH_DATA", "_js_bin_finalized", "_JsBinCodedError", "_JsBinHash",
     "_js_bin_view_bytes", "_js_bin_create_hash",
 ]
@@ -94,8 +94,9 @@ def _js_bin_key(key):
             return int(key) if key >= 0 else -1
         return -1
     if kind is not str:
-        return None
-    if key.isdigit() and key.isascii() and (key == "0" or key[0] != "0"):
+        # A BigInt's text is canonical where a number spells it too.
+        return key.value if kind is _JsBigInt and abs(key.value) < 2**53 else None
+    if key.isdigit() and key.isascii() and (key == "0" or key[0] != "0") and len(key) < 16:
         return int(key)
     if key == "-0":
         return -1
@@ -204,8 +205,8 @@ class _JsBinTyped(_JsTypedBase):
             return self._js_buffer
         if key == "BYTES_PER_ELEMENT":
             return self._js_size
-        if key == "toBase64":
-            # J105-BY1: only a Uint8Array (and a Buffer) has it
+        if key == "toBase64" or type(key) is not _JsSymbol and _js_str(key)[:1].isdigit():
+            # Only a Uint8Array (and a Buffer) has it; no name of a typed array begins with a digit
             return _JS_UNDEFINED
         raise TypeError(f"crabpot: reading {_js_str(key)!r} of a {self._js_kind} is outside the subset")
 
@@ -287,7 +288,7 @@ class _JsBinUint8Array(_JsBinTyped):
     _js_modulo = 256
 
     def _js_read(self, key):
-        # J105-BY1: `typeof bytes.toBase64 === 'function'` (a Uint8Array and a Buffer have it; a Uint32Array has not).
+        # `typeof bytes.toBase64 === 'function'` (a Uint8Array and a Buffer have it; a Uint32Array has not).
         if key == "toBase64":
             return self._js_method(key)
         return _JsBinTyped._js_read(self, key)
@@ -378,7 +379,7 @@ def _js_bin_typed_new(cls, args):
     if isinstance(first, _JsBinTyped):
         items = list(first._js_view)
     elif isinstance(first, _JS_BYTES):
-        # J105-BY1: a Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
+        # A Buffer a host handed over (`bytes`, `bytearray`, `memoryview`)
         items = list(first)
     elif isinstance(first, (list, dict, _JsSet)):
         items = _js_bin_typed_items(first)
@@ -492,7 +493,7 @@ _JS_BIN_DATAVIEW_TYPES: _Final = {
     "Uint16": (2, False),
     "Int32": (4, True),
     "Uint32": (4, False),
-    # J105-BI1: the BigInt element types (a getter answers a BigInt, a setter takes ToBigInt).
+    # The BigInt element types (a getter answers a BigInt, a setter takes ToBigInt).
     "BigInt64": (8, True),
     "BigUint64": (8, False),
 }
@@ -554,7 +555,7 @@ class _JsBinDataView(_JsViewBase):
         def put(offset=_JS_UNDEFINED, value=_JS_UNDEFINED, little=_JS_UNDEFINED, *_rest):
             index = _js_bin_index(offset, _js_bin_dataview_offset_error)
             if size == 8:
-                # J105-BI1: ToBigInt of the value (a number is V8's TypeError), modulo 2**64.
+                # ToBigInt of the value (a number is V8's TypeError), modulo 2**64.
                 number = _JsBigInt._js_of(value).value % (1 << 64)
             else:
                 n = _js_bin_number(value)
@@ -692,7 +693,7 @@ class _JsBinCrypto(_JsViewBase):
 _JS_BIN_CRYPTO: _Final = _JsBinCrypto()
 
 
-# ---------------------------------------------------------------- J105-BY1 (C12a): Buffer, TextEncoder,
+# ---------------------------------------------------------------- Buffer, TextEncoder,
 # TextDecoder, Uint8Array.fromBase64 / toBase64. A `Buffer` is a Uint8Array whose class says so (Node's is a
 # subclass), its bytes in an ArrayBuffer that other views share. Node cuts small buffers out of one shared pool
 # (`Buffer.poolSize` 65,536; its ArrayBuffer is 65,600 bytes on v26.13.0, MEASURED), so `buf.buffer` of a small
@@ -1213,7 +1214,7 @@ def _js_bin_buffer_is_buffer(value=_JS_UNDEFINED, *_extra):
 
 def _js_bin_range_to_string(source, encoding, rest):
     """`buf.toString(encoding, start, end)` of `source` (a `_JsBinBuffer`, whose method this is, or a host's `bytes` /
-    `bytearray` / `memoryview`) as lib/buffer.js reads its arguments. J105-BYX (BYR B4): one helper for every Buffer
+    `bytearray` / `memoryview`) as lib/buffer.js reads its arguments. One helper for every Buffer
     source, bound as the method itself so a Buffer pays no extra call."""
     try:
         data = source._js_view
@@ -1264,7 +1265,7 @@ class _JsBinBuffer(_JsBinUint8Array):
         return '{"type":"Buffer","data":[' + ",".join(_js_b_map(str, self._js_view)) + "]}"
 
     def _js_fill(self, value, offset, end):
-        """J105-BYX (BYR B3): `buf.fill(value, offset, end)` as lib/buffer.js `_fill` reads it (Node v26.13.0): a
+        """`buf.fill(value, offset, end)` as lib/buffer.js `_fill` reads it (Node v26.13.0): a
         string's encoding may stand in the offset's or the end's place; offset and end are `validateOffset`ed;
         `offset >= end` writes nothing; then `_js_bin_fill` over the range. The buffer itself is the answer."""
         size = self._js_length
@@ -1517,7 +1518,7 @@ def _js_bin_base64_one_pass(data, pad, alphabet, handling):
     one pass (the first ends on a whole chunk, the second takes the rest): more than two `=` is the "character"
     error, a last chunk of one the "single character" error, `strict` wants the padding that fills the chunk and
     zero spare bits, `loose` takes a chunk of 2 or 3 without or with its padding, `stop-before-partial` drops a
-    chunk that is not whole. Equal to the ported order on 1,272,882 cases, and to Node 26.13.0 (J105-BYX)."""
+    chunk that is not whole. Equal to the ported order on 1,272,882 cases, and to Node 26.13.0."""
     if pad > 2:
         raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
     rest = len(data) & 3
@@ -1574,7 +1575,7 @@ def _js_bin_base64_decode(text, alphabet, handling):
         data = body.rstrip("=")
         valid = run.fullmatch(data) is not None
     if len(body) == len(text) or "=" not in text:
-        # J105-BYX: no space, or no `=`: the two passes give the one-pass answer.
+        # No space, or no `=`: the two passes give the one-pass answer.
         if not valid:
             raise _JsSyntaxError(_JS_BIN_B64_ERR_CHAR)
         return _js_bin_base64_one_pass(data, len(body) - len(data), alphabet, handling)
@@ -1619,7 +1620,7 @@ def _js_bin_uint8array_from_base64(text=_JS_UNDEFINED, options=_JS_UNDEFINED, *_
     return out
 
 
-# --- J105-BYX (BYR B2): the binary classes read as values (`const B = Buffer; B.from(x)`, `Buffer.poolSize`).
+# --- The binary classes read as values (`const B = Buffer; B.from(x)`, `Buffer.poolSize`).
 def _js_bin_unbound(owner, name, bound):
     """A typed array's `from` / `of` read as a value: a class (so `_js_call_member`'s existing class test finds it at
     no cost to any other call) whose call without a receiver throws V8's TypeError, as Node's unbound one does;
@@ -1842,7 +1843,7 @@ class _JsBinTextDecoder(_JsViewBase):
 
 
 _JS_BIN_WHATWG_LABELS: _Final = frozenset(
-    # J105-BYX (BYR m1): every label of Node v26.13.0's `internal/encoding` table (WHATWG Encoding), as Node
+    # Every label of Node v26.13.0's `internal/encoding` table (WHATWG Encoding), as Node
     # holds it; a label outside it is Node's ERR_ENCODING_NOT_SUPPORTED, one inside it this port lacks is refused.
     (
         "unicode-1-1-utf-8 unicode11utf8 unicode20utf8 utf8 utf-8 x-unicode20utf8 866 cp866 csibm866 ibm866 "
@@ -1905,7 +1906,7 @@ def _js_bin_textdecoder_new(label=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
     return _JsBinTextDecoder(name, fatal, ignore)
 
 
-# ---------------------------------------------------------------- J105-G1B (row 5): `node:crypto` `createHash`
+# ---------------------------------------------------------------- `node:crypto` `createHash`
 # (lib/internal/crypto/hash.js of Node v26.13.0, on Python's `hashlib`). The algorithms modelled are the six hashlib
 # always has; OpenSSL looks a name up without regard to case, so each name is the lower-cased one of Node's
 # `crypto.getHashes()` (MEASURED on v26.13.0) that means the same digest. A name Node knows but this table does not

@@ -22,7 +22,62 @@ pub(super) enum Proof {
     Seen { declared: bool },
 }
 
-type Env = HashMap<String, Proof>;
+/// What is proven of the names here. What a scope changes is written down as it goes (`log`), so that leaving the scope
+/// costs what it changed, not what is proven around it.
+#[derive(Default)]
+struct Env {
+    /// `Proof::Seen { declared: false }`, which a hoisted function does not take over (`Walk::hoisted`).
+    seen: HashMap<String, Proof>,
+    /// Every other proof. A name is in one of the two at most.
+    fixed: HashMap<String, Proof>,
+    /// Each change, with what the name had before.
+    log: Vec<(String, Option<Proof>)>,
+}
+
+impl Env {
+    fn get(&self, name: &str) -> Option<Proof> {
+        self.fixed
+            .get(name)
+            .or_else(|| self.seen.get(name))
+            .copied()
+    }
+
+    fn put(&mut self, name: &str, proof: Option<Proof>) {
+        let (into, from) = match proof {
+            Some(Proof::Seen { declared: false }) | None => (&mut self.seen, &mut self.fixed),
+            Some(_) => (&mut self.fixed, &mut self.seen),
+        };
+        from.remove(name);
+        match proof {
+            Some(proof) => into.insert(name.to_string(), proof),
+            None => into.remove(name),
+        };
+    }
+
+    /// `name` has `proof` from here on; answers what it had.
+    fn set(&mut self, name: &str, proof: Option<Proof>) -> Option<Proof> {
+        let had = self.get(name);
+        if had != proof {
+            self.log.push((name.to_string(), had));
+            self.put(name, proof);
+        }
+        had
+    }
+
+    /// Undo every change since `log` had `mark` entries: what the names changed since then had last.
+    fn leave(&mut self, mark: usize) -> HashMap<String, Option<Proof>> {
+        let mut last = HashMap::new();
+        while self.log.len() > mark
+            && let Some((name, had)) = self.log.pop()
+        {
+            if !last.contains_key(&name) {
+                last.insert(name.clone(), self.get(&name));
+            }
+            self.put(&name, had);
+        }
+        last
+    }
+}
 
 /// The global constructors that answer `instanceof` as `Function.prototype[Symbol.hasInstance]` does: false of
 /// a value that is no object. A constructor of the program's own may answer true of `null`.
@@ -71,7 +126,7 @@ const PLAIN: &[&str] = &[
 pub(super) fn solid_receivers(program: &Program<'_>, src: &str) -> HashMap<u32, Proof> {
     let mut walk = Walk {
         src,
-        env: Env::new(),
+        env: Env::default(),
         bound: Vec::new(),
         banned: HashSet::new(),
         found: HashMap::new(),
@@ -188,7 +243,7 @@ impl Walk<'_> {
 
     fn shadow(&mut self, names: &[String]) {
         names.iter().for_each(|n| {
-            self.env.remove(n);
+            self.env.set(n, None);
             self.bound.push((n.clone(), false));
         });
     }
@@ -216,13 +271,13 @@ impl Walk<'_> {
         !computed && c.heritage.iter().all(|h| self.plain(&h.expression))
     }
 
-    /// Run `f`; what it proves does not hold after it.
-    fn scoped(&mut self, f: impl FnOnce(&mut Self)) -> Env {
-        let saved = self.env.clone();
+    /// Run `f`; what it proves does not hold after it. Answers what the names it changed had at its end.
+    fn scoped(&mut self, f: impl FnOnce(&mut Self)) -> HashMap<String, Option<Proof>> {
+        let mark = self.env.log.len();
         let bound = self.bound.len();
         f(self);
         self.bound.truncate(bound);
-        std::mem::replace(&mut self.env, saved)
+        self.env.leave(mark)
     }
 
     /// `e` is not nullish from here on, when it is a name.
@@ -230,8 +285,10 @@ impl Walk<'_> {
         if let Expression::Identifier(id) = strip(e)
             && !self.banned.contains(id.name.as_str())
         {
-            let proof = Proof::Seen { declared: false };
-            self.env.entry(id.name.to_string()).or_insert(proof);
+            let name = id.name.as_str();
+            if self.env.get(name).is_none() {
+                self.env.set(name, Some(Proof::Seen { declared: false }));
+            }
         }
     }
 
@@ -289,16 +346,15 @@ impl Walk<'_> {
         }
         let outer: Vec<_> = own
             .iter()
-            .map(|n| (n.clone(), self.env.remove(n)))
+            .map(|n| (n.clone(), self.env.set(n, None)))
             .collect();
-        self.env.extend(solid);
+        for (name, proof) in solid {
+            self.env.set(&name, Some(proof));
+        }
         body.iter().for_each(|s| self.statement(s));
         self.bound.truncate(bound);
         for (name, proof) in outer {
-            match proof {
-                Some(proof) => self.env.insert(name, proof),
-                None => self.env.remove(&name),
-            };
+            self.env.set(&name, proof);
         }
     }
 
@@ -319,14 +375,22 @@ impl Walk<'_> {
                     i.alternate.iter().for_each(|s| w.statement(s));
                 });
                 let gone = |s: Option<&Statement<'_>>| s.is_some_and(exits);
-                self.env = match (gone(Some(&i.consequent)), gone(i.alternate.as_ref())) {
+                let kept = match (gone(Some(&i.consequent)), gone(i.alternate.as_ref())) {
                     (true, _) => no,
                     (_, true) => yes,
-                    _ => yes
-                        .into_iter()
-                        .filter(|(n, _)| no.contains_key(n))
-                        .collect(),
+                    // What both ways prove, as the first has it.
+                    _ => {
+                        let of = |way: &HashMap<_, Option<Proof>>, name: &String| {
+                            way.get(name).copied().unwrap_or(self.env.get(name))
+                        };
+                        let both = |n: &String| of(&yes, n).filter(|_| of(&no, n).is_some());
+                        let names = yes.keys().chain(no.keys());
+                        names.map(|n| (n.clone(), both(n))).collect()
+                    }
                 };
+                for (name, proof) in kept {
+                    self.env.set(&name, proof);
+                }
             }
             Statement::ForStatement(f) => {
                 self.scoped(|w| {
@@ -415,11 +479,9 @@ impl Walk<'_> {
     /// A function declaration may run before what its block has proven so far: it keeps only what is
     /// bound for good.
     fn hoisted(&mut self, f: &Function<'_>) {
-        self.scoped(|w| {
-            w.env
-                .retain(|_, proof| !matches!(proof, Proof::Seen { declared: false }));
-            w.function(f);
-        });
+        let seen = std::mem::take(&mut self.env.seen);
+        self.scoped(|w| w.function(f));
+        self.env.seen = seen;
     }
 
     fn variables(&mut self, d: &VariableDeclaration<'_>, head: bool) {
@@ -522,7 +584,7 @@ impl Walk<'_> {
             && let Expression::Identifier(id) = strip(&m.object)
             && let Some(proof) = self.env.get(id.name.as_str())
         {
-            self.found.insert(id.span.start, *proof);
+            self.found.insert(id.span.start, proof);
         }
         self.expr(&c.callee);
         self.arguments(&c.arguments);
