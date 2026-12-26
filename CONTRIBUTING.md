@@ -52,7 +52,7 @@ Use `CRABPOT_PYTHON` to select a specific Python interpreter. Run `npm run check
 3. Open the pull request against the active development branch (`main` at present).
 4. Address review feedback with follow-up commits and keep the changes scoped.
 
-Contributions are made under the repository's [MIT license](LICENSE); ensure you have the right to contribute the material. Report suspected vulnerabilities privately to maintainers through GitHub's private vulnerability reporting if enabled; otherwise request a private reporting channel without exposing exploit details in a public issue.
+Contributions are made under the repository's [MIT license](LICENSE); ensure you have the right to contribute the material. Report suspected vulnerabilities privately, as the [security policy](SECURITY.md) says.
 
 ## Releases
 
