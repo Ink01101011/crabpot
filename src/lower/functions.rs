@@ -1,5 +1,6 @@
 //! functions: signatures, parameters, bodies, closures, `this` and `arguments` (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::destructure::param_said;
 use super::held::held_name;
 use super::*;
 
@@ -515,7 +516,7 @@ impl<'s> Lowerer<'s> {
             let tests: Vec<String> = admitted
                 .iter()
                 .zip(&bare)
-                .filter_map(|(fact, name)| fact.as_ref().map(|f| types::guard_test(f, name)))
+                .filter_map(|(fact, name)| fact.as_ref().map(|f| self.guard_test(f, name)))
                 .collect();
             out.push(format!("    if {}:", tests.join(" and ")));
             // J105-FX1 row 5: the typed body answers its proven float as it is; the guarded
@@ -713,12 +714,9 @@ impl<'s> Lowerer<'s> {
             && !f.generator
             && (reads_this
                 || reads_nt
-                || f.id.as_ref().is_some_and(|id| {
-                    named_ctor(
-                        &self.code_text(Span::new(0, self.src.len() as u32)),
-                        id.name.as_str(),
-                    )
-                }))
+                || f.id
+                    .as_ref()
+                    .is_some_and(|id| self.named_ctor(id.name.as_str())))
         {
             out.push(format!("_js_ob_ctor_fn({name})"));
         }
@@ -919,7 +917,9 @@ impl<'s> Lowerer<'s> {
                             .iter()
                             .any(|q| matches!(q.pattern, BindingPattern::ObjectPattern(_))),
                     };
-                    self.param_pattern(pattern, PatternSource::Param(&temp, flag), indent, out);
+                    let said = param_said(&params.items[..=i]);
+                    let source = PatternSource::Param(&temp, flag, said.as_deref());
+                    self.param_pattern(pattern, source, indent, out);
                     let (before, _) = self.mark_early_params("", indent);
                     out.splice(first..first, before);
                 }
@@ -1461,7 +1461,7 @@ impl<'s> Lowerer<'s> {
             Some(c)
                 if c.dynamic
                     && !cjs_exports_rebound(
-                        &self.code_text(Span::new(0, self.src.len() as u32)),
+                        self.code_words().code(Span::new(0, self.src.len() as u32)),
                     ) =>
             {
                 self.resolve("exports", span)
@@ -1483,7 +1483,8 @@ impl<'s> Lowerer<'s> {
             return self.refuse(a.span, HOST_CALLBACK_SLOT_REFUSAL);
         }
         // J105-AS2: in package mode an async arrow is a function value (`nested_def_closure`).
-        if a.r#async && !(self.ctx.promise_model && !self.in_kept()) {
+        // J105-PT2: and by erasure where a Promise-callable value is taken.
+        if a.r#async && !(self.ctx.promise_model && !self.in_kept()) && !self.erased_arrow_ok(a) {
             let construct = if self.in_kept() {
                 KEPT_ASYNC_ARROW_REFUSAL.to_string()
             } else {
@@ -1771,8 +1772,10 @@ impl<'s> Lowerer<'s> {
         // behind the function answering its promise, as a nested async declaration is.
         let pm_arrow = a.is_async && self.ctx.promise_model && !self.in_kept() && !host;
         let pm = pm || pm_arrow;
-        let is_async = a.is_async && !pm_arrow;
-        if is_async && !self.in_kept() && !host {
+        // J105-PT2: outside a kept body, a plain `def`: its `await`s erased (`async_ret_depth`).
+        let erased = a.is_async && !pm_arrow && !self.in_kept() && !host;
+        let is_async = a.is_async && !pm_arrow && !erased;
+        if erased && self.ctx.mixed {
             self.arguments_fn = saved_arguments;
             let construct = self.keep_hint(ASYNC_ARROW_REFUSAL);
             self.refuse(a.span, construct);
@@ -1807,28 +1810,12 @@ impl<'s> Lowerer<'s> {
         let mut locals = self.param_locals(a.params, &names);
         if let ClosureBody::Block(body) = &a.body {
             let mut stack = vec![locals.clone()];
-            // J105-SCX (SCR B1): what the enclosing functions bind here, a parameter of this
-            // function excepted (it hides the enclosing binding over the whole function).
-            // A block-only binding out of reach where the function is made is none of them
-            // (`scope_of`): the function cannot name it.
-            let mut outer: HashSet<String> = self
-                .scopes
-                .iter()
-                .flatten()
-                .filter(|n| self.scope_of(n, a.span.start).is_some())
-                .cloned()
-                .collect();
-            outer.extend(self.renames.iter().map(|(n, _)| n.clone()));
-            outer.extend(self.catch_params.iter().map(|(n, _)| n.clone()));
-            for local in &locals {
-                outer.remove(local);
-            }
             let saved = (
-                std::mem::replace(&mut self.collect_outer, outer),
+                std::mem::replace(&mut self.collect_params, locals.clone()),
                 self.collect_fn.replace(a.span),
             );
             self.collect_block(&body.statements, &mut stack, &mut locals);
-            (self.collect_outer, self.collect_fn) = saved;
+            (self.collect_params, self.collect_fn) = saved;
         }
         self.push_scope(locals, a.span.start);
         let body = match &a.body {
@@ -1870,6 +1857,10 @@ impl<'s> Lowerer<'s> {
         // promise locals.
         let saved_async = (self.async_fn, self.async_concurrent);
         let saved_unconsumed = std::mem::take(&mut self.unconsumed);
+        let saved_async_ret = self.async_ret_depth;
+        if erased {
+            self.async_ret_depth = Some((self.rets.len(), false));
+        }
         if is_async {
             self.async_fn = Some((AsyncMode::Kept, self.rets.len(), self.lambda_caps.len(), 0));
             self.async_concurrent = true;
@@ -1902,13 +1893,15 @@ impl<'s> Lowerer<'s> {
                 // value) is written inside this one, where the names it reads are bound.
                 let mark = self.pre.len();
                 let own = self.own_typed_ret();
+                self.note_tail_calls(expr);
                 self.exit_wrap = true;
                 self.exit_typed = own;
                 let value = self.expr(expr);
                 let value = self.ret_out(expr, value, own);
                 body_out.extend(self.take_pre(mark, indent + 1));
                 self.observe_return(value.fact());
-                body_out.push(format!("{}return {}", pad(indent + 1), value.code));
+                let code = self.async_answer(expr, value);
+                body_out.push(format!("{}return {code}", pad(indent + 1)));
             }
         }
         if is_async {
@@ -1933,6 +1926,7 @@ impl<'s> Lowerer<'s> {
         self.try_depth = saved_try;
         self.unconsumed = saved_unconsumed;
         (self.async_fn, self.async_concurrent) = saved_async;
+        self.async_ret_depth = saved_async_ret;
         // J103-U3: the meet of its returns (a body that only throws returns nothing: no fact).
         let (_, returns) = self.ret_facts.pop().expect("pushed above");
         self.breaks = saved_breaks;
@@ -2067,10 +2061,7 @@ impl<'s> Lowerer<'s> {
         // J105-PM1 (object model 6.1): a function declaration or expression `new` may construct.
         if let Some(js) = ctor
             && !a.is_async
-            && (reads_this
-                || reads_nt
-                || !js.is_empty()
-                    && named_ctor(&self.code_text(Span::new(0, self.src.len() as u32)), &js))
+            && (reads_this || reads_nt || !js.is_empty() && self.named_ctor(&js))
         {
             out.push(format!("{}_js_ob_ctor_fn({name})", pad(indent)));
         }

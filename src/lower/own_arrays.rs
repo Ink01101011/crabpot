@@ -17,6 +17,10 @@ pub(super) struct OpenBlock {
 }
 
 impl OpenBlock {
+    pub(super) fn span(&self) -> Span {
+        self.at
+    }
+
     pub(super) fn of(stmts: &[Statement<'_>]) -> Self {
         let edge = |s: Option<&Statement<'_>>| s.map(|s| s.span()).unwrap_or_default();
         let returned = stmts.iter().filter_map(|s| match s {

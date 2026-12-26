@@ -453,6 +453,9 @@ impl<'s> Lowerer<'s> {
                             if adapter.contract == Some(Contract::CompareCodepoints) {
                                 self.codepoint_fns.insert(local.to_string());
                             }
+                            if let Some(takes) = self.ctx.adapters.arities.get(&adapter.py_name) {
+                                self.host_arities.insert(local.to_string(), *takes);
+                            }
                             if adapter.contract == Some(Contract::Str) {
                                 self.str_fns.insert(local.to_string());
                             }
@@ -465,7 +468,12 @@ impl<'s> Lowerer<'s> {
                         }
                         AdapterKind::Constant => {}
                         // J89-4a: its methods dispatch in this module only.
-                        AdapterKind::ImportedClass(methods) => {
+                        AdapterKind::ImportedClass(ref methods) => {
+                            if !adapter.plain.is_empty()
+                                && let Some(row) = self.ctx.adapters.index(&adapter)
+                            {
+                                self.types.hosts.insert(local.to_string(), row);
+                            }
                             self.classes.insert(local.to_string(), py);
                             self.imported_methods
                                 .extend(methods.iter().map(|m| m.to_string()));
@@ -510,6 +518,18 @@ impl<'s> Lowerer<'s> {
                 }
             }
         }
+    }
+
+    /// J105-PT101: the adapter module's `py_name`, for a row the program does not import by name (`process.pid`,
+    /// `Buffer.from`, a namespace's member, a hash chain): under a name of the compiler's own, `_jsh_<py_name>`. The
+    /// TypeScript never spelled the row's name, so a parameter, a local or a declaration of it is another thing.
+    pub(super) fn host_row(&mut self, py_name: &str) -> String {
+        let name = format!("_jsh_{py_name}");
+        self.imports
+            .entry(self.ctx.adapter_module.clone())
+            .or_default()
+            .insert(format!("{py_name} as {name}"));
+        name
     }
 
     /// A value import of `imported` from the compiled `module` (`resolved` from `spec`) as
@@ -1771,6 +1791,7 @@ pub fn close_re_exports(
     let mut decls: Vec<(String, Vec<ReExport>)> = Vec::new();
     for (path, program) in programs {
         let mut list = Vec::new();
+        let imported = imported_locals(program);
         for stmt in &program.body {
             let (spec, names) = match stmt {
                 Statement::ExportFromDeclaration(e) if !e.export_kind.is_type() => (
@@ -1792,7 +1813,6 @@ pub fn close_re_exports(
                 // `export { x } from` its module would (ECMA-262 ResolveExport: an indirect
                 // export).
                 Statement::ExportNamedDeclaration(e) if !e.export_kind.is_type() => {
-                    let imported = imported_locals(program);
                     for s in e.specifiers.iter().filter(|s| !s.export_kind.is_type()) {
                         let Some((spec, name)) = imported.get(s.local.name().as_str()) else {
                             continue;

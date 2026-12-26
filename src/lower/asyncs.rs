@@ -105,6 +105,32 @@ pub(super) const ASYNC_BINDING_REFUSAL: &str =
 const INLINE_ASYNC_REFUSAL: &str =
     "async member of an object type written inside a function (declare the type at module level)";
 
+/// J105-PT2: a promise returned where a `try` still guards the `return`: JS does not wait for it
+/// there (no `catch` sees its rejection, a `finally` runs before it settles).
+const TAIL_IN_TRY_REFUSAL: &str = "return of an async call inside a try (its rejection is not caught there and a finally does not wait for it: return await it, or return it after the try)";
+
+/// J105-PT2: an erased async arrow named by a function written before the `const` holding it.
+const ARROW_EARLY_REFUSAL: &str =
+    "async arrow function named before the const that holds it (declare the const first)";
+
+/// J105-PT2: what a `return` in `t` is still guarded by: its block, and with a `finally` its
+/// `catch` too. A `return` in the `finally` itself, or in a `catch` with none, leaves `t`.
+pub(super) fn guarded_by_try(t: &TryStatement<'_>) -> (Span, &'static str) {
+    let span = match &t.finalizer {
+        Some(f) => Span::new(t.block.span.start, f.span.start),
+        None => t.block.span,
+    };
+    (span, TAIL_IN_TRY_REFUSAL)
+}
+
+/// J105-PT2: a `for...of` a `return` leaves closes its generator before the promise returned
+/// settles: asked only where a generator of the call has a `finally` to run (`gen_closes`).
+const TAIL_IN_LOOP_REFUSAL: &str = "return of an async call inside a for...of that may close a generator (its finally does not wait for the call: return await it, or return it after the loop)";
+
+pub(super) fn guarded_by_loop(f: &ForOfStatement<'_>) -> (Span, &'static str) {
+    (f.body.span(), TAIL_IN_LOOP_REFUSAL)
+}
+
 /// J103-UM1: how the function body being lowered treats an `await` of a kept function.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(super) enum AsyncMode {
@@ -117,6 +143,186 @@ pub(super) enum AsyncMode {
     Boundary,
 }
 impl<'s> Lowerer<'s> {
+    /// J105-PT2: `e` is what the function being lowered returns. In an erased async function an
+    /// async call there (`e`, or a branch of a conditional `e`) is lowered as if awaited: nothing
+    /// of the function runs after it, so `return f()` and `return await f()` differ only inside a
+    /// `try` (`tail_call`). A kept function's `return` is as before.
+    pub(super) fn note_tail_calls(&mut self, e: &Expression<'_>) {
+        if self.ctx.promise_model
+            || self.in_kept()
+            || self.async_ret_depth != Some((self.rets.len(), false))
+        {
+            return;
+        }
+        self.note_answer(e);
+    }
+
+    /// J105-PT3: a promise made at `e`, or at a branch of a conditional `e`, is awaited by whoever
+    /// called the erased function that answers it.
+    fn note_answer(&mut self, e: &Expression<'_>) {
+        match strip(e) {
+            Expression::CallExpression(c) => {
+                self.promise_slots.insert(c.span);
+            }
+            Expression::NewExpression(n) => {
+                self.promise_slots.insert(n.span);
+            }
+            Expression::ConditionalExpression(c) => {
+                self.note_answer(&c.consequent);
+                self.note_answer(&c.alternate);
+            }
+            _ => {}
+        }
+    }
+
+    /// J105-PT2: why the async call at `span` may not be returned there, if a statement of the
+    /// function being lowered still does something after the `return` (`Breaks::guards`).
+    fn open_guard(&self, span: Span) -> Option<&'static str> {
+        let holds = |g: &Span| g.start <= span.start && span.end <= g.end;
+        self.breaks
+            .guards
+            .iter()
+            .find(|(g, _)| holds(g))
+            .map(|(_, why)| *why)
+    }
+
+    /// J105-PT2: the erased async call `c` where `note_tail_calls` found it; `None` elsewhere.
+    pub(super) fn tail_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        if self.in_kept() || !self.promise_slots.contains(&c.span) {
+            return None;
+        }
+        if let Some(why) = self.open_guard(c.span) {
+            return Some(self.refuse(c.span, why));
+        }
+        // The function does not settle at its call, as one that awaits does not.
+        if !self.ctx.kept_fns.is_empty()
+            && let Some((f, _)) = &self.cur_fn
+        {
+            self.observed.awaiting.insert(f.clone());
+        }
+        let saved = self.awaited_call.replace(c.span);
+        let value = self.call(c);
+        self.awaited_call = saved;
+        Some(self.value_call(&c.callee, &value).unwrap_or(value))
+    }
+
+    /// J103-UX3 (M2): erased, the await of a call through a VALUE (a Promise-callable parameter, a
+    /// field, a local) is the call itself. In a host file that keeps functions that value may be an
+    /// `async def` (the one a kept chain is handed): its coroutine is run to its end where a
+    /// boundary awaits it (`_js_cross`: the boundary's row names the crossing), and refused
+    /// anywhere else (`_js_erased`), never left un-awaited.
+    pub(super) fn value_call(&self, callee: &Expression<'_>, value: &Py) -> Option<Py> {
+        if !self.calls_a_value(callee) {
+            return None;
+        }
+        if !self.ctx.mixed {
+            // J105-PT3: with no kept function, a caller's option may still be an `async def`
+            // (`_js_erased` refuses its coroutine by name) or answer a thenable (`await` adopts
+            // it). Asked only of what a choice filled (`chosen`): any other call is as written.
+            if !self.erases_values() || !self.is_chosen(callee) {
+                return None;
+            }
+            return Some(Py::atom(format!("_js_adopt(_js_erased({}))", value.code)));
+        }
+        let depth = self.rets.len();
+        let crossing = matches!(
+            self.async_fn,
+            Some((AsyncMode::Boundary, at, ..)) if at == depth
+        );
+        let helper = if crossing { "_js_cross" } else { "_js_erased" };
+        Some(Py::atom(format!("{helper}({})", value.code)))
+    }
+
+    /// J105-FM3 (CMR M2): what `return e` answers, `e` lowered to `value`: an async function's
+    /// promise adopts a thenable returned.
+    pub(super) fn async_answer(&self, e: &Expression<'_>, value: Py) -> String {
+        match self.async_ret_depth {
+            Some((depth, kept))
+                if depth == self.rets.len()
+                    && may_be_thenable(e, &value)
+                    && !matches!(strip(e), Expression::CallExpression(c)
+                        if self.is_async_callee(&c.callee)) =>
+            {
+                let helper = if kept { "_js_kept_return" } else { "_js_adopt" };
+                format!("{helper}({})", value.code)
+            }
+            _ => value.code,
+        }
+    }
+
+    /// J105-PT2: `Promise.resolve(v)` as the operand of `await`, or returned (`note_tail_calls`), in
+    /// an erased function: `v`, whose thenable the `await` or the `return` adopts. `None` for any
+    /// other static, place or argument list.
+    pub(super) fn promise_resolve(&mut self, c: &CallExpression<'_>, name: &str) -> Option<Py> {
+        let awaited = self.awaited_call == Some(c.span);
+        if name != "resolve"
+            || self.in_kept()
+            || !(awaited || self.promise_slots.contains(&c.span))
+            || c.arguments.len() > 1
+        {
+            return None;
+        }
+        let Some(arg) = c.arguments.first() else {
+            return Some(Py::atom("_JS_UNDEFINED"));
+        };
+        let arg = arg.as_expression()?;
+        let value = self.expr(arg);
+        if !awaited
+            && may_be_thenable(arg, &value)
+            && let Some(why) = self.open_guard(c.span)
+        {
+            return Some(self.refuse(c.span, why));
+        }
+        Some(value)
+    }
+
+    /// J105-PT2: an async arrow may be a value here: written where a Promise-callable one is taken
+    /// (`allow_async_read`), so every call of it is awaited. Not where the host file keeps
+    /// functions: a kept one may run it beside other work, and an erased body runs at once.
+    pub(super) fn erased_arrow_ok(&self, a: &ArrowFunctionExpression<'_>) -> bool {
+        !self.in_kept() && !self.ctx.mixed && self.async_read_ok.contains(&a.span)
+    }
+
+    /// J105-PT3: `let ask = options.fetch ?? fetchIndex` (`makes_async_value`): held to the rule of
+    /// `hold_erased_arrow`, and its calls checked (`value_call`).
+    pub(super) fn hold_async_value(&mut self, id: &BindingIdentifier<'_>) {
+        self.hold_erased_arrow(id);
+        let (owner, name, at) = self.decl_key(id);
+        self.async_locals.insert((owner, chosen(&name), at));
+    }
+
+    /// J105-PT3: `callee` is a binding or a member a choice of Promise-callable values filled.
+    fn is_chosen(&self, callee: &Expression<'_>) -> bool {
+        match strip(callee) {
+            e @ Expression::Identifier(_) => self
+                .declared_key(e)
+                .is_some_and(|(o, name, at)| self.async_locals.contains(&(o, chosen(&name), at))),
+            Expression::StaticMemberExpression(m) => self
+                .ctx
+                .async_members
+                .contains(&chosen(m.property.name.as_str())),
+            _ => false,
+        }
+    }
+
+    /// J105-PT2: `const f = async (...) => ...` in a function that is not kept: a call of `f` is an
+    /// async call, as one of a binding annotated Promise-callable is. (Where the host file keeps
+    /// functions the arrow is refused: `nested_def_closure`.)
+    pub(super) fn hold_erased_arrow(&mut self, id: &BindingIdentifier<'_>) {
+        let key = self.decl_key(id);
+        // A function above the `const` was lowered before `f` was known to be async.
+        let name = id.name.to_string();
+        let above = Span::new(if key.0 == MODULE { 0 } else { key.0 }, id.span.start);
+        let early = self
+            .places(above, std::iter::once(&name))
+            .iter()
+            .any(|t| self.site_at(&name, t.at) == key.2);
+        if early {
+            self.refuse(id.span, ARROW_EARLY_REFUSAL);
+        }
+        self.async_locals.insert(key);
+    }
+
     /// J103-CX: refuse an object type in `t` whose member answering a `Promise` is not among the
     /// call's `async_members` (each module-level declaration's are; one written in a body is not).
     pub(super) fn check_inline_async(&mut self, t: &TSType<'_>, span: Span) {
@@ -189,12 +395,160 @@ impl<'s> Lowerer<'s> {
             Expression::StaticMemberExpression(m) => {
                 self.async_read_ok.insert(m.span);
             }
+            // J105-PT2: an async arrow written there (`erased_arrow_ok`).
+            Expression::ArrowFunctionExpression(a) => {
+                self.async_read_ok.insert(a.span);
+                // J105-PT3: what a sync one answers is awaited where it is called.
+                if !a.r#async
+                    && self.erases_values()
+                    && let Some(body) = a.body.as_expression()
+                {
+                    self.note_answer(body);
+                }
+            }
             Expression::ConditionalExpression(c) => {
                 self.allow_async_read(&c.consequent);
                 self.allow_async_read(&c.alternate);
             }
+            // J105-PT3: either operand is the value handed on (`options.sleep ?? sleep`).
+            Expression::LogicalExpression(l) if self.erases_values() => {
+                self.allow_async_read(&l.left);
+                self.allow_async_read(&l.right);
+            }
             _ => {}
         }
+    }
+
+    /// J105-PT3: an object literal among `args` may hold a Promise-callable value under a name
+    /// whose every call is an async call (`async_members`), as a member assigned one may.
+    pub(super) fn allow_promise_props(&mut self, args: &[Argument<'_>]) {
+        if self.ctx.async_members.is_empty() || !self.erases_values() {
+            return;
+        }
+        for arg in args {
+            let Some(Expression::ObjectExpression(o)) = arg.as_expression().map(strip) else {
+                continue;
+            };
+            for p in &o.properties {
+                if let ObjectPropertyKind::ObjectProperty(p) = p
+                    && !p.computed
+                    && property_key_name(&p.key)
+                        .is_some_and(|k| self.ctx.async_members.contains(&k))
+                {
+                    self.allow_async_read(&p.value);
+                }
+            }
+        }
+    }
+
+    /// J105-PT3: a Promise-callable value is the plain function that answers what its promise
+    /// settles with: erased code of a host file that keeps no function (a kept one may run the
+    /// value beside other work, and its call may be a coroutine).
+    pub(super) fn erases_values(&self) -> bool {
+        !self.ctx.promise_model && !self.ctx.mixed && !self.in_kept()
+    }
+
+    /// J105-PT3: `init` makes an unannotated `const` or `let` Promise-callable: a member so typed,
+    /// or a `??`, `||`, `&&` or conditional with a branch that is one, an async function or an
+    /// async arrow. Every call of the binding is then held to the await rule
+    /// (`hold_async_value`). A bare name is not taken: annotate its alias.
+    pub(super) fn makes_async_value(&self, init: &Expression<'_>) -> bool {
+        self.erases_values()
+            && !matches!(
+                strip(init),
+                Expression::Identifier(_) | Expression::ArrowFunctionExpression(_)
+            )
+            && self.may_be_async_value(init)
+    }
+
+    fn may_be_async_value(&self, e: &Expression<'_>) -> bool {
+        match strip(e) {
+            Expression::Identifier(id) => {
+                let name = id.name.as_str();
+                self.is_async_local(id) || !self.is_scoped(name) && self.async_fns.contains(name)
+            }
+            Expression::StaticMemberExpression(m) => {
+                let name = m.property.name.as_str();
+                self.ctx.async_members.contains(name)
+                    && !self.ctx.class_methods.contains(name)
+                    && !self.declared_sync(&m.object, name, false)
+            }
+            Expression::ArrowFunctionExpression(a) => a.r#async,
+            Expression::LogicalExpression(l) => {
+                self.may_be_async_value(&l.left) || self.may_be_async_value(&l.right)
+            }
+            Expression::ConditionalExpression(c) => {
+                self.may_be_async_value(&c.consequent) || self.may_be_async_value(&c.alternate)
+            }
+            _ => false,
+        }
+    }
+
+    /// J105-PT3: the sleep promise, `new Promise((r) => setTimeout(r, ms))` (or with the call as
+    /// the one statement of a block), where erased code awaits or returns it (`promise_slots`):
+    /// wait `ms` milliseconds as a timer counts them (`_js_p_delay`), then `undefined`. `None` for
+    /// any other executor or place.
+    pub(super) fn sleep_promise(&mut self, n: &NewExpression<'_>, awaited: bool) -> Option<Py> {
+        if !self.erases_values()
+            || !(awaited || self.promise_slots.contains(&n.span))
+            || !self.names_global("setTimeout")
+            || !self.names_global("Promise")
+            || !matches!(strip(&n.callee), Expression::Identifier(id) if id.name == "Promise")
+        {
+            return None;
+        }
+        let [arg] = n.arguments.as_slice() else {
+            return None;
+        };
+        let Expression::ArrowFunctionExpression(a) = strip(arg.as_expression()?) else {
+            return None;
+        };
+        let ([param], None, false) = (a.params.items.as_slice(), &a.params.rest, a.r#async) else {
+            return None;
+        };
+        let BindingPattern::BindingIdentifier(resolve) = &param.pattern else {
+            return None;
+        };
+        let body = match &a.body {
+            ArrowFunctionBody::FunctionBody(b) => match b.statements.as_slice() {
+                [Statement::ExpressionStatement(s)] if b.directives.is_empty() => &s.expression,
+                _ => return None,
+            },
+            other => other.as_expression()?,
+        };
+        let Expression::CallExpression(timer) = strip(body) else {
+            return None;
+        };
+        let (Expression::Identifier(set), [callback, ms]) =
+            (strip(&timer.callee), timer.arguments.as_slice())
+        else {
+            return None;
+        };
+        let ms = ms.as_expression()?;
+        let name = resolve.name.as_str();
+        // `r` is the timer's callback and nothing else: `ms` may not name it.
+        if param.initializer.is_some()
+            || timer.optional
+            || set.name != "setTimeout"
+            || name == "setTimeout"
+            || !matches!(callback.as_expression().map(strip), Some(Expression::Identifier(id)) if id.name == name)
+            || self.code_text(ms.span()).contains('\\')
+            || self
+                .code_text(ms.span())
+                .split(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '$')))
+                .any(|word| word == name)
+        {
+            return None;
+        }
+        // An executor that throws rejects the promise: in a guarded `try` that escapes the catch.
+        if !awaited && let Some(why) = self.open_guard(n.span) {
+            return Some(self.refuse(n.span, why));
+        }
+        let ms = self.expr(ms);
+        Some(Py::atom(format!(
+            "(_js_sleep_ms(_js_helper(\"_js_p_delay\")(_js_to_primitive({}))), _JS_UNDEFINED)[1]",
+            ms.code
+        )))
     }
 
     /// J103-CX (review F6): the receiver's declared type makes `name` a property holding a sync
@@ -351,6 +705,7 @@ impl<'s> Lowerer<'s> {
                 return;
             }
         };
+        self.awaits_items(&f.right);
         let right = self.expr(&f.right);
         self.unobserved_before(f.span);
         let n = self.tmp;
@@ -428,6 +783,7 @@ impl<'s> Lowerer<'s> {
         }
         // A generator function's call iterates here as in a for-of (J89-4a).
         self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
+        self.awaits_items(&f.right);
         let right = self.expr(&f.right);
         self.generator_call_ok = false;
         let (text, call) = iter_operand_text(&f.right);
@@ -508,6 +864,48 @@ impl<'s> Lowerer<'s> {
         out.push(format!("{p}            _js_p_fa_closed((yield {closing}))"));
     }
 
+    /// J105-PT101: `m`, called, is a builtin's method (`split`) of a string: a literal, a template, or a binding
+    /// annotated `string`, though a class or an interface of the program has an async method of the name.
+    /// TypeScript lets no other value stand there, but `as any` does: `string_call` has the value checked.
+    pub(super) fn string_receiver(&self, m: &StaticMemberExpression<'_>) -> bool {
+        !m.optional
+            && is_js_method_name(m.property.name.as_str())
+            && match strip_parens(&m.object) {
+                Expression::StringLiteral(_) | Expression::TemplateLiteral(_) => true,
+                object => self
+                    .declared_key(object)
+                    .is_some_and(|key| self.declared_strings.contains(&key)),
+            }
+    }
+
+    /// J105-PT101: the call of a method an async one shares its name with, on a binding annotated `string`: the
+    /// value is a string or the call stops (`_js_string_receiver`; null and undefined are JS's TypeError), so an
+    /// object handed over `as any`, whose method may be async, never runs erased.
+    pub(super) fn string_call(&mut self, c: &CallExpression<'_>) -> Option<Py> {
+        let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+            return None;
+        };
+        let name = m.property.name.as_str();
+        if self.ctx.promise_model
+            || !self.ctx.async_members.contains(name)
+            || !matches!(strip_parens(&m.object), Expression::Identifier(_))
+            || !self.string_receiver(m)
+            || self.substituted(&m.object).is_some()
+        {
+            return None;
+        }
+        let value = self.expr(&m.object);
+        if value.is_str && !value.top {
+            return None;
+        }
+        let checked = format!("_js_string_receiver({}, {})", py_str(name), value.code);
+        self.chain_subst
+            .push((strip_parens(&m.object).span(), checked));
+        let called = self.call(c);
+        self.chain_subst.pop();
+        Some(called)
+    }
+
     /// J103-C1: calling `callee` is an async call: a module-level async function or Promise
     /// adapter not shadowed, a binding annotated with a function type answering a `Promise`, a
     /// Promise adapter of a namespace-imported module, or a member any compiled module declares
@@ -547,7 +945,8 @@ impl<'s> Lowerer<'s> {
                 (self.ctx.async_members.contains(name)
                     && !self.declared_sync(&m.object, name, false)
                     // J103-U5 (row 5): a receiver declared a nominal class whose `name` is sync.
-                    && !self.sync_receiver(&m.object, name))
+                    && !self.sync_receiver(&m.object, name)
+                    && !self.string_receiver(m))
                     // J103-UM4: a kept method (an adapter class's too).
                     || !matches!(self.method_dispatch(m), Dispatch::Plain)
             }
@@ -881,6 +1280,12 @@ impl<'s> Lowerer<'s> {
     /// J105-AS1 (async-model.md 3.2): `await e` in a package-mode async body: `(yield e)`, which
     /// `_js_step` resumes one job after `e` settles (ECMA-262 Await). `None` outside such a body.
     pub(super) fn pm_await(&mut self, a: &AwaitExpression<'_>) -> Option<Py> {
+        // J105-PT3: erased, an awaited `new Promise(...)` may be the sleep promise.
+        if self.erases_values()
+            && let Expression::NewExpression(n) = strip(&a.argument)
+        {
+            return self.sleep_promise(n, true);
+        }
         let (depth, open) = self.pm_async?;
         if depth != self.rets.len() {
             return None;
@@ -1372,6 +1777,15 @@ pub fn held_stores(
                     _ => None,
                 })
                 .collect();
+            // J105-PT1: a parameter property stores its parameter.
+            for (at, p) in m.value.params.items.iter().enumerate() {
+                if (p.accessibility.is_some() || p.readonly || p.r#override)
+                    && m.value.body.is_some()
+                    && let Some(name) = params[at]
+                {
+                    out.push((id.name.to_string(), name.to_string(), at));
+                }
+            }
             let statements = m.value.body.as_ref().map_or(&[][..], |b| &b.statements);
             for s in statements {
                 let Statement::ExpressionStatement(e) = s else {
@@ -1417,6 +1831,35 @@ pub fn async_names(program: &Program<'_>) -> HashSet<String> {
     out
 }
 
+/// J105-PT3: the entry, in a set of Promise-callable names, that says `name` is filled by a choice
+/// (`this.sleep = options.sleep ?? ...`), so what a caller handed in may stand there. No
+/// JavaScript name holds a `?`.
+fn chosen(name: &str) -> String {
+    format!("??{name}")
+}
+
+/// J105-PT3: `chosen` of each `this.<name> = <a choice>` that is a statement of a class member's body.
+fn chosen_fields(c: &Class<'_>, out: &mut BTreeSet<String>) {
+    for element in &c.body.body {
+        let ClassElement::MethodDefinition(m) = element else {
+            continue;
+        };
+        for s in m.value.body.iter().flat_map(|b| &b.statements) {
+            if let Statement::ExpressionStatement(e) = s
+                && let Expression::AssignmentExpression(a) = strip(&e.expression)
+                && let AssignmentTarget::StaticMemberExpression(target) = &a.left
+                && matches!(strip(&target.object), Expression::ThisExpression(_))
+                && matches!(
+                    strip(&a.right),
+                    Expression::LogicalExpression(_) | Expression::ConditionalExpression(_)
+                )
+            {
+                out.insert(chosen(target.property.name.as_str()));
+            }
+        }
+    }
+}
+
 /// J103-C1: member names whose call is an async call, declared by the module's top-level classes
 /// (an async method; a field or parameter property typed as a function answering a `Promise`),
 /// interfaces and type-literal aliases (a method signature answering a `Promise`; a property
@@ -1441,6 +1884,7 @@ pub fn async_members(program: &Program<'_>, promise_fn: &dyn Fn(&str) -> bool) -
         };
         match decl {
             Some(Declaration::ClassDeclaration(c)) => {
+                chosen_fields(c, &mut out);
                 for element in &c.body.body {
                     match element {
                         ClassElement::MethodDefinition(m) => {
@@ -1449,7 +1893,7 @@ pub fn async_members(program: &Program<'_>, promise_fn: &dyn Fn(&str) -> bool) -
                             }
                             for p in &m.value.params.items {
                                 if m.kind == MethodDefinitionKind::Constructor
-                                    && (p.accessibility.is_some() || p.readonly)
+                                    && (p.accessibility.is_some() || p.readonly || p.r#override)
                                     && let BindingPattern::BindingIdentifier(id) = &p.pattern
                                     && promise_typed(p.type_annotation.as_deref())
                                 {
@@ -1491,7 +1935,11 @@ pub fn async_members(program: &Program<'_>, promise_fn: &dyn Fn(&str) -> bool) -
             _ => {}
         }
     }
-    out.into_iter().collect()
+    // A choice of anything else is no async member (`async_members.is_empty()` stays true).
+    out.iter()
+        .filter(|n| n.strip_prefix("??").is_none_or(|n| out.contains(n)))
+        .cloned()
+        .collect()
 }
 
 /// J103-CX (review F2): whether the module's export `name` answers a `Promise` (an `async`

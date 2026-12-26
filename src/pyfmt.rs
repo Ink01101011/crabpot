@@ -592,7 +592,7 @@ pub fn py_str(text: &str) -> String {
     py_str_utf16(text.encode_utf16())
 }
 
-fn push_char(out: &mut String, c: char) {
+pub(crate) fn push_char(out: &mut String, c: char) {
     match c {
         '\\' => out.push_str("\\\\"),
         '"' => out.push_str("\\\""),

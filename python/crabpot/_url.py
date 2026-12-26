@@ -10,13 +10,13 @@
 # COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 # OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-# crabpot runtime submodule `_url` (J105-NG2, C12c `URL`): the WHATWG URL Standard as Node 26.13 implements it (Ada):
+# crabpot runtime submodule `_url` (C12c `URL`): the WHATWG URL Standard as Node 26.13 implements it (Ada):
 
 # `new URL(input, base)`, `URL.canParse`, `URL.parse`, the getters and setters, `searchParams` and `URLSearchParams`.
 # Pure Python, NOT `urllib.parse` (its rules differ). A host is lowercased when it is ASCII (Ada validates no `xn--`
 # label then); a non-ASCII host is Ada's `to_ascii` ported (`_js_url_idna`): each code point mapped by `_JS_URL_IDNA`,
 # Node 26.13.0's answer for every code point, Ada's normalization, its bidi and joiner rules (`_JS_URL_BIDI`,
-# `_JS_URL_VIRAMA`, ...), all recorded from Node by `scripts/gen-url-idna.py`; no host code point is refused (J105-NG2X).
+# `_JS_URL_VIRAMA`, ...), all recorded from Node by `scripts/gen-url-idna.py`; no host code point is refused.
 # The core reaches these values only through `_JsViewBase`'s methods (docs/compiler/architecture.md, "`_url`").
 # Every name here is also a name of the core.
 from .runtime import (  # noqa: F401
@@ -229,40 +229,15 @@ _JS_URL_VIRAMA: _Final = (
     "1iv3,1iyn,1j1y,1j57,1jcp,1jjx,1jjy,1jog,1jqs,1jrb,1jtl,1k5b,1kck,1kcl,1kev,"
 )
 _JS_URL_JOIN_LD: _Final = (
-    "17k,17q,17s,17u,17v,17w,17x,17y,183,184,185,186,187,188,189,18a,18b,18c,18d,18e,18f,18h,18i,18j,18k,"
-    "18l,18m,18n,18p,18q,19q,19r,1a1,1a2,1a3,1a4,1a5,1a6,1a7,1a8,1a9,1aa,1ab,1ac,1ad,1ae,1af,1ay,1az,1b0,"
-    "1b1,1b2,1b3,1b4,1b5,1b6,1b7,1b8,1b9,1ba,1bb,1bc,1bd,1be,1bf,1bg,1bh,1bi,1bj,1bk,1bl,1bm,1bn,1bo,1bp,"
-    "1bq,1br,1bs,1bt,1bu,1bv,1bw,1bx,1by,1bz,1c1,1c2,1cc,1ce,1cg,1ch,1dm,1dn,1do,1dr,1ea,1eb,1ec,1ei,1ej,"
-    "1ek,1el,1en,1eo,1ep,1eq,1er,1es,1et,1eu,1ev,1ex,1ez,1f1,1f2,1fy,1fz,1g0,1g1,1g2,1g3,1g4,1g5,1g6,1g7,"
-    "1g8,1gc,1gd,1ge,1gf,1gg,1gh,1gi,1gj,1gk,1gl,1gm,1n4,1n5,1n6,1n7,1n9,1pc,1pe,1pf,1pg,1ph,1pi,1pj,1pk,"
-    "1pl,4qv,4rk,4rl,4rm,4rn,4ro,4rp,4rq,4rr,4rs,4rt,4ru,4rv,4rw,4rx,4ry,4rz,4s0,4s1,4s2,4s3,4s4,4s5,4s6,"
-    "4s7,4s8,4s9,4sa,4sb,4sc,4sd,4se,4sf,4sg,4sh,4si,4sj,4sk,4sl,4sm,4sn,4so,4sp,4sq,4sr,4ss,4st,4su,4sv,"
-    "4sw,4sx,4sy,4sz,4t0,4t1,4t2,4t3,4t4,4t5,4t6,4t7,4t8,4t9,4ta,4tb,4tc,4td,4te,4tf,4tg,4th,4ti,4tj,4tk,"
-    "4tl,4tm,4tn,4to,4tp,4tq,4tr,4ts,4tt,4tu,4tv,4tw,4tx,4ty,4tz,4uf,4ug,4uh,4ui,4uj,4uk,4ul,4um,4un,4uo,"
-    "4up,4uq,4ur,4us,4ut,4uu,4uv,4uw,4ux,4uy,4uz,4v0,4v1,4v2,4v3,4v4,4v5,4v6,4v7,4v8,4v9,4va,4vb,4vc,4ve,"
-    "x8g,x8h,x8i,x8j,x8k,x8l,x8m,x8n,x8o,x8p,x8q,x8r,x8s,x8t,x8u,x8v,x8w,x8x,x8y,x8z,x90,x91,x92,x93,x94,"
-    "x95,x96,x97,x98,x99,x9a,x9b,x9c,x9d,x9e,x9f,x9g,x9h,x9i,x9j,x9k,x9l,x9m,x9n,x9o,x9p,x9q,x9r,x9s,x9t,"
-    "x9u,"
+    "17k,17q,17s,17u-17y,183-18f,18h-18n,18p,18q,19q,19r,1a1-1af,1ay-1bz,1c1,1c2,1cc,1ce,1cg,1ch,1dm-1do,"
+    "1dr,1ea-1ec,1ei-1el,1en-1ev,1ex,1ez,1f1,1f2,1fy-1g8,1gc-1gm,1n4-1n7,1n9,1pc,1pe-1pl,4qv,4rk-4tz,"
+    "4uf-4vc,4ve,x8g-x9u,"
 )
 _JS_URL_JOIN_RD: _Final = (
-    "17k,17m,17n,17o,17p,17q,17r,17s,17t,17u,17v,17w,17x,17y,17z,180,181,182,183,184,185,186,187,188,189,"
-    "18a,18b,18c,18d,18e,18f,18h,18i,18j,18k,18l,18m,18n,18o,18p,18q,19q,19r,19t,19u,19v,1a1,1a2,1a3,1a4,"
-    "1a5,1a6,1a7,1a8,1a9,1aa,1ab,1ac,1ad,1ae,1af,1ag,1ah,1ai,1aj,1ak,1al,1am,1an,1ao,1ap,1aq,1ar,1as,1at,"
-    "1au,1av,1aw,1ax,1ay,1az,1b0,1b1,1b2,1b3,1b4,1b5,1b6,1b7,1b8,1b9,1ba,1bb,1bc,1bd,1be,1bf,1bg,1bh,1bi,"
-    "1bj,1bk,1bl,1bm,1bn,1bo,1bp,1bq,1br,1bs,1bt,1bu,1bv,1bw,1bx,1by,1bz,1c0,1c1,1c2,1c3,1c4,1c5,1c6,1c7,"
-    "1c8,1c9,1ca,1cb,1cc,1cd,1ce,1cf,1cg,1ch,1ci,1cj,1cl,1da,1db,1dm,1dn,1do,1dr,1e8,1ea,1eb,1ec,1ed,1ee,"
-    "1ef,1eg,1eh,1ei,1ej,1ek,1el,1em,1en,1eo,1ep,1eq,1er,1es,1et,1eu,1ev,1ew,1ex,1ey,1ez,1f0,1f1,1f2,1f3,"
-    "1fx,1fy,1fz,1g0,1g1,1g2,1g3,1g4,1g5,1g6,1g7,1g8,1g9,1ga,1gb,1gc,1gd,1ge,1gf,1gg,1gh,1gi,1gj,1gk,1gl,"
-    "1gm,1n4,1n5,1n6,1n7,1n8,1n9,1pc,1pe,1pf,1pg,1ph,1pi,1pj,1pk,1pl,1pm,1pn,1po,4qv,4rk,4rl,4rm,4rn,4ro,"
-    "4rp,4rq,4rr,4rs,4rt,4ru,4rv,4rw,4rx,4ry,4rz,4s0,4s1,4s2,4s3,4s4,4s5,4s6,4s7,4s8,4s9,4sa,4sb,4sc,4sd,"
-    "4se,4sf,4sg,4sh,4si,4sj,4sk,4sl,4sm,4sn,4so,4sp,4sq,4sr,4ss,4st,4su,4sv,4sw,4sx,4sy,4sz,4t0,4t1,4t2,"
-    "4t3,4t4,4t5,4t6,4t7,4t8,4t9,4ta,4tb,4tc,4td,4te,4tf,4tg,4th,4ti,4tj,4tk,4tl,4tm,4tn,4to,4tp,4tq,4tr,"
-    "4ts,4tt,4tu,4tv,4tw,4tx,4ty,4tz,4uf,4ug,4uh,4ui,4uj,4uk,4ul,4um,4un,4uo,4up,4uq,4ur,4us,4ut,4uu,4uv,"
-    "4uw,4ux,4uy,4uz,4v0,4v1,4v2,4v3,4v4,4v5,4v6,4v7,4v8,4v9,4va,4vb,4vc,4ve,x8g,x8h,x8i,x8j,x8k,x8l,x8m,"
-    "x8n,x8o,x8p,x8q,x8r,x8s,x8t,x8u,x8v,x8w,x8x,x8y,x8z,x90,x91,x92,x93,x94,x95,x96,x97,x98,x99,x9a,x9b,"
-    "x9c,x9d,x9e,x9f,x9g,x9h,x9i,x9j,x9k,x9l,x9m,x9n,x9o,x9p,x9q,x9r,x9s,x9t,"
+    "17k,17m-18f,18h-18q,19q,19r,19t-19v,1a1-1cj,1cl,1da,1db,1dm-1do,1dr,1e8,1ea-1f3,1fx-1gm,1n4-1n9,1pc,"
+    "1pe-1po,4qv,4rk-4tz,4uf-4vc,4ve,x8g-x9t,"
 )
-_JS_URL_ADA_CLASS0: _Final = "1p3,5an,5ao,5ap,5aq,5ar,5as,5at,5au,5av,5aw,5ax,5ay,5az,5b0,5b1,5b4,5b5,5b6,5b7,5b8,5b9,5ba,5bb,5bc,5bd,5be,5bf,1h7t,1h7u,1h7v,1h7w,1h7x,1hiy,1hiz,1iha,1ihb,1ihc,1xrj,2nzi,2nzj,2o6b,2o6e,2o6m,2o6n,2o6t"
+_JS_URL_ADA_CLASS0: _Final = "1p3,5an-5b1,5b4-5bf,1h7t-1h7x,1hiy,1hiz,1iha-1ihc,1xrj,2nzi,2nzj,2o6b,2o6e,2o6m,2o6n,2o6t"
 _JS_URL_ADA_UNPAIRED: _Final = "1fpu,lj,1fpl 1fq2,lj,1fqc 1if6,1ih5,1if7 1if8,1igr,1if9 1iff,1igy,1ifi 1ifk,1ih5,1ifl 1igy,1igo,1ih3 1igy,1igy,1ih1 1igy,1ih5,1ih4 1xr2,1xr2,1xr5 1xr2,1xr3,1xr7 1xr2,1xr4,1xr9 1xr2,1xrd,1xr6 1xr5,1xr3,1xra 1xr5,1xr4,1xrc 1xr6,1xr3,1xrb 1xrd,1xr3,1xr8 206b,206f,206h 206f,206f,206g 206h,206f,206i"
 # END generated by scripts/gen-url-idna.py
 
@@ -298,7 +273,9 @@ def _js_url_host_tables():
         bidi[1].append(last)
         bidi[2].append(group)
     sets = [
-        frozenset(int(x, 36) for x in text.split(",") if x)
+        frozenset(
+            n for x in text.split(",") if x for a, _, b in [x.partition("-")] for n in range(int(a, 36), int(b or a, 36) + 1)
+        )
         for text in (_JS_URL_VIRAMA, _JS_URL_JOIN_LD, _JS_URL_JOIN_RD, _JS_URL_ADA_CLASS0)
     ]
     unpaired = [_js_b_tuple(int(x, 36) for x in p.split(",")) for p in _JS_URL_ADA_UNPAIRED.split()]
@@ -656,7 +633,8 @@ def _js_url_ipv4_number(text):
     digits = "0123456789abcdefABCDEF" if radix == 16 else "0123456789"[:radix]
     if not all(c in digits for c in text):
         return None
-    return int(text, radix)
+    # Twelve digits are past 2**32 in any radix.
+    return int(text.lstrip("0")[:12] or "0", radix)
 
 
 def _js_url_ends_in_number(text):
@@ -1090,7 +1068,7 @@ def _js_url_basic(text, base=None, url=None, override=0):
                 buf += c
             elif c in ("", "/", "?", "#") or (special and c == "\\") or override:
                 if buf != "":
-                    port = int(buf)
+                    port = int(buf.lstrip("0")[:6] or "0")
                     if port > 65535:
                         return None
                     url.port = None if _JS_URL_SPECIAL.get(url.scheme) == port else port

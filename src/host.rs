@@ -18,9 +18,17 @@
 //! py_name = "exists_sync"
 //! kind = "function"                    # function | class | error-class | constant | imported-class
 //! # methods = ["decode"]               # class and imported-class only
+//! # plain = [                          # imported-class only: members read and called as Python
+//! #   { name = "tag", none = "never", is = "str" },
+//! #   { name = "get", args = ["any"], py = "{o}.get({0})", none = "undefined", is = "str" },
+//! #   { name = "iter", args = ["str"], required = 0, none = "never", is = "walk", of = "Node" },
+//! # ]                                    # (`FilePlain`; docs/compiler/subset.md, *Plain host members*)
 //! # contract = "compare-codepoints"    # optional, see `adapters::Contract` ("str", "bool" too)
 //! # promise = true                     # function only: TS's answer is a Promise (`Adapter::promise`;
 //! #                                    held to the module's export when it can be read, J103-CX)
+//! # raises = ["KeyError", "zipfile.BadZipFile"]   # function, class, imported-class: the Python
+//! #                                    exceptions it lets out that a compiled `catch` takes
+//! #                                    (`declared_exception`, J105-PT97)
 //! why = "Node builtin: ... measured on ..."
 //!
 //! [[python_args]]                      # J103-U4: an Error class constructed as CPython constructs
@@ -69,7 +77,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::adapters::{Adapter, AdapterKind, AdapterTable, Contract};
+use crate::adapters::{Adapter, AdapterKind, AdapterTable, Contract, Plain, PlainIs, PlainNone};
+use crate::outside;
 
 /// The generator name the headers print when the host names none.
 pub const DEFAULT_GENERATOR: &str = "crabpot";
@@ -269,8 +278,10 @@ struct FileAdapter {
     py_name: String,
     kind: String,
     methods: Option<Vec<String>>,
+    plain: Option<Vec<FilePlain>>,
     contract: Option<String>,
     promise: Option<bool>,
+    raises: Option<Vec<String>>,
     why: String,
     /// J105-DX4 (spec 4.1): the adapter's proof cases, relative to the host file, and the Node
     /// version they ran on; `override` for a global adapter a core row also means.
@@ -278,6 +289,214 @@ struct FileAdapter {
     node: Option<String>,
     #[serde(rename = "override")]
     override_: Option<bool>,
+}
+
+/// J105-PT94: one entry of an `imported-class` row's `plain`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FilePlain {
+    name: String,
+    /// A method: per argument, `"str"` (an exact `str`, tested where the compiler does not know it) or `"any"`.
+    args: Option<Vec<String>>,
+    /// The fewest arguments (default: all).
+    required: Option<usize>,
+    /// Python, `{o}` the object and `{0}` ... the arguments; default `{o}.name` / `{o}.name({0}, ...)`.
+    py: Option<String>,
+    /// What `None` reads as: `"never"`, `"null"`, `"undefined"` or `"''"`. No default: the row must say.
+    none: Option<String>,
+    /// `"str"`, `"bool"`, `"list"`, `"walk"` or the name of an `imported-class` row of the same module.
+    is: Option<String>,
+    /// What a `list` or a `walk` holds: such a name.
+    of: Option<String>,
+}
+
+/// J105-PT94: a template's text is Python with `{o}`, `{0}`, `{1}` ... once each, in this order (JS's order).
+fn plain_template(py: &str, args: usize) -> Result<(), String> {
+    if py.contains(|c: char| c.is_control() || matches!(c, '#' | '\\' | '"' | '\'')) {
+        return Err("py is one Python expression without quotes, comments and backslashes".into());
+    }
+    let mut holes = Vec::new();
+    let mut rest = py;
+    while let Some((_, hole)) = rest.split_once('{') {
+        let (name, after) = hole.split_once('}').ok_or("py has an unmatched brace")?;
+        holes.push(name.to_string());
+        rest = after;
+    }
+    let want = std::iter::once("o".to_string()).chain((0..args).map(|n| n.to_string()));
+    if holes.iter().cloned().eq(want) {
+        Ok(())
+    } else {
+        Err(
+            "py must name {o}, then {0}, {1} ... for each of args, once each and in this order"
+                .into(),
+        )
+    }
+}
+
+/// J105-PT94: read a row's `plain` entries. `class` finds the `imported-class` row of a name.
+fn plain_rows(
+    entries: Vec<FilePlain>,
+    methods: &[String],
+    class: &dyn Fn(&str) -> Option<u32>,
+) -> Result<Vec<Plain>, String> {
+    let mut out: Vec<Plain> = Vec::new();
+    for p in entries {
+        let fail = |why: String| Err(format!("plain {}: {why}", p.name));
+        if !outside::is_name(&p.name) {
+            return fail("not a Python name".into());
+        }
+        if out.iter().any(|o| o.name == p.name) {
+            return fail("declared twice".into());
+        }
+        if p.args.is_some() != methods.contains(&p.name) {
+            return fail("args is for a name methods lists, and each of those needs it".into());
+        }
+        let args = match &p.args {
+            None => None,
+            Some(kinds) => {
+                let mut out = Vec::new();
+                for k in kinds {
+                    match k.as_str() {
+                        "str" => out.push(true),
+                        "any" => out.push(false),
+                        other => return fail(format!("unknown argument {other}")),
+                    }
+                }
+                Some(out)
+            }
+        };
+        let count = args.as_ref().map_or(0, Vec::len);
+        let required = p.required.unwrap_or(count);
+        if required > count {
+            return fail("required is more than args".into());
+        }
+        if required < count && p.py.is_some() {
+            return fail("a py template takes every argument (no required)".into());
+        }
+        let py = match p.py {
+            Some(py) => {
+                if let Err(why) = plain_template(&py, count) {
+                    return fail(why);
+                }
+                py
+            }
+            // The call's own arguments are written after it (`Lowerer::plain_code`).
+            None => format!("{{o}}.{}", p.name),
+        };
+        let named = |name: &str| {
+            class(name).ok_or_else(|| {
+                format!(
+                    "plain {}: {name} is no imported-class row of its module",
+                    p.name
+                )
+            })
+        };
+        let of = p.of.as_deref().map(named).transpose()?;
+        let is = match p.is.as_deref() {
+            Some("list") => PlainIs::List(of),
+            Some("walk") if p.args.is_some() => PlainIs::Walk(of),
+            Some("walk") => return fail("a walk is a method's".into()),
+            _ if of.is_some() => return fail("of is for a list or a walk".into()),
+            None => PlainIs::Any,
+            Some("str") => PlainIs::Str,
+            Some("bool") => PlainIs::Bool,
+            Some(name) => PlainIs::Class(named(name)?),
+        };
+        let none = match p.none.as_deref() {
+            Some("never") => PlainNone::Never,
+            Some("null") => PlainNone::Null,
+            Some("undefined") => PlainNone::Undefined,
+            Some("''") if is == PlainIs::Str => PlainNone::EmptyString,
+            Some("''") => return fail("none = \"''\" needs is = \"str\"".into()),
+            _ => {
+                return fail(
+                    "none must say what Python's None reads as: never, null, undefined or ''"
+                        .into(),
+                );
+            }
+        };
+        if matches!(is, PlainIs::List(_) | PlainIs::Walk(_)) && none != PlainNone::Never {
+            return fail("a list or a walk is never None".into());
+        }
+        out.push(Plain {
+            name: p.name,
+            args,
+            required,
+            py,
+            none,
+            is,
+        });
+    }
+    Ok(out)
+}
+
+/// J105-PT97: the builtin exceptions a `raises` may name. The others are a loud failure's own classes: a refusal of
+/// the runtime is a `TypeError` (`crabpot: ...`), and it, `AttributeError`, `NameError`, `AssertionError` and
+/// `ImportError` are how broken Python fails; `Exception` covers them all; a recursion or memory limit is met at another
+/// depth than Node's RangeError; `StopIteration` steers generators; the rest are no `Exception`.
+const DECLARABLE: [&str; 33] = [
+    "ArithmeticError",
+    "BlockingIOError",
+    "BrokenPipeError",
+    "BufferError",
+    "ChildProcessError",
+    "ConnectionAbortedError",
+    "ConnectionError",
+    "ConnectionRefusedError",
+    "ConnectionResetError",
+    "EOFError",
+    "FileExistsError",
+    "FileNotFoundError",
+    "FloatingPointError",
+    "IOError",
+    "IndexError",
+    "InterruptedError",
+    "IsADirectoryError",
+    "KeyError",
+    "LookupError",
+    "NotADirectoryError",
+    "NotImplementedError",
+    "OSError",
+    "OverflowError",
+    "PermissionError",
+    "ProcessLookupError",
+    "RuntimeError",
+    "TimeoutError",
+    "UnicodeDecodeError",
+    "UnicodeEncodeError",
+    "UnicodeError",
+    "UnicodeTranslateError",
+    "ValueError",
+    "ZeroDivisionError",
+];
+
+/// J105-PT97: an exception of a `raises` list as the runtime compares it: `module.Class`, a builtin's module
+/// `builtins`. A library's class is named by the module that defines it (`zipfile.BadZipFile`), as Python's
+/// `__module__` and `__qualname__` say; one that names no class matches nothing, so its exception stays loud.
+fn declared_exception(name: &str) -> Result<String, String> {
+    let bare = name.strip_prefix("builtins.").unwrap_or(name);
+    let word = |w: &str| {
+        !w.is_empty()
+            && !w.starts_with(|c: char| c.is_ascii_digit())
+            && w.chars().all(|c| c == '_' || c.is_alphanumeric())
+    };
+    if !bare.split('.').all(word) {
+        return Err(format!("raises: {name:?} is no exception class's name"));
+    }
+    if bare.contains('.') {
+        if bare.ends_with(".CancelledError") {
+            return Err(format!("raises: {name}: a compiled catch never takes it"));
+        }
+        return Ok(bare.to_string());
+    }
+    if !DECLARABLE.contains(&bare) {
+        return Err(format!(
+            "raises: {name}: a compiled catch never takes it (it would hide a refusal or a fault), or it is no builtin exception: name a library's class with its module"
+        ));
+    }
+    // `IOError` is Python's other name of the class.
+    let class = if bare == "IOError" { "OSError" } else { bare };
+    Ok(format!("builtins.{class}"))
 }
 
 /// J105-DX4 (spec 4.1 point 1): an `[[adapter]]` row that carries a `proof`. `dict verify --config`
@@ -298,11 +517,11 @@ pub struct AdapterProof {
 impl Host {
     /// Read a host file. Relative paths in it are relative to the file's directory.
     pub fn load(path: &Path) -> Result<Host, String> {
-        let shown = path.display();
+        let shown = outside::shown(&path.display().to_string());
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("cannot read {shown}: {e}"))?;
         let base = path.parent().unwrap_or(Path::new("."));
-        Host::parse_named(&text, base, &shown.to_string(), true).map_err(|e| {
+        Host::parse_named(&text, base, &shown, true).map_err(|e| {
             // J105-DX4: a dictionary load error names the file itself (spec 4.3).
             if e.starts_with("crabpot: ") {
                 e
@@ -340,7 +559,7 @@ impl Host {
             host.generator = generator;
         }
         if let Some(note) = file.shipped_note {
-            if !note.starts_with('#') || note.contains('\n') {
+            if !outside::is_comment_line(&note) {
                 return Err("shipped_note must be one comment line (starting with #)".to_string());
             }
             host.shipped_note = note;
@@ -383,6 +602,12 @@ impl Host {
             .ok()
             .and_then(|t| t.get("adapter").and_then(|a| a.as_array()).cloned())
             .unwrap_or_default();
+        // J105-PT94: (module, name) of every `imported-class` row, by its place in the table.
+        let imported: Vec<Option<(Option<String>, String)>> = file
+            .adapter
+            .iter()
+            .map(|a| (a.kind == "imported-class").then(|| (a.module.clone(), a.name.clone())))
+            .collect();
         let mut seen: HashSet<(Option<String>, String)> = HashSet::new();
         for (index, a) in file.adapter.into_iter().enumerate() {
             let label = match &a.module {
@@ -392,6 +617,12 @@ impl Host {
             if a.why.trim().is_empty() {
                 return Err(format!(
                     "{label}: no why; every row says why it is faithful"
+                ));
+            }
+            if !outside::is_name(&a.py_name) {
+                return Err(format!(
+                    "{label}: py_name {:?} is not a Python name",
+                    a.py_name
                 ));
             }
             if !seen.insert((a.module.clone(), a.name.clone())) {
@@ -412,6 +643,20 @@ impl Host {
                 }
                 (other, _) => return Err(format!("{label}: unknown kind {other}")),
             };
+            let plain = match (a.plain, &kind) {
+                (None, _) => Vec::new(),
+                (Some(entries), AdapterKind::ImportedClass(methods)) => {
+                    let class = |name: &str| {
+                        let of = Some((a.module.clone(), name.to_string()));
+                        let at = imported.iter().position(|row| *row == of)?;
+                        u32::try_from(at).ok()
+                    };
+                    plain_rows(entries, methods, &class).map_err(|e| format!("{label}: {e}"))?
+                }
+                (Some(_), _) => {
+                    return Err(format!("{label}: plain is for kind imported-class"));
+                }
+            };
             let contract = match a.contract.as_deref() {
                 None => None,
                 Some("compare-codepoints") if kind == AdapterKind::Function => {
@@ -425,6 +670,14 @@ impl Host {
             let promise = a.promise.unwrap_or(false);
             if promise && kind != AdapterKind::Function {
                 return Err(format!("{label}: promise = true needs kind function"));
+            }
+            // J105-PT97: what a compiled `catch` takes of the exceptions it lets out.
+            let mut raises = Vec::new();
+            for name in a.raises.iter().flatten() {
+                if matches!(kind, AdapterKind::ErrorClass | AdapterKind::Constant) {
+                    return Err(format!("{label}: raises needs a function or a class"));
+                }
+                raises.push(declared_exception(name).map_err(|e| format!("{label}: {e}"))?);
             }
             // J105-DX4 (spec 4.1): `proof` and `node` go together; a proof calls the function.
             // J105-DXX (DXR B2): with the sha256 of the adapter module's bytes, so a stamp names
@@ -533,6 +786,8 @@ impl Host {
                 kind,
                 contract,
                 promise,
+                plain,
+                raises,
                 why: a.why,
             });
         }
@@ -560,6 +815,9 @@ impl Host {
         }
         if !host.adapters.rows.is_empty() && host.adapter_source.is_none() {
             return Err("adapter rows need an adapter_source".to_string());
+        }
+        if let Some(source) = &host.adapter_source {
+            host.adapters.arities = crate::adapters::arities(source);
         }
         host.async_rows(file.async_kept, file.async_boundary)?;
         host.callback_rows(file.async_callback)?;

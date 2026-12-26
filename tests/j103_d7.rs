@@ -91,8 +91,8 @@ const FAST: [(&str, &str, &str); 11] = [
     (
         "trunc",
         // With its comment: `_js_round` starts with the same lines.
-        "    # J103-D7: a safe int is its own ToNumber and whole; a float is its own ToNumber.\n    if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:\n        return value\n    if type(value) is not float:\n        value = _js_math_arg(value)\n",
-        "    # J103-D7: a safe int is its own ToNumber and whole; a float is its own ToNumber.\n    value = _js_math_arg(value)\n",
+        "    # A safe int is its own ToNumber and whole; a float is its own ToNumber.\n    if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:\n        return value\n    if type(value) is not float:\n        value = _js_math_arg(value)\n",
+        "    # A safe int is its own ToNumber and whole; a float is its own ToNumber.\n    value = _js_math_arg(value)\n",
     ),
 ];
 
@@ -326,8 +326,8 @@ fn j103_d7_each_fast_path_goes_red() {
         ),
         (
             "trunc: an int past the exact range kept",
-            "    # J103-D7: a safe int is its own ToNumber and whole; a float is its own ToNumber.\n    if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:\n        return value\n    if type(value) is not float:\n",
-            "    # J103-D7: a safe int is its own ToNumber and whole; a float is its own ToNumber.\n    if type(value) is int:\n        return value\n    if type(value) is not float:\n",
+            "    # A safe int is its own ToNumber and whole; a float is its own ToNumber.\n    if type(value) is int and _JS_SAFE_MIN <= value <= _JS_SAFE_MAX:\n        return value\n    if type(value) is not float:\n",
+            "    # A safe int is its own ToNumber and whole; a float is its own ToNumber.\n    if type(value) is int:\n        return value\n    if type(value) is not float:\n",
         ),
     ] {
         assert_eq!(

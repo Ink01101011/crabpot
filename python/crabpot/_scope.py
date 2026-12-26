@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_scope` (J105-RTS): bindings few programs need: the temporal dead zone of `let`/`const`, module cycles and
+# crabpot runtime submodule `_scope`: bindings few programs need: the temporal dead zone of `let`/`const`, module cycles and
 
 # ESM scope errors, the `new Error(...)` makers, private members (`#x`), and sloppy-mode writes.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
@@ -20,12 +20,11 @@ __all__ = [
 
 
 def _js_write_fails(obj, key):
-    """J105-MOX (owner ruling Q-MOR-1 (A)): whether `obj[key] = value` fails in a way strict code
+    """Whether `obj[key] = value` fails in a way strict code
     throws Node's TypeError for and sloppy code ignores: a primitive receiver (a string, number,
     boolean or BigInt), a `Map` / `Set`'s `size`, a frozen object or array, a module namespace
     object, a getter-only accessor of a class instance. A `null` / `undefined` receiver throws in
-    both modes, and a write outside the subset stays outside it: `False` for those. J105-G1CY
-    (G1CR B1): a `_JsObj` or a class instance keeps its level (frozen, sealed, not extensible) and
+    both modes, and a write outside the subset stays outside it: `False` for those. A `_JsObj` or a class instance keeps its level (frozen, sealed, not extensible) and
     its non-plain properties in its side record, which `_js_write_fails_ob` reads."""
     if type(obj) is _JsObj:
         # First, so a promoted literal pays no other test; `Object.freeze` records none in `_JS_FROZEN`.
@@ -48,13 +47,13 @@ def _js_write_fails(obj, key):
                 return accessor.fset is None
         if obj._js_side is not None:
             return _js_write_fails_ob(obj, key)
-        # J105-G1CY: a class instance `Object.freeze` flagged (no side record) takes no write.
+        # A class instance `Object.freeze` flagged (no side record) takes no write.
         return obj._js_frozen is True
-    # J105-G1CXc: a builtin's inherited `@@toStringTag` is read-only.
+    # A builtin's inherited `@@toStringTag` is read-only.
     return key is _JS_SYM_TO_STRING_TAG and type(obj).__name__ in _js_helper("_js_member_tags")
 
 
-# J105-G1CY: the `_object` names `_js_write_fails_ob` and `_js_delete_sloppy` read, taken at their first use
+# The `_object` names `_js_write_fails_ob` and `_js_delete_sloppy` read, taken at their first use
 # (an object with a side record or a prototype of its own exists only once `_object` is loaded).
 _js_write_ob_cache: list = []
 
@@ -69,7 +68,7 @@ def _js_write_ob_names():
 
 
 def _js_write_fails_ob(obj, key):
-    """J105-G1CY (G1CR B1): whether OrdinarySet answers `false` (object model 5.1) for a `_JsObj` or a
+    """Whether OrdinarySet answers `false` (object model 5.1) for a `_JsObj` or a
     class instance with a side record or a prototype of its own: an own read-only data property, an own
     or inherited accessor without a setter, an inherited read-only property, or a new key on an object
     that is not extensible. `__proto__` (its setter throws in both modes), a compiled class's prototype
@@ -89,14 +88,14 @@ def _js_write_fails_ob(obj, key):
 
 
 def _js_put_sloppy(obj, key, value):
-    """J105-MOX (Q-MOR-1 (A)): `obj.key = value` in sloppy code: `_js_put`, except that a write
+    """`obj.key = value` in sloppy code: `_js_put`, except that a write
     that fails (`_js_write_fails`) is ignored, as sloppy mode ignores it."""
     if not _js_write_fails(obj, key):
         _js_put(obj, key, value)
 
 
 def _js_set_sloppy(obj, key, value):
-    """J105-MOX (Q-MOR-1 (A)): `_js_set` in sloppy code: the value assigned, a failed write
+    """`_js_set` in sloppy code: the value assigned, a failed write
     ignored."""
     if not _js_write_fails(obj, key):
         _js_put(obj, key, value)
@@ -104,7 +103,7 @@ def _js_set_sloppy(obj, key, value):
 
 
 def _js_prop_update_sloppy(obj, key, delta, prefix):
-    """J105-MOX (Q-MOR-1 (A)): `_js_prop_update` in sloppy code: the same read and answer, a failed
+    """`_js_prop_update` in sloppy code: the same read and answer, a failed
     write ignored."""
     if not _js_write_fails(obj, key):
         return _js_prop_update(obj, key, delta, prefix)
@@ -118,7 +117,7 @@ def _js_prop_update_sloppy(obj, key, delta, prefix):
 
 
 def _js_update_at_sloppy(obj, key, delta, prefix):
-    """J105-MOX (Q-MOR-1 (A)): `_js_update_at` in sloppy code: the same read and answer, a failed
+    """`_js_update_at` in sloppy code: the same read and answer, a failed
     write ignored."""
     if not _js_write_fails(obj, key):
         return _js_update_at(obj, key, delta, prefix)
@@ -131,9 +130,9 @@ def _js_update_at_sloppy(obj, key, delta, prefix):
 
 
 def _js_delete_sloppy(obj, key):
-    """J105-MOX (Q-MOR-1 (A)): `delete obj[key]` in sloppy code: `false` where strict code throws
+    """`delete obj[key]` in sloppy code: `false` where strict code throws
     Node's TypeError (an own key of a frozen object, an export of a module namespace object),
-    else `_js_delete`. J105-G1CY (G1CR B1): a non-configurable own property of a `_JsObj` or a class
+    else `_js_delete`. A non-configurable own property of a `_JsObj` or a class
     instance with a side record (frozen, sealed, or defined so) is `false` too."""
     if (type(obj) is _JsObj or isinstance(obj, _JS_OBJECT_CLASS)) and obj._js_side is not None:
         class_side, arguments, own, _find = _js_write_ob_names()
@@ -185,7 +184,7 @@ def _js_private_in(obj, attr, cls, brand=None):
     if obj is None or obj is _JS_UNDEFINED or isinstance(
         obj, (bool, int, float, str, _JsBigInt, _JsSymbol)
     ):
-        # J105-SYX (B5): a symbol is a primitive too, printed as V8 prints it (`Symbol(s)`).
+        # A symbol is a primitive too, printed as V8 prints it (`Symbol(s)`).
         text = _js_symbol_text(obj) if type(obj) is _JsSymbol else _js_str(obj)
         raise _JsTypeError(f"Cannot use 'in' operator to search for '#{attr[15:]}' in {text}")
     if cls is not None:
@@ -239,7 +238,7 @@ def _js_function_return_this(_source):
 
 
 class _JsTdzMark:
-    """J105-SCX: what a shadowing local holds before its declaration has run, when a function
+    """What a shadowing local holds before its declaration has run, when a function
     made before it may read it (`_js_tdz_read`)."""
 
     __slots__ = ()
@@ -249,25 +248,25 @@ _JS_TDZ_MARK: _Final = _JsTdzMark()
 
 
 def _js_tdz_read(value, name):
-    """J105-SCX: a closure's read of a shadowing local that may be in its dead zone."""
+    """A closure's read of a shadowing local that may be in its dead zone."""
     if value is _JS_TDZ_MARK:
         _js_tdz(name)
     return value
 
 
 def _js_cell_put(cell, value):
-    """J105-SCX: `x = value` as an expression, `x` a loop binding's per-iteration cell."""
+    """`x = value` as an expression, `x` a loop binding's per-iteration cell."""
     cell[0] = value
     return value
 
 
 def _js_tdz_after(value, name):
-    """J105-SCX: `x = value` in `x`'s dead zone: JS evaluates the value, then throws."""
+    """`x = value` in `x`'s dead zone: JS evaluates the value, then throws."""
     _js_tdz(name)
 
 
 class _JsTdzRef:
-    """J105-SCX: the target of a write in a shadowing declaration's dead zone (`_JS_TDZ["x"]`):
+    """The target of a write in a shadowing declaration's dead zone (`_JS_TDZ["x"]`):
     reading it (a compound assignment, an update) or storing to it is Node's ReferenceError."""
 
     __slots__ = ()
@@ -286,7 +285,7 @@ _JS_CJS_GLOBAL_LIKE = ("require", "module", "exports", "__filename", "__dirname"
 
 
 def _js_esm_scope(error):
-    """J105-MOX (MOR M3): Node's decoration of an error that escapes a module's evaluation
+    """Node's decoration of an error that escapes a module's evaluation
     (`explainCommonJSGlobalLikeNotDefinedError`, Node 26): a JS error whose `name` reads
     `ReferenceError` and whose `message` is exactly `<g> is not defined`, `g` a CommonJS global,
     gets ` in ES module scope` (and `, you can use import instead` for `require`), on the same
@@ -304,4 +303,4 @@ def _js_esm_scope(error):
     if message.startswith("require "):
         message += ", you can use import instead"
     _js_put(error, "message", message)
-    error.args = (message,)
+    BaseException.args.__set__(error, (message,))

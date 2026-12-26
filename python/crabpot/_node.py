@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_node` (J105-NG1, C12c): the Node host globals. Values that describe the host (the
+# crabpot runtime submodule `_node` (C12c): the Node host globals. Values that describe the host (the
 
 # environment, the platform, a terminal, the process id) are read from the running Python process, as Node reads its
 # own; values that name Node itself are the pinned Node v26.13.0's (owner ruling Q-P6-4). Each object answers through
@@ -120,7 +120,7 @@ class _JsNodeEnv(_JsHostObject):
         value = _js_os.environ.get(name)
         if value is None:
             if name in _JS_OBJECT_PROTO_NAMES:
-                # J105-NGX (B1): Node's env interceptor falls through to Object.prototype for a name the
+                # Node's env interceptor falls through to Object.prototype for a name the
                 # environment does not hold (`typeof process.env.toString` is 'function'), as a plain object does.
                 raise _js_inherited(name)
             return _JS_UNDEFINED
@@ -131,9 +131,12 @@ class _JsNodeEnv(_JsHostObject):
         if name is None:
             raise self._js_outside("assigning to a Symbol key")
         if type(value) is _JsSymbol:
-            # J105-NGX (NGR m1): ToString of a Symbol throws (String(symbol) does not, but Node's setter is ToString).
+            # ToString of a Symbol throws (String(symbol) does not, but Node's setter is ToString).
             raise _JsTypeError("Cannot convert a Symbol value to a string")
         text = value if type(value) is str else _js_str(value)
+        if not name:
+            # The system takes no empty name, which Node does not report.
+            return
         try:
             _js_os.environ[name] = text
         except ValueError as error:
@@ -144,7 +147,7 @@ class _JsNodeEnv(_JsHostObject):
         return name is not None and (name in _js_os.environ or name in _JS_OBJECT_PROTO_NAMES)
 
     def _js_has_own(self, key):
-        # J105-NGX (NGR m3): an own key is a name the environment holds; Object.prototype's names are inherited.
+        # An own key is a name the environment holds; Object.prototype's names are inherited.
         name = self._js_name(key)
         return name is not None and name in _js_os.environ
 
@@ -233,7 +236,7 @@ def _js_node_warning_write(text, _unused=None):
 
 def _js_node_next_tick():
     """AS2's tick queue (`_async`'s `_js_p_next_tick(callback, a, b)`, process.nextTick's) where a later tick will
-    run, or None (J105-ASX, merge of NG: `_js_p_tick_queue`; a synchronous call from Python has none)."""
+    run, or None (`_js_p_tick_queue`; a synchronous call from Python has none)."""
     try:
         queue = _js_module_getattr("_js_p_tick_queue")
     except AttributeError:
@@ -355,8 +358,7 @@ class _JsNodeRecord(_JsHostObject):
         return _js_json(self._js_data)
 
 
-# `process.versions` and `process.release` of the pinned Node v26.13.0 (Q-P6-4), recorded from it
-# (`J105-NGX-scripts/versions.txt`).
+# `process.versions` and `process.release` of the pinned Node v26.13.0, recorded from it.
 _JS_NODE_VERSIONS: _Final = _JsNodeRecord({
     "node": "26.13.0", "acorn": "8.19.0", "ada": "4.0.0", "amaro": "1.1.11", "ares": "1.34.9", "brotli": "1.2.0",
     "cldr": "48.0", "icu": "78.3", "libffi": "3.8.0", "lief": "1.0.0", "llhttp": "9.4.3", "merve": "1.2.2",
@@ -423,7 +425,7 @@ def _js_node_specific_type(value):
 
 
 def _js_node_stream_write(fd, chunk=_JS_UNDEFINED, *rest):
-    """`process.stdout.write(chunk)` / `process.stderr.write(chunk)` as a whole statement (J105-NGX, NGR L1): a
+    """`process.stdout.write(chunk)` / `process.stderr.write(chunk)` as a whole statement: a
     string's UTF-8 (a lone surrogate as U+FFFD), a Buffer's or a Uint8Array's / Uint32Array's bytes, in order with
     `console.log`'s lines; `null` and any other chunk throw Node's TypeErrors (ERR_STREAM_NULL_VALUES,
     ERR_INVALID_ARG_TYPE). An encoding or a callback, and a DataView, are outside the subset."""
@@ -513,7 +515,7 @@ def _js_node_exit_code_set(value):
 @_mypyc_attr(native_class=False)
 class _JsNodeProcess(_JsHostObject):
     """`process`: `env`, `platform`, `stdout`, `stderr`, `pid` of the running process; `version`, `versions` and
-    `release` are the pinned Node's (`v26.13.0`); `argv` and `exitCode` by mode (Q-NGR-1 = A): a compiled program
+    `release` are the pinned Node's (`v26.13.0`); `argv` and `exitCode` by mode: a compiled program
     entry's, refused in a package; `emitWarning` is a function whose call is refused (`_js_node_emit_warning`)."""
 
     __slots__ = ()
@@ -565,7 +567,7 @@ class _JsNodeNavigator(_JsHostObject):
     """`navigator` (Node 21+): `platform` as Node maps the operating system (`MacIntel`, `Win32`, `Linux x86_64`),
     `userAgent` the pinned Node's (`Node.js/26`), `hardwareConcurrency` the processors online (macOS; elsewhere libuv
     also reads CPU affinity and cgroup quotas: outside the subset). `language` / `languages` are ICU's default locale
-    (`_js_node_default_locale`, Q-NGR-2 = A); `locks` (a lock manager) is outside the subset. Any other name reads
+    (`_js_node_default_locale`); `locks` (a lock manager) is outside the subset. Any other name reads
     `undefined`."""
 
     __slots__ = ()
@@ -586,7 +588,7 @@ class _JsNodeNavigator(_JsHostObject):
             raise TypeError(f"crabpot: navigator.platform on {platform} {machine} is outside the subset")
         if key == "hardwareConcurrency":
             if _js_sys.platform == "darwin":
-                # J105-NGX (B4): libuv's `uv_available_parallelism` on macOS, `sysconf(_SC_NPROCESSORS_ONLN)`;
+                # Libuv's `uv_available_parallelism` on macOS, `sysconf(_SC_NPROCESSORS_ONLN)`;
                 # `os.cpu_count()` answers Python's own override since 3.13 (`-X cpu_count`, PYTHON_CPU_COUNT).
                 return _js_os.sysconf("SC_NPROCESSORS_ONLN")
             raise TypeError("crabpot: navigator.hardwareConcurrency outside macOS is outside the subset")
@@ -603,8 +605,8 @@ class _JsNodeNavigator(_JsHostObject):
 
 _JS_NODE_NAVIGATOR: _Final = _JsNodeNavigator()
 
-# J105-NGX (Q-NGR-2 = A): the locales ICU 78.3 of Node v26.13.0 ships, as BCP 47 tags (each a tag
-# `new Intl.DateTimeFormat(tag, { localeMatcher: 'lookup' })` resolves to itself; `J105-NGX-scripts/icu/table.mjs`), grouped
+# The locales ICU 78.3 of Node v26.13.0 ships, as BCP 47 tags (each a tag
+# `new Intl.DateTimeFormat(tag, { localeMatcher: 'lookup' })` resolves to itself), grouped
 # by language: `az AZ Cyrl AZ` is `az`, `az-AZ`, `az-Cyrl` and `az-Cyrl-AZ`; a language alone keeps its
 # space (`_js_node_ships`).
 _JS_NODE_LOCALES: _Final = (
@@ -703,7 +705,7 @@ def _js_node_languages():
         _js_freeze(_JS_NODE_LANGUAGES)
     return _JS_NODE_LANGUAGES
 
-# J105-G1CY (G1CR B3): the original methods (`_console`'s `_js_console_raw_*`), not the static calls' entries, which
+# The original methods (`_console`'s `_js_console_raw_*`), not the static calls' entries, which
 # call an assignment first: a method saved before `console.<method> = fn` and called from `fn` must not re-enter it.
 _JS_NODE_CONSOLE_METHODS: _Final = {
     "log": _js_console_raw_log,
@@ -731,7 +733,7 @@ class _JsNodeConsole(_JsHostObject):
         return _JS_CONSOLE_OWN.get(key, method)
 
     def _js_write(self, key, value):
-        """J105-G1C row 5: `console.<method> = fn` for `log`, `info`, `debug`, `error` and `warn` (`_console`'s
+        """`console.<method> = fn` for `log`, `info`, `debug`, `error` and `warn` (`_console`'s
         `_JS_CONSOLE_OWN`, which those methods call first); the original method assigned back is no override.
         Any other key (`dir` too: its call pads its arguments) or a value that is no function stays loud."""
         method = _JS_NODE_CONSOLE_METHODS.get(key) if type(key) is str and key != "dir" else None
@@ -813,7 +815,7 @@ def _js_node_random_uuid_detached(*_args):
 
 
 def _js_node_crypto_member(key, called):
-    """J105-NGX (NGR m2): the hook `_binary`'s Crypto object asks for a member it does not hold itself, so `crypto`
+    """The hook `_binary`'s Crypto object asks for a member it does not hold itself, so `crypto`
     held in a variable answers as the global does: `c.randomUUID()` (`called`) is `_js_node_random_uuid`, the
     member read as a value is the detached function (calling it is Node's ERR_INVALID_THIS). None for any other
     member (the caller refuses it). Integration item for BYX: `_JsBinCrypto._js_method` / `_js_read` call this
@@ -823,7 +825,7 @@ def _js_node_crypto_member(key, called):
     return None
 
 
-# ---------------------------------------------------------------- J105-G1B (row 4): `AbortSignal.abort(reason)`
+# ---------------------------------------------------------------- `AbortSignal.abort(reason)`
 # (lib/internal/abort_controller.js of Node v26.13.0): an already aborted signal. Its `reason` is the reason given,
 # else a new DOMException named AbortError (code 20, "This operation was aborted"). Every value below was MEASURED
 # on v26.13.0: a DOMException is `instanceof Error`, its `name`, `message` and `code` are inherited (no own key, JSON

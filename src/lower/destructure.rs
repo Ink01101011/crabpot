@@ -26,6 +26,10 @@ impl<'s> Lowerer<'s> {
             }
             PatternSource::Param(..) | PatternSource::ForOf(..) | PatternSource::Nested(..) => None,
         };
+        if init.is_some_and(calls_a_choice) {
+            self.refuse(span, CHOICE_ITERATED_REFUSAL);
+            return;
+        }
         // J105-SC1: `...rest` binds a new array of the items the iteration has left.
         // J105-SCX (SCR m1): a rest that is a pattern (`[a, ...[b, c]]`) destructures that array.
         let rest = match &a.rest {
@@ -105,6 +109,7 @@ impl<'s> Lowerer<'s> {
         }
         let line = match (init, source) {
             (Some(init), _) => {
+                self.iterates(init);
                 let value = self.pattern_expr(init);
                 // J105-CFX (CFR r32): V8 names a bare-name initializer (or a call of one) in its
                 // TypeError when the value does not iterate; any other form by the value's kind.
@@ -115,14 +120,15 @@ impl<'s> Lowerer<'s> {
                 };
                 self.destructured_rest(&names, &sources, value, text, rest.is_some())
             }
-            (None, PatternSource::Param(temp, after_object)) => {
+            (None, PatternSource::Param(temp, after_object, said)) => {
                 for source in sources.iter().flatten() {
                     self.bind(source, Fact::default());
                 }
                 format!(
-                    "{} = _js_destructure_param({temp}, {count}, {}{rest_arg})",
+                    "{} = _js_destructure_param({temp}, {count}, {}{rest_arg}{})",
                     unpack_target(&names),
-                    if after_object { "True" } else { "False" }
+                    if after_object { "True" } else { "False" },
+                    said_arg(said)
                 )
             }
             // J105-SC1: an array pattern nested in an array pattern: worded by the value's kind;
@@ -179,6 +185,7 @@ impl<'s> Lowerer<'s> {
         self.tmp += 1;
         let open = match (init, source) {
             (Some(init), _) => {
+                self.iterates(init);
                 let value = self.pattern_expr(init);
                 let text = if value.is_list || value.is_str || value.is_map {
                     None
@@ -195,9 +202,10 @@ impl<'s> Lowerer<'s> {
                     ),
                 }
             }
-            (None, PatternSource::Param(temp, after_object)) => format!(
-                "_js_destructure_open({temp}, param={})",
-                if after_object { "True" } else { "False" }
+            (None, PatternSource::Param(temp, after_object, said)) => format!(
+                "_js_destructure_open({temp}, param={}{})",
+                if after_object { "True" } else { "False" },
+                said_arg(said)
             ),
             (None, PatternSource::Nested(temp, Nest::Kind)) => {
                 format!("_js_destructure_open({temp})")
@@ -499,7 +507,7 @@ impl<'s> Lowerer<'s> {
         let child = match (source, &render) {
             (PatternSource::Init(_), Some(text)) => Nest::Src(text),
             (PatternSource::Init(_), None) => Nest::Unknown,
-            (PatternSource::Param(_, true), _) => Nest::Src(PARAM_WITH_DEFAULT),
+            (PatternSource::Param(_, true, _), _) => Nest::Src(PARAM_WITH_DEFAULT),
             (PatternSource::Param(..), _) => Nest::Param,
             (PatternSource::ForOf(_, text), _) => Nest::Src(text),
             (PatternSource::Nested(..), _) => Nest::Deep,
@@ -534,7 +542,7 @@ impl<'s> Lowerer<'s> {
                     tmp
                 }
             }
-            (None, PatternSource::Param(temp, has_default)) => {
+            (None, PatternSource::Param(temp, has_default, _)) => {
                 // ADLC B3 (#27), R2.13: `undefined` / `null` is V8's TypeError worded with the
                 // value (not the source) and the first property; with a default on that property
                 // V8 words it as a property read, which `_js_get` raises. J105-GF2: a parameter with a
@@ -918,6 +926,7 @@ impl<'s> Lowerer<'s> {
                 && arr.elements.iter().all(|e| {
                     !matches!(e, ArrayExpressionElement::SpreadElement(_) | ArrayExpressionElement::Elision(_))
                 }));
+        self.iterates(right);
         let value = self.expr(right);
         let code = value.code.clone();
         let mut line = self.destructured(&names, &sources, value, None);
@@ -982,4 +991,59 @@ fn pattern_key(key: &PropertyKey<'_>) -> Option<String> {
             .filter(|raw| super::patterns::canonical_number(raw)),
         _ => None,
     })
+}
+
+/// J105-PT105: the argument that names `said`, if any.
+fn said_arg(said: Option<&str>) -> String {
+    said.map_or(String::new(), |said| format!(", text={}", py_str(said)))
+}
+
+/// J105-PT105: whom V8 names when the last of `params`, an array pattern, gets a value that does not iterate: its
+/// message is made from the last place the code before it recorded, the callee of a call or a `new` a default makes,
+/// whether that default ran or not. None where that is no such place: then it says the value's kind.
+pub(super) fn param_said(params: &[FormalParameter<'_>]) -> Option<String> {
+    for (back, p) in params.iter().rev().enumerate() {
+        if back > 0 && !matches!(p.pattern, BindingPattern::BindingIdentifier(_)) {
+            return pattern_place(&p.pattern);
+        }
+        if let Some(Some(place)) = p.initializer.as_ref().map(|e| last_place(e)) {
+            return place;
+        }
+    }
+    None
+}
+
+/// The callee in the default of the last name `pattern` binds, the last place binding it records, if it is one.
+fn pattern_place(pattern: &BindingPattern<'_>) -> Option<String> {
+    match pattern {
+        BindingPattern::BindingIdentifier(_) => None,
+        BindingPattern::ObjectPattern(o) if o.rest.is_some() => None,
+        BindingPattern::ObjectPattern(o) => pattern_place(&o.properties.last()?.value),
+        BindingPattern::ArrayPattern(a) if a.rest.is_some() => None,
+        BindingPattern::ArrayPattern(a) => pattern_place(a.elements.last()?.as_ref()?),
+        BindingPattern::AssignmentPattern(a) => match &a.left {
+            BindingPattern::BindingIdentifier(_) => last_place(&a.right).flatten(),
+            nested => pattern_place(nested),
+        },
+    }
+}
+
+/// The last place evaluating `e` records: None when it records none, `Some(None)` when it is no callee.
+fn last_place(e: &Expression<'_>) -> Option<Option<String>> {
+    match strip(e) {
+        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => None,
+        e if e.is_literal() => None,
+        Expression::ArrayExpression(a) => a.elements.iter().rev().find_map(|item| match item {
+            ArrayExpressionElement::Elision(_) => None,
+            item => item.as_expression().map_or(Some(None), last_place),
+        }),
+        Expression::ObjectExpression(o) => o.properties.iter().rev().find_map(|p| match p {
+            ObjectPropertyKind::ObjectProperty(p) if !p.computed => last_place(&p.value),
+            _ => Some(None),
+        }),
+        Expression::TemplateLiteral(t) => t.expressions.iter().rev().find_map(last_place),
+        Expression::CallExpression(c) if !c.optional => Some(callee_text(&c.callee)),
+        Expression::NewExpression(n) => Some(callee_text(&n.callee)),
+        _ => Some(None),
+    }
 }

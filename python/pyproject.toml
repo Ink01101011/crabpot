@@ -1,4 +1,4 @@
-# The `crabpot-runtime` distribution (J105-HP1, crabpot #4): the runtime support module that code
+# The `crabpot-runtime` distribution (issue #4): the runtime support module that code
 # compiled with `--runtime-module crabpot_runtime` imports. It builds offline with the standard
 # library only, through the small in-tree backend `crabpot_build.py` (no setuptools, no wheel):
 #   python -m build --no-isolation --outdir dist python/      (or: python3 scripts/build-runtime-package.py)

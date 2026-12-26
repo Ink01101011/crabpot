@@ -1,5 +1,6 @@
 //! assignments, updates and declarations of variables (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::members::HostOf;
 use super::*;
 
 impl<'s> Lowerer<'s> {
@@ -40,31 +41,17 @@ impl<'s> Lowerer<'s> {
             self.check_carried(id.name.as_str(), &target);
         }
         let plus = u.operator == UpdateOperator::Increment;
-        let code = if target.is_num {
-            format!(
-                "_js_num({} {} 1)",
-                target.code,
-                if plus { "+" } else { "-" }
-            )
+        let (code, fact) = if target.is_num {
+            operators::updated(&target.code, &target, plus)
         } else {
-            format!(
-                "{}({})",
-                if plus { "_js_inc" } else { "_js_dec" },
-                target.code
-            )
+            let helper = if plus { "_js_inc" } else { "_js_dec" };
+            (format!("{helper}({})", target.code), Fact::default())
         };
         // ADLC B3 (#27): the binding now holds a number that may leave the binding's former range
         // (`i--` below an index's 0): bound as any assignment is, so no index fact outlives it
         // (else a guard dropping `0 <=` read `xs[-1]` as Python's last element). A target not
         // proven a number may be a BigInt: nothing is known of it.
-        self.bind(
-            id.name.as_str(),
-            if target.is_num {
-                Fact::num()
-            } else {
-                Fact::default()
-            },
-        );
+        self.bind(id.name.as_str(), fact);
         out.push(format!("{}{} = {code}", pad(indent), target.code));
     }
 
@@ -362,23 +349,24 @@ impl<'s> Lowerer<'s> {
                 ..Py::default()
             };
         }
-        // As `update_stmt`: the binding's new value is a number, nothing more.
-        self.bind(name, Fact::num());
-        let op = if plus { "+" } else { "-" };
+        // As `update_stmt`.
         if u.prefix {
+            let (sum, fact) = operators::updated(&i, &target, plus);
+            self.bind(name, fact.clone());
             Py {
-                code: format!("({i} := _js_num({i} {op} 1))"),
+                code: format!("({i} := {sum})"),
                 prec: ATOM,
-                is_num: true,
-                is_double: true,
                 pure: false,
                 ..Py::default()
             }
+            .with_fact(Some(&fact))
         } else {
             self.hot_tmp += 1;
             let t = format!("_js_u{}", self.hot_tmp);
+            let (sum, fact) = operators::updated(&t, &target, plus);
+            self.bind(name, fact);
             Py {
-                code: format!("(({t} := {i}), ({i} := _js_num({t} {op} 1)))[0]"),
+                code: format!("(({t} := {i}), ({i} := {sum}))[0]"),
                 prec: ATOM,
                 pure: false,
                 ..target
@@ -576,8 +564,20 @@ impl<'s> Lowerer<'s> {
             if d.type_annotation.is_none()
                 && let Some(init) = &d.init
             {
-                let decl = self.decl_of(init);
+                let mut decl = self.decl_of(init);
+                decl.bytes |= self.makes_bytes(init);
                 self.declare_decl(id, decl);
+                // J105-PT94: `const n = root.find('b')`, of a host row's class.
+                if let HostOf::Row(row) = self.host_of(init) {
+                    self.declare_host(id, row);
+                }
+            }
+            // J105-PT3: `const ask = options.fetch ?? fetchIndex`: every call of `ask` is awaited.
+            if d.type_annotation.is_none()
+                && let Some(init) = &d.init
+                && self.makes_async_value(init)
+            {
+                self.hold_async_value(id);
             }
             // J103-CX: a binding annotated Promise-callable may be bound to one.
             if self.async_locals.contains(&self.decl_key(id))
@@ -685,6 +685,8 @@ impl<'s> Lowerer<'s> {
                     self.host_arrows.extend(binding.clone());
                     self.host_async = true;
                     self.note_host_concurrent(None);
+                } else if a.r#async && !self.ctx.promise_model {
+                    self.hold_erased_arrow(id);
                 }
                 // J91-3 (#341): the nested function's scope is `a.span.start` (`nested_def`).
                 if let Some(key) = self.var_key(id.name.as_str()) {
@@ -696,13 +698,18 @@ impl<'s> Lowerer<'s> {
             }
             let (value, fact) = match &d.init {
                 Some(init) => {
-                    let value = self.expr(init);
+                    let since = self.fact_seq;
+                    let mut value = self.expr(init);
+                    if v.kind == VariableDeclarationKind::Const {
+                        value = self.exec_groups(id.name.as_str(), init, value, since); // J105-PT98
+                    }
                     self.note_float(id.name.as_str(), init, &value);
                     let fact = value.fact();
                     (value.code, fact)
                 }
                 None => ("_JS_UNDEFINED".to_string(), Fact::default()),
             };
+            let fact = self.guarded_field(id, fact); // J105-PT103
             // J87: a `const` none of whose reads can let its value escape keeps the
             // contents of a fresh array it was bound to (`peek`).
             let held = v.kind == VariableDeclarationKind::Const
@@ -718,6 +725,9 @@ impl<'s> Lowerer<'s> {
                 && self
                     .var_key(id.name.as_str())
                     .is_some_and(|key| !self.assume.unsealed.contains(&key));
+            let own_text = (v.kind != VariableDeclarationKind::Var)
+                .then(|| self.text_array(id, &fact, v.kind == VariableDeclarationKind::Const))
+                .flatten(); // J105-PT103
             // J103-U3: what an alias `const y = x` of a proven `dict` keeps (below).
             let alias = fact.shallow();
             if held && let Some(key) = self.var_key(id.name.as_str()) {
@@ -726,8 +736,14 @@ impl<'s> Lowerer<'s> {
             } else if sealed && let Some(key) = self.var_key(id.name.as_str()) {
                 self.observed.declared.insert(key.clone());
                 self.observed.observe(key, sealed_fact(&fact));
+            } else if let Some(fact) = own_text
+                && let Some(key) = self.var_key(id.name.as_str())
+            {
+                self.observed.declared.insert(key.clone());
+                self.observed.observe(key, fact);
             } else {
-                self.bind_decl(id.name.as_str(), fact);
+                // Shallow, whatever another declaration of the name keeps (`text_arrays.rs`).
+                self.bind_decl(id.name.as_str(), fact.shallow());
             }
             out.push(format!("{p}{name} = {value}"));
             self.hoist_line(id, indent, out);
@@ -768,8 +784,8 @@ impl<'s> Lowerer<'s> {
         // and `x` one of its static fields: the class attribute, as `static_member` reads it.
         if let AssignmentTarget::StaticMemberExpression(m) = &a.left
             && !is_logical(a.operator)
-            && let Some((class, known)) = self.static_receiver(&m.object)
-            && known.contains(m.property.name.as_str())
+            && let Some((class, known)) = self.static_receiver(&m.object, &m.property.name)
+            && known
             && !matches!(m.property.name.as_str(), "name" | "length")
         {
             let key = m.property.name.as_str();
@@ -1056,6 +1072,9 @@ impl<'s> Lowerer<'s> {
                 }
             }
             Place::Other => match &a.left {
+                AssignmentTarget::ArrayAssignmentTarget(t) if calls_a_choice(&a.right) => {
+                    self.refuse(t.span, CHOICE_ITERATED_REFUSAL);
+                }
                 // J105-EX1: names and holes keep `array_assignment`'s one unpacking; any other
                 // pattern (defaults, members, nesting) and every object pattern step by step.
                 // J105-SY2 (merge of EX): so do `this.#a` targets (SYX m3's temporaries there).

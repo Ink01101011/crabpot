@@ -1,11 +1,11 @@
-# crabpot runtime submodule `_unidata` (J105-PYX): Python 3.15.2's Unicode 17.0.0 answers (Node 26.13's ICU is Unicode 17.0 too)
+# crabpot runtime submodule `_unidata`: Python 3.15.2's Unicode 17.0.0 answers (Node 26.13's ICU is Unicode 17.0 too)
 
 # that the RegExp engine (`_regex.py`) needs for a non-ASCII case-insensitive match or group name: the case folds and the
 # ID_Start / ID_Continue ranges, written by `scripts/gen-unidata.py` and decoded on first use. The engine imports it by
 # name when the first such table is asked for (`_js_re_uni`), so a program whose regexes are all ASCII never loads it.
-# J105-PY2: also the core's lowercase, Case_Ignorable, Cased and combining-class tables, which `toLowerCase()` and
+# Also the core's lowercase, Case_Ignorable, Cased and combining-class tables, which `toLowerCase()` and
 # `normalize()` ask for on non-ASCII text (`_js_lower_fix`, `_js_sigma_class`, `_js_nfc_tables`): on a Python whose own
-# Unicode is not 17.0.0, and for the Final_Sigma of U+03A3 on every Python. J105-NGX: ICU's column widths, which
+# Unicode is not 17.0.0, and for the Final_Sigma of U+03A3 on every Python. ICU's column widths, which
 # `util.inspect` asks for on non-ASCII text (`_inspect._js_insp_width`).
 # docs/compiler/architecture.md, "The runtime's submodules". Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
@@ -197,10 +197,10 @@ _JS_UNIDATA_WIDTH_WIDE: _Final = (
 def _js_unidata_table(which):
     """The table `which` of the block above, decoded: 0 and 1, the fold without and with `u` as
     `{code point: fold}`; 2 and 3, ID_Start and ID_Continue as the sorted bounds of their ranges (a code
-    point is in when `bisect_right` of it is odd). `_regex._js_re_uni` keeps the result. J105-PY2: 4, the
+    point is in when `bisect_right` of it is odd). `_regex._js_re_uni` keeps the result. 4, the
     lowercase as `{code point: lowercase}`; 5 and 6, Case_Ignorable and Cased as bounds; 7, the combining
-    classes as `{code point: class}`. The core keeps those. J105-NGX: 8 and 9, column width 0 and 2 (ICU's, from
-    U+007F on) as bounds; `_inspect` keeps those. J105-SZ3: 0 and 1 are written as what differs from 4, 3 from 2
+    classes as `{code point: class}`. The core keeps those. 8 and 9, column width 0 and 2 (ICU's, from
+    U+007F on) as bounds; `_inspect` keeps those. 0 and 1 are written as what differs from 4, 3 from 2
     and 8 from 5 (`scripts/gen-unidata.py`), so those decode the other table first."""
     text = (
         _JS_UNIDATA_FOLD_N,
@@ -250,12 +250,12 @@ def _js_unidata_table(which):
     return bounds
 
 
-# J105-G1CXc: `[{lowercase: uppercase}]` of the case pairs this CPython's Unicode lacks, made at the first use.
+# `[{lowercase: uppercase}]` of the case pairs this CPython's Unicode lacks, made at the first use.
 _js_unidata_upper_fix: list = []
 
 
 def _js_unidata_upper(text):
-    """J105-G1CXc: `toUpperCase()` of non-ASCII text. `str.upper()` is the full mapping (SpecialCasing's unconditional
+    """`toUpperCase()` of non-ASCII text. `str.upper()` is the full mapping (SpecialCasing's unconditional
     rows, one code point at a time) Node's ICU applies, except for the case pairs Unicode added after this CPython's
     version: those `_js_lower_fix` finds, mapped back first (none on a CPython whose Unicode is 17.0.0). Held to Node
     26.13 over every code point by tests/g1cxc_lodash.rs."""

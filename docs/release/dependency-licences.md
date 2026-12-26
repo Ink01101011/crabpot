@@ -6,25 +6,40 @@ metadata` run over all targets; a binary for one platform may link fewer.
 
 ## Licences outside MIT, Apache-2.0, BSD, ISC, Zlib and Unicode
 
-- `dragonbox_ecma`: `Apache-2.0 WITH LLVM-exception OR BSL-1.0` (linked). Either choice is permissive; the Boost
-  licence asks for no notice with object code alone. Which to take is not decided here.
-- No other. `memchr` offers `Unlicense OR MIT`; MIT is on the list.
+- `dragonbox_ecma`: `Apache-2.0 WITH LLVM-exception OR BSL-1.0` (linked). Taken: Apache-2.0 WITH LLVM-exception.
+- No other. `memchr` offers `Unlicense OR MIT`; MIT is taken. Where MIT is offered it is the recorded choice.
 
 ## What a binary release must carry
 
-- The licence text and copyright lines of every linked crate (MIT), or a copy of Apache-2.0 where that choice is taken.
-  None of the linked crates ships a `NOTICE` file.
+[THIRD_PARTY_LICENSES.txt](../../THIRD_PARTY_LICENSES.txt) at the repository root holds these texts; a binary release
+has to ship it. It is generated, not written by hand:
+
+    cargo fetch --locked
+    node scripts/bundle-notices.cjs licenses
+
+- The licence text and copyright lines of every crate that one of the four shipped targets links (macOS and Linux,
+  arm64 and x64), from `cargo metadata --locked`. Equal texts appear once. None of the linked crates ships a `NOTICE`
+  file.
 - The Unicode-3.0 notice for `icu_collections`, `icu_locale_core`, `icu_locale_fallback`, `icu_locale_fallback_data`, `icu_provider`, `icu_segmenter`, `icu_segmenter_data`, `litemap`, `potential_utf`, `tinystr`, `writeable`, `yoke`, `zerofrom`, `zerotrie`, `zerovec`, and for `unicode-id-start`.
-- The same for the Rust standard library, linked into the binary (MIT OR Apache-2.0); its texts are in the toolchain's
-  `share/doc/rust/`.
-- The runtime's notices ([THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)): the binary holds the runtime's source.
-- No file that gathers these texts is built yet; packaging has to make one.
+- The Rust standard library 1.100.1, linked into the binary (MIT OR Apache-2.0), and the crates it links on macOS and
+  Linux. Its crate list is written in `LICENSES/third-party/sources.json` from the toolchain's `library/Cargo.lock`, not
+  from `cargo metadata`.
+- The runtime's notices ([THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)), without its test corpus section: the
+  binary holds the runtime's source.
 
-## Missing on this machine
+`tests/distribution/release-gate.test.cjs` fails when `Cargo.lock`, the notices or a committed text no longer match
+the file, or a locked crate is not in it.
 
-These linked crates ship no licence file, so their text and copyright line must be taken from their repository before a
-binary release (nothing was downloaded): `oxc_allocator`, `oxc_ast`, `oxc_data_structures`, `oxc_diagnostics`, `oxc_ecmascript`, `oxc_estree`, `oxc_index`, `oxc_parser`, `oxc_regular_expression`, `oxc_span`, `oxc_str`, `oxc_syntax`. Their declared licence is MIT;
-repositories `github.com/oxc-project/oxc` and `github.com/oxc-project/oxc-index-vec`.
+## Texts that no package holds
+
+These linked crates ship no licence file: `oxc_allocator`, `oxc_ast`, `oxc_data_structures`, `oxc_diagnostics`,
+`oxc_ecmascript`, `oxc_estree`, `oxc_index`, `oxc_parser`, `oxc_regular_expression`, `oxc_span`, `oxc_str`,
+`oxc_syntax`. Their texts are in `LICENSES/third-party/`, taken from `oxc-project/oxc` and `oxc-project/oxc-index-vec`
+at the commit each published crate records; the standard library's are there too. `sources.json` there gives the URL,
+commit and sha256 of each file. After a version change of `oxc` or of the toolchain, fetch them again.
+
+Some MIT files carry no copyright line as published (`allocator-api2`, `itoa`, `rustc-hash`, `serde`, `serde_core`,
+`unicode-id-start`, `winnow`, `zmij`); the file then gives the authors named in the crate's manifest.
 
 ## Linked into the binary (73 crates)
 

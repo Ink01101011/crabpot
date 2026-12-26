@@ -1,0 +1,494 @@
+an Error, set, args: ["p",1] true true 1; 7 true true 1
+an Error, set, with_traceback: ["p",1] true true 1; 7 true true 1
+an Error, set, add_note: ["p",1] true true 1; 7 true true 1
+an Error, set, __cause__: ["p",1] true true 1; 7 true true 1
+an Error, set, __context__: ["p",1] true true 1; 7 true true 1
+an Error, set, __suppress_context__: ["p",1] true true 1; 7 true true 1
+an Error, set, __notes__: ["p",1] true true 1; 7 true true 1
+an Error, set, __traceback__: ["p",1] true true 1; 7 true true 1
+an Error, set, __dict__: ["p",1] true true 1; 7 true true 1
+an Error, set, __class__: ["p",1] true true 1; 7 true true 1
+an Error, set, __weakref__: ["p",1] true true 1; 7 true true 1
+an Error, set, _x: ["p",1] true true 1; 7 true true 1
+an Error, set twice, args: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, with_traceback: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, add_note: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __cause__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __context__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __suppress_context__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __notes__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __traceback__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __dict__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __class__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, __weakref__: [["p",1]] true true 2; [7] true true 2
+an Error, set twice, _x: [["p",1]] true true 2; [7] true true 2
+an Error, assign, args: ["p",1] true true 1; 7 true true 1
+an Error, assign, with_traceback: ["p",1] true true 1; 7 true true 1
+an Error, assign, add_note: ["p",1] true true 1; 7 true true 1
+an Error, assign, __cause__: ["p",1] true true 1; 7 true true 1
+an Error, assign, __context__: ["p",1] true true 1; 7 true true 1
+an Error, assign, __suppress_context__: ["p",1] true true 1; 7 true true 1
+an Error, assign, __notes__: ["p",1] true true 1; 7 true true 1
+an Error, assign, __traceback__: ["p",1] true true 1; 7 true true 1
+an Error, assign, __dict__: ["p",1] true true 1; 7 true true 1
+an Error, assign, __class__: ["p",1] true true 1; 7 true true 1
+an Error, assign, __weakref__: ["p",1] true true 1; 7 true true 1
+an Error, assign, _x: ["p",1] true true 1; 7 true true 1
+an Error, define, args: ["p",1] true false 0; 7 true false 0
+an Error, define, with_traceback: ["p",1] true false 0; 7 true false 0
+an Error, define, add_note: ["p",1] true false 0; 7 true false 0
+an Error, define, __cause__: ["p",1] true false 0; 7 true false 0
+an Error, define, __context__: ["p",1] true false 0; 7 true false 0
+an Error, define, __suppress_context__: ["p",1] true false 0; 7 true false 0
+an Error, define, __notes__: ["p",1] true false 0; 7 true false 0
+an Error, define, __traceback__: ["p",1] true false 0; 7 true false 0
+an Error, define, __dict__: ["p",1] true false 0; 7 true false 0
+an Error, define, __class__: ["p",1] true false 0; 7 true false 0
+an Error, define, __weakref__: ["p",1] true false 0; 7 true false 0
+an Error, define, _x: ["p",1] true false 0; 7 true false 0
+an Error, thrown, args: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, with_traceback: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, add_note: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __cause__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __context__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __suppress_context__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __notes__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __traceback__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __dict__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __class__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, __weakref__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error, thrown, _x: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error: 
+an Error with a cause, set, args: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, with_traceback: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, add_note: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __cause__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __context__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __suppress_context__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __notes__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __traceback__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __dict__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __class__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, __weakref__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set, _x: ["p",1] true true 1; 7 true true 1
+an Error with a cause, set twice, args: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, with_traceback: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, add_note: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __cause__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __context__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __suppress_context__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __notes__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __traceback__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __dict__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __class__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, __weakref__: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, set twice, _x: [["p",1]] true true 2; [7] true true 2
+an Error with a cause, assign, args: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, with_traceback: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, add_note: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __cause__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __context__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __suppress_context__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __notes__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __traceback__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __dict__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __class__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, __weakref__: ["p",1] true true 1; 7 true true 1
+an Error with a cause, assign, _x: ["p",1] true true 1; 7 true true 1
+an Error with a cause, define, args: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, with_traceback: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, add_note: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __cause__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __context__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __suppress_context__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __notes__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __traceback__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __dict__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __class__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, __weakref__: ["p",1] true false 0; 7 true false 0
+an Error with a cause, define, _x: ["p",1] true false 0; 7 true false 0
+an Error with a cause, thrown, args: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, with_traceback: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, add_note: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __cause__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __context__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __suppress_context__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __notes__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __traceback__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __dict__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __class__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, __weakref__: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause, thrown, _x: true ["p",1] true true 1 m; true 7 true true 1 m
+an Error with a cause: 
+a caught Error, set, args: ["p",1] true true 1; 7 true true 1
+a caught Error, set, with_traceback: ["p",1] true true 1; 7 true true 1
+a caught Error, set, add_note: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __cause__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __context__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __suppress_context__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __notes__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __traceback__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __dict__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __class__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, __weakref__: ["p",1] true true 1; 7 true true 1
+a caught Error, set, _x: ["p",1] true true 1; 7 true true 1
+a caught Error, set twice, args: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, with_traceback: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, add_note: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __cause__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __context__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __suppress_context__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __notes__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __traceback__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __dict__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __class__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, __weakref__: [["p",1]] true true 2; [7] true true 2
+a caught Error, set twice, _x: [["p",1]] true true 2; [7] true true 2
+a caught Error, assign, args: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, with_traceback: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, add_note: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __cause__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __context__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __suppress_context__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __notes__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __traceback__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __dict__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __class__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, __weakref__: ["p",1] true true 1; 7 true true 1
+a caught Error, assign, _x: ["p",1] true true 1; 7 true true 1
+a caught Error, define, args: ["p",1] true false 0; 7 true false 0
+a caught Error, define, with_traceback: ["p",1] true false 0; 7 true false 0
+a caught Error, define, add_note: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __cause__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __context__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __suppress_context__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __notes__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __traceback__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __dict__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __class__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, __weakref__: ["p",1] true false 0; 7 true false 0
+a caught Error, define, _x: ["p",1] true false 0; 7 true false 0
+a caught Error, thrown, args: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, with_traceback: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, add_note: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __cause__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __context__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __suppress_context__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __notes__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __traceback__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __dict__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __class__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, __weakref__: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error, thrown, _x: true ["p",1] true true 1 r; true 7 true true 1 r
+a caught Error: 
+an Error of a class, set, args: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, with_traceback: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, add_note: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __cause__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __context__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __suppress_context__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __notes__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __traceback__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __dict__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __class__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, __weakref__: ["p",1] true true 2; 7 true true 2
+an Error of a class, set, _x: ["p",1] true true 2; 7 true true 2
+an Error of a class, set twice, args: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, with_traceback: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, add_note: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __cause__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __context__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __suppress_context__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __notes__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __traceback__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __dict__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __class__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, __weakref__: [["p",1]] true true 3; [7] true true 3
+an Error of a class, set twice, _x: [["p",1]] true true 3; [7] true true 3
+an Error of a class, assign, args: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, with_traceback: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, add_note: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __cause__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __context__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __suppress_context__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __notes__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __traceback__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __dict__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __class__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, __weakref__: ["p",1] true true 2; 7 true true 2
+an Error of a class, assign, _x: ["p",1] true true 2; 7 true true 2
+an Error of a class, define, args: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, with_traceback: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, add_note: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __cause__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __context__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __suppress_context__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __notes__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __traceback__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __dict__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __class__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, __weakref__: ["p",1] true false 1; 7 true false 1
+an Error of a class, define, _x: ["p",1] true false 1; 7 true false 1
+an Error of a class, thrown, args: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, with_traceback: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, add_note: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __cause__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __context__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __suppress_context__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __notes__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __traceback__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __dict__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __class__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, __weakref__: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class, thrown, _x: true ["p",1] true true 2 m; true 7 true true 2 m
+an Error of a class: 
+an AggregateError, set, args: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, with_traceback: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, add_note: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __cause__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __context__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __suppress_context__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __notes__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __traceback__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __dict__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __class__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, __weakref__: ["p",1] true true 1; 7 true true 1
+an AggregateError, set, _x: ["p",1] true true 1; 7 true true 1
+an AggregateError, set twice, args: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, with_traceback: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, add_note: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __cause__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __context__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __suppress_context__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __notes__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __traceback__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __dict__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __class__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, __weakref__: [["p",1]] true true 2; [7] true true 2
+an AggregateError, set twice, _x: [["p",1]] true true 2; [7] true true 2
+an AggregateError, assign, args: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, with_traceback: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, add_note: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __cause__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __context__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __suppress_context__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __notes__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __traceback__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __dict__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __class__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, __weakref__: ["p",1] true true 1; 7 true true 1
+an AggregateError, assign, _x: ["p",1] true true 1; 7 true true 1
+an AggregateError, define, args: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, with_traceback: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, add_note: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __cause__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __context__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __suppress_context__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __notes__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __traceback__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __dict__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __class__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, __weakref__: ["p",1] true false 0; 7 true false 0
+an AggregateError, define, _x: ["p",1] true false 0; 7 true false 0
+an AggregateError, thrown, args: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, with_traceback: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, add_note: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __cause__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __context__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __suppress_context__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __notes__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __traceback__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __dict__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __class__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, __weakref__: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError, thrown, _x: true ["p",1] true true 1 m; true 7 true true 1 m
+an AggregateError: 
+an instance, set, args: ["p",1] true true 2; 7 true true 2
+an instance, set, with_traceback: ["p",1] true true 2; 7 true true 2
+an instance, set, add_note: ["p",1] true true 2; 7 true true 2
+an instance, set, __cause__: ["p",1] true true 2; 7 true true 2
+an instance, set, __context__: ["p",1] true true 2; 7 true true 2
+an instance, set, __suppress_context__: ["p",1] true true 2; 7 true true 2
+an instance, set, __notes__: ["p",1] true true 2; 7 true true 2
+an instance, set, __traceback__: ["p",1] true true 2; 7 true true 2
+an instance, set, __dict__: ["p",1] true true 2; 7 true true 2
+an instance, set, __class__: ["p",1] true true 2; 7 true true 2
+an instance, set, __weakref__: ["p",1] true true 2; 7 true true 2
+an instance, set, _x: ["p",1] true true 2; 7 true true 2
+an instance, set twice, args: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, with_traceback: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, add_note: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __cause__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __context__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __suppress_context__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __notes__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __traceback__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __dict__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __class__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, __weakref__: [["p",1]] true true 3; [7] true true 3
+an instance, set twice, _x: [["p",1]] true true 3; [7] true true 3
+an instance, assign, args: ["p",1] true true 2; 7 true true 2
+an instance, assign, with_traceback: ["p",1] true true 2; 7 true true 2
+an instance, assign, add_note: ["p",1] true true 2; 7 true true 2
+an instance, assign, __cause__: ["p",1] true true 2; 7 true true 2
+an instance, assign, __context__: ["p",1] true true 2; 7 true true 2
+an instance, assign, __suppress_context__: ["p",1] true true 2; 7 true true 2
+an instance, assign, __notes__: ["p",1] true true 2; 7 true true 2
+an instance, assign, __traceback__: ["p",1] true true 2; 7 true true 2
+an instance, assign, __dict__: ["p",1] true true 2; 7 true true 2
+an instance, assign, __class__: ["p",1] true true 2; 7 true true 2
+an instance, assign, __weakref__: ["p",1] true true 2; 7 true true 2
+an instance, assign, _x: ["p",1] true true 2; 7 true true 2
+an instance, define, args: ["p",1] true false 1; 7 true false 1
+an instance, define, with_traceback: ["p",1] true false 1; 7 true false 1
+an instance, define, add_note: ["p",1] true false 1; 7 true false 1
+an instance, define, __cause__: ["p",1] true false 1; 7 true false 1
+an instance, define, __context__: ["p",1] true false 1; 7 true false 1
+an instance, define, __suppress_context__: ["p",1] true false 1; 7 true false 1
+an instance, define, __notes__: ["p",1] true false 1; 7 true false 1
+an instance, define, __traceback__: ["p",1] true false 1; 7 true false 1
+an instance, define, __dict__: ["p",1] true false 1; 7 true false 1
+an instance, define, __class__: ["p",1] true false 1; 7 true false 1
+an instance, define, __weakref__: ["p",1] true false 1; 7 true false 1
+an instance, define, _x: ["p",1] true false 1; 7 true false 1
+an instance, thrown, args: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, with_traceback: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, add_note: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __cause__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __context__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __suppress_context__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __notes__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __traceback__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __dict__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __class__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, __weakref__: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance, thrown, _x: true ["p",1] true true 2 undefined; true 7 true true 2 undefined
+an instance: 
+a function, set, args: ["p",1] true true 1; 7 true true 1
+a function, set, with_traceback: ["p",1] true true 1; 7 true true 1
+a function, set, add_note: ["p",1] true true 1; 7 true true 1
+a function, set, __cause__: ["p",1] true true 1; 7 true true 1
+a function, set, __context__: ["p",1] true true 1; 7 true true 1
+a function, set, __suppress_context__: ["p",1] true true 1; 7 true true 1
+a function, set, __notes__: ["p",1] true true 1; 7 true true 1
+a function, set, __traceback__: ["p",1] true true 1; 7 true true 1
+a function, set, __dict__: ["p",1] true true 1; 7 true true 1
+a function, set, __class__: ["p",1] true true 1; 7 true true 1
+a function, set, __weakref__: ["p",1] true true 1; 7 true true 1
+a function, set, _x: ["p",1] true true 1; 7 true true 1
+a function, set twice, args: [["p",1]] true true 2; [7] true true 2
+a function, set twice, with_traceback: [["p",1]] true true 2; [7] true true 2
+a function, set twice, add_note: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __cause__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __context__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __suppress_context__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __notes__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __traceback__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __dict__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __class__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, __weakref__: [["p",1]] true true 2; [7] true true 2
+a function, set twice, _x: [["p",1]] true true 2; [7] true true 2
+a function, assign, args: no; no
+a function, assign, with_traceback: no; no
+a function, assign, add_note: no; no
+a function, assign, __cause__: no; no
+a function, assign, __context__: no; no
+a function, assign, __suppress_context__: no; no
+a function, assign, __notes__: no; no
+a function, assign, __traceback__: no; no
+a function, assign, __dict__: no; no
+a function, assign, __class__: no; no
+a function, assign, __weakref__: no; no
+a function, assign, _x: no; no
+a function, define, args: no; no
+a function, define, with_traceback: no; no
+a function, define, add_note: no; no
+a function, define, __cause__: no; no
+a function, define, __context__: no; no
+a function, define, __suppress_context__: no; no
+a function, define, __notes__: no; no
+a function, define, __traceback__: no; no
+a function, define, __dict__: no; no
+a function, define, __class__: no; no
+a function, define, __weakref__: no; no
+a function, define, _x: no; no
+a function, thrown, args: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, with_traceback: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, add_note: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __cause__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __context__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __suppress_context__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __notes__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __traceback__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __dict__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __class__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, __weakref__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function, thrown, _x: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a function: 
+a class, set, args: ["p",1] true true 1; 7 true true 1
+a class, set, with_traceback: ["p",1] true true 1; 7 true true 1
+a class, set, add_note: ["p",1] true true 1; 7 true true 1
+a class, set, __cause__: ["p",1] true true 1; 7 true true 1
+a class, set, __context__: ["p",1] true true 1; 7 true true 1
+a class, set, __suppress_context__: ["p",1] true true 1; 7 true true 1
+a class, set, __notes__: ["p",1] true true 1; 7 true true 1
+a class, set, __traceback__: ["p",1] true true 1; 7 true true 1
+a class, set, __dict__: ["p",1] true true 1; 7 true true 1
+a class, set, __class__: ["p",1] true true 1; 7 true true 1
+a class, set, __weakref__: ["p",1] true true 1; 7 true true 1
+a class, set, _x: ["p",1] true true 1; 7 true true 1
+a class, set twice, args: [["p",1]] true true 2; [7] true true 2
+a class, set twice, with_traceback: [["p",1]] true true 2; [7] true true 2
+a class, set twice, add_note: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __cause__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __context__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __suppress_context__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __notes__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __traceback__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __dict__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __class__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, __weakref__: [["p",1]] true true 2; [7] true true 2
+a class, set twice, _x: [["p",1]] true true 2; [7] true true 2
+a class, assign, args: no; no
+a class, assign, with_traceback: no; no
+a class, assign, add_note: no; no
+a class, assign, __cause__: no; no
+a class, assign, __context__: no; no
+a class, assign, __suppress_context__: no; no
+a class, assign, __notes__: no; no
+a class, assign, __traceback__: no; no
+a class, assign, __dict__: no; no
+a class, assign, __class__: no; no
+a class, assign, __weakref__: no; no
+a class, assign, _x: no; no
+a class, define, args: no; no
+a class, define, with_traceback: no; no
+a class, define, add_note: no; no
+a class, define, __cause__: no; no
+a class, define, __context__: no; no
+a class, define, __suppress_context__: no; no
+a class, define, __notes__: no; no
+a class, define, __traceback__: no; no
+a class, define, __dict__: no; no
+a class, define, __class__: no; no
+a class, define, __weakref__: no; no
+a class, define, _x: no; no
+a class, thrown, args: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, with_traceback: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, add_note: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __cause__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __context__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __suppress_context__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __notes__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __traceback__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __dict__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __class__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, __weakref__: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class, thrown, _x: true ["p",1] true true 1 undefined; true 7 true true 1 undefined
+a class: 
+string: s
+number: 5
+number: 1.5
+boolean: true
+bigint: 10
+no name: undefined

@@ -1,8 +1,8 @@
-# crabpot runtime submodule `_class` (J105-SY2, C06 class heritage): what a class that extends a compiled class
+# crabpot runtime submodule `_class` (C06 class heritage): what a class that extends a compiled class
 
 # needs beyond Python's own inheritance. `super.x` in an instance member is [[Get]] of `x` from the base's
-# prototype on, with `this` as the receiver. J105-G1CXb: a class that extends a constructor function.
-# J105-G1C row 2: `Symbol.prototype`, an object built from `_object`'s
+# prototype on, with `this` as the receiver. A class that extends a constructor function.
+# `Symbol.prototype`, an object built from `_object`'s
 # pieces as an accessor literal's is (`_object.py` is at its size limit, and a submodule of its own needs the
 # core's index). A program loads this file only when one of these helpers runs.
 # Every name here is also a name of the core (`__all__`).
@@ -11,9 +11,9 @@ from .runtime import (  # noqa: F401
     _JS_OBJECT_CLASS, _JS_FN_PROPS, _JS_FROZEN, _JS_UNDEFINED, _JS_OBJECT_PROTO_FACES, _JS_PROTOTYPES,
     _JS_SYM_TO_PRIMITIVE, _JS_SYM_TO_STRING_TAG, _JsAggregateError, _JsObj, _JsProxyBase, _JsPyArgsError, _JsSymbol,
     _js_symbol_text, _js_this_fn, _js_define_field, _js_b_classmethod, _js_b_hasattr, _js_b_issubclass,
-    _js_b_property, _js_b_staticmethod, _js_class_in, _js_class_names, _js_get, _js_num_str, _js_getter_only,
+    _js_b_property, _js_b_staticmethod, _js_b_zip, _js_class_in, _js_class_names, _js_get, _js_num_str, _js_getter_only,
     _js_helper, _js_in, _js_is_primitive, _js_own_keys, _js_py_args_late, _js_shadowable, _js_static_accessor,
-    _js_submodule, _js_typeof, _js_code, _js_is_fn, _js_sys, _JsTypeError,
+    _js_submodule, _js_typeof, _js_code, _js_is_fn, _js_sys, _JsTypeError, _js_not_fn, _js_re,
 )
 
 __all__ = [
@@ -58,7 +58,7 @@ def _js_cls_super_get(cls, obj, key):
             return ""
         if key == "toString":
             return _JS_ERROR_CLASS.toString.__get__(obj, type(obj))
-    # J105-RFX (merge with RF2 5.5): `Object.prototype`'s method value, with `obj` as its `this`.
+    # `Object.prototype`'s method value, with `obj` as its `this`.
     return _js_with_this(_js_get({}, key), obj)
 
 
@@ -81,7 +81,7 @@ def _js_cls_heritage(value, text):
     elif type(value) is list:
         shown = "[object Array]"
     elif isinstance(value, _JS_ERROR_CLASS):
-        # J105-SY2X (SY2R B2): V8 names an Error by its `name: message` (Error.prototype.toString's
+        # V8 names an Error by its `name: message` (Error.prototype.toString's
         # text), not `#<Error>`.
         shown = _JS_ERROR_CLASS.toString(value)
     elif isinstance(value, _JS_OBJECT_CLASS) and not isinstance(value, type) and not callable(value):
@@ -114,13 +114,13 @@ def _js_cls_super_static(cls, key):
 
 
 def _js_cls_ctor_return(this, value, cls=None):
-    """`return value` in the constructor of a class that extends no other (J105-SY2X, SY2R B1): `None`
+    """`return value` in the constructor of a class that extends no other: `None`
     (`__init__`'s answer, `this` stays the result of `new`) for `this` itself and for a primitive, as
-    JS ignores those. An object is the answer of `new`: J105-NGX (driver gate, semver's `new
+    JS ignores those. An object is the answer of `new`: (as in semver's `new
     SemVer(version)` answering `version`), when `this` was made by `new` of the class `cls` itself
     (whose metaclass `_JsClsNew` answers it), it ends the constructor with `_JsClsAnswer`. For a class
     that extends `cls` it would be what that class's `super()` binds `this` to, which a Python
-    constructor cannot give: outside the subset, loudly. J105-SY3: a compiled class that extends `cls`
+    constructor cannot give: outside the subset, loudly. A compiled class that extends `cls`
     takes the object as its `this` too (`_js_cls_rebound`, in its constructor's `super()` branch)."""
     if value is this or value is None or _js_typeof(value) not in ("object", "function"):
         return None
@@ -130,7 +130,7 @@ def _js_cls_ctor_return(this, value, cls=None):
 
 
 class _JsClsAnswer(BaseException):
-    """J105-NGX: the object a base class's constructor returned, on its way to `_JsClsNew.__call__`. A
+    """The object a base class's constructor returned, on its way to `_JsClsNew.__call__`. A
     `BaseException`, so no lowered `catch` (`except Exception`) takes it; a `finally` still runs, as JS
     runs it on a `return`."""
 
@@ -140,7 +140,7 @@ class _JsClsAnswer(BaseException):
 
 
 class _JsClsNew(type):
-    """J105-NGX: the metaclass of a compiled class whose constructor returns a value (the compiler
+    """The metaclass of a compiled class whose constructor returns a value (the compiler
     writes `metaclass=_JsClsNew` only on such a class): `new C(...)` (a call of `C`) answers the object
     the constructor returned (`_js_cls_ctor_return`), else the instance, as JS's [[Construct]] does."""
 
@@ -152,7 +152,7 @@ class _JsClsNew(type):
 
 
 class _JsClsFnNew(_JsClsNew):
-    """J105-G1CXb: the metaclass of a class that extends a constructor function `F` (`_js_cls_fn_base`), whose
+    """The metaclass of a class that extends a constructor function `F` (`_js_cls_fn_base`), whose
     [[Prototype]] `F` is: a property the class chain does not declare is `F`'s, read live, a getter run on the class.
     What `F` has as an accessor or read-only is not written through the class, loudly."""
 
@@ -179,7 +179,7 @@ class _JsClsFnNew(_JsClsNew):
 
 
 class _JsClsMember:
-    """J105-G1CXb: a data property of a function's prototype chain, on the class made for it: read as it is
+    """A data property of a function's prototype chain, on the class made for it: read as it is
     (Python would bind a function to the instance; a JS call passes `this` itself), but for a method the runtime
     itself looks for and calls (`_JS_CLS_PROTOCOL`), which is bound. Read off the class it is itself."""
 
@@ -204,7 +204,7 @@ def _js_cls_fn_accessor(prop):
 
 
 def _js_cls_proto_accessor(proto, key, desc):
-    """J105-EV3: a new accessor, not enumerable, on the prototype object of a compiled class that nothing extends yet:
+    """A new accessor, not enumerable, on the prototype object of a compiled class that nothing extends yet:
     one of the Python class, which an own property shadows. False (a loud stop) for anything else."""
     core = _js_submodule.__globals__
     klass = core["_JS_OB_CLASS_OF"].get(id(proto), type)
@@ -250,14 +250,14 @@ def _js_cls_called_on(value, this):
 
 
 def _js_cls_fields(cls):
-    """J105-G6E: the names of `cls`'s own `_js_own` that are fields: a method or an accessor is in the class's dict
+    """The names of `cls`'s own `_js_own` that are fields: a method or an accessor is in the class's dict
     under its name (a static method may share a field's)."""
     own = cls.__dict__
     return {k for k in own.get("_js_own", ()) if k not in own or type(own[k]) is _js_b_staticmethod}
 
 
 class _JsClsErrorAccessor(_js_shadowable):
-    """J105-G6E: an accessor `message`, `stack` or `cause` of an Error subclass. V8's Error constructor DEFINES an own
+    """An accessor `message`, `stack` or `cause` of an Error subclass. V8's Error constructor DEFINES an own
     data property of the name on the instance (`message` when one is passed, `cause` when the options have one,
     `stack` always), so a read finds that first and a write goes to it; the getter and setter answer only without
     it. The text of a `stack` is not modelled: a loud stop."""
@@ -268,9 +268,10 @@ class _JsClsErrorAccessor(_js_shadowable):
         if key in own or key == "stack":
             return True
         if key == "cause":
-            return len(obj.args) > 1  # J105-OC5: a `[[python_args]]` error's
+            # A `[[python_args]]` error's
+            return len(obj.args) > 1
         if isinstance(obj, _JsPyArgsError) and obj.args:
-            # J103-UX3 (B2): made at its first read
+            # Made at its first read
             own[key] = _js_py_args_late(obj.args[0])
             return True
         return False
@@ -295,7 +296,7 @@ class _JsClsErrorAccessor(_js_shadowable):
 
 
 def _js_cls_error_cause(error, options):
-    """J105-OC5: InstallErrorCause: when `options` is an object with a `cause` property (an inherited one too), its
+    """InstallErrorCause: when `options` is an object with a `cause` property (an inherited one too), its
     value is an own, non-enumerable `cause` of `error`; one a subclass declares as a field is defined again by the
     field, enumerable."""
     if _js_is_primitive(options) or type(options) is _JsSymbol or not _js_in("cause", options):
@@ -311,7 +312,7 @@ def _js_cls_error_cause(error, options):
 
 
 def _js_cls_method(obj, key):
-    """J105-OC5: `obj.key`, a method of `obj`'s class the compiler could not name (`const { send } = m`), as the one
+    """`obj.key`, a method of `obj`'s class the compiler could not name (`const { send } = m`), as the one
     `_JsMethodValue` of the class and name. A kept async method (an `async def`, or the `def` that runs it to its end)
     stays a loud stop."""
     cls = _js_b_next(c for c in type(obj).__mro__ if key in c.__dict__)
@@ -344,7 +345,7 @@ def _js_cls_apply(value, this, args):
     import dis
 
     fn = value._js_fn
-    # J105-OC7: what an instruction names, two names in one of 3.13's.
+    # What an instruction names, two names in one of 3.13's.
     said = [i.argval for i in dis.get_instructions(_js_code(fn))]
     if this is None or this is _JS_UNDEFINED or not any("self" in (a if type(a) is _js_b_tuple else [a]) for a in said):
         if not any(n in ("type", "super", "_js_private_in") or n[:6] == "_js_p_" for n in _js_cls_names(value._js_owner, fn)):
@@ -359,28 +360,67 @@ def _js_cls_apply(value, this, args):
 
 
 def _js_cls_this_error(error):
-    """V8's TypeError for the Python `AttributeError` of `self.x`, `self` a nullish `this`; None for any other one."""
+    """V8's TypeError for the Python `AttributeError` of `self.x`, `self` a nullish `this`, and for the `TypeError` of
+    `f()`, `f` no function; None for any other one."""
+    import dis
     import opcode
 
     tb = error.__traceback__
     while tb.tb_next:
         tb = tb.tb_next
+    code = tb.tb_frame.f_code
+    if type(error) is TypeError:
+        # The call that failed is in compiled code (inlined, the runtime has the same globals), and the
+        # widest expression that starts where it does, or after a `(`, is a name of `_JS_CALLED`.
+        names = tb.tb_frame.f_globals.get("_JS_CALLED")
+        if not names or str(error)[-16:] != " is not callable" or not _js_re.match(r"_js(_(fn|static|top)\d|_(ab|kept|tla|s[gms]|typed_body)_|_method_+[A-Z]|[vx])|(?!_[jJ][sS])", code.co_qualname):
+            return None
+        found, ops, last = [], [], None
+        for i in dis.get_instructions(code):
+            if i.opname == "EXTENDED_ARG":
+                continue
+            name = i.argval
+            if i.opname == "PUSH_NULL":
+                # From 3.13 on, one instruction may bind a name and load the callee: this one says where that is.
+                name = last[-1] if type(last) is _js_b_tuple else ""
+            else:
+                ops.append((i.opname[:4], name))
+            last = i.argval
+            if name != "" and "JUMP" not in i.opname and i.positions and i.positions.col_offset is not None:
+                found.append((i.offset, len(ops), str(name), *i.positions))
+        for offset, after, _, line, _, at, stop in found:
+            if offset == tb.tb_lasti:
+                name, end, start, k = max(
+                    ((name, end, at - start, k) for _, k, name, top, low, start, end in found if top == line == low and 0 <= start - at < 2 and end < stop),
+                    key=lambda x: (x[2], x[1]), default=("", 0, 0, 0),
+                )
+                if name in names and end + start - at == len(name.encode()):
+                    # `_js_for_of(f(), "f", True)`: V8 has other words where the answer is iterated.
+                    text = names[name]
+                    kinds, args = _js_b_zip(*ops[after : after + 2], ("", ""), ("", ""))
+                    iterated = _js_re.fullmatch("_js_(for_of|spread_list|destructure(_rest|_open)?)", str(ops[k - 2][1]))
+                    if iterated and (kinds[:2] == ("LOAD", "LOAD") and text in args or kinds[0] == "LOAD" and kinds[1] in ("CALL", "PREC")):
+                        text += "()"
+                    if ops[k - 2][1] == "_js_gen_all" and str(args[0])[:6] == "yield*":
+                        text = args[0]
+                    return _js_not_fn(text)
+        return None
     # Python 3.11 and 3.12 set no `error.name` for a store.
     kind, _, name = str(error).partition(" has no attribute '")
     name = name.partition("'")[0]
     this = tb.tb_frame.f_locals.get("self", tb)
     put = None
     if this is tb and kind in ("'NoneType' object", "'_JsUndefined' object"):
-        # J105-MYC1: the frame of a function compiled with mypyc holds nothing but its line.
+        # The frame of a function compiled with mypyc holds nothing but its line.
         put = _js_helper("_js_md_put")(tb, name)
         if put is not None:
             this = None if kind[1] == "N" else _JS_UNDEFINED
     if this is not None and this is not _JS_UNDEFINED or not name or name[:3] == "_js":
         return None
     if put is None:
-        code, arg = tb.tb_frame.f_code.co_code[tb.tb_lasti :][:2]
+        op, arg = code.co_code[tb.tb_lasti :][:2]
         # A field named like a Python keyword is written by `setattr`, the one call with three arguments.
-        put = (op := opcode.opname[code]) == "STORE_ATTR" or op == "CALL" and arg == 3
+        put = (op := opcode.opname[op]) == "STORE_ATTR" or op == "CALL" and arg == 3
     how = "set" if put else "read"
     return _JsTypeError(f"Cannot {how} properties of {_js_str(this)} ({how}{'t' * put}ing '{name}')")
 
@@ -391,8 +431,8 @@ def _js_cls_error_accessor(cls, key):
 
 
 def _js_cls_keys(cls):
-    """J105-SYX: `Object.keys(C)` of a compiled class: its own static fields and expandos (an accessor and a method
-    are not enumerable). J105-G6E: in JS's order: array indices, a static field named `length` or `name` (a class has
+    """`Object.keys(C)` of a compiled class: its own static fields and expandos (an accessor and a method
+    are not enumerable). In JS's order: array indices, a static field named `length` or `name` (a class has
     both from the start), then the others as they were defined."""
     names = [k[6:] for k, v in cls.__dict__.items() if k[:6] == "_js_s_" and type(v) is not _js_static_accessor]
     return _js_own_keys([k for k in ("length", "name") if k in names] + [k for k in names if k not in ("length", "name")])
@@ -401,14 +441,14 @@ def _js_cls_keys(cls):
 def _js_cls_for_in(value):
     """`for (k in value)` of an instance of a class that extends a function: its own keys, then the enumerable
     ones of the function's prototype chain; of the class itself (its statics, then the function's), a loud stop.
-    J105-G6E: of any other compiled class: its enumerable statics, then each base's that no nearer class hides (a
+    Of any other compiled class: its enumerable statics, then each base's that no nearer class hides (a
     static method or accessor hides one too, and a class's own `name`, `length` and `prototype` always do)."""
     if not isinstance(value, type):
         return _js_submodule.__globals__["_js_ob_for_in"](value)
     if _js_b_hasattr(value, "_js_fn_base"):
         raise TypeError("crabpot: for-in over a class that extends a function is outside the subset")
     if _js_b_issubclass(value, _JS_ERROR_CLASS):
-        # J105-CFX: an Error class inherits V8's enumerable `Error.stackTraceLimit`.
+        # An Error class inherits V8's enumerable `Error.stackTraceLimit`.
         raise TypeError("crabpot: for-in over an Error class is outside the subset")
     seen: set = set()
     keys = []
@@ -428,7 +468,7 @@ def _js_cls_for_in(value):
 
 
 def _js_cls_no_new(fn, *args):
-    """J105-G1CXe: a class called without `new`: Node's TypeError for a compiled one. J105-GF2: `Error` and its
+    """A class called without `new`: Node's TypeError for a compiled one. `Error` and its
     native subclasses (the core's) make an error."""
     if fn.__module__ == _JS_ERROR_CLASS.__module__ and _js_b_issubclass(fn, _JS_ERROR_CLASS) and fn._js_name != "AggregateError":
         return fn(*args)
@@ -438,10 +478,10 @@ def _js_cls_no_new(fn, *args):
 
 
 def _js_cls_invoke(receiver, name, args):
-    """`receiver.name(...args)`, `name` also a method of a compiled class the receiver is no instance of (J105-OC7: a
+    """`receiver.name(...args)`, `name` also a method of a compiled class the receiver is no instance of (a
     plain object, ...): the function `[[Get]]` finds, called with `this` = `receiver`; anything else is a loud stop,
     and so is a call with arguments whose member a getter or a `get` trap answers: JS runs that before the arguments."""
-    # J105-PF3: a function of the prototype chain a class extends, which no own property hides.
+    # A function of the prototype chain a class extends, which no own property hides.
     fn = getattr(type(receiver), name, None)
     if type(fn) is _JsClsMember and callable(fn.value) and receiver._js_side is None and name not in receiver.__dict__:
         return _js_helper("_js_call_this")(fn.value, receiver, args)
@@ -472,7 +512,7 @@ _JS_CLS_FN_BASES: dict = {}
 
 
 def _js_cls_fn_base(fn):
-    """J105-G1CXb (object-model.md 6.6): `class C extends F`, `F` a constructor function: the Python class `C` is
+    """Object model 6.6: `class C extends F`, `F` a constructor function: the Python class `C` is
     made on, one for each `F` and `F.prototype`. Its constructor (`super(...)`) runs `F` with `this` the instance
     and `new.target` its class; the properties along `F.prototype`'s chain are its members, and the objects of that
     chain take no change from here on (`_JsObClassSide`: a loud stop), so the members stay what JS would find.
@@ -546,7 +586,7 @@ def _js_cls_fn_base(fn):
 
 
 def _js_cls_answers_through(klass, cls):
-    """J105-SY3: whether every class from `klass` up to `cls` is compiled (each has its `_js_own`):
+    """Whether every class from `klass` up to `cls` is compiled (each has its `_js_own`):
     each takes `cls`'s returned object in its `super()` branch. A hand-written Python subclass does
     not, so the object stays refused for it."""
     for each in klass.__mro__:
@@ -558,7 +598,7 @@ def _js_cls_answers_through(klass, cls):
 
 
 def _js_cls_rebound(obj, fields):
-    """J105-SY3: a derived class's fields, defined on `obj`, the object a base constructor returned,
+    """A derived class's fields, defined on `obj`, the object a base constructor returned,
     which is `this` from that `super()` on (JS [[DefineOwnProperty]], in order). `fields` is `None`
     when the class needs more of `this` than its public fields (an initializer that names `this`, a
     private member, statements after `super()`): that would run on an object that is no instance of
@@ -585,7 +625,7 @@ def _js_cls_rebound(obj, fields):
 
 
 class _JsClsGet:
-    """J105-SY3 (row 1): the get half of an object literal's accessor, `get k() {...}`."""
+    """The get half of an object literal's accessor, `get k() {...}`."""
 
     __slots__ = ("fn",)
 
@@ -594,7 +634,7 @@ class _JsClsGet:
 
 
 class _JsClsSet:
-    """J105-SY3 (row 1): the set half of an object literal's accessor, `set k(v) {...}`."""
+    """The set half of an object literal's accessor, `set k(v) {...}`."""
 
     __slots__ = ("fn",)
 
@@ -603,7 +643,7 @@ class _JsClsSet:
 
 
 def _js_cls_obj_build(*pairs):
-    """J105-SY3 (row 1): an object literal with an accessor: a `_JsObj`, each `(key, value)` in source
+    """An object literal with an accessor: a `_JsObj`, each `(key, value)` in source
     order defined as PropertyDefinitionEvaluation does: a data property by CreateDataPropertyOrThrow,
     an accessor half (`_JsClsGet` / `_JsClsSet`) by DefinePropertyOrThrow of `{get | set, enumerable:
     true, configurable: true}`, which keeps the other half of an accessor already there; a
@@ -648,7 +688,7 @@ _JS_CLS_OB: list = []
 
 
 def _js_cls_symbol_method(name, length, what, answer):
-    """J105-G1C row 2: a method of `Symbol.prototype`: `answer(thisSymbolValue(this))`, else V8's
+    """A method of `Symbol.prototype`: `answer(thisSymbolValue(this))`, else V8's
     TypeError; it takes `this` (`.call`), and its text, `name` and `length` are V8's (the core's one
     table of builtin faces, `_JS_OBJECT_PROTO_FACES`)."""
 
@@ -663,7 +703,7 @@ def _js_cls_symbol_method(name, length, what, answer):
 
 
 def _js_cls_symbol_proto():
-    """J105-G1C row 2 (docs/compiler/object-model.md 4.1): `Symbol.prototype`, which `Symbol.prototype`
+    """Object model 4.1: `Symbol.prototype`, which `Symbol.prototype`
     and `Object.getPrototypeOf(symbol)` both answer: one `_JsObj` made at the first read and kept in
     the core's table of builtin prototypes, whose own properties are V8's, defined in V8's key order
     (`Reflect.ownKeys`), each non-enumerable and configurable: `constructor` (the `Symbol` value),

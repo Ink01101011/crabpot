@@ -24,6 +24,9 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::output;
+use crate::outside::{is_module, shown as plain};
+
 /// J105-GF1: the shared runtime's core in `--out-dir` (`shared_runtime`), the name `--runtime-module` examples use.
 const SHARED_RUNTIME: &str = "_crabpot_runtime";
 
@@ -109,13 +112,23 @@ pub fn run(args: Vec<String>) -> ExitCode {
             }
             arg if !arg.starts_with('-') => inputs.push(arg.to_string()),
             arg => {
-                eprintln!("crabpot: unexpected argument {arg}\n{USAGE}");
+                eprintln!("crabpot: unexpected argument {}\n{USAGE}", plain(arg));
                 return ExitCode::from(2);
             }
         }
         i += 1;
     }
 
+    for (flag, module) in [
+        ("--runtime-module", &options.runtime_module),
+        ("--adapter-module", &options.adapter_module),
+    ] {
+        if let Some(module) = module.as_deref().filter(|m| !is_module(m)) {
+            return stop(&format!(
+                "{flag} {module} is not the name of a Python module"
+            ));
+        }
+    }
     // J105-DX2: the embedded core dictionary (`dictionary/`) loads before anything is compiled.
     if let Err(err) = crate::dictionary::check_core() {
         eprintln!("{err}");
@@ -124,12 +137,11 @@ pub fn run(args: Vec<String>) -> ExitCode {
     if let Some(path) = &config {
         match crate::Host::load(Path::new(path)) {
             Ok(host) => options.host = std::sync::Arc::new(host),
-            Err(err) if err.starts_with("crabpot: ") => {
-                eprintln!("{err}");
-                return ExitCode::from(2);
-            }
+            // A TOML error has several lines.
             Err(err) => {
-                eprintln!("crabpot: {err}");
+                let err = err.strip_prefix("crabpot: ").unwrap_or(&err);
+                let lines: Vec<String> = err.lines().map(plain).collect();
+                eprintln!("crabpot: {}", lines.join("\n"));
                 return ExitCode::from(2);
             }
         }
@@ -140,20 +152,27 @@ pub fn run(args: Vec<String>) -> ExitCode {
         let target = Path::new(path);
         let stem = target.file_stem().and_then(|s| s.to_str()).unwrap_or("");
         let dir = target.parent().unwrap_or(Path::new(""));
-        for (at, (name, text)) in
-            crate::runtime_files(stem, options.runtime_module.as_deref(), &options.host)
-                .into_iter()
-                .enumerate()
-        {
-            let file = if at == 0 {
-                target.to_path_buf()
-            } else {
-                dir.join(name)
-            };
-            if let Err(err) = std::fs::write(&file, text) {
-                eprintln!("crabpot: cannot write {}: {err}", file.display());
-                return ExitCode::from(2);
-            }
+        let relative = !options
+            .runtime_module
+            .as_deref()
+            .is_some_and(|m| !m.starts_with('.'));
+        // The submodules import the core by its file's name.
+        if relative && !is_module(&format!(".{stem}")) {
+            return stop(&format!(
+                "--emit-runtime {path}: {stem} is not the name of a Python module"
+            ));
+        }
+        let files = crate::runtime_files(stem, options.runtime_module.as_deref(), &options.host);
+        let files: Vec<(PathBuf, String)> = files
+            .into_iter()
+            .enumerate()
+            .map(|(at, (name, text))| match at {
+                0 => (target.to_path_buf(), text),
+                _ => (dir.join(name), text),
+            })
+            .collect();
+        if let Err(err) = output::write(None, &files, &[]) {
+            return stop(&err);
         }
     }
     if let Some(path) = &adapters_out {
@@ -165,9 +184,9 @@ pub fn run(args: Vec<String>) -> ExitCode {
             eprintln!("crabpot: --emit-adapters needs --config naming an adapter_source");
             return ExitCode::from(2);
         };
-        if let Err(err) = std::fs::write(path, options.host.shipped(&text)) {
-            eprintln!("crabpot: cannot write {path}: {err}");
-            return ExitCode::from(2);
+        let file = (PathBuf::from(path), options.host.shipped(&text));
+        if let Err(err) = output::write(None, &[file], &[]) {
+            return stop(&err);
         }
     }
     let usable = match (&output, &out_dir) {
@@ -196,10 +215,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
             options.packages = list;
             roots
         }
-        Err(err) => {
-            eprintln!("crabpot: {err}");
-            return ExitCode::from(2);
-        }
+        Err(err) => return stop(&err),
     };
     let mut sources = Vec::new();
     for input in &inputs {
@@ -225,10 +241,7 @@ pub fn run(args: Vec<String>) -> ExitCode {
         }
         match std::fs::read_to_string(input) {
             Ok(source) => sources.push((shown, source)),
-            Err(err) => {
-                eprintln!("crabpot: cannot read {input}: {err}");
-                return ExitCode::from(2);
-            }
+            Err(err) => return stop(&format!("cannot read {input}: {err}")),
         }
     }
     // J105-MSX (MSR B2): `require` walks Node's order against the files on disk.
@@ -245,59 +258,22 @@ pub fn run(args: Vec<String>) -> ExitCode {
     }
     match crate::compile_modules(&pairs, &options) {
         Ok(modules) => {
-            if let Some(dir) = &out_dir
-                && modules.iter().any(|m| m.shares_runtime)
-                && let Err(err) = shared_runtime(Path::new(dir), &modules, &options.host)
-            {
-                eprintln!("crabpot: {err}");
-                return ExitCode::from(2);
-            }
             // J105-GE1: a dictionary row's `warn`, one line per translated site (exit unchanged).
             for line in modules.iter().flat_map(|m| &m.warnings) {
                 eprintln!("{line}");
             }
-            for module in modules {
-                let target = match (&output, &out_dir) {
-                    (Some(path), _) => PathBuf::from(path),
-                    (None, Some(dir)) => Path::new(dir).join(&module.file),
-                    (None, None) => unreachable!("checked above"),
-                };
-                // ADLC B3 (#27): a package's directory (no `__init__.py` is written for a
-                // directory without an `index.ts`: Python imports it as a namespace package).
-                if let Some(parent) = target.parent()
-                    && let Err(err) = std::fs::create_dir_all(parent)
-                {
-                    eprintln!("crabpot: cannot create {}: {err}", parent.display());
-                    return ExitCode::from(2);
+            let done = match (&output, &out_dir) {
+                (Some(file), _) => write_modules(None, Path::new(file), modules, &options.host),
+                (None, Some(dir)) => {
+                    let dir = Path::new(dir);
+                    write_modules(Some(dir), dir, modules, &options.host)
                 }
-                if let Err(err) = std::fs::write(&target, module.code) {
-                    eprintln!("crabpot: cannot write {}: {err}", target.display());
-                    return ExitCode::from(2);
-                }
-                // ADLC DR (#48, DR20.3): the function source sidecar beside the module. A module
-                // without entries writes none, and removes a stale one left at that path.
-                let sidecar = match &output {
-                    Some(path) => PathBuf::from(crate::fnsrc::sidecar_file(path)),
-                    None => target.with_file_name(
-                        Path::new(&module.sidecar_file)
-                            .file_name()
-                            .unwrap_or_default(),
-                    ),
-                };
-                let done = match &module.sidecar {
-                    Some(json) => std::fs::write(&sidecar, json),
-                    // Only a file that carries the crabpot marker (DR20.3) is ours to remove.
-                    None => match std::fs::read_to_string(&sidecar) {
-                        Ok(text) if is_crabpot_sidecar(&text) => std::fs::remove_file(&sidecar),
-                        _ => Ok(()),
-                    },
-                };
-                if let Err(err) = done {
-                    eprintln!("crabpot: cannot update {}: {err}", sidecar.display());
-                    return ExitCode::from(2);
-                }
+                (None, None) => unreachable!("checked above"),
+            };
+            match done {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => stop(&err),
             }
-            ExitCode::SUCCESS
         }
         Err(lines) => {
             for line in lines {
@@ -308,14 +284,73 @@ pub fn run(args: Vec<String>) -> ExitCode {
     }
 }
 
-/// J105-GF1 (owner ruling 2026-12-24): writes the runtime the modules that import each other share into `dir`, as
-/// `--emit-runtime <dir>/_crabpot_runtime.py` does. Nothing is written when an output of the run, or a file
+/// A usage or I/O error: the message on one line, exit 2.
+fn stop(message: &str) -> ExitCode {
+    eprintln!("crabpot: {}", plain(message));
+    ExitCode::from(2)
+}
+
+/// Writes what a compile made: into the folder `out_dir`, or its one module to the file `target`. All or nothing
+/// (`output::write`); a package's folder gets no `__init__.py` where it has no `index.ts` (ADLC B3, #27): Python
+/// imports it as a namespace package.
+fn write_modules(
+    out_dir: Option<&Path>,
+    target: &Path,
+    modules: Vec<crate::Compiled>,
+    host: &crate::Host,
+) -> Result<(), String> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    let mut files = Vec::new();
+    let mut stale = Vec::new();
+    if let Some(dir) = out_dir
+        && modules.iter().any(|m| m.shares_runtime)
+    {
+        files = shared_runtime(dir, &modules, host)?;
+    }
+    for module in modules {
+        // ADLC DR (#48, DR20.3): the function source sidecar beside the module. A module
+        // without entries writes none, and removes a stale one left at that path.
+        let (path, sidecar) = match out_dir {
+            Some(dir) => (dir.join(&module.file), dir.join(&module.sidecar_file)),
+            None => {
+                let sidecar = crate::fnsrc::sidecar_file(&target.to_string_lossy());
+                (target.to_path_buf(), PathBuf::from(sidecar))
+            }
+        };
+        // Beside a pipe or a device there is no place for one.
+        if !output::is_stream(&path) {
+            // Only a file that carries the crabpot marker (DR20.3) is ours to replace or to remove.
+            let there = match std::fs::read(&sidecar) {
+                Ok(bytes) => Some(is_crabpot_sidecar(&bytes)),
+                Err(err) if matches!(err.kind(), NotFound | NotADirectory) => None,
+                Err(_) => Some(false),
+            };
+            match (module.sidecar, there) {
+                (Some(_), Some(false)) => {
+                    return Err(format!(
+                        "{} is not a file crabpot wrote, but the function texts of {} need its name: move it",
+                        sidecar.display(),
+                        module.path
+                    ));
+                }
+                (Some(json), _) => files.push((sidecar, json)),
+                (None, Some(true)) => stale.push(sidecar),
+                (None, _) => {}
+            }
+        }
+        files.push((path, module.code));
+    }
+    output::write(out_dir.or(target.parent()), &files, &stale)
+}
+
+/// J105-GF1 (owner ruling 2026-12-24): the files in `dir` of the runtime the modules that import each other share, as
+/// `--emit-runtime <dir>/_crabpot_runtime.py` writes them. An error when an output of the run, or a file
 /// crabpot did not write, holds one of its names.
 fn shared_runtime(
     dir: &Path,
     modules: &[crate::Compiled],
     host: &crate::Host,
-) -> Result<(), String> {
+) -> Result<Vec<(PathBuf, String)>, String> {
     let why = "the runtime that the modules of this run share";
     if dir.exists() && !dir.is_dir() {
         return Err(format!("--out-dir {} is not a folder", dir.display()));
@@ -347,15 +382,10 @@ fn shared_runtime(
             ));
         }
     }
-    // After every check: a run that stops leaves no folder behind.
-    std::fs::create_dir_all(dir)
-        .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-    for (name, text) in files {
-        let path = dir.join(name);
-        std::fs::write(&path, text)
-            .map_err(|err| format!("cannot write {}: {err}", path.display()))?;
-    }
-    Ok(())
+    Ok(files
+        .into_iter()
+        .map(|(name, text)| (dir.join(name), text))
+        .collect())
 }
 
 /// ADLC B3 (#27): the `--package` arguments: the packages (`NAME=DIR`), each with the export map
@@ -529,7 +559,7 @@ fn display_path(input: &Path) -> String {
 }
 
 /// Whether `text` is a sidecar crabpot wrote: its first key is the `crabpot_function_sources`
-/// marker (DR20.3), as `fnsrc` writes it. Anything else at that path is not ours to remove.
-fn is_crabpot_sidecar(text: &str) -> bool {
-    text.starts_with("{\"crabpot_function_sources\": 1,")
+/// marker (DR20.3), as `fnsrc` writes it. Anything else at that path is not ours to replace or to remove.
+fn is_crabpot_sidecar(text: &[u8]) -> bool {
+    text.starts_with(b"{\"crabpot_function_sources\": 1,")
 }

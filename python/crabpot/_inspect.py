@@ -11,7 +11,7 @@
 # COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 # OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-# crabpot runtime submodule `_inspect` (J105-NG1, C12c `console`): Node 26.13's `util.inspect` and `util.format` for
+# crabpot runtime submodule `_inspect` (C12c `console`): Node 26.13's `util.inspect` and `util.format` for
 
 # the values of the subset, ported from Node's `lib/internal/util/inspect.js` (`formatValue`, `formatRaw`,
 # `formatList`, `groupArrayElements`, `reduceToSingleString`, `strEscape`, `formatWithOptionsInternal`) with its
@@ -159,7 +159,7 @@ def _js_insp_string(ctx, value):
     length = _js_insp_len(value)
     if length > ctx.max_string:
         # `value.slice(0, maxStringLength)`: ToIntegerOrInfinity of the end, a negative one counted from the end
-        # (J105-NGX M2: a fraction or -Infinity is a valid option, not a Python slice bound).
+        # (a fraction or -Infinity is a valid option, not a Python slice bound).
         remaining = length - ctx.max_string
         end = ctx.max_string
         end = -_js_math.inf if end == -_js_math.inf else int(end)
@@ -187,7 +187,7 @@ _JS_INSP_REGEXP_PALETTE: _Final = (
 
 
 def _js_insp_regexp_colors(text):
-    """J105-NGX (NGR L6): Node's `highlightRegExp` (lib/internal/util/inspect.js, v26.13.0), a tolerant single pass
+    """Node's `highlightRegExp` (lib/internal/util/inspect.js, v26.13.0), a tolerant single pass
     over `/pattern/flags` in UTF-16 code units: groups, assertions, classes, escapes, quantifiers and alternation
     colored by nesting depth from the palette (JS's `depth % 5`: a negative depth takes the first color)."""
     r = _js_code_units(text)
@@ -386,7 +386,7 @@ def _js_insp_value(ctx, value, recurse):
     if text is not None:
         return text
     if getattr(type(value), "_js_record", False):
-        # J105-NGX: `process.versions` / `process.release` (`_node`'s `_JsNodeRecord`) print as the plain object
+        # `process.versions` / `process.release` (`_node`'s `_JsNodeRecord`) print as the plain object
         # of their properties.
         value = value._js_data
     for seen in ctx.seen:
@@ -402,13 +402,13 @@ def _js_insp_value(ctx, value, recurse):
 
 
 def _js_insp_as_dict(value):
-    """J105-G1C: a promoted plain object (rule P, `_JsObj`) with no side record and its first prototype: exactly a
+    """A promoted plain object (rule P, `_JsObj`) with no side record and its first prototype: exactly a
     dict (docs/compiler/object-model.md 2.2), printed as one. Any other `_JsObj` keeps the loud stop."""
     return type(value) is _JsObj and value._js_side is None and value._js_proto is _JS_OBJECT_PROTOTYPE
 
 
 def _js_insp_side_object(value):
-    """J105-G1CY (G1CR M2): a promoted plain object (rule P, `_JsObj`) with its first prototype and a side record
+    """A promoted plain object (rule P, `_JsObj`) with its first prototype and a side record
     (frozen, sealed, not extensible, or a property defined non-enumerable, read-only or as an accessor). Node prints
     it as any plain object: its enumerable own string keys in `Object.keys` order, an accessor as `[Getter]`,
     `[Setter]` or `[Getter/Setter]` (`formatProperty`, `getters` off); a non-enumerable property is not shown. An
@@ -507,7 +507,7 @@ def _js_insp_raw(ctx, value, recurse):
     if kind == "array":
         output = _js_insp_array(ctx, value, recurse)
     elif kind == "Set" or kind == "Map":
-        # `formatSet` / `formatMap`: `maxLength = min(max(0, maxArrayLength), size)` first (J105-NGX B2: a negative
+        # `formatSet` / `formatMap`: `maxLength = min(max(0, maxArrayLength), size)` first (a negative
         # or fractional option), then the entries below it.
         size = len(value)
         max_length = min(max(0, ctx.max_array), size)
@@ -549,7 +549,7 @@ def _js_insp_array(ctx, value, recurse):
     output = []
     holey = type(value) is _JS_HOLEY_CLASS and value._js_holes
     i = 0
-    # `shown` may be a fraction (J105-NGX M2): Node's `for (let i = 0; i < len; i++)`
+    # `shown` may be a fraction: Node's `for (let i = 0; i < len; i++)`
     while i < shown:
         if holey and _js_is_hole(value, i):
             return _js_insp_holes(ctx, value, recurse, shown, output, i)
@@ -602,7 +602,7 @@ def _js_insp_property(ctx, item, recurse, key):
 
 
 def _js_insp_side_property(ctx, prop, value, recurse, key):
-    """J105-G1CY (G1CR M2): `formatProperty` of an own enumerable property of a `_js_insp_side_object`: an accessor
+    """`formatProperty` of an own enumerable property of a `_js_insp_side_object`: an accessor
     is `[Getter]`, `[Setter]` or `[Getter/Setter]` (its getter not run); a symbol key is its `Symbol(description)`
     text in the symbol style, which a description Node would escape (a control character, `'`, `\\`) stops loudly."""
     if type(key) is _JsSymbol:
@@ -635,8 +635,7 @@ _JS_INSP_WIDTHS: _Final = []
 
 def _js_insp_width(ctx, text):
     """`getStringWidth(text, ctx.colors)`: an ASCII character below a space is 0 columns, any other 1; from the first
-    character at U+007F on, the rest of the text in NFC (`normalize()`, Node's) is measured as ICU 78.3 does (J105-NGX,
-    NGR L4: `_unidata`'s column widths, 0 for a control, format or nonspacing / enclosing mark except U+00AD, 2 for
+    character at U+007F on, the rest of the text in NFC (`normalize()`, Node's) is measured as ICU 78.3 does (`_unidata`'s column widths, 0 for a control, format or nonspacing / enclosing mark except U+00AD, 2 for
     East_Asian_Width W / F and the regional indicators, 1 otherwise, a lone surrogate included)."""
     text = _js_insp_plain(ctx, text)
     if text.isascii():
@@ -705,7 +704,7 @@ def _js_insp_group(ctx, output, value):
             line = ""
             j = i
             while j < last - 1:
-                # `padStart` / `padEnd` count UTF-16 code units (J105-NGX: an astral character is two).
+                # `padStart` / `padEnd` count UTF-16 code units (an astral character is two).
                 length = _js_insp_len(output[j])
                 cell = output[j] + ", "
                 fill = " " * max(0, widths[j - i] + length - data[j] - length - 2)
@@ -772,7 +771,7 @@ def _js_insp_circular(value, path=None):
     if any(seen is value for seen in path):
         return True
     path.append(value)
-    # J105-G1CY: a side record's enumerable string-keyed data properties too, the ones JSON.stringify reads (an
+    # A side record's enumerable string-keyed data properties too, the ones JSON.stringify reads (an
     # accessor's value is its getter's, not run here, as for a class instance).
     items = (
         [*value.values(), *(p.value for k, p in value._js_side.props.items() if type(k) is str and p.enumerable and not p.accessor)]

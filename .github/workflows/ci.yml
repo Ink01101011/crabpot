@@ -24,7 +24,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Validate project skeleton
         run: |
           test -s README.md
@@ -40,8 +40,8 @@ jobs:
       matrix:
         python: ['3.14', '3.15']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '26.13.0'
       # The matrix Python, then 3.15 (setup-python makes the LAST listed version `python3`, so `python3` is 3.15 here: the
@@ -49,7 +49,7 @@ jobs:
       # Python 3.15's unicodedata and FAILS without one (J105-PYX; the opt-out CRABPOT_UNIDATA_SKIP=1 is never set here).
       # And 3.11, the floor of Requires-Python (J105-PY3: raised from 3.10): tests/dr_core_unicode.rs holds the core to Node on it too and FAILS
       # without one (J105-PY2; the opt-out CRABPOT_FLOOR_SKIP=1 is never set here).
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: |
             3.11
@@ -78,13 +78,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '26.13.0'
       # 3.12.13 is the gate Python (RULINGS-P1 item 3). scripts/adlc-b3-closure.py insists on 3.15.x; the parse row
       # reads every output on the floor, 3.11.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: |
             3.15
@@ -93,17 +93,17 @@ jobs:
       - name: Install Rust components
         run: rustup toolchain install 1.100.1 --profile minimal
       - name: Pinned members' history (B3 and DR-R16 read git history; the members themselves are staged from GitHub)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Ink01101011/ex-workflow
           path: corpus-repos/ex-workflow
           fetch-depth: 0
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Ink01101011/ex-flow
           path: corpus-repos/ex-flow
           fetch-depth: 0
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Ink01101011/exsorted
           path: corpus-repos/exsorted

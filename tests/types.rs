@@ -219,7 +219,7 @@ fn number_ops_plain_only_on_proven_numbers() {
     let count = def_of(&module, "_count");
     // `i` only ever holds sums of numbers, and `n` is a guarded `number` parameter.
     has(count, "while i < n:");
-    has(count, "i = _js_num(i + 1)");
+    has(count, "i = i + 1");
     has(count, "i == n");
     // `j` also takes `step` (`unknown`, cast with `as`): JS's `+` and `<`, through the runtime.
     // J90-P6: in a loop the `+` is the guarded expansion, whose plain `+` runs only for two ints
@@ -427,7 +427,7 @@ fn mutual_recursion_settles_on_the_greatest_fixpoint() {
         def_of(&module, "_down"),
         "_up(_js_num(n - 1)) if n > 0 else 0",
     );
-    has(def_of(&module, "_up"), "return _js_num(_down(n) + 1)");
+    has(def_of(&module, "_up"), "return _down(n) + 1");
     assert_eq!(run(&module, "null"), r###"[3,1,0]"###);
 }
 

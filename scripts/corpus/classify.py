@@ -232,6 +232,12 @@ NAMED = [
     ("C02 ESM forms (export default expr, import * as, export * as, renamed export, default-import mismatch, import cycles)",
      r"^declaration: import [\w$]+ = require\(",
      "`import x = require('y')` in a .ts file: TypeScript's import of a CommonJS export, not an ES module import"),
+    # J105-PT6: `import.meta`, which only a host's row answers.
+    ("C02 ESM forms (export default expr, import * as, export * as, renamed export, default-import mismatch, import cycles)",
+     r"^import\.meta \(",
+     "`import.meta`: only a read of `import.meta.url` is taken, through the host's `[[adapter]]` row of that name"),
+    ("C15 nesting (deeper than the compiler or CPython reads)", r"^nesting deeper than ",
+     "a program so deep that the parser has no room for it, or that CPython would not load what is written for it"),
 ]
 CLASSES = CLASSES_C08 + [(name, rx) for name, rx, _ in NAMED]
 RULESETS = {"gate": CLASSES, "research": CLASSES_RESEARCH}

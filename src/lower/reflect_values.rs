@@ -98,7 +98,7 @@ impl Lowerer<'_> {
         };
         if !proven {
             let recv = self.reflect_recv(&m.object);
-            let (line, col) = crate::line_col(self.src, span.start);
+            let (line, col) = self.line_col(span.start);
             let sites = if assigned {
                 &mut self.reflect_binds.keyed
             } else {

@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_pattern` (J105-RTS): the guards and walks of destructuring patterns (nested, open, empty, a rest), as V8
+# crabpot runtime submodule `_pattern`: the guards and walks of destructuring patterns (nested, open, empty, a rest), as V8
 
 # reads them, with V8's TypeError texts.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
@@ -17,7 +17,7 @@ __all__ = [
 
 
 def _js_read_guard(value, key):
-    """J105-EX1: an object pattern (nested, or whose first property has a default) given `null` /
+    """An object pattern (nested, or whose first property has a default) given `null` /
     `undefined`: V8's TypeError, worded as the read of its first `key` (`_js_get`'s sentence), before
     any key or target of the pattern is evaluated."""
     if value is None or value is _JS_UNDEFINED:
@@ -25,7 +25,7 @@ def _js_read_guard(value, key):
 
 
 class _JsPatternWalk:
-    """J105-EX1: the iterator an array assignment pattern steps one element at a time
+    """The iterator an array assignment pattern steps one element at a time
     (`_js_pattern_next`, `_js_pattern_rest`): an array read live by index (a write of an earlier
     element is seen; once past its end it stays done), a string by code point, a Map, Set or
     iterator lazily; once done, every step reads `undefined` without another call."""
@@ -39,7 +39,7 @@ class _JsPatternWalk:
 
 
 def _js_iterable_guard(value, text):
-    """J105-EX1: an array pattern that is a property of an assignment's own object pattern
+    """An array pattern that is a property of an assignment's own object pattern
     (`({ a: [b] } = s)`), given what does not iterate: V8's TypeError worded with the object
     pattern's source text (`text`; None when the subset does not model how V8 prints it, which
     raises the subset's refusal), not by the value's kind."""
@@ -63,14 +63,14 @@ def _js_iterable_guard(value, text):
 
 
 def _js_null_guard(value):
-    """J105-EXX: a nested object pattern V8 words without a key (deeper than the assignment's own
+    """A nested object pattern V8 words without a key (deeper than the assignment's own
     pattern, or a rest only) given `null` / `undefined`: `Cannot read properties of null`."""
     if value is None or value is _JS_UNDEFINED:
         raise _JsTypeError(f"Cannot read properties of {_js_str(value)}")
 
 
 def _js_iterable_named(value, text):
-    """J105-EXX: an array pattern with a default that is a binding or a member chain, given what
+    """An array pattern with a default that is a binding or a member chain, given what
     does not iterate: V8 names the default (`n is not iterable`), applied or not; `text` None (a
     default whose text the subset does not model) raises the subset's refusal."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)) or _js_rf_iterable(value):
@@ -86,7 +86,7 @@ def _js_iterable_named(value, text):
 
 
 def _js_pattern_walk(value):
-    """J105-EX1: `_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
+    """`_JsPatternWalk` over `value`; what does not iterate raises V8's TypeError as
     `_js_destructure` does."""
     if isinstance(value, list):
         return _JsPatternWalk(value, None)
@@ -99,7 +99,7 @@ def _js_pattern_walk(value):
 
 
 def _js_pattern_next(walk):
-    """J105-EX1: one IteratorStep of an array pattern: the next item, or `undefined` once done."""
+    """One IteratorStep of an array pattern: the next item, or `undefined` once done."""
     items = walk.items
     if items is not None:
         at = walk.at
@@ -118,7 +118,7 @@ def _js_pattern_next(walk):
 
 
 def _js_pattern_rest(walk):
-    """J105-EX1: `...rest` of an array pattern: a new array of every item left, stepped as JS
+    """`...rest` of an array pattern: a new array of every item left, stepped as JS
     steps them (an array read live by index)."""
     out = []
     items = walk.items
@@ -136,7 +136,7 @@ def _js_pattern_rest(walk):
 
 @_mypyc_attr(native_class=False)
 class _JsPatternIter:
-    """J105-SC1: an array pattern with a default or a nested pattern, stepped as V8 steps it: one
+    """An array pattern with a default or a nested pattern, stepped as V8 steps it: one
     `next` per element, each element's default or nested pattern done before the next `next` (a
     default may change the array, a generator may change what a default reads). An array is read
     by index against its live length, as V8's array iterator reads it. `close` is V8's
@@ -181,8 +181,8 @@ class _JsPatternIter:
 
 
 def _js_destructure_nested(value, count, rest=False, text=None, how=None):
-    """J105-SC1: `_js_destructure` for an array pattern nested in an object pattern, where V8
-    words a value that does not iterate as `_js_nested_not_iterable` says (J105-SCX)."""
+    """`_js_destructure` for an array pattern nested in an object pattern, where V8
+    words a value that does not iterate as `_js_nested_not_iterable` says."""
     if isinstance(value, (list, str, _JsMap, _JsSet, _JS_ITER_TYPES)) or _js_rf_iterable(value):
         if rest:
             return _js_destructure_rest(value, count)
@@ -191,7 +191,7 @@ def _js_destructure_nested(value, count, rest=False, text=None, how=None):
 
 
 def _js_destructure_empty(value):
-    """J105-SCX (SCR m1): an empty object pattern nested in a nested object pattern (or in an
+    """An empty object pattern nested in a nested object pattern (or in an
     array pattern's object element), given `null` / `undefined`: V8 words it as a property read
     with no property."""
     if value is None or value is _JS_UNDEFINED:
@@ -199,7 +199,7 @@ def _js_destructure_empty(value):
 
 
 def _js_nested_not_iterable(value, text, how):
-    """J105-SCX (SCR m1, m3): V8's TypeError for a nested array pattern's value that does not
+    """V8's TypeError for a nested array pattern's value that does not
     iterate. Directly in a declaration's object pattern it is worded with the initializer's
     source `text`; in a parameter's (`how == "param"`), `null` / `undefined` by its kind; deeper
     (`how == "deep"`) and in a parameter, any other value by its kind (`_js_destructure`). The
@@ -229,7 +229,7 @@ def _js_nested_not_iterable(value, text, how):
 
 
 def _js_destructure_open(value, text=None, call=False, param=None, nested=False, how=None):
-    """J105-SC1: the iteration an array pattern with a default or a nested pattern steps
+    """The iteration an array pattern with a default or a nested pattern steps
     (`_JsPatternIter`), or V8's TypeError for a value that does not iterate, worded as
     `_js_destructure` words a declaration's (`text`, `call`) or, for a parameter (`param` is
     whether an object pattern parameter comes before it), as `_js_destructure_param` does."""
@@ -240,6 +240,6 @@ def _js_destructure_open(value, text=None, call=False, param=None, nested=False,
     if nested:
         _js_nested_not_iterable(value, text, how)
     if param is not None:
-        _js_destructure_param(value, 0, param)
+        _js_destructure_param(value, 0, param, False, text)
     _js_destructure(value, 0, text, call)
     raise TypeError("crabpot: destructuring this value is outside the subset")

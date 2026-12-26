@@ -8,7 +8,8 @@
 // `str.isidentifier`. `s` lines: a range rejected as the first character; `c` lines: rejected after it. A later Python
 // accepts more characters, never fewer, so `--check` holds on every Python from the floor on.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,10 +24,18 @@ for (let cp = 0x80; cp < 0x110000; cp++) {
   if (/^[\p{ID_Continue}\u200c\u200d]$/u.test(ch)) sets.c.push(cp);
 }
 const program = `import json, sys, unicodedata
-sets = json.load(sys.stdin)
+sets = json.load(open(sys.argv[1], encoding="utf-8"))
 bad = {"s": [c for c in sets["s"] if not chr(c).isidentifier()], "c": [c for c in sets["c"] if not ("a" + chr(c)).isidentifier()]}
 print(json.dumps({"unicode": unicodedata.unidata_version, "bad": bad}))`;
-const answer = JSON.parse(execFileSync(python, ["-I", "-c", program], { input: JSON.stringify(sets), encoding: "utf8", maxBuffer: 1 << 28 }));
+// Through a file: a child that waits for the end of a pipe has been seen to wait for ever.
+const folder = mkdtempSync(join(tmpdir(), "crabpot-idchars-"));
+let answer;
+try {
+  writeFileSync(join(folder, "sets.json"), JSON.stringify(sets));
+  answer = JSON.parse(execFileSync(python, ["-I", "-c", program, join(folder, "sets.json")], { encoding: "utf8", maxBuffer: 1 << 28, timeout: 120_000 }));
+} finally {
+  rmSync(folder, { recursive: true, force: true });
+}
 const ranges = (list) => {
   const found = [];
   for (const cp of list) {

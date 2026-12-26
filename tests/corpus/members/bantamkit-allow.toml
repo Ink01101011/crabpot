@@ -56,8 +56,18 @@
 #                                   is then the reference byte for byte is listed in `undone_only_files`.
 #   receiver-first                  (J105-LMF5b, driver ruling 2026-12-24) no pattern: as above, `undo_receiver`, before
 #                                   `undo_push`: a receiver's check in the OUTPUT goes back to the receiver alone.
+#   host-row, error-test            (J105-PT101) no pattern: as above, `undo_call_faults`, before every other: a host row's
+#                                   `_jsh_<name>` alias and `_js_is_error(x, _JsError)` in the OUTPUT go back, line for line.
 #   own-method-asked                (J105-LMF6b, driver ruling 2026-12-24) no pattern: as above, `undo_asked`, before
 #                                   `undo_receiver`: a receiver's question in the OUTPUT goes back to the plain call it holds.
+#   int-loop                        (J105-PT4) no pattern: as above, `undo_int_loops`, before `undo_asked`: the guarded copy of
+#                                   a counted loop over bytes or code units goes, its `else` (the general loop) comes back.
+#   match-read                      (J105-PT91) no pattern: as above, `undo_match_reads`, first of all: a read of a match array
+#                                   goes back to the call, or a loop's list test, that the reference holds.
+#   regex-direct, whole-number      (J105-PT98) no pattern: as above, `undo_regex_direct` and `undo_whole_numbers`, before and
+#                                   after `undo_match_reads`.
+#   tested-logical, guarded-body, matched-number, own-array  (J105-PT103) no pattern: `undo_guarded_bodies`,
+#                                   `undo_kept_methods`, `undo_matched_numbers`, `undo_own_arrays`, `undo_tested_logical`, in this order before every other.
 #   only_files  (J105-TF2X)         on a `rewrite` rule: it applies only in the files listed (a narrow class names its files).
 #   swap-tuple                      `a, b = x, y` (as many top-level items as names, none starred) becomes `a, b = [x, y]`
 #                                   (J105-EXX; member_bantamkit.py `swap_tuple`).
@@ -105,7 +115,7 @@ import_block = true
 # the class are exactly main 76ea6ea's (G6 OK there with 66; feat/url's set is that set plus `_url.py`, checked file by file).
 # J105-SY2: 67 -> 68, `_class.py`. J105-NGX (merges of main 8eccb66 and 747a7a4): 68 -> 70, NG1's two `new_files`
 # (`_inspect.py`, `_node.py`).
-files = 62  # J105-RTS: plus one per runtime submodule file (73 with the eleven of main 8b5117ce). J105-ASX: 70 until `_async.py`; J105-RFX: 71 until `_object.py`, 72 until `_proxy.py`
+files = 63  # J105-PT103: 62 until `selfupdatecore.py` imports no `_js_or` any more. J105-RTS: plus one per runtime submodule file (73 with the eleven of main 8b5117ce). J105-ASX: 70 until `_async.py`; J105-RFX: 71 until `_object.py`, 72 until `_proxy.py`
 
 [[class]]
 name = "sidecar"
@@ -144,6 +154,46 @@ reason = "J105-LMF2 (driver ruling 2026-12-24): `Number.isInteger(v[1])` read it
 files = 2
 
 [[class]]
+name = "int-loop"
+reason = "J105-PT4 (#316): a counted loop that reads bytes (`b[i]` of a declared Uint8Array or Buffer) or code units (`s.charCodeAt(i)`) and computes with whole numbers alone is written twice: under one guard made before the loop as Python's own operators, and in the guard's `else` as the general loop it was. `undo_int_loops` takes the copy away only where views and guard are the compiler's own, the copy calls nothing but `ord` / `len` of a view, and its statements are the general loop's one for one."
+files = 2
+
+[[class]]
+name = "match-read"
+reason = "J105-PT91 (#316): a literal index, `index` or `input` of a name that holds what `exec` answers is read from the match array where it was a call of `_js_get`: `(m[0] if m else _js_get(m, 0))`, `(m[1] if m and 1 < len(m) else _js_get(m, 1))`, `(m.index if m else _js_get(m, \"index\"))`; where TypeScript only declares it, `isinstance(m, list)` or `type(m) is _JsMatchArray` asks first. `undo_match_reads` puts the reference's text back (the call, or a loop's `type(m) is list and 1 < len(m)` form) only where name and key are the same in the read, the test and the call, and an index above 0 keeps its bound."
+files = 18
+
+[[class]]
+name = "regex-direct"
+reason = "J105-PT98 (#316): `P.test(s)` and `const m = P.exec(s)`, `P` a module constant bound to a regex literal without `g` and `y` and `s` a name proven a `str`, search with the compiled `re` pattern itself where the program has one (`P.program.quick`), and `s.match(P)` skips the dispatch on `s`; the reference's compiler called `_js_m_test`, `_js_m_exec`, `_js_m_match`. The undo (member_bantamkit.py `undo_regex_direct`) puts the call back that each expansion holds, the same pattern and the same subject in every place, before every other class."
+files = 25
+
+[[class]]
+name = "whole-number"
+reason = "J105-PT98 (#316): a whole number made by counting (a literal or a length, stepped by literals up to 16: `types::Fact::count`) cannot leave the range a double holds exactly, so its sum is Python's own, `i + 1` where the reference's compiler wrote `_js_num(i + 1)`, and one that only grows from 0 is not asked `0 <= i`. nor a number near zero for its range before a guarded sum or `==`. The undo (`undo_whole_numbers`) puts each back only where the same `def` of the reference holds it and no short form of it."
+files = 43
+
+[[class]]
+name = "tested-logical"
+reason = "J105-PT103 (#316): an `&&` or `||` that is only asked for its truth is Python's `and` or `or`, `if _js_truthy(a) and _js_truthy(b):`, where the reference's compiler built the value with a function, `if _js_truthy(_js_and(a, lambda: b)):`. The undo (member_bantamkit.py `undo_tested_logical`) puts the reference's line back only in the same `def` and only where both have the same operands in the same order, each with its own test."
+files = 37
+
+[[class]]
+name = "guarded-body"
+reason = "J105-PT103 (#316): a method with a loop has a second body behind a run-time test of the kinds of its arguments and of the fields it reads first; the body it had follows for everything else and stays judged. The undo (`undo_guarded_bodies`) takes the test and the second body out only where the test asks nothing but kinds and both bodies have the same statements and bind the same names."
+files = 7
+
+[[class]]
+name = "matched-number"
+reason = "J105-PT103 (#316): `Number` of a text that a constant pattern of digits matched is `int` up to fifteen digits, or `float`; the reference's compiler called `_js_number`. The undo (`undo_matched_numbers`) puts the call back with the same operand, where the same `def` of the reference holds it."
+files = 4
+
+[[class]]
+name = "own-array"
+reason = "J105-PT103 (#316): an array a function makes itself and gives to nobody is a `list` of what the function put in it: `(xs.pop() if xs else _JS_UNDEFINED)` for `_js_m_pop(xs)`, a search in a text it holds without a dispatch. The undo (`undo_own_arrays`) puts the helper back with the same receiver and text, where the same `def` of the reference calls it."
+files = 8
+
+[[class]]
 name = "receiver-first"
 reason = "J105-LMF5 (B4; driver ruling 2026-12-24): JS reads `v.m` before it runs an argument of `v.m(f())`, so a null `v` throws Node's TypeError first; the helper `_js_m_x(v, f())` tested `v` after `f` ran. Where nothing proves `v` defined and an argument acts, `v` is tested in its own argument position (`v if v is not None and v is not _JS_UNDEFINED else _js_get(v, \"m\")`, `:=` for a receiver that is no name, `_js_recv` where `:=` cannot stand, a statement before a loop's guarded `push`). `undo_receiver` puts the receiver back only where the check's receiver and method name are its own call's and an argument acts."
 files = 36
@@ -178,6 +228,26 @@ files = 1
 name = "proven-receiver-direct"
 reason = "J105-TF2X row 5 (driver note, step 2): a receiver proven a `_JsMap` (`type(v) is _JsMap`, a value `new Map(...)` made, never a subclass) is no class instance, so where a class of the module also declares `get` or `has` the call takes the builtin row directly (`_js_m_get(m, k)`, or its inline `_entries` read when the key is a proven string), not `_js_dispatch(m, \"get\", _js_m_get, k)`; `_js_m_has`'s answer is a `bool`, so its `_js_truthy` wrap goes. The answer is the same (`tests/tf2_flow_facts.rs` receivers). Measured: a loop of `has` + `get` on a local Map is 60-63% faster (interleaved best of 7 on 3.11, 3.12 and 3.15; J105-TF2X-report.md step 2). Rules: `_js_dispatch(<name>, \"get\"|\"has\", _js_m_<same>, ` and the inline form (its key-type clause optional: b3-lowering's rule reads it away first) whose three reads name the same map and key; `--selftest` proves another method, another receiver or another key red. 2 files at the pin: docread.py (8 lines), queries.py (1 line)."
 files = 2
+
+[[class]]
+name = "dispatch-inline"
+reason = "J105-PT94: in a loop, `_js_dispatch(m, \"get\"|\"has\", _js_m_<same>, k)` (a class of the module declares the name too) gets the inline `_entries` / `_items` read `_js_m_get(m, k)` and `_js_m_has(m, k)` have there since J90-P6, under the same tests (`type(m) is _JsMap` or `_JsSet`, a key that is a string or a safe int); `_js_dispatch` hands an exact `_JsMap` or `_JsSet` to the builtin, and is the other arm as it was. The answer is the same (`tests/host_fields.rs`, `a_map_asked_through_the_dispatch_answers_as_on_node`). Measured: docread's paragraph walk 3.6x to 1.7x of its Python row. Each rule asks for one map and one key in every place, and in queries.py the numbers of the `_js_h<n>` names are not compared (one more is bound above them); `--selftest` proves another method, map or key red. 2 files at the pin: docread.py (30 lines), queries.py (14 lines), counted on both sides."
+files = 2
+
+[[class]]
+name = "host-row-alias"
+reason = "J105-PT101 item 1: a host row the TypeScript does not import by name (`process.env`, `Buffer.from`, a namespace's `path.join`, a hash chain) is imported and used as `_jsh_<py_name>`: a parameter, a local or a declaration that is spelled like the row's Python name took its place, silently (`tests/call_faults.rs`). The function called is the same one. Only an import under its own name (`f as _jsh_f`) and a use of that alias are put back; another function under the alias, or another alias, stays unexplained."
+files = 42
+
+[[class]]
+name = "instanceof-error"
+reason = "J105-PT101 item 1: `x instanceof Error` is `_js_is_error(x, _JsError)`, where it was `_js_instanceof(x, _JsError)`: a Python exception a host function let out (an `OSError`) is an Error too, as Node answers (`tests/call_faults.rs`). Every other value answers as before."
+files = 5
+
+[[class]]
+name = "called-names"
+reason = "J105-PT104 item 3: a call of a name that nothing proves to hold a function throws V8's `f is not a function`, and a compiled `catch` takes it, where Python's own TypeError went past it (`tests/call_faults.rs`). The call itself stays `f(...)`; the module lists such names in `_JS_CALLED`, which only a `catch` reads. Every call is as before."
+files = 18
 
 [[class]]
 name = "class-call-check"
@@ -528,6 +598,39 @@ pattern = '_js_dispatch\((\w+), "(getFullYear|getMonth|getDate)", _js_m_\2\)'
 repl = '_js_invoke(\1, "\2")'
 
 [[rule]]
+class = "host-row-alias"
+kind = "host-row"
+
+[[rule]]
+class = "instanceof-error"
+kind = "error-test"
+
+[[rule]]
+class = "called-names"
+kind = "called-names"
+
+[[rule]]
+class = "dispatch-inline"
+kind = "rewrite"
+only_files = ["docread.py", "queries.py"]
+pattern = '\(([A-Za-z_]\w*)\._entries\.get\(([A-Za-z_]\w*|"\w+"), _JS_UNDEFINED\) if type\(\1\) is _JsMap(?: and \(type\(\2\) is str or type\(\2\) is int and -9007199254740992 <= \2 <= 9007199254740992\))? else _js_dispatch\(\1, "get", _js_m_get, \2\)\)'
+repl = '_js_dispatch(\1, "get", _js_m_get, \2)'
+
+[[rule]]
+class = "dispatch-inline"
+kind = "rewrite"
+only_files = ["docread.py", "queries.py"]
+pattern = '\((_js_h\d+)\._entries\.get\(([A-Za-z_]\w*|"\w+"), _JS_UNDEFINED\) if type\(\1 := (_js_get\([A-Za-z_]\w*, "\w+"\))\) is _JsMap(?: and \(type\(\2\) is str or type\(\2\) is int and -9007199254740992 <= \2 <= 9007199254740992\))? else _js_dispatch\(\1, "get", _js_m_get, \2\)\)'
+repl = '_js_dispatch(\3, "get", _js_m_get, \2)'
+
+[[rule]]
+class = "dispatch-inline"
+kind = "rewrite"
+only_files = ["docread.py", "queries.py"]
+pattern = '\(([A-Za-z_]\w*|"\w+") in ([A-Za-z_]\w*)\._entries if type\(\2\) is _JsMap(?: and \(type\(\1\) is str or type\(\1\) is int and -9007199254740992 <= \1 <= 9007199254740992\))? else \1 in \2\._items if type\(\2\) is _JsSet(?: and \(type\(\1\) is str or type\(\1\) is int and -9007199254740992 <= \1 <= 9007199254740992\))? else _js_dispatch\(\2, "has", _js_m_has, \1\)\)'
+repl = '_js_dispatch(\2, "has", _js_m_has, \1)'
+
+[[rule]]
 class = "proven-receiver-direct"
 kind = "rewrite"
 only_files = ["docread.py", "queries.py"]
@@ -606,8 +709,40 @@ class = "isinteger-once"
 kind = "isinteger-once"
 
 [[rule]]
+class = "tested-logical"
+kind = "tested-logical"
+
+[[rule]]
+class = "guarded-body"
+kind = "guarded-body"
+
+[[rule]]
+class = "matched-number"
+kind = "matched-number"
+
+[[rule]]
+class = "own-array"
+kind = "own-array"
+
+[[rule]]
 class = "receiver-first"
 kind = "receiver-first"
+
+[[rule]]
+class = "int-loop"
+kind = "int-loop"
+
+[[rule]]
+class = "match-read"
+kind = "match-read"
+
+[[rule]]
+class = "regex-direct"
+kind = "regex-direct"
+
+[[rule]]
+class = "whole-number"
+kind = "whole-number"
 
 [[rule]]
 class = "own-method-asked"
@@ -728,3 +863,11 @@ class = "rethrow-value"
 kind = "rewrite"
 pattern = '^(\s*raise )_js_throw\((_js_caught(?:\d+|N))\)$'
 repl = '\1\2'
+
+# One more inline read above it in a function moves the numbers of the names the later ones bind.
+[[rule]]
+class = "dispatch-inline"
+kind = "rewrite"
+only_files = ["queries.py"]
+pattern = '\b_js_h\d+\b'
+repl = '_js_h'

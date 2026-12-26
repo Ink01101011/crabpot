@@ -26,8 +26,8 @@ source, cut at 80 characters. A syntax error is reported the same way as `syntax
 | Unsupported or unlisted constructs, re-exports other than those the ADLC B3 section lists, side-effect imports, namespace imports of anything but a compiled module of the call or a `node:` builtin, an anonymous `export default function` / `class`, CommonJS beyond the static forms (`require(expr)`, a require inside a function, a construct only sloppy mode allows; J105-MS2, J105-MOX) | By design: refused; no claim of full TypeScript compatibility |
 | Async | Promises, `async` / `await` and top-level `await` in Node's order (`docs/compiler/async-model.md`, `tests/as1_promises.rs`, `tests/as2_async_values.rs`); the package-mode forms under *Async functions* are refused |
 | JS/Python semantic differences | By design: preserve documented JS behavior using runtime helpers or refuse the operation |
-| Separate Python runtime package (`crabpot-runtime`) | Built offline (`tests/runtime_package.rs`); not published |
-| Cross-platform native binary distribution | Planned, not a published or certified 1.0.0 capability |
+| Separate Python runtime package (`crabpot-runtime`) | Built offline (`tests/runtime_package.rs`), on PyPI at the compiler's version |
+| Native binaries | npm packages for macOS and for Linux with glibc, arm64 and x64; Windows and musl are not packaged |
 
 ## Values
 
@@ -216,7 +216,7 @@ One line per construct: TypeScript, its Python lowering, and the JS semantic tha
 | `while (c)` | `while c:` | condition through ToBoolean |
 | `for (;;)` (J86) | `while True:` | |
 | `for (let i = a; test; i++) body` (J89-2: `i++`, `++i`, `i--`, `--i`, `i` a local) | as below, the update `i = _js_inc(i)` / `_js_dec(i)` (`_js_num(i + 1)` when `i` is proven a number) | ToNumeric then plus or minus one: a string `"1"` becomes 2, never `"11"`; an update of anything but a local name is refused |
-| `for (let i = a; test; i -= 1) body` (J87-3) | `i = a`, `while test:`, the body, then the update as the body's last statement | the init must be a `let` declaration (or absent), the update an assignment (or absent); closures in the body are refused as in any loop |
+| `for (let i = a; test; i -= 1) body` (J87-3) | `i = a`, `while test:`, the body, then the update as the body's last statement | the init must be a `let`, `const` or `var` declaration (a `const` is bound once; a write to it is refused), an expression, or absent; the update an assignment (or absent); closures in the body are refused as in any loop |
 | the same loop whose body `continue`s it (J89-4a) | `i = a`, `_js_firstN = True`, `while True:`, `if _js_firstN: _js_firstN = False` / `else:` the update, `if not (test): break`, the body | JS's order: a `continue` runs the update, then the test (a Python `continue` reaches the update at the top of the next iteration); the first iteration runs no update |
 | `try { ... } finally { ... }`, `try { ... } catch { ... } finally { ... }` (J88-2) | `try:` holding the try (and its catch, as below) / `finally:` the finalizer | Python's `finally` runs where JS's does: a normal end, a `return`, a `break` and a throw; a `return` inside the finalizer replaces the completion in both |
 | `try { ... } catch (e?) { ... }` (J87-3) | `_js_caughtN = None` / `try:` / `except Exception as _js_errorN: _js_caughtN = _js_catch(_js_errorN)` / `if _js_caughtN is not None:` the handler | a `catch` sees only what JS could have thrown (`_js_catch`): a JS Error (`_JsError`), any other thrown value but `null` (J105-GF3), an `OSError` an fs adapter raised where Node throws an fs Error, or the runtime's JS-worded `TypeError` (`Cannot read properties of null ...`); a subset refusal (`crabpot: ...`), a `RecursionError` and any other Python exception propagate. The handler runs after the `try` statement, so nothing it raises is chained to what was caught (a JS throw carries no implicit cause). `throw e` is `raise` of the caught object, unchanged; J88-2: `e` may be read as a value (passed on, `e.code`, `typeof e`), and the runtime answers only what JS would read of it: a Python exception's `code` is the errno name of an `OSError` (libuv's spelling) or `undefined`, and any other property of a Python exception (`message`, `errno`, ...) is outside the subset at run time |
@@ -2785,6 +2785,7 @@ counts them: 0 as-is, 0 with the rename device.
 | C12b reflection | `Object`, `Function`, `Proxy`, `WeakMap`, `WeakRef`, `WeakSet` read as values in some positions | the built-in has no value form in that position |
 | C12c other built-ins | `Math.f16round`, `Math.sumPrecise`, `Intl`, `BigInt64Array`, `SharedArrayBuffer`; `Array`, `String`, `Math`, `JSON` and others read as values in some positions | no row yet |
 | C13 cascade | `Atomics`, `FinalizationRegistry`, `Float16Array`, `HTMLElement`, `window` | a name no row or import binds |
+| C15 nesting | 100 `if` inside one another, 201 nested calls | CPython does not load such a file (*How deep a program may nest*) |
 
 Some cases are accepted at compile time and stop loudly at run time (`TypeError: crabpot: ... is outside the subset`):
 see *Refusals, as emitted*, *The prototype model* and *J105-SY2: class heritage* below. The *Refused* list after this
@@ -2987,6 +2988,19 @@ Each item below is a case the compiler or the runtime refuses although Node give
 - **`structuredClone` of a class instance.** Node clones an instance as a plain object (the prototype is dropped); the subset refuses it at run time (`crabpot: structuredClone of <name> is outside the subset`). This is the owner's ruling (refuse). A function (Node throws `DataCloneError`), a WeakMap / WeakSet and any other value are refused too.
 - **`structuredClone` nesting deeper than 1000 levels.** Past 1000 levels (the root is level 1) the clone raises `crabpot: structuredClone nesting deeper than 1000 levels is outside the subset`. Node 26.13.0 answered 2000 levels of plain object / array nesting and threw `RangeError` at 5000 in the probe of B3-T22F1; its limit depends on the stack size.
 - **The `__proto__` key.** Assigning `__proto__` (`o["__proto__"] = v`) is refused at run time, where Node answers.
+
+## How deep a program may nest
+
+| Construct | Refusal |
+|---|---|
+| more than 10,000 brackets inside one another, or a place behind more than 200,000 tokens of the statements and list items around it | `unsupported nesting deeper than 10000 brackets`, `... than 200000 tokens`: the file is not parsed |
+| a program whose Python CPython 3.11 to 3.15 would not all load | `unsupported nesting deeper than Python loads (<limit>)` |
+
+The limits of CPython, on the Python that is written: 99 levels of indentation (98 `if` inside one another at module
+level, fewer in a function), 20 loops or `try` statements inside one another in one function, 200 brackets, an
+expression of 2,950 levels (`a + b + ...`, `? :` chains, `else if`), and its parser's own room, which nested calls that
+take arrows reach near 190. Blocks, parentheses, types, patterns and constant templates write no nested Python, so only
+the first row binds them. The place named is where the source is deepest.
 
 ## The prototype model (J105-PM1, J105-PM2, J105-PMX; `docs/compiler/object-model.md` 5-6)
 

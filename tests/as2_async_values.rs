@@ -406,3 +406,226 @@ fn symbol_keyed_iterators_answer_as_node() {
         );
     }
 }
+
+// ------------------------------- J105-PT3: erased mode (a host file, no kept function)
+
+const VALUES: &str = r#"const log: string[] = [];
+export interface Options {
+  readonly fetch?: ((command: string[], timeout: number) => Promise<string> | string) | null;
+  readonly sleep?: (ms: number) => Promise<void>;
+}
+async function fetchIndex(command: string[], timeout: number): Promise<string> {
+  log.push(command.join('+'));
+  if (timeout < 0) throw new Error(`timeout ${timeout}`);
+  return `body ${timeout}`;
+}
+export async function update(options: Options = {}, timeout: number = 3): Promise<string> {
+  const ask = options.fetch ?? fetchIndex;
+  try {
+    return `${await ask(['a', 'b'], timeout)}!`;
+  } catch (e) {
+    return `caught ${(e as Error).message}`;
+  }
+}
+export class Client {
+  private readonly sleep: (ms: number) => Promise<void>;
+  constructor(options: Options = {}) {
+    this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+  async wait(ms: number): Promise<string> {
+    const from = Date.now();
+    const answer = await this.sleep(ms);
+    return `${answer === undefined} ${Date.now() - from >= ms - 1}`;
+  }
+}
+async function reassigned(options: Options): Promise<string> {
+  let ask = options.fetch ?? fetchIndex;
+  const first = await ask(['r'], 1);
+  ask = async (command, timeout) => `new ${timeout}`;
+  const inner = (ask: (n: number) => number): number => ask(20);
+  return `${first} ${await ask([], 2)} ${inner((n) => n + 1)}`;
+}
+class Statics {
+  static async name(x: number): Promise<string> {
+    return `s${x}`;
+  }
+  static async tail(x: number): Promise<string> {
+    return Statics.name(x + 1);
+  }
+  static async adopts(): Promise<unknown> {
+    return { then(resolve: (v: number) => void) { resolve(42); } };
+  }
+}
+async function pause(ms: number): Promise<void> {
+  return new Promise((done) => { setTimeout(done, ms); });
+}
+export async function probe(): Promise<string> {
+  const out: string[] = [];
+  out.push(await update(), await update({}, -1), await update({ fetch: null }));
+  out.push(await update({ fetch: (command, timeout) => `sync ${command.length} ${timeout}` }));
+  out.push(await update({ fetch: async () => { throw new TypeError('thrown'); } }));
+  out.push(await new Client().wait(20));
+  const waits: number[] = [];
+  out.push(await new Client({ sleep: async (ms) => { waits.push(ms); } }).wait(0), waits.join());
+  out.push(await reassigned({}));
+  out.push(await Statics.tail(1), String(await Statics.adopts()));
+  out.push(`${(await pause(1)) === undefined} ${(await new Promise((r) => setTimeout(r, 1))) === undefined}`);
+  return [...out, ...log].join('\n');
+}
+"#;
+
+/// Host-file (erased) options: the package-mode ones are `b3_support::options`.
+fn erased(main: &str) -> Result<Vec<crabpot::Compiled>, Vec<String>> {
+    let options = crabpot::Options {
+        runtime_module: Some("._crabpot_runtime".to_string()),
+        host: std::sync::Arc::new(crabpot::host::Host {
+            host_file: true,
+            ..Default::default()
+        }),
+        ..crabpot::Options::default()
+    };
+    crabpot::compile_modules(&[("src/main.ts", main)], &options)
+}
+
+fn printed(mut command: Command) -> String {
+    let out = command.output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{err}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// `options.fetch ?? fetchIndex`, a field so filled, the sleep promise and static async methods
+/// answer what Node answers; what a Python caller hands in is a plain function, and a coroutine it
+/// answers stops by name instead of flowing on.
+#[test]
+fn erased_async_values_answer_like_node() {
+    let modules = erased(VALUES).unwrap_or_else(|l| panic!("refused:\n{}", l.join("\n")));
+    let dir = std::env::temp_dir().join(format!("crabpot-as2-values-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let pkg = dir.join("pkg");
+    std::fs::create_dir_all(&pkg).unwrap();
+    std::fs::write(pkg.join("__init__.py"), "").unwrap();
+    std::fs::write(pkg.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    std::fs::write(pkg.join("main.py"), &modules[0].code).unwrap();
+    std::fs::write(dir.join("main.ts"), VALUES).unwrap();
+    let mut node = Command::new("node");
+    node.current_dir(&dir).args([
+        "--input-type=module",
+        "-e",
+        "const m = await import(process.cwd() + '/main.ts');\nconsole.log(await m.probe());",
+    ]);
+    let mut py = Command::new(python());
+    py.current_dir(&dir)
+        .args(["-c", "from pkg import main as m\nprint(m.probe())"]);
+    let (js, got) = (printed(node), printed(py));
+    let mut caller = Command::new(python());
+    caller.current_dir(&dir).args([
+        "-W",
+        "error",
+        "-c",
+        r#"from pkg import main as m
+print(m.update({"fetch": lambda command, timeout: f"plain {command} {timeout}"}))
+print(m.update({"fetch": None}), m.update())
+async def fetch(command, timeout):
+    return "never"
+async def sleep(ms):
+    pass
+for call in (lambda: m.update({"fetch": fetch}), lambda: m.Client({"sleep": sleep}).wait(1)):
+    try:
+        print(call())
+    except TypeError as e:
+        print("TypeError", e)
+"#,
+    ]);
+    let called = printed(caller);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        js.contains("caught timeout -1") && js.contains("caught thrown"),
+        "{js}"
+    );
+    assert_eq!(got, js, "the generated Python differs from Node");
+    let lines: Vec<&str> = called.lines().collect();
+    assert_eq!(lines[0], "plain ['a', 'b'] 3!");
+    assert_eq!(lines[1], "body 3! body 3!");
+    let coroutine = "crabpot: awaiting what an async def answers";
+    assert!(
+        lines[2].starts_with(&format!("TypeError {coroutine}")),
+        "{called}"
+    );
+    assert!(
+        lines[3].starts_with(&format!("TypeError {coroutine}")),
+        "{called}"
+    );
+}
+
+/// A binding a choice makes Promise-callable is held to the await rule, and only the exact sleep
+/// promise is one.
+#[test]
+fn erased_async_values_are_held_to_the_await_rule() {
+    let ask = |body: &str| {
+        format!(
+            "interface O {{ go?: (x: number) => Promise<number> }}\nasync function work(x: number): Promise<number> {{ return x; }}\nfunction call(cb: (x: number) => unknown): unknown {{ return cb(1); }}\nexport async function f(o: O): Promise<unknown> {{\n  {body}\n}}\n"
+        )
+    };
+    let unawaited = "async call anywhere but as the operand of await: go(2)";
+    let value = "Promise-callable binding read as a value (it may only be called, as the operand of await): go";
+    let promise = "Promise (each async call is awaited where it is made)";
+    let cases = [
+        (
+            "const go = o.go ?? work; await go(1); go(2); return 1;",
+            unawaited,
+        ),
+        (
+            "let go = o.go ?? work; go = async (x) => x; go(2); return 1;",
+            unawaited,
+        ),
+        (
+            "const go = o.go ? o.go : work; [1].forEach(() => { go(2); }); return 1;",
+            unawaited,
+        ),
+        ("const go = o.go ?? work; return call(go);", value),
+        ("const go = o.go ?? work; return [go];", value),
+        (
+            "const h = () => typeof (go(1) as unknown); const go = o.go ?? work; return h();",
+            "named before the const that holds it",
+        ),
+        (
+            "const p = new Promise((r) => setTimeout(r, 1)); return 1;",
+            promise,
+        ),
+        (
+            "return await new Promise((r) => setTimeout(r, 1, 'v'));",
+            promise,
+        ),
+        (
+            "return await new Promise((r) => setTimeout(() => r(5), 1));",
+            promise,
+        ),
+        (
+            "return await new Promise((r, j) => setTimeout(r, 1));",
+            promise,
+        ),
+        (
+            "return await new Promise((r) => setTimeout(r, (r as unknown as number[]).length));",
+            promise,
+        ),
+        (
+            "const setTimeout = (r: (v: unknown) => void, x: number): void => r(x); return await new Promise((r) => setTimeout(r, 1));",
+            promise,
+        ),
+        (
+            "try { return new Promise((r) => setTimeout(r, 1)); } catch { return 0; }",
+            "return of an async call inside a try",
+        ),
+    ];
+    for (body, expected) in cases {
+        match erased(&ask(body)) {
+            Ok(_) => panic!("compiled: {body}"),
+            Err(lines) => assert!(
+                lines.iter().any(|l| l.contains(expected)),
+                "{body}\n{}",
+                lines.join("\n")
+            ),
+        }
+    }
+}

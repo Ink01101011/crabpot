@@ -62,7 +62,7 @@ The script's own negative tests (forged header, extra or changed input, a skippe
 CRABPOT_PYTHON=python3.15 python3.15 tests/adlc_b3_closure_script.py
 ```
 
-It needs the same checkouts and `target/debug/crabpot`. By default it looks for ex-workflow at `/Users/kktest/Documents/Codex/adlc-wt/ex-workflow` and for ex-flow and exsorted under `~/Documents/Projects/`; set `B3_EX_WORKFLOW`, `B3_EX_FLOW` and `B3_EXSORTED` to use other checkouts.
+It needs the same checkouts and `target/debug/crabpot`. By default it looks for ex-workflow at `../ex-workflow` and for ex-flow and exsorted under `~/Documents/Projects/`; set `B3_EX_WORKFLOW`, `B3_EX_FLOW` and `B3_EXSORTED` to use other checkouts.
 
 The compile call the script makes passes `--runtime-module ._crabpot_runtime` (one shared runtime, so an instance of one module's class is an object of every module), `--package-root src`, `--package ex-flow=../ex-flow/src`, `--package exsorted=../exsorted/src`, `--package exsorted/base=../exsorted/src/sorted/base` and `--package exsorted/non-compare=../exsorted/src/sorted/non-compare`.
 

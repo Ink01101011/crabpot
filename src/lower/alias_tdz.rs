@@ -41,7 +41,7 @@ impl Lowerer<'_> {
             Some(alias) => Py {
                 code: format!(
                     "({} if {alias} is not _JS_UNDEFINED else _js_get({alias}, {}))",
-                    py.code,
+                    py.at(OR),
                     py_str(name)
                 ),
                 prec: ATOM,

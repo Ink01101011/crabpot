@@ -322,13 +322,13 @@ why     = "every RegExp, a literal's too, is a _JsRegExp"
 id      = "op.instanceof.Error"
 js      = "op:instanceof"
 when    = { right = "Error" }
-py      = "_js_instanceof"
+py      = "_js_is_error"
 bind    = ["_JsError"]
 returns = "boolean"
 node    = "26.13.0"
 proof   = "proofs/op.instanceof.Error.jsonl"
 status  = "verified"
-why     = "every Error the runtime makes, a compiled subclass of Error included"
+why     = "every Error the runtime makes, a compiled subclass of Error and a host's Python exception included"
 
 [[meaning]]
 id      = "op.instanceof.TypeError"
@@ -449,6 +449,17 @@ node    = "26.13.0"
 proof   = "proofs/op.instanceof.Uint8Array.jsonl"
 status  = "verified"
 why     = "a Uint8Array and its subclass Buffer; no other view"
+
+[[meaning]]
+id      = "op.instanceof.Buffer"
+js      = "op:instanceof"
+when    = { right = "Buffer" }
+py      = "_js_bin_buffer_is_buffer"
+returns = "boolean"
+node    = "26.13.0"
+proof   = "proofs/op.instanceof.Buffer.jsonl"
+status  = "verified"
+why     = "a Buffer, one a host handed over (`bytes`) too; no plain Uint8Array: what Buffer.isBuffer answers"
 
 [[meaning]]
 id      = "op.instanceof.Uint32Array"

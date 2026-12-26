@@ -993,7 +993,7 @@ failure. Report: refusal count, new task list, rulings.
 Serves: R1, R4, R5, R6. Files: `scripts/adlc-b3-closure.py`, `tests/fixtures/b3_closure/inputs.sha256` (already
 committed; 83 lines `<sha256>  <repo>/<path>`).
 
-Failing test: run `python3 scripts/adlc-b3-closure.py compile --ex-workflow /Users/kktest/Documents/Codex/adlc-wt/ex-workflow --ex-flow ~/Documents/Projects/ex-flow --exsorted ~/Documents/Projects/exsorted --compiler target/debug/crabpot`
+Failing test: run `python3 scripts/adlc-b3-closure.py compile --ex-workflow ../ex-workflow --ex-flow ~/Documents/Projects/ex-flow --exsorted ~/Documents/Projects/exsorted --compiler target/debug/crabpot`
 before writing the script (fails: no script). The command is green when it prints evidence JSON with
 `"refusals": 0` and exits 0.
 
@@ -1025,7 +1025,7 @@ check every file in the manifest against its SHA-256 and that the staged closure
   `python/crabpot/runtime.py` SHA-256, the async grep count over the staged closure (R3.g; must be 0), and the
   results of `compile`, `repro`, `refuse`.
 
-Verify: `python3 scripts/adlc-b3-closure.py evidence --ex-workflow /Users/kktest/Documents/Codex/adlc-wt/ex-workflow --ex-flow ~/Documents/Projects/ex-flow --exsorted ~/Documents/Projects/exsorted --compiler target/debug/crabpot`
+Verify: `python3 scripts/adlc-b3-closure.py evidence --ex-workflow ../ex-workflow --ex-flow ~/Documents/Projects/ex-flow --exsorted ~/Documents/Projects/exsorted --compiler target/debug/crabpot`
 exits 0 with `refusals` 0, `repro` and `refuse` passing; then the cargo gates.
 
 ## T25 — the parity driver [sonnet]
@@ -1048,7 +1048,7 @@ TypeError mentioning `localeCompare`. Print `"parity": "PASS"`, the scenario cou
 If a scenario diverges or Python raises an `outside the subset` error, do not change the driver to avoid it: stop,
 record the divergence in the report, and finish with status `BLOCKED` naming the construct (the coordinator re-plans).
 
-Verify: `python3 scripts/adlc-b3-closure.py parity --ex-workflow /Users/kktest/Documents/Codex/adlc-wt/ex-workflow --ex-flow ~/Documents/Projects/ex-flow --exsorted ~/Documents/Projects/exsorted --compiler target/debug/crabpot`
+Verify: `python3 scripts/adlc-b3-closure.py parity --ex-workflow ../ex-workflow --ex-flow ~/Documents/Projects/ex-flow --exsorted ~/Documents/Projects/exsorted --compiler target/debug/crabpot`
 exits 0; then the cargo gates.
 
 ## T26 — coverage record and subset docs [sonnet]

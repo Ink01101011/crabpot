@@ -6,11 +6,33 @@
 
 ## Status
 
-CrabPot 1.0.0 is a release candidate. It is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md). 1.0.0 is not published. npm holds `crabpot` `0.1.0-alpha.0` (2026-12-15, an experimental prerelease with a macOS arm64 binary) and the placeholder `0.0.0-stage`; `crabpot-runtime` is not on PyPI.
+CrabPot 1.0.0 is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md).
+
+## Install
+
+On macOS and on Linux with glibc, arm64 and x64, from npm, with no Rust needed:
+
+```sh
+npm install -g crabpot
+crabpot --version
+```
+
+or without installing, `npx crabpot add.ts -o add.py`. On other systems build it with Rust from the release tag (made with Rust 1.100.1). Windows is not tested:
+
+```sh
+cargo install --locked --git https://github.com/Ink01101011/crabpot --tag v1.0.0 crabpot
+crabpot --version
+```
+
+The generated Python needs no package: it carries its runtime. Projects that compile with `--runtime-module crabpot_runtime` install the runtime instead, at the compiler's own version (Python 3.11 or later):
+
+```sh
+pip install crabpot-runtime==1.0.0
+```
 
 ## Build and try
 
-Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.11: 2,381 passed, 0 failed, 2 ignored; Python 3.12: 2,376 passed, 0 failed, 2 ignored.
+Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed.
 
 ```sh
 cargo build --locked
@@ -31,7 +53,7 @@ cargo test --locked --no-fail-fast
 
 The root Cargo manifest is the only compiler package. `src/` contains the compiler and CLI, `python/crabpot/` the runtime source, `tests/` compiler and distribution tests, `examples/` sample programs, and `packages/` distribution tooling. No external host application is needed. See [architecture](docs/compiler/architecture.md) and [contributing](CONTRIBUTING.md).
 
-For project infrastructure use `npm install`, `npm run check:quick` and `npm run check`. CI is manual-only. See [roadmap](ROADMAP.md), [funding](FUNDING.md) and [release gates](docs/release/infrastructure-audit.md). Publishing remains blocked.
+For project infrastructure use `npm install`, `npm run check:quick` and `npm run check`. CI is manual-only. See [roadmap](ROADMAP.md), [funding](FUNDING.md) and [how it is published](docs/release/distribution.md).
 
 ## License
 

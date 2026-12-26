@@ -222,3 +222,103 @@ fn normalize_is_nodes_over_every_code_point() {
     assert!(NODE.contains("\nE 61.1ac1.316 61.316.1ac1\n"));
     sweep_equals_node("NDE", "normalize");
 }
+
+/// J105-PT92: a `u` pattern the engine holds is answered by `re` over a subject without a surrogate.
+const NARROW: &str = include_str!("fixtures/dr/u_narrow.node.jsonl");
+
+const NARROW_RUN: &str = r##"
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import _crabpot_runtime as rt
+U = rt._JS_UNDEFINED
+no = lambda v: None if v is U else v
+def one(m):
+    if m is None:
+        return None
+    return [[no(v) for v in m], m.index, None if m.groups is U else [[k, no(v)] for k, v in m.groups.items()]]
+def answers(r, f, s):
+    out = []
+    def at(i, run):
+        r.last_index = i
+        out.append(run())
+    def each(n, run):
+        return [[run(), r.last_index] for _ in range(n)]
+    def match():
+        m = rt._js_regexp_matches(r, s)
+        return None if m is None else [no(v) for v in m]
+    at(0, lambda: each(3, lambda: one(rt._js_m_exec(r, s))))
+    at(2, lambda: each(2, lambda: rt._js_m_test(r, s)))
+    if "g" in f:
+        at(1, lambda: [one(m) for m in rt._js_regexp_each(r, s)])
+    at(0, match)
+    at(0, lambda: rt._js_regexp_replace(r, s, "<$&>"))
+    at(0, lambda: rt._js_regexp_replace(r, s, "#"))
+    at(0, lambda: [no(v) for v in rt._js_regexp_split(s, r)])
+    at(0, lambda: rt._js_m_search(s, r))
+    return out
+print("python %d.%d.%d" % sys.version_info[:3])
+planned = 0
+for line in open(sys.argv[2], encoding="utf-8"):
+    p, f, plan, s, want = json.loads(line)
+    # `plan`: `re` from the first unit; `late`: planned in the middle of the calls; `engine`: never.
+    for mode, left in (("plan", 0), ("late", 2 * len(s) + 1), ("engine", None)):
+        rt._JS_REGEXP_PROGRAMS.clear()
+        r = rt._js_regexp_new(p, f)
+        # `split` runs a copy with `g`: planned (or not) the same way.
+        copy = rt._js_regexp_program(p, "gu") if f == "u" else r.program
+        for program in (r.program, copy):
+            if program.engine is not None:
+                program.narrow = left
+        got = answers(r, f, s)
+        if json.dumps(got) != json.dumps(want):
+            print(mode, ascii((p, f, s, got, want)))
+        if mode == "plan" and r.program.engine is not None:
+            units = rt._js_code_units(s)
+            narrow = rt._js_regexp_re(r.program, units) is not None
+            planned += narrow
+            if narrow != (plan and not any("\ud800" <= c <= "\udfff" for c in units)):
+                print("path", ascii((p, f, s, narrow)))
+print("planned", planned)
+"##;
+
+#[test]
+fn a_u_pattern_reads_a_subject_without_a_surrogate_as_node_does() {
+    let mut pythons: Vec<OsString> =
+        vec![std::env::var_os("CRABPOT_PYTHON").unwrap_or_else(|| "python3".into())];
+    match floor_python() {
+        Some(floor) => pythons.push(floor),
+        None => assert!(
+            std::env::var_os("CRABPOT_FLOOR_SKIP").is_some_and(|v| v == "1"),
+            "no Python 3.11: set CRABPOT_FLOOR_PYTHON, or CRABPOT_FLOOR_SKIP=1 to opt out"
+        ),
+    }
+    let dir = std::env::temp_dir().join(format!("crabpot-u-narrow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("_crabpot_runtime.py"), crabpot::runtime_single()).unwrap();
+    let fixture = dir.join("u_narrow.node.jsonl");
+    std::fs::write(&fixture, NARROW).unwrap();
+    let outputs: Vec<_> = pythons
+        .iter()
+        .map(|python| {
+            Command::new(python)
+                .args(["-I", "-W", "error::FutureWarning", "-c", NARROW_RUN])
+                .arg(&dir)
+                .arg(&fixture)
+                .output()
+                .unwrap_or_else(|error| panic!("{python:?} runs: {error}"))
+        })
+        .collect();
+    let _ = std::fs::remove_dir_all(&dir);
+    for out in outputs {
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let lines: Vec<&str> = text.lines().skip(1).collect();
+        // 31 patterns, 4 flag sets, the 7 subjects without a surrogate.
+        assert_eq!(lines, ["planned 868"], "{text}");
+    }
+}

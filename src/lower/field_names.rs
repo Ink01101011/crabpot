@@ -6,6 +6,8 @@
 //! there too. A place is any whole word that is no member (`this.reducer`), a string's or a type's included, so a
 //! place not understood refuses.
 
+use std::collections::HashSet;
+
 use oxc_ast::ast::{BindingPattern, FormalParameters};
 use oxc_span::{GetSpan, Span};
 
@@ -65,20 +67,37 @@ impl Lowerer<'_> {
         let text = self.text(span);
         let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
         let mut tokens = Vec::new();
-        for name in names.filter(|n| !n.is_empty()) {
-            for (at, _) in text.match_indices(name.as_str()) {
-                let before = &text[..at];
-                let whole = !before.chars().next_back().is_some_and(word)
-                    && !text[at + name.len()..].chars().next().is_some_and(word);
-                let left = before.trim_end();
-                let member = left.ends_with('.') && !left.ends_with("...");
-                if whole && !member {
-                    tokens.push(Token {
-                        name: name.clone(),
-                        at: span.start + at as u32,
-                        bound: false,
-                        own: false,
-                    });
+        let mut note = |name: &str, at: usize| {
+            let before = text[..at].trim_end();
+            if !before.ends_with('.') || before.ends_with("...") {
+                tokens.push(Token {
+                    name: name.to_string(),
+                    at: span.start + at as u32,
+                    bound: false,
+                    own: false,
+                });
+            }
+        };
+        let (plain, other): (HashSet<&str>, HashSet<&str>) = names
+            .filter(|n| !n.is_empty())
+            .map(String::as_str)
+            .partition(|n| n.chars().all(word));
+        let mut at = 0;
+        while !plain.is_empty()
+            && let Some(start) = text[at..].find(word).map(|i| at + i)
+        {
+            at = start + (text[start..].find(|c| !word(c))).unwrap_or(text.len() - start);
+            if plain.contains(&text[start..at]) {
+                note(&text[start..at], start);
+            }
+        }
+        // A letter no `char::is_alphanumeric` is (a combining mark).
+        for name in other {
+            for (at, _) in text.match_indices(name) {
+                if !text[..at].chars().next_back().is_some_and(word)
+                    && !text[at + name.len()..].chars().next().is_some_and(word)
+                {
+                    note(name, at);
                 }
             }
         }

@@ -24,8 +24,20 @@ impl<'s> Lowerer<'s> {
             Some(rest) => (true, rest),
             None => (false, value.code.as_str()),
         };
-        let Some((helper, args)) = split_call(call) else {
+        let Some((mut helper, mut args)) = split_call(call) else {
             return value;
+        };
+        // J105-PT94: a class of the call declares `get` / `has` too. An exact `_JsMap` or `_JsSet` takes the builtin
+        // there as well (`_js_dispatch`), so the fast arm is the same and the slow one is the dispatch.
+        let mut slow = helper.to_string();
+        if let Some(builtin) = dispatched(helper, &args) {
+            slow = format!("_js_dispatch(@, {}, {builtin}", args[1]);
+            args.drain(1..3);
+            helper = builtin;
+        }
+        let slow = |a: &str, k: &str| match slow.split_once('@') {
+            Some((open, rest)) => format!("{open}{a}{rest}, {k})"),
+            None => format!("{slow}({a}, {k})"),
         };
         let arity = match helper {
             "_js_m_get" | "_js_strict_eq" | "_js_add" => 2,
@@ -117,20 +129,17 @@ impl<'s> Lowerer<'s> {
                     guarded(
                         format!("{a}._entries.get({k}, _JS_UNDEFINED)"),
                         tests,
-                        format!("_js_m_get({a}, {k})"),
+                        slow(a, k),
                     )
                 } else if fa.map {
                     // J91-1: a proven Map is never a Set, so its arm alone.
-                    guarded(
-                        format!("{k} in {a}._entries"),
-                        tests,
-                        format!("_js_m_has({a}, {k})"),
-                    )
+                    guarded(format!("{k} in {a}._entries"), tests, slow(a, k))
                 } else {
                     // `has` of a Set too: its items are keyed by the same `_js_key` tags.
                     let key_test = key_test.map_or(String::new(), |t| format!(" and {t}"));
                     format!(
-                        "({k} in {a}._entries if type({bind}) is _JsMap{key_test} else {k} in {a}._items if type({a}) is _JsSet{key_test} else _js_m_has({a}, {k}))"
+                        "({k} in {a}._entries if type({bind}) is _JsMap{key_test} else {k} in {a}._items if type({a}) is _JsSet{key_test} else {})",
+                        slow(a, k)
                     )
                 }
             }
@@ -347,6 +356,7 @@ impl<'s> Lowerer<'s> {
 /// one belongs here: `every_temporary_is_known` fails for a word that neither this list nor the test's names.
 const TEMPS: &[&str] = &[
     "arg", "caught", "e", "error", "first", "fn", "item", "o", "obj", "switch", "t", "usual", "v",
+    "view",
 ];
 
 /// J90-P3: the lines with every compiler temporary (`TEMPS`, as a whole name) renumbered in the order it
@@ -518,6 +528,18 @@ fn simple_value(code: &str) -> bool {
     !inner.trim().is_empty()
         && !inner.contains(['[', ']', '(', ')', '"', '\''])
         && inner.split(',').all(|item| simple_operand(item.trim()))
+}
+
+/// J105-PT94: the builtin of `_js_dispatch(m, "get", _js_m_get, k)` or `_js_dispatch(m, "has", _js_m_has, k)`.
+fn dispatched(helper: &str, args: &[String]) -> Option<&'static str> {
+    let [_, name, builtin, _] = args else {
+        return None;
+    };
+    match (helper, name.as_str(), builtin.as_str()) {
+        ("_js_dispatch", "\"get\"", "_js_m_get") => Some("_js_m_get"),
+        ("_js_dispatch", "\"has\"", "_js_m_has") => Some("_js_m_has"),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

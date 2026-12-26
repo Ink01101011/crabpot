@@ -1597,14 +1597,15 @@ impl<'s> Lowerer<'s> {
                 .filter(|a| a.kind == AdapterKind::Function),
         };
         if let Some(adapter) = adapter {
-            self.imports
-                .entry(self.ctx.adapter_module.clone())
-                .or_default()
-                .insert(adapter.py_name.to_string());
+            let host = self.host_row(&adapter.py_name);
             let Some(args) = self.args(&c.arguments, None, false) else {
                 return Py::atom("None");
             };
-            return Py::atom(format!("{}({})", adapter.py_name, args.join(", ")));
+            if args.iter().any(|a| a.starts_with('*')) {
+                let takes = self.ctx.adapters.arities.get(&adapter.py_name).copied();
+                return Py::atom(Self::host_spread(&host, takes, &args));
+            }
+            return Py::atom(format!("{host}({})", args.join(", ")));
         }
         if object == "Atomics"
             && method == "wait"
@@ -1658,7 +1659,8 @@ impl<'s> Lowerer<'s> {
                     Argument::SpreadElement(spread) => {
                         // ADLC B3 (#27), R2.14: any iterable, as `_js_spread_args` reads it.
                         self.generator_call_ok =
-                            matches!(strip(&spread.argument), Expression::CallExpression(_));
+                            matches!(strip(&spread.argument), Expression::CallExpression(_))
+                                && !calls_a_choice(&spread.argument);
                         let value = self.spread_value(&spread.argument);
                         self.generator_call_ok = false;
                         let text = callee_text(&spread.argument)

@@ -14,7 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 COMPILER = ROOT / "target/debug/crabpot"
 CHECKOUTS = [
-    "--ex-workflow", os.environ.get("B3_EX_WORKFLOW", "/Users/kktest/Documents/Codex/adlc-wt/ex-workflow"),
+    "--ex-workflow", os.environ.get("B3_EX_WORKFLOW", str(ROOT.parent / "ex-workflow")),
     "--ex-flow", os.environ.get("B3_EX_FLOW", str(Path.home() / "Documents/Projects/ex-flow")),
     "--exsorted", os.environ.get("B3_EXSORTED", str(Path.home() / "Documents/Projects/exsorted")),
 ]

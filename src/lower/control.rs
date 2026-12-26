@@ -494,7 +494,9 @@ impl<'s> Lowerer<'s> {
     /// JS `catch` could see is caught (`_js_catch`: a JS Error, an adapter's OSError, the runtime's
     /// JS-worded TypeError), anything else (a subset refusal) propagates. The handler runs after
     /// the `try` statement, outside the `except`, so nothing it raises is chained to what was
-    /// caught: a JS throw carries no implicit cause. `finally` is refused.
+    /// caught: a JS throw carries no implicit cause. J105-PT97: a host exception its row declares
+    /// (`raises`) is caught too, and what the handler throws over one keeps it as Python's
+    /// `__context__` (`_js_over`).
     pub(super) fn try_stmt(&mut self, t: &TryStatement<'_>, indent: usize, out: &mut Vec<String>) {
         self.try_depth += 1;
         self.try_stmt_inner(t, indent, out);
@@ -625,7 +627,15 @@ impl<'s> Lowerer<'s> {
             }
         }
         let start = out.len();
+        // J105-PT97: only a program that declares host exceptions.
+        let declares = self.ctx.adapters.any_raises();
+        if declares {
+            self.handlers.push((caught, self.rets.len()));
+        }
         self.block(&handler.body.body, indent + 1, out);
+        if declares {
+            self.handlers.pop();
+        }
         if out.len() == start {
             out.push(format!("{p}    pass"));
         }
@@ -634,6 +644,23 @@ impl<'s> Lowerer<'s> {
         for hidden in hidden.into_iter().rev() {
             self.unhide_name(hidden);
         }
+    }
+
+    /// J105-PT97: the lines that tell the runtime what the host functions and classes this module imports
+    /// are declared to raise.
+    pub fn host_raises(&self) -> Vec<String> {
+        let entries = self.imports.get(&self.ctx.adapter_module);
+        entries
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let (name, bound) = entry.split_once(" as ").unwrap_or((entry, entry));
+                let raises = self.ctx.adapters.raises(name);
+                let raises: Vec<String> = raises.into_iter().map(py_str).collect();
+                (!raises.is_empty())
+                    .then(|| format!("_JS_HOST_RAISES[id({bound})] = ({},)", raises.join(", ")))
+            })
+            .collect()
     }
 
     /// J105-SC1: the innermost `catch` binding of `name` a reference here reaches: none when a
@@ -749,6 +776,7 @@ impl<'s> Lowerer<'s> {
         let right = match frozen {
             Some(id) => self.global_read(id.name.as_str(), id.span, false),
             None => {
+                self.iterates(&f.right);
                 self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
                 // J91-3 (#341): a for-of reads its iterable in place (`Seal::Use`).
                 self.seal_next(&f.right, Seal::Use);
@@ -792,6 +820,9 @@ impl<'s> Lowerer<'s> {
             BindingPattern::BindingIdentifier(id) => {
                 let name = self.local_py(id.name.as_str());
                 self.bind(id.name.as_str(), element.clone());
+                if let Some(row) = self.host_items(&f.right) {
+                    self.declare_host(id, row);
+                }
                 // J94-3P: each element of a proven `str` is one code point (a `str` of length 1).
                 if right.is_str
                     && !right.top
@@ -992,7 +1023,11 @@ impl<'s> Lowerer<'s> {
         indent: usize,
         out: &mut Vec<String>,
     ) -> (usize, Py) {
-        if !self.ctx.gen_closes || (right.is_list || right.is_str || right.is_map) && !right.top {
+        // J105-PT94: a host's `walk` needs no close.
+        if right.walks
+            || !self.ctx.gen_closes
+            || (right.is_list || right.is_str || right.is_map) && !right.top
+        {
             return (indent, right);
         }
         let walk = format!("{WALK}{}", self.tmp);
@@ -1030,6 +1065,9 @@ impl<'s> Lowerer<'s> {
             return None;
         };
         self.generator_call_ok = matches!(strip(arg), Expression::CallExpression(_));
+        if !used && let Expression::CallExpression(c) = strip(arg) {
+            self.yielded = Some(c.span);
+        }
         let value = self.expr(arg);
         self.generator_call_ok = false;
         self.yields += 1;
@@ -1064,6 +1102,7 @@ impl<'s> Lowerer<'s> {
         indent: usize,
         out: &mut Vec<String>,
     ) -> (String, usize) {
+        self.iterates(&f.right);
         self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
         self.seal_next(&f.right, Seal::Use);
         let right = self.expr(&f.right);
@@ -1098,6 +1137,7 @@ impl<'s> Lowerer<'s> {
         indent: usize,
         out: &mut Vec<String>,
     ) {
+        self.iterates(&f.right);
         self.generator_call_ok = matches!(strip(&f.right), Expression::CallExpression(_));
         self.seal_next(&f.right, Seal::Use);
         let right = self.expr(&f.right);
@@ -1610,7 +1650,9 @@ pub(super) fn iter_operand_text(source: &Expression<'_>) -> (String, &'static st
 }
 
 fn for_of_iterable(source: &Expression<'_>, right: &Py, fast: bool) -> String {
-    if (right.is_list || right.is_str || right.is_map) && !right.top || right.code.starts_with(WALK)
+    if (right.is_list || right.is_str || right.is_map) && !right.top
+        || right.walks
+        || right.code.starts_with(WALK)
     {
         return right.code.clone();
     }

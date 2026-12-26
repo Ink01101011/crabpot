@@ -81,16 +81,16 @@ fn run(dir: &Path) -> String {
 fn j93pf_thunks_in_a_generator_bind_its_variable() {
     let code = compiled().code;
     for taken in [
-        "any(_js_truthy(_js_and(done(u), lambda u=u: reviewed(u))) for u in _js_bounded(units))",
-        "all(_js_truthy(_js_or(done(u), lambda u=u: late(u))) for u in _js_bounded(units))",
+        "any(_js_truthy(done(u)) and _js_truthy(reviewed(u)) for u in _js_bounded(units))",
+        "all(_js_truthy(done(u)) or _js_truthy(late(u)) for u in _js_bounded(units))",
         "any(_js_gt(_js_coalesce(lookup(u), lambda u=u: fallback(u)), 6) for u in _js_bounded(units))",
-        // Each lambda made in the generator binds what it reads, the inner one from the outer's.
-        "lambda u=u: _js_or(reviewed(u), lambda u=u: late(u))",
+        // J105-PT103: an `&&` or `||` that is only tested needs no thunk.
+        "any(_js_truthy(done(u)) and (_js_truthy(reviewed(u)) or _js_truthy(late(u))) for u in _js_bounded(units))",
         // Only the generator's variable: `u` is the enclosing callback's parameter.
-        "_js_m_map(units, lambda u, *_: any(_js_truthy(_js_and(done(v), lambda v=v: _js_gt(_js_add(v, u), 6))) for v in _js_bounded(units)))",
+        "_js_m_map(units, lambda u, *_: any(_js_truthy(done(v)) and _js_gt(_js_add(v, u), 6) for v in _js_bounded(units)))",
         // A list comprehension's thunk is left as it was (the callback calls a function, so the
         // comprehension runs over `_js_bounded`: the length read once, as Node reads it).
-        "[u for u in _js_bounded(units) if _js_truthy(_js_and(done(u), lambda: reviewed(u)))]",
+        "[u for u in _js_bounded(units) if _js_truthy(done(u)) and _js_truthy(reviewed(u))]",
     ] {
         assert!(code.contains(taken), "`{taken}` missing in:\n{code}");
     }

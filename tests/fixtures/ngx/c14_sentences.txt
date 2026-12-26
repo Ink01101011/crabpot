@@ -24,7 +24,6 @@ computed property key
 const without initializer
 constructor in a class that extends Error whose first statement is not super(...)
 constructor in a class that extends Error whose statements before super(...) name this, super, new.target or return
-constructor parameter property (public/private/protected/readonly) is outside the subset
 declaration
 declaration shared by the clauses of a switch
 decorator

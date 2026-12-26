@@ -32,7 +32,7 @@ fn scratch(name: &str) -> PathBuf {
 const FAST: [(&str, &str, &str); 4] = [
     (
         "mul",
-        "        if left and right:\n            return _js_num(left * right)\n        # J94-8P: a zero factor is the general path's `_js_double_out(float(left) * float(right))`:\n        # -0.0 when the other factor is negative, else 0.\n        return -0.0 if left < 0 or right < 0 else 0\n",
+        "        if left and right:\n            return _js_num(left * right)\n        # A zero factor is the general path's `_js_double_out(float(left) * float(right))`:\n        # -0.0 when the other factor is negative, else 0.\n        return -0.0 if left < 0 or right < 0 else 0\n",
         "        if left and right:\n            return _js_num(left * right)\n",
     ),
     (

@@ -14,7 +14,8 @@
 //!   (indentation-scoped, strings included, DR20.4a). An entry is written only for a name the
 //!   scan sees exactly once, with the line CPython gives that header.
 
-use std::collections::HashMap;
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
@@ -61,33 +62,46 @@ pub fn sidecar(
     if records.is_empty() {
         return None;
     }
-    let tokens = scan(code);
+    let known = Known::of(records, scan(code));
+    // J105-G1F: the functions a class extends.
+    let heritage: HashSet<&str> = code
+        .split("_js_cls_heritage(")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(", ").map(|(leaf, _)| leaf))
+        .collect();
     let mut entries: Vec<Entry> = Vec::new();
-    // Per top-level statement, the parsed form of its AST, made only when a record lies in it.
-    let mut trees: HashMap<usize, Option<Tree>> = HashMap::new();
+    // Per top-level statement, the parsed form of its AST, made only when a record lies in it, and its functions.
+    let trees: Vec<OnceCell<Option<Tree>>> = program.body.iter().map(|_| OnceCell::new()).collect();
+    let mut places: HashMap<usize, HashMap<At, Place<'_>>> = HashMap::new();
     for record in records {
         // J105-G1F: a function a class extends is looked for harder: the runtime reads its `name`.
-        let heritage = code.contains(&format!("_js_cls_heritage({}, ", record.leaf));
-        let found = resolve(record, records, &tokens)
-            .or_else(|| resolve_in(record, records, &tokens).filter(|_| heritage));
+        let found = resolve(record, &known).or_else(|| {
+            let harder = heritage.contains(record.leaf.as_str());
+            harder.then(|| resolve_in(record, records, &known))?
+        });
         let Some((qualname, line)) = found else {
             continue;
         };
-        let Some(index) = program
+        // The statement that holds it: the last to start of those that do before it.
+        let started = program
             .body
-            .iter()
-            .position(|s| s.span().start <= record.span.start && record.span.end <= s.span().end)
+            .partition_point(|s| s.span().start <= record.span.start);
+        let Some(index) = started
+            .checked_sub(1)
+            .filter(|&i| record.span.end <= program.body[i].span().end)
         else {
             continue;
         };
-        let tree = trees
-            .entry(index)
-            .or_insert_with(|| Tree::parse(&format!("{:?}", program.body[index])));
+        let tree = trees[index].get_or_init(|| Tree::parse(&format!("{:?}", program.body[index])));
         let Some(tree) = tree else { continue };
-        let text = tree.text(source, record);
+        let place = places
+            .entry(index)
+            .or_insert_with(|| tree.functions())
+            .get(&at_of(record));
+        let text = place.and_then(|p| text(p.node, source, record));
         // J105-FM2b: the face (`name`, `length`) of a function whose text is not certain is
         // still written; such an entry gives no text (`String(f)` stays refused).
-        let name = tree.face_name(source, record);
+        let name = place.and_then(|p| face_name(p, source, record));
         if text.is_none() && (name.is_none() || record.length.is_none()) {
             continue;
         }
@@ -357,15 +371,46 @@ fn qualname(stack: &[(usize, bool, String)], name: &str) -> String {
     out
 }
 
+/// The tokens of the scan and the records, by name.
+struct Known<'r> {
+    tokens: HashMap<String, Vec<Token>>,
+    records: HashMap<&'r str, Vec<&'r FnRecord>>,
+}
+
+impl<'r> Known<'r> {
+    fn of(records: &'r [FnRecord], scanned: Vec<Token>) -> Self {
+        let mut tokens: HashMap<String, Vec<Token>> = HashMap::new();
+        for token in scanned {
+            tokens.entry(token.leaf.clone()).or_default().push(token);
+        }
+        let mut by_leaf: HashMap<&str, Vec<&FnRecord>> = HashMap::new();
+        for record in records {
+            by_leaf.entry(&record.leaf).or_default().push(record);
+        }
+        Known {
+            tokens,
+            records: by_leaf,
+        }
+    }
+
+    fn tokens(&self, leaf: &str) -> &[Token] {
+        self.tokens.get(leaf).map_or(&[], Vec::as_slice)
+    }
+
+    fn records(&self, leaf: &str) -> &[&'r FnRecord] {
+        self.records.get(leaf).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// The qualname and the header line of a record, when the scan identifies it for certain.
-fn resolve(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(String, usize)> {
-    let same: Vec<&Token> = tokens.iter().filter(|t| t.leaf == record.leaf).collect();
+fn resolve(record: &FnRecord, known: &Known<'_>) -> Option<(String, usize)> {
+    let same = known.tokens(&record.leaf);
     // A token that is no header (in a string, say) with this name could be anything.
     if same.iter().any(|t| !t.header) {
         return None;
     }
     if record.module_level {
-        let top: Vec<&&Token> = same.iter().filter(|t| t.qualname == record.leaf).collect();
+        let top: Vec<&Token> = same.iter().filter(|t| t.qualname == record.leaf).collect();
         return match top.as_slice() {
             [t] => Some((t.qualname.clone(), t.line)),
             _ => None,
@@ -373,12 +418,14 @@ fn resolve(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(Str
     }
     // Nested: the one header of that name written inside a function, for a name that no other
     // recorded node of a different span shares.
-    if all.iter().any(|o| {
-        o.leaf == record.leaf && (o.span != record.span || o.module_level != record.module_level)
-    }) {
+    if known
+        .records(&record.leaf)
+        .iter()
+        .any(|o| o.span != record.span || o.module_level != record.module_level)
+    {
         return None;
     }
-    let inner: Vec<&&Token> = same
+    let inner: Vec<&Token> = same
         .iter()
         .filter(|t| t.qualname.contains("<locals>"))
         .collect();
@@ -391,7 +438,7 @@ fn resolve(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(Str
 /// J105-G1F: a nested record whose name other functions share: the one header of that name written
 /// directly inside the `def` of the innermost recorded function around it, when that one is certain
 /// and holds no other record of the name directly.
-fn resolve_in(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(String, usize)> {
+fn resolve_in(record: &FnRecord, all: &[FnRecord], known: &Known<'_>) -> Option<(String, usize)> {
     let around = |r: &FnRecord| {
         all.iter()
             .filter(|o| {
@@ -400,20 +447,22 @@ fn resolve_in(record: &FnRecord, all: &[FnRecord], tokens: &[Token]) -> Option<(
             .min_by_key(|o| o.span.end - o.span.start)
             .map(|o| o.span)
     };
-    if record.module_level || tokens.iter().any(|t| t.leaf == record.leaf && !t.header) {
+    if record.module_level || known.tokens(&record.leaf).iter().any(|t| !t.header) {
         return None;
     }
     let outer = around(record)?;
-    if all
+    if known
+        .records(&record.leaf)
         .iter()
-        .any(|o| o.leaf == record.leaf && o.span != record.span && around(o) == Some(outer))
+        .any(|o| o.span != record.span && around(o) == Some(outer))
     {
         return None;
     }
     let outer = all.iter().find(|o| o.span == outer)?;
-    let (scope, _) = resolve(outer, all, tokens).or_else(|| resolve_in(outer, all, tokens))?;
+    let (scope, _) = resolve(outer, known).or_else(|| resolve_in(outer, all, known))?;
     let qualname = format!("{scope}.<locals>.{}", record.leaf);
-    let mut found = tokens.iter().filter(|t| t.qualname == qualname);
+    let same = known.tokens(&record.leaf);
+    let mut found = same.iter().filter(|t| t.qualname == qualname);
     match (found.next(), found.next()) {
         (Some(t), None) => Some((qualname, t.line)),
         _ => None,
@@ -647,155 +696,140 @@ impl Tree {
         Some(Tree { root })
     }
 
-    /// The node of `record`: the first node of its kind with its span.
-    fn find<'t>(v: &'t V, record: &FnRecord) -> Option<&'t N> {
-        let want = match record.kind {
-            FnKind::Function => "Function",
-            FnKind::Arrow => "ArrowFunctionExpression",
-            FnKind::Class => "Class",
-        };
-        match v {
-            V::Node(n) => {
-                if n.name == want
-                    && n.span() == Some((record.span.start as usize, record.span.end as usize))
-                {
-                    return Some(n);
-                }
-                n.fields.iter().find_map(|(_, f)| Self::find(f, record))
-            }
-            V::Tuple(items) | V::List(items) => items.iter().find_map(|f| Self::find(f, record)),
-            _ => None,
-        }
-    }
-
-    /// The text of the record: its span of the source, the TypeScript-only ranges blanked.
-    fn text(&self, source: &str, record: &FnRecord) -> Option<String> {
-        let node = Self::find(&self.root, record)?;
-        let (mut start, end) = (record.span.start as usize, record.span.end as usize);
-        let mut walk = Walk {
-            source,
-            ranges: Vec::new(),
-        };
-        match record.kind {
-            FnKind::Function => {
-                let at = &source[start..];
-                if !(at.starts_with("function") || at.starts_with("async")) {
-                    return None;
-                }
-                if node.flag("declare") || !node.is_none("this_param") || node.is_none("body") {
-                    return None;
-                }
-                if !matches!(node.get("type"), Some(V::Tok(t)) if t == "FunctionDeclaration" || t == "FunctionExpression")
-                {
-                    return None;
-                }
-            }
-            FnKind::Class => {
-                if !source[start..].starts_with("class") {
-                    return None;
-                }
-                if node.flag("abstract") || node.flag("declare") {
-                    return None;
-                }
-            }
-            FnKind::Arrow => {
-                // The text of an arrow starts at its parameters (or at `async`): its type
-                // parameters, blanked, are not part of it.
-                if let Some(tp) = node.get("type_parameters").and_then(node_of)
-                    && !node.is_none("type_parameters")
-                    && !node.flag("async")
-                {
-                    let (_, tp_end) = tp.span()?;
-                    let gap = source.get(tp_end..end)?;
-                    let skip = gap.len() - gap.trim_start_matches([' ', '\t', '\n', '\r']).len();
-                    if !gap[skip..].starts_with('(') || gap[..skip].contains('\n') {
-                        return None;
-                    }
-                    start = tp_end + skip;
-                }
-            }
-        }
-        walk.node(node).ok()?;
-        // an arrow's own type parameters lie before its text
-        walk.ranges.retain(|r| r.1 > start);
-        let text = blank(source, start, end, walk.ranges)?;
-        parses_as_js(&text).then_some(text)
-    }
-
-    /// J105-FM2b (FM1 spec 2.2, 5.1): the function's JS `name`, by ECMAScript's rules from the
-    /// syntax: its own name, `default` for an anonymous `export default function`, else the name
-    /// NamedEvaluation gives it from where it stands (a binding, an assignment to a name, a
-    /// property key, a default value), else `''` where it stands in a place that names nothing
-    /// (an argument, an array element, a return, an operand). `None` (no face: reading `name`
-    /// stays a loud stop) for a class and for any place these rules do not list.
-    fn face_name(&self, source: &str, record: &FnRecord) -> Option<String> {
-        let want = match record.kind {
-            FnKind::Function => "Function",
-            FnKind::Arrow => "ArrowFunctionExpression",
-            FnKind::Class => return None,
-        };
-        let span = (record.span.start as usize, record.span.end as usize);
-        let mut path = Vec::new();
-        let node = find_path(&self.root, want, span, &mut path)?;
-        if record.kind == FnKind::Function {
-            if !node.is_none("id") {
-                return ident(source, node.get("id").and_then(node_of)?);
-            }
-            match node.get("type") {
-                Some(V::Tok(t)) if t == "FunctionDeclaration" => return Some("default".into()),
-                Some(V::Tok(t)) if t == "FunctionExpression" => {}
-                _ => return None,
-            }
-        }
-        // the nearest parent that is not a parenthesis or a TypeScript-only wrapper (Node's type
-        // stripper blanks `as T`, `satisfies T` and `!`, so the function stands where they stood)
-        let mut at = path.len();
-        loop {
-            let (parent, key) = *path.get(at.checked_sub(1)?)?;
-            if key == "expression"
-                && matches!(
-                    parent.name.as_str(),
-                    "ParenthesizedExpression"
-                        | "TSAsExpression"
-                        | "TSSatisfiesExpression"
-                        | "TSNonNullExpression"
-                )
-            {
-                at -= 1;
-                continue;
-            }
-            return named_by(source, parent, key);
-        }
+    /// Each function and class of the statement, by kind and span (the first in source order).
+    fn functions(&self) -> HashMap<At, Place<'_>> {
+        let mut found = HashMap::new();
+        places(&self.root, None, &mut found);
+        found
     }
 }
 
-/// The node of kind `want` at `span` under `v`, with the path to it: each ancestor node and the
-/// field it was reached through.
-fn find_path<'t>(
-    v: &'t V,
-    want: &str,
-    span: (usize, usize),
-    path: &mut Vec<(&'t N, &'t str)>,
-) -> Option<&'t N> {
+/// A function's kind and span.
+type At = (&'static str, usize, usize);
+
+fn at_of(record: &FnRecord) -> At {
+    let kind = match record.kind {
+        FnKind::Function => "Function",
+        FnKind::Arrow => "ArrowFunctionExpression",
+        FnKind::Class => "Class",
+    };
+    (kind, record.span.start as usize, record.span.end as usize)
+}
+
+/// A function's node and where it stands: the nearest parent that is not a parenthesis or a TypeScript-only wrapper
+/// (Node's type stripper blanks `as T`, `satisfies T` and `!`, so the function stands where they stood), with the field
+/// that holds it.
+struct Place<'t> {
+    node: &'t N,
+    parent: Option<(&'t N, &'t str)>,
+}
+
+fn places<'t>(v: &'t V, parent: Option<(&'t N, &'t str)>, found: &mut HashMap<At, Place<'t>>) {
     match v {
         V::Node(n) => {
-            if n.name == want && n.span() == Some(span) {
-                return Some(n);
+            let kind = ["Function", "ArrowFunctionExpression", "Class"]
+                .into_iter()
+                .find(|k| *k == n.name);
+            if let Some(kind) = kind
+                && let Some((start, end)) = n.span()
+            {
+                let place = Place { node: n, parent };
+                found.entry((kind, start, end)).or_insert(place);
             }
+            let wraps = matches!(
+                n.name.as_str(),
+                "ParenthesizedExpression"
+                    | "TSAsExpression"
+                    | "TSSatisfiesExpression"
+                    | "TSNonNullExpression"
+            );
             for (key, field) in &n.fields {
-                path.push((n, key.as_str()));
-                if let Some(found) = find_path(field, want, span, path) {
-                    return Some(found);
-                }
-                path.pop();
+                let through = wraps && key == "expression";
+                let at = if through { parent } else { Some((n, &**key)) };
+                places(field, at, found);
             }
-            None
         }
-        V::Tuple(items) | V::List(items) => items
-            .iter()
-            .find_map(|item| find_path(item, want, span, path)),
-        V::Tok(_) => None,
+        V::Tuple(items) | V::List(items) => items.iter().for_each(|i| places(i, parent, found)),
+        V::Tok(_) => {}
     }
+}
+
+/// The text of the record: its span of the source, the TypeScript-only ranges blanked.
+fn text(node: &N, source: &str, record: &FnRecord) -> Option<String> {
+    let (mut start, end) = (record.span.start as usize, record.span.end as usize);
+    let mut walk = Walk {
+        source,
+        ranges: Vec::new(),
+    };
+    match record.kind {
+        FnKind::Function => {
+            let at = &source[start..];
+            if !(at.starts_with("function") || at.starts_with("async")) {
+                return None;
+            }
+            if node.flag("declare") || !node.is_none("this_param") || node.is_none("body") {
+                return None;
+            }
+            if !matches!(node.get("type"), Some(V::Tok(t)) if t == "FunctionDeclaration" || t == "FunctionExpression")
+            {
+                return None;
+            }
+        }
+        FnKind::Class => {
+            if !source[start..].starts_with("class") {
+                return None;
+            }
+            if node.flag("abstract") || node.flag("declare") {
+                return None;
+            }
+        }
+        FnKind::Arrow => {
+            // The text of an arrow starts at its parameters (or at `async`): its type
+            // parameters, blanked, are not part of it.
+            if let Some(tp) = node.get("type_parameters").and_then(node_of)
+                && !node.is_none("type_parameters")
+                && !node.flag("async")
+            {
+                let (_, tp_end) = tp.span()?;
+                let gap = source.get(tp_end..end)?;
+                let skip = gap.len() - gap.trim_start_matches([' ', '\t', '\n', '\r']).len();
+                if !gap[skip..].starts_with('(') || gap[..skip].contains('\n') {
+                    return None;
+                }
+                start = tp_end + skip;
+            }
+        }
+    }
+    walk.node(node).ok()?;
+    // an arrow's own type parameters lie before its text
+    walk.ranges.retain(|r| r.1 > start);
+    let text = blank(source, start, end, walk.ranges)?;
+    parses_as_js(&text).then_some(text)
+}
+
+/// J105-FM2b (FM1 spec 2.2, 5.1): the function's JS `name`, by ECMAScript's rules from the
+/// syntax: its own name, `default` for an anonymous `export default function`, else the name
+/// NamedEvaluation gives it from where it stands (a binding, an assignment to a name, a
+/// property key, a default value), else `''` where it stands in a place that names nothing
+/// (an argument, an array element, a return, an operand). `None` (no face: reading `name`
+/// stays a loud stop) for a class and for any place these rules do not list.
+fn face_name(place: &Place<'_>, source: &str, record: &FnRecord) -> Option<String> {
+    let node = place.node;
+    if record.kind == FnKind::Class {
+        return None;
+    }
+    if record.kind == FnKind::Function {
+        if !node.is_none("id") {
+            return ident(source, node.get("id").and_then(node_of)?);
+        }
+        match node.get("type") {
+            Some(V::Tok(t)) if t == "FunctionDeclaration" => return Some("default".into()),
+            Some(V::Tok(t)) if t == "FunctionExpression" => {}
+            _ => return None,
+        }
+    }
+    let (parent, key) = place.parent?;
+    named_by(source, parent, key)
 }
 
 /// The source text of an identifier node, when it is a plain one (no escape).

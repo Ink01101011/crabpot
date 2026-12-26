@@ -37,7 +37,8 @@ impl<'s> Lowerer<'s> {
         self.collect_var_names.clear();
         self.collect_defaults.clear();
         self.scope_owner.push(owner);
-        let sites = std::mem::take(&mut self.decl_sites);
+        let mut sites = std::mem::take(&mut self.decl_sites);
+        sites.values_mut().for_each(|s| DeclSite::order(s));
         self.scope_all_sites.push(sites.clone());
         self.scope_sites.push(
             sites
@@ -737,7 +738,8 @@ impl<'s> Lowerer<'s> {
     /// A binding keeps the flags only: its array may be mutated after this point.
     pub(super) fn bind(&mut self, name: &str, fact: Fact) {
         if let Some(key) = self.var_key(name) {
-            self.observed.observe(key, fact.shallow());
+            let fact = self.kept_fact(&key, &fact); // J105-PT103: `fact.shallow()` but for an array of its own
+            self.observed.observe(key, fact);
         }
     }
 
@@ -947,7 +949,24 @@ impl<'s> Lowerer<'s> {
                     .is_some_and(|names| names.split(", ").any(|n| n == py))
             })
         };
-        let mut needs: Vec<Option<BTreeSet<String>>> = vec![None; items.len()];
+        let needs_of = |k: usize| {
+            let own = if fn_items[k] {
+                item_binds(&items[k])
+            } else {
+                Vec::new()
+            };
+            module_needs(&parts[k], &bodies, &own)
+        };
+        // Each name with the first item that may read it at module time.
+        let mut first_read: HashMap<String, usize> = HashMap::new();
+        let last = (self.module_decls.iter().map(|d| d.1))
+            .chain(self.module_builtin_decls.iter().map(|d| d.2))
+            .max();
+        for k in 0..last.unwrap_or(0) {
+            for name in needs_of(k) {
+                first_read.entry(name).or_insert(k);
+            }
+        }
         let decls = std::mem::take(&mut self.module_decls);
         // J105-MSX (MSR B3): a `let` (in the table), then each `const` or class whose Python name
         // is a builtin (`Some`: only checked, not in the table).
@@ -965,16 +984,6 @@ impl<'s> Lowerer<'s> {
                 Some(py) => py.clone(),
                 None => self.globals[src.as_str()].clone(),
             };
-            let mut reached: BTreeSet<String> = BTreeSet::new();
-            for k in 0..*at {
-                let own = if fn_items[k] {
-                    item_binds(&items[k])
-                } else {
-                    Vec::new()
-                };
-                let n = needs[k].get_or_insert_with(|| module_needs(&parts[k], &bodies, &own));
-                reached.extend(n.iter().cloned());
-            }
             // Its own item, up to the line that binds it, that line read from its value on.
             let mut head: Vec<String> = items[*at][..*line].to_vec();
             let bind = &items[*at][*line];
@@ -987,8 +996,8 @@ impl<'s> Lowerer<'s> {
                     .unwrap_or(bind)
                     .to_string(),
             );
-            reached.extend(module_needs(&item_parts(&head), &bodies, &[]));
-            if !reached.contains(&py) {
+            let mut reached = module_needs(&item_parts(&head), &bodies, &[]);
+            if first_read.get(&py).is_none_or(|k| k >= at) && !reached.contains(&py) {
                 continue;
             }
             // J105-MSX (MSR B3): Python finds the builtin of that name, never a `NameError`.
@@ -1002,6 +1011,7 @@ impl<'s> Lowerer<'s> {
             if builtin_py.is_some() {
                 continue;
             }
+            reached.extend((0..*at).flat_map(needs_of));
             let written = parts.iter().any(|p| writes(&p.now, &py))
                 || reached
                     .iter()
@@ -1447,7 +1457,15 @@ impl<'s> Lowerer<'s> {
         let Some(span) = self.collect_fn else {
             return false;
         };
-        if !self.collect_outer.contains(name) {
+        // J105-SCX (SCR B1): what the enclosing functions bind where the function is made, a parameter of it excepted
+        // (it hides the enclosing binding over the whole function). A block-only binding out of reach there is none
+        // of them (`scope_of`): the function cannot name it.
+        let bound = |names: &[(String, String)]| names.iter().any(|(n, _)| n == name);
+        if self.collect_params.contains(name)
+            || self.scope_of(name, span.start).is_none()
+                && !bound(&self.renames)
+                && !bound(&self.catch_params)
+        {
             return false;
         }
         let (_, end, _, _) = self
@@ -1583,6 +1601,7 @@ impl<'s> Lowerer<'s> {
                 at: id.span.start,
                 value: self.collect_value,
                 def: self.collect_def,
+                reach: 0,
             });
         stack
             .last_mut()
@@ -1784,8 +1803,8 @@ impl<'s> Lowerer<'s> {
                 .is_some_and(|py| self.shadow_py.contains_key(py))
         };
         !sites.is_empty()
-            && sites.iter().all(|site| site.depth > 2 && !shadow(site))
             && DeclSite::resolve(sites, pos).is_none()
+            && sites.iter().all(|site| site.depth > 2 && !shadow(site))
     }
 
     pub(super) fn is_scoped(&self, name: &str) -> bool {

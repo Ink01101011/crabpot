@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_console` (J105-RTS): `console.log` and its siblings as Node v26.13.0 writes them (format, colors on a
+# crabpot runtime submodule `_console`: `console.log` and its siblings as Node v26.13.0 writes them (format, colors on a
 
 # TTY, `console.dir`), and the program's exit status.
 # Moved out of the core unchanged (owner ruling 2026-12-22 "core limit": core <= 455,000 B source); a program loads
@@ -61,7 +61,7 @@ def _js_console_colors(stream):
     if _JS_FORCE_COLOR_KEY in _JS_ENV_LOOKUP:
         depth = _js_module_getattr("_js_node_color_depth")(env)
         if depth > 1 and (env.get("NO_COLOR", "") != "" or env.get("NODE_DISABLE_COLORS", "") != ""):
-            # J105-NGX (NGR L5): Node prints its warning once, on a later tick; `_node` schedules it when the event
+            # Node prints its warning once, on a later tick; `_node` schedules it when the event
             # loop's tick queue is there (AS's `_js_p_next_tick`), else this stays a refusal.
             if not _js_module_getattr("_js_node_force_color_warning")(env):
                 raise TypeError("crabpot: FORCE_COLOR beside NO_COLOR (Node's start-up warning) is outside the subset")
@@ -81,7 +81,7 @@ def _js_console_prim(item):
     if kind is int or kind is float:
         return "-0" if item == 0 and _js_math.copysign(1.0, item) < 0 else _js_num_str(item)
     if kind is _JsBigInt:
-        # J105-BI1: base 10 past CPython's `str(int)` digit cap, as JS prints any BigInt.
+        # Base 10 past CPython's `str(int)` digit cap, as JS prints any BigInt.
         return _js_int_to_radix(item.value, 10) + "n"
     if kind is _JsSymbol:
         return _js_symbol_text(item)
@@ -92,7 +92,7 @@ def _js_console_format(args, stream):
     """The line `console.log(...args)` writes on `stream`: Node's `formatWithOptions`. A lone string is itself;
     strings and primitives without a format string are joined here; anything else is `_inspect`'s."""
     if _JS_FORCE_COLOR_KEY in _JS_ENV_LOOKUP:
-        # J105-NGX (B3): Node decides the colors at every call, a lone string included, and FORCE_COLOR beside
+        # Node decides the colors at every call, a lone string included, and FORCE_COLOR beside
         # NO_COLOR is its warning then (`_js_console_colors` refuses it).
         colors = _js_console_colors(stream)
     else:
@@ -100,7 +100,7 @@ def _js_console_format(args, stream):
     if len(args) == 1 and type(args[0]) is str:
         return args[0]
     if not (len(args) > 1 and type(args[0]) is str and "%" in args[0]):
-        # J105-NGX (m5): strings only are joined as they are, without building a list. (Its loop
+        # Strings only are joined as they are, without building a list. (Its loop
         # name is `arg`: j94_9p mutates `_js_every_string`'s walk, which must be in the runtime once.)
         for arg in args:
             if type(arg) is not str:
@@ -113,7 +113,7 @@ def _js_console_format(args, stream):
             if kind is str:
                 parts.append(item)
                 continue
-            # J105-NGX (m5): the common primitives inline; `_js_console_prim` for the rest.
+            # The common primitives inline; `_js_console_prim` for the rest.
             if item is None:
                 text = "null"
             elif kind is bool:
@@ -128,7 +128,7 @@ def _js_console_format(args, stream):
                 if text is None:
                     break
             if colors is None:
-                # J105-NGX (m5): without FORCE_COLOR, a stream already known not to be a terminal prints no
+                # Without FORCE_COLOR, a stream already known not to be a terminal prints no
                 # colors; asked inline, without a call.
                 hit = _JS_CONSOLE_TTY.get(id(stream))
                 if hit is not None and hit[0] is stream and not hit[1]:
@@ -164,7 +164,7 @@ def _js_console_line(stream, args):
     return _JS_UNDEFINED
 
 
-# J105-G1C row 5: what `console.<method> = fn` assigned (`_node`'s `_JsNodeConsole`), by method name: each
+# What `console.<method> = fn` assigned (`_node`'s `_JsNodeConsole`), by method name: each
 # method below calls it first, so a static `console.warn(...)` meets the assignment.
 _JS_CONSOLE_OWN: _Final = {}
 
@@ -209,7 +209,7 @@ def _js_console_warn(*args):
     return _js_console_line(_js_sys.stderr, args)
 
 
-# J105-G1CY (G1CR B3): the methods `console.<method>` read as a value hands out (`_node`'s `_JsNodeConsole`): the
+# The methods `console.<method>` read as a value hands out (`_node`'s `_JsNodeConsole`): the
 # original methods, which never call an assignment, so `const orig = console.warn; console.warn = function () {
 # ...; orig.apply(console, arguments) }` prints once, as in Node. The static calls above keep the assignment check.
 
@@ -247,7 +247,7 @@ def _js_console_dir(value=_JS_UNDEFINED, options=_JS_UNDEFINED, *_rest):
     return _JS_UNDEFINED
 
 
-# J105-NGX (Q-NGR-1 = A): the exit status `process.exitCode` set in a compiled program entry (`_node`), which the
+# The exit status `process.exitCode` set in a compiled program entry (`_node`), which the
 # entry's trailer applies.
 _JS_PROGRAM_STATUS: _Final = [0]
 

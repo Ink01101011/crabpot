@@ -1,6 +1,8 @@
 //! member reads: `o.k`, `o[k]`, optional chains (split out of `src/lower.rs` by J105-LS; no logic changed).
 
+use super::text_arrays::held_element;
 use super::*;
+use crate::adapters::{Plain, PlainIs, PlainNone};
 
 impl<'s> Lowerer<'s> {
     /// J87: the object of a member read. A frozen module object read here does not escape.
@@ -107,6 +109,9 @@ impl<'s> Lowerer<'s> {
     }
 
     pub(super) fn static_member(&mut self, m: &StaticMemberExpression<'_>) -> Py {
+        if let Some(read) = self.host_field(m) {
+            return read;
+        }
         // J105-FM2b (FM1 spec 5.5): `arguments.length`; `arguments.callee` throws V8's TypeError
         // (a strict function's arguments object).
         if !m.optional && self.is_arguments(&m.object) {
@@ -157,10 +162,10 @@ impl<'s> Lowerer<'s> {
         // in its static initializers): the class attribute, `undefined` before its initializer
         // runs. Any other key of a class reads through `_js_get`.
         if !m.optional
-            && let Some((class, known)) = self.static_receiver(&m.object)
+            && let Some((class, known)) = self.static_receiver(&m.object, &m.property.name)
         {
             let key = m.property.name.as_str();
-            if known.contains(key) && !matches!(key, "name" | "length") {
+            if known && !matches!(key, "name" | "length") {
                 return Py::atom(static_slot_read(&class, key));
             }
             let static_method = match strip(&m.object) {
@@ -228,13 +233,10 @@ impl<'s> Lowerer<'s> {
             && let Some(adapter) = self.ctx.adapters.import(&module, m.property.name.as_str())
             && adapter.kind == AdapterKind::Constant
         {
-            self.imports
-                .entry(self.ctx.adapter_module.clone())
-                .or_default()
-                .insert(adapter.py_name.to_string());
+            let host = self.host_row(&adapter.py_name);
             return Py {
                 pure: true,
-                ..Py::atom(adapter.py_name.to_string())
+                ..Py::atom(host)
             };
         }
         // J89-3: a Float64Array's `.length` (fixed when it is made); nothing else of it.
@@ -260,11 +262,8 @@ impl<'s> Lowerer<'s> {
                 // J105-NG1: without a host row, the live view of the environment (`_JsNodeEnv`).
                 return self.process_env(m.span);
             };
-            self.imports
-                .entry(self.ctx.adapter_module.clone())
-                .or_default()
-                .insert(adapter.py_name.to_string());
-            return Py::atom(format!("{}()", adapter.py_name));
+            let host = self.host_row(&adapter.py_name);
+            return Py::atom(format!("{host}()"));
         }
         // J88-2: `process.pid`, the adapter.
         if let Expression::Identifier(id) = strip(&m.object)
@@ -278,11 +277,8 @@ impl<'s> Lowerer<'s> {
                     .member_row("process", "pid", m.span)
                     .unwrap_or_else(|| self.refuse(id.span, "global process"));
             };
-            self.imports
-                .entry(self.ctx.adapter_module.clone())
-                .or_default()
-                .insert(adapter.py_name.to_string());
-            return returned(Ret::Num, format!("{}()", adapter.py_name));
+            let host = self.host_row(&adapter.py_name);
+            return returned(Ret::Num, format!("{host}()"));
         }
         // J105-NGX (Q-NGR-1 = A): `process.argv` declared by the host (`process.argv`, a function row answering
         // the array), as `process.pid` is; without one the core answers it in a compiled program entry only.
@@ -292,11 +288,8 @@ impl<'s> Lowerer<'s> {
             && self.names_global("process")
             && let Some(adapter) = self.ctx.adapters.global("process.argv")
         {
-            self.imports
-                .entry(self.ctx.adapter_module.clone())
-                .or_default()
-                .insert(adapter.py_name.to_string());
-            return returned(Ret::Any, format!("{}()", adapter.py_name));
+            let host = self.host_row(&adapter.py_name);
+            return returned(Ret::Any, format!("{host}()"));
         }
         // J105-NG1: a member of `process` the core does not model (`cwd`, `exit`, ...) is refused where it is
         // written, as `process` itself was before; the modelled ones read `_JS_NODE_PROCESS` (the row
@@ -490,6 +483,7 @@ impl<'s> Lowerer<'s> {
         let prop = m.property.name.as_str();
         let read = self
             .dict_read(&object, prop)
+            .or_else(|| self.match_attr(&m.object, &object, prop))
             .unwrap_or_else(|| Py::atom(format!("_js_get({}, {})", object.code, py_str(prop))));
         self.frozen_member(&object, read)
     }
@@ -670,14 +664,25 @@ impl<'s> Lowerer<'s> {
             return Py::atom(format!("{}[{k}]", object.at(ATOM))).with_fact(Some(&element));
         }
         if object.is_list {
-            return Py::atom(format!("_js_list_at({}, {})", object.code, key.code));
+            let read = Py::atom(format!("_js_list_at({}, {})", object.code, key.code));
+            return match held_element(&object).filter(|_| key.is_num) {
+                Some(element) => read.with_fact(Some(&element)), // J105-PT103
+                None => read,
+            };
         }
         // J90-PF: inside a loop body, a read by a key proven a number, of a receiver and a
         // key that are names: the list's element when the receiver is a list and the key
         // an int index inside it (`_js_get`'s own branch for that pair), else `_js_get`.
         let index_literal =
             literal_index.is_some() && is_int_literal(&key.code) && key.code.len() < 16;
-        let read = if key.is_num
+        let item = if index_literal {
+            self.match_item(&m.object, &object, &key.code)
+        } else {
+            None
+        };
+        let read = if let Some(item) = item {
+            item
+        } else if key.is_num
             && self.hot_here()
             && is_name(&object.code)
             && (is_name(&key.code) || index_literal)
@@ -712,6 +717,404 @@ impl<'s> Lowerer<'s> {
             };
         }
         self.frozen_member(&object, read)
+    }
+
+    /// J105-PT91: a literal index into a name that holds a match array or a nullish value: `_js_get`'s own branch
+    /// for that pair, without the call. Proven: `null`, `undefined` and an array emptied since are false, and the
+    /// bound stays (a pattern has the groups it has, and a program may shorten the array). Only declared
+    /// (`DeclTy::match_array`), in a loop: `isinstance`, the test `_js_get` makes.
+    fn match_item(&self, object: &Expression<'_>, py: &Py, k: &str) -> Option<Py> {
+        let o = &py.code;
+        let test = if match_or_nullish(py) {
+            match k {
+                "0" => o.clone(),
+                _ => format!("{o} and {k} < len({o})"),
+            }
+        } else if self.declared_match(object, py) {
+            match k {
+                "0" => format!("isinstance({o}, list) and {o}"),
+                _ => format!("isinstance({o}, list) and {k} < len({o})"),
+            }
+        } else {
+            return None;
+        };
+        Some(Py::atom(format!(
+            "({o}[{k}] if {test} else _js_get({o}, {k}))"
+        )))
+    }
+
+    /// J105-PT91: `index` / `input` of such a name: the attribute `_js_get` reads (every match array has both).
+    fn match_attr(&self, object: &Expression<'_>, py: &Py, name: &str) -> Option<Py> {
+        if !matches!(name, "index" | "input") {
+            return None;
+        }
+        let o = &py.code;
+        let test = if match_or_nullish(py) {
+            o.clone()
+        } else if self.declared_match(object, py) {
+            format!("type({o}) is _JsMatchArray")
+        } else {
+            return None;
+        };
+        Some(Py::atom(format!(
+            "({o}.{name} if {test} else _js_get({o}, {}))",
+            py_str(name)
+        )))
+    }
+
+    /// J105-PT91: in a loop, a name TypeScript declares a match array (a claim, so the read tests it).
+    fn declared_match(&self, object: &Expression<'_>, py: &Py) -> bool {
+        !py.top && is_name(&py.code) && self.hot_here() && self.decl_of(object).match_array
+    }
+
+    /// J105-PT94: the test of a typed twin's guard, an adapter class's by the name this module imports it as.
+    pub(super) fn guard_test(&self, fact: &Fact, name: &str) -> String {
+        match fact.host.and_then(|row| self.host_class(row)) {
+            Some(class) => format!("type({name}) is {class}"),
+            None => types::guard_test(fact, name),
+        }
+    }
+
+    /// J105-PT94: the Python name of the class of adapter row `row` in this module.
+    fn host_class(&self, row: u32) -> Option<String> {
+        let (local, _) = self.types.hosts.iter().find(|(_, r)| **r == row)?;
+        self.classes.get(local).cloned()
+    }
+
+    /// J105-PT94: the row's `plain` entry of `name`, a field or a method.
+    fn host_entry(&self, row: u32, name: &str, method: bool) -> Option<Plain> {
+        let row = self.ctx.adapters.rows.get(row as usize)?;
+        let found = row.plain.iter().find(|p| p.name == name)?;
+        (found.args.is_some() == method).then(|| found.clone())
+    }
+
+    /// J105-PT94: the adapter class `e` may be read as: proven of a binding, or what TypeScript or a row says of it.
+    pub(super) fn host_of(&mut self, e: &Expression<'_>) -> HostOf {
+        if self.types.hosts.is_empty() {
+            return HostOf::No;
+        }
+        let (object, name, method) = match strip(e) {
+            Expression::Identifier(id) => {
+                if let Some(key) = self.var_key(id.name.as_str()) {
+                    match self.current(&key) {
+                        None | Some(Fact { top: true, .. }) => return HostOf::Unseen,
+                        Some(fact) => {
+                            let nn = fact.nn.as_ref().and_then(|f| f.host);
+                            if let Some(row) = fact.host.or(nn) {
+                                return HostOf::Row(row);
+                            }
+                        }
+                    }
+                }
+                return self.host_declared(e).map_or(HostOf::No, HostOf::Row);
+            }
+            Expression::StaticMemberExpression(m) => (&m.object, m.property.name.as_str(), false),
+            Expression::CallExpression(c) if !c.optional => match strip(&c.callee) {
+                Expression::StaticMemberExpression(m) => {
+                    (&m.object, m.property.name.as_str(), true)
+                }
+                // A call of a compiled function: its declared answer.
+                _ => return self.host_declared(e).map_or(HostOf::No, HostOf::Row),
+            },
+            Expression::ComputedMemberExpression(m) => {
+                return self.host_items(&m.object).map_or(HostOf::No, HostOf::Row);
+            }
+            _ => return HostOf::No,
+        };
+        match self.host_of(object) {
+            HostOf::Row(row) => match self.host_entry(row, name, method).map(|p| p.is) {
+                Some(PlainIs::Class(row)) => HostOf::Row(row),
+                _ => HostOf::No,
+            },
+            _ => HostOf::No,
+        }
+    }
+
+    /// J105-PT94: the adapter class whose values the list or walk `e` holds, by the row's word: a claim, as `host_of`.
+    pub(super) fn host_items(&mut self, e: &Expression<'_>) -> Option<u32> {
+        let (object, name, method) = match strip(e) {
+            Expression::ConditionalExpression(c) => {
+                let one = self.host_items(&c.consequent);
+                return one.or_else(|| self.host_items(&c.alternate));
+            }
+            Expression::StaticMemberExpression(m) => (&m.object, m.property.name.as_str(), false),
+            Expression::CallExpression(c) => match strip(&c.callee) {
+                Expression::StaticMemberExpression(m) => {
+                    (&m.object, m.property.name.as_str(), true)
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let HostOf::Row(row) = self.host_of(object) else {
+            return None;
+        };
+        match self.host_entry(row, name, method)?.is {
+            PlainIs::List(of) | PlainIs::Walk(of) => of,
+            _ => None,
+        }
+    }
+
+    /// J105-PT94: the adapter class TypeScript declares the binding `e` to be, which is a claim.
+    fn host_declared(&self, e: &Expression<'_>) -> Option<u32> {
+        let classes = self.decl_of(e).classes?;
+        let mut keys = classes.iter();
+        let (Some(key), None) = (keys.next(), keys.next()) else {
+            return None;
+        };
+        let (module, name) = key.rsplit_once('#')?;
+        let rows = &self.ctx.adapters.rows;
+        let mut hosts = self.types.hosts.values().copied();
+        hosts.find(|r| rows[*r as usize].is(Some(module), name))
+    }
+
+    /// J105-PT94: a for-of's binding is declared the class of row `row`, whose member it walks.
+    pub(super) fn declare_host(&mut self, id: &BindingIdentifier<'_>, row: u32) {
+        let row = &self.ctx.adapters.rows[row as usize];
+        let key = format!("{}#{}", row.module.as_deref().unwrap_or(""), row.name);
+        let decl = DeclTy {
+            classes: Some(BTreeSet::from([key])),
+            ..DeclTy::default()
+        };
+        self.declare_decl(id, decl);
+    }
+
+    /// J105-PT94: `o.k`, `k` a declared data field of the adapter class `o` is proven or declared to be.
+    fn host_field(&mut self, m: &StaticMemberExpression<'_>) -> Option<Py> {
+        if self.types.hosts.is_empty() || !self.host_link(m) {
+            return None;
+        }
+        let name = m.property.name.as_str();
+        let HostOf::Row(row) = self.host_of(&m.object) else {
+            return None;
+        };
+        let entry = self.host_entry(row, name, false)?;
+        let object = self.expr(&m.object);
+        let general = |o: &str| format!("_js_get({o}, {})", py_str(name));
+        Some(self.host_read(row, &entry, object, (&[], Vec::new()), &general))
+    }
+
+    /// J105-PT94: `o.m(...)`, `m` a declared method of the adapter class `o` is proven or declared to be. The object
+    /// and the arguments run once, in order; where a test fails the call is the one made without the row's `plain`.
+    pub(super) fn host_call(
+        &mut self,
+        c: &CallExpression<'_>,
+        walked: bool,
+        as_statement: bool,
+    ) -> Option<Py> {
+        if self.types.hosts.is_empty() || self.rows.host_general == Some(c.span) || c.optional {
+            return None;
+        }
+        let Expression::StaticMemberExpression(m) = strip(&c.callee) else {
+            return None;
+        };
+        if !self.host_link(m) {
+            return None;
+        }
+        let name = m.property.name.as_str();
+        let row = match self.host_of(&m.object) {
+            HostOf::Row(row) => row,
+            HostOf::No => return None,
+            HostOf::Unseen => {
+                // What the binding holds is not known yet, so neither is what the call answers.
+                let rows: Vec<u32> = self.types.hosts.values().copied().collect();
+                let named = |row: &u32| self.host_entry(*row, name, true).is_some();
+                return rows.iter().any(named).then(|| {
+                    self.host_general_call(c, walked, as_statement)
+                        .with_fact(None)
+                });
+            }
+        };
+        let walrus = self.host_walrus();
+        let entry = self.host_entry(row, name, true)?;
+        let kinds = entry.args.clone()?;
+        let walk = matches!(entry.is, PlainIs::Walk(_));
+        if c.arguments.len() < entry.required
+            || c.arguments.len() > kinds.len()
+            || c.arguments.iter().any(|a| a.as_expression().is_none())
+            || walk && !walked
+        {
+            return None;
+        }
+        let given = c.arguments.iter().filter_map(Argument::as_expression);
+        let quiet = given.into_iter().all(quiet_argument);
+        // On a name whose class is a claim, the other arm is the whole general call: its arguments are lowered twice.
+        let mut general = None;
+        if !walrus && !quiet {
+            return Some(self.host_general_call(c, walked, as_statement));
+        }
+        if let Expression::Identifier(id) = strip(&m.object) {
+            let key = self.var_key(id.name.as_str());
+            let fact = key.and_then(|key| self.current(&key));
+            if fact.is_none_or(|f| f.host.is_none()) {
+                let call = self.host_general_call(c, walked, as_statement);
+                if !quiet {
+                    return Some(call);
+                }
+                general = Some(call.code);
+            }
+        }
+        let object = self.expr(&m.object);
+        let mut args = self.args_py(&c.arguments, None, false)?;
+        let texts = args.iter().zip(&kinds).all(|(a, text)| !*text || a.is_str);
+        if !quiet && !texts && object.host != Some(row) {
+            // On `undefined` JS throws before the arguments run; a test of an argument would run it.
+            return Some(self.host_general_call(c, walked, as_statement));
+        }
+        let mut tests = Vec::new();
+        for (a, text) in args.iter_mut().zip(&kinds) {
+            if !*text || a.is_str {
+                continue;
+            }
+            if quiet {
+                tests.push(format!("type({}) is str", a.code));
+            } else {
+                let v = self.bound_item();
+                tests.push(format!("type({v} := {}) is str", a.code));
+                a.code = v;
+            }
+        }
+        let codes: Vec<String> = (args.iter().enumerate())
+            .map(|(n, a)| a.at(hole_prec(&entry.py, n)))
+            .collect();
+        let words = callee_text(&c.callee)
+            .filter(|t| !t.contains("(...)"))
+            .map_or("None".to_string(), |t| py_str(&t));
+        let other = |o: &str| {
+            let call = general.clone().unwrap_or_else(|| {
+                let key = py_str(name);
+                let o = match quiet {
+                    true => o.to_string(),
+                    false => format!(
+                        "{o} if {o} is not None and {o} is not _JS_UNDEFINED else _js_get({o}, {key})"
+                    ),
+                };
+                let mut all = vec![o, key];
+                all.extend(codes.iter().cloned());
+                format!("_js_invoke({})", all.join(", "))
+            });
+            match walk {
+                true => format!("_js_for_of({call}, {words}, True)"),
+                false => call,
+            }
+        };
+        Some(self.host_read(row, &entry, object, (&codes, tests), &other))
+    }
+
+    /// J105-PT94: `o.k`, or `o?.k` where the chain has bound `o`, which is there neither null nor undefined.
+    fn host_link(&self, m: &StaticMemberExpression<'_>) -> bool {
+        !m.optional || self.substituted(&m.object).is_some()
+    }
+
+    /// J105-PT94: whether `:=` may bind a value here.
+    fn host_walrus(&self) -> bool {
+        self.no_walrus == 0 && self.in_callback == 0 && !self.scopes.is_empty()
+    }
+
+    /// J105-PT94: the call as it is lowered without the row's `plain`.
+    fn host_general_call(&mut self, c: &CallExpression<'_>, walked: bool, statement: bool) -> Py {
+        let outer = self.rows.host_general.replace(c.span);
+        self.generator_call_ok = walked;
+        self.statement_call = statement;
+        let call = self.call_inner(c);
+        self.rows.host_general = outer;
+        call
+    }
+
+    /// J105-PT94: the Python of `entry` on `object`: as it stands where the class is proven, else under the test
+    /// `type(o) is <class>` (a subclass, a Proxy, any stand-in, `null` and `undefined` fail it) with `other`, what the
+    /// read or the call was, in the other arm. Only the proven form claims what the row says of the value.
+    fn host_read(
+        &mut self,
+        row: u32,
+        entry: &Plain,
+        object: Py,
+        (args, mut tests): (&[String], Vec<String>),
+        other: &dyn Fn(&str) -> String,
+    ) -> Py {
+        let proven = object.host == Some(row) && !object.top;
+        let walrus = self.host_walrus();
+        let mut o = object.at(ATOM);
+        let mut bound = None;
+        if !is_name(&o) && (!proven || !tests.is_empty()) {
+            bound = Some(o);
+            o = "_js_o".to_string();
+        }
+        if !proven || bound.is_some() {
+            let class = self.host_class(row).unwrap_or_default();
+            let value = match &bound {
+                Some(code) if walrus => {
+                    o = self.bound_item();
+                    format!("{o} := {code}")
+                }
+                _ => o.clone(),
+            };
+            if walrus {
+                bound = None;
+            }
+            tests.insert(0, format!("type({value}) is {class}"));
+        }
+        let mut plain = fill_plain(&entry.py, &o, args);
+        if entry.args.is_some() && entry.py == format!("{{o}}.{}", entry.name) {
+            plain = format!("{plain}({})", args.join(", "));
+        } else if plain.contains(' ') {
+            plain = format!("({plain})");
+        }
+        let plain = match entry.none {
+            PlainNone::Never | PlainNone::Null => plain,
+            PlainNone::EmptyString => format!("({plain} or \"\")"),
+            PlainNone::Undefined if walrus => {
+                let v = self.bound_item();
+                format!("(_JS_UNDEFINED if ({v} := {plain}) is None else {v})")
+            }
+            PlainNone::Undefined => {
+                format!("(lambda _js_p: _JS_UNDEFINED if _js_p is None else _js_p)({plain})")
+            }
+        };
+        let value = match entry.is {
+            PlainIs::Str => Fact::str_(),
+            PlainIs::Bool => Fact::bool_(),
+            PlainIs::Class(row) => Fact::host(row),
+            PlainIs::List(of) => Fact {
+                own: true,
+                elem: of.map(|row| Box::new(Fact::host(row))),
+                ..Fact::list()
+            },
+            PlainIs::Any | PlainIs::Walk(_) => Fact::default(),
+        };
+        let fact = match entry.none {
+            _ if value.is_unknown() => value,
+            PlainNone::Never | PlainNone::EmptyString => value,
+            PlainNone::Undefined => Fact::or_undefined(value),
+            PlainNone::Null => Fact {
+                nn: Some(Box::new(value)),
+                no_undef: true,
+                ..Fact::default()
+            },
+        };
+        let claimed = !tests.is_empty();
+        let mut code = match claimed {
+            true => format!("({plain} if {} else {})", all_true(&tests), other(&o)),
+            false => plain,
+        };
+        if let Some(object) = bound {
+            code = format!("(lambda _js_o: {code})({object})");
+        }
+        let mut read = Py::atom(code);
+        if object.top {
+            return read.with_fact(None);
+        }
+        if let PlainIs::Walk(of) | PlainIs::List(of) = entry.is {
+            read.walks = matches!(entry.is, PlainIs::Walk(_));
+            if !claimed {
+                read.elem = of.map(|row| Box::new(Fact::host(row)));
+            }
+        }
+        if claimed {
+            read
+        } else {
+            read.with_fact(Some(&fact))
+        }
     }
 
     /// J87-3: `o?.k` / `o?.[k]`, one optional member read whose object holds no other optional link
@@ -756,6 +1159,14 @@ impl<'s> Lowerer<'s> {
             (None, ChainElement::StaticMemberExpression(m)) => py_str(m.property.name.as_str()),
             (None, _) => unreachable!("a static member read"),
         };
+        if let ChainElement::StaticMemberExpression(m) = &c.expression
+            && !self.types.hosts.is_empty()
+            && let HostOf::Row(row) = self.host_of(object)
+            && let Some(entry) = self.host_entry(row, m.property.name.as_str(), false)
+        {
+            let other = |o: &str| format!("_js_opt_get({o}, {key})");
+            return self.host_read(row, &entry, receiver, (&[], Vec::new()), &other);
+        }
         self.opt_get(object, &receiver, &key)
     }
 
@@ -968,15 +1379,71 @@ impl<'s> Lowerer<'s> {
                 ..Py::atom(format!("_js_get({}, {key})", env.code))
             };
         };
-        self.imports
-            .entry(self.ctx.adapter_module.clone())
-            .or_default()
-            .insert(adapter.py_name.to_string());
+        let host = self.host_row(&adapter.py_name);
         Py {
             no_null: true,
-            ..Py::atom(format!("{}({key})", adapter.py_name))
+            ..Py::atom(format!("{host}({key})"))
         }
     }
+}
+
+/// J105-PT94: what a value is said to be: an adapter row's class with `plain` members, none, or not known yet.
+pub(super) enum HostOf {
+    Row(u32),
+    No,
+    Unseen,
+}
+
+/// J105-PT94: every test in one condition; each runs where a later one binds a value (`:=`) the other arm reads.
+fn all_true(tests: &[String]) -> String {
+    if tests.iter().skip(1).any(|t| t.contains(":=")) {
+        return format!("({})", tests.join(") & ("));
+    }
+    tests.join(" and ")
+}
+
+/// J105-PT94: an argument lowering twice changes nothing: names, literals and sums of them.
+fn quiet_argument(e: &Expression<'_>) -> bool {
+    match strip(e) {
+        Expression::Identifier(_)
+        | Expression::StringLiteral(_)
+        | Expression::NumericLiteral(_) => true,
+        Expression::BinaryExpression(b) if b.operator == BinaryOperator::Addition => {
+            quiet_argument(&b.left) && quiet_argument(&b.right)
+        }
+        _ => false,
+    }
+}
+
+/// J105-PT111: how tight the argument in the hole `{n}` of a row's template must bind: as it stands where the hole is
+/// a whole argument, an index or an item (a template without the hole passes it as an argument).
+fn hole_prec(py: &str, n: usize) -> u8 {
+    let Some((before, after)) = py.split_once(&format!("{{{n}}}")) else {
+        return 0;
+    };
+    let whole = before.ends_with(['(', '[']) || before.ends_with(", ");
+    if whole && after.starts_with([')', ']', ',']) {
+        0
+    } else {
+        ATOM
+    }
+}
+
+/// J105-PT94: a row's template with its object and arguments (`host::plain_template` checked its holes).
+fn fill_plain(py: &str, o: &str, args: &[String]) -> String {
+    let mut out = String::new();
+    let mut rest = py;
+    while let Some((before, hole)) = rest.split_once('{') {
+        let (name, after) = hole.split_once('}').unwrap_or((hole, ""));
+        out.push_str(before);
+        out.push_str(match name.parse::<usize>() {
+            Ok(n) => args.get(n).map_or("_JS_UNDEFINED", String::as_str),
+            Err(_) => o,
+        });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// J105-FM2b: the key of `o.k` / `o?.k` (through parentheses and a chain).
@@ -1012,4 +1479,12 @@ fn last_optional<'b, 'a>(e: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
         Expression::CallExpression(call) => last_optional(&call.callee),
         _ => None,
     }
+}
+
+/// J105-PT91: a name that holds a `_JsMatchArray` itself, `null` or `undefined` (`Fact::match_`, or what a
+/// binding declared without a value and then given `exec`'s answer proves: `Fact::nn`).
+fn match_or_nullish(object: &Py) -> bool {
+    !object.top
+        && is_name(&object.code)
+        && (object.is_match || object.nn.as_ref().is_some_and(|f| f.match_ && !f.top))
 }

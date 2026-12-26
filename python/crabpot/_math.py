@@ -548,6 +548,6 @@ def _js_mt_imul(left, right):
 
 
 def _js_mt_value(name, size=1, call="", most=0):
-    """J105-OC4: the function `Math.<name>` read as a value: one object per function, as `_JS_V_MATH_MAX` is. Its
+    """The function `Math.<name>` read as a value: one object per function, as `_JS_V_MATH_MAX` is. Its
     row binds the `length`, the call row's helper and the most arguments it takes, where they are not the usual."""
     return _JS_BUILTIN_VALUES.setdefault("Math." + name, _JsBuiltin(name, size, call or "_js_mt_" + name, 0 if most else size, most or size))

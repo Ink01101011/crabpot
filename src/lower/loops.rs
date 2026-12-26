@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod ints;
+
 /// J89-3: what `fast_loop_plan` found in a counted loop's body.
 #[derive(Default)]
 struct LoopScan {
@@ -65,6 +67,13 @@ impl<'s> Lowerer<'s> {
     /// `continue` that would leave the body is refused: in JS it runs the update, and a Python
     /// `continue` would skip it. Closures in the body are refused as in any loop.
     pub(super) fn c_for(&mut self, f: &ForStatement<'_>, indent: usize, out: &mut Vec<String>) {
+        // J105-PT4: a counted loop of whole numbers over bytes or code units.
+        if self.head_cells(f).is_empty()
+            && let Some(plan) = self.int_loop_plan(f)
+        {
+            self.int_loop(f, plan, indent, out);
+            return;
+        }
         // J89-3: a counted loop over arrays it indexes by its variable gets a proven copy.
         if self.head_cells(f).is_empty()
             && let Some(plan) = self.fast_loop_plan(f)
@@ -124,9 +133,12 @@ impl<'s> Lowerer<'s> {
             Some(ForStatementInit::VariableDeclaration(v))
                 if matches!(
                     v.kind,
-                    VariableDeclarationKind::Let | VariableDeclarationKind::Var
+                    VariableDeclarationKind::Let
+                        | VariableDeclarationKind::Const
+                        | VariableDeclarationKind::Var
                 ) =>
             {
+                // A `const` head is one binding for all iterations, and nothing writes it.
                 self.var_decl(v, indent, out);
             }
             // J105-MS1: an expression init (`for (i = n; ...)`) runs once before the loop, as
@@ -403,20 +415,12 @@ impl<'s> Lowerer<'s> {
         ));
     }
 
-    /// J89-3: `for (let i = a; i < b; i += 1) body` (or `i++` / `++i`) whose body can be proven
-    /// to index arrays only in range and read only numbers from them, given a check made once
-    /// before the loop: `i` is an int with `0 <= i`, `b` an int no larger than the length of every
-    /// array the body indexes by `i`, each plain array so read holds proven numbers over `[i, b)`
-    /// (`_js_doubles`), and each `const` or parameter the body uses as an operand of arithmetic or a
-    /// comparison is a proven number. Nothing in the body may change any of that: it assigns
-    /// neither `i`, nor `b`, nor those arrays, writes only Float64Array elements at `i` and locals,
-    /// pushes only onto fresh local arrays, and calls only adapters and `Math` functions (so no
-    /// compiled or caller code runs while it loops); no closure, no other member read, no nested
-    /// loop. `None`: the loop is lowered once, as before.
-    fn fast_loop_plan(&mut self, f: &ForStatement<'_>) -> Option<LoopPlan> {
-        if self.in_fallback > 0 {
-            return None;
-        }
+    /// The head of a counted loop, `for (let i = a; i < b; i += S)` (or `i = i + S`, `i++`, `++i`): `i`, the test and
+    /// `S` (`fast_loop_plan`, `int_loop_plan`).
+    fn counted_head<'b, 'a>(
+        &self,
+        f: &'b ForStatement<'a>,
+    ) -> Option<(String, &'b BinaryExpression<'a>, u64)> {
         let Some(ForStatementInit::VariableDeclaration(v)) = &f.init else {
             return None;
         };
@@ -468,7 +472,24 @@ impl<'s> Lowerer<'s> {
             }
             _ => None,
         };
-        let step = step?;
+        Some((var, test, step?))
+    }
+
+    /// J89-3: `for (let i = a; i < b; i += 1) body` (or `i++` / `++i`) whose body can be proven
+    /// to index arrays only in range and read only numbers from them, given a check made once
+    /// before the loop: `i` is an int with `0 <= i`, `b` an int no larger than the length of every
+    /// array the body indexes by `i`, each plain array so read holds proven numbers over `[i, b)`
+    /// (`_js_doubles`), and each `const` or parameter the body uses as an operand of arithmetic or a
+    /// comparison is a proven number. Nothing in the body may change any of that: it assigns
+    /// neither `i`, nor `b`, nor those arrays, writes only Float64Array elements at `i` and locals,
+    /// pushes only onto fresh local arrays, and calls only adapters and `Math` functions (so no
+    /// compiled or caller code runs while it loops); no closure, no other member read, no nested
+    /// loop. `None`: the loop is lowered once, as before.
+    fn fast_loop_plan(&mut self, f: &ForStatement<'_>) -> Option<LoopPlan> {
+        if self.in_fallback > 0 {
+            return None;
+        }
+        let (var, test, step) = self.counted_head(f)?;
         let mut scan = LoopScan {
             var: var.clone(),
             ..LoopScan::default()

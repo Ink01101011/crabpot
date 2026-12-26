@@ -696,7 +696,7 @@ in this order: T18 → T19 → T20 → T21 → T22 → T23, each followed by its
 
 Conventions for Wave 5. They amend the general conventions above.
 - **Gates, both legs.** Run the plain line, then the same line with
-  `CRABPOT_MYPYC=/private/tmp/claude-501/s/407321870409/scratchpad/mv/bin/mypyc` set. Both must pass, with the
+  `CRABPOT_MYPYC=<venv>/bin/mypyc` set. Both must pass, with the
   passed and failed counts recorded. Then run `git checkout Cargo.lock`.
 - **B3 and R16 in every task.** Run B3 closure `parity` (61/61) and `evidence` (`"result": "PASS"`), and the R16
   replay of `docs/adlc/dr-r16.md` (72/72, seeds 0 and 4242, fingerprint `f27a5f16…`). Record all three.

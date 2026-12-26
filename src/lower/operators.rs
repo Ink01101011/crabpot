@@ -770,6 +770,13 @@ impl<'s> Lowerer<'s> {
             );
             return self.refuse(l.span, construct);
         }
+        if !both_bool
+            && truth.is_none()
+            && let Some(test) = self.tested_logical(l, &left, &right)
+        // J105-PT103
+        {
+            return test;
+        }
         if inline && self.walrus_ok() && (!both_bool || truth.is_some()) {
             self.hot_tmp += 1;
             let holder = format!("_js_u{}", self.hot_tmp);
@@ -783,7 +790,8 @@ impl<'s> Lowerer<'s> {
             };
             let code = match l.operator {
                 LogicalOperator::And => {
-                    format!("({} if {test} else {holder})", right.code)
+                    // J105-PT111: a conditional there would take the test into its own `else`.
+                    format!("({} if {test} else {holder})", right.at(OR))
                 }
                 LogicalOperator::Or => {
                     format!("({holder} if {test} else {})", right.code)
@@ -940,6 +948,7 @@ impl<'s> Lowerer<'s> {
                 let value = js_num(self.expr(&u.argument));
                 // J91-1: the negation of a non-zero int literal below 2**53 is a safe int.
                 let is_int = value.is_int;
+                let is_count = value.is_count;
                 // J105-FX1 row 3: and of a literal Python spells as a float (`0.5`, `1e+21`) a
                 // float (`-0.5`), as J89-3 proves the literal itself: `n * -0.5` is native as
                 // `n * 0.5` is.
@@ -947,6 +956,7 @@ impl<'s> Lowerer<'s> {
                     is_num: true,
                     is_double: true,
                     is_int,
+                    is_count,
                     is_f64: value.is_f64,
                     pure: value.pure,
                     ..Py::new(format!("-{}", value.at(UNARY)), UNARY)
@@ -1222,11 +1232,17 @@ fn arith_word(word: &str, left: &Py, right: &Py) -> Option<Py> {
             // subtract to one within 2**52 of zero: the exact result is a double's exact int, so it is
             // JS's, and Python's int arithmetic is the whole lowering (no `_js_num`). Not for an
             // optimistic operand (`arith_by` re-marks the result optimistic, as for any other).
-            if left.is_idx && right.is_idx && !left.top && !right.top {
+            // J105-PT98: a count is within 2**52 of zero too.
+            let near = |p: &Py| (p.is_idx || p.is_count) && p.is_int && !p.top;
+            if near(left) && near(right) {
+                let is_count =
+                    left.is_count && count_step(right) || count_step(left) && right.is_count;
                 return Some(Py {
                     is_num: true,
                     is_double: true,
                     is_int: true,
+                    is_count,
+                    is_idx: is_count && word == "+" && left.is_idx && right.is_idx,
                     pure: left.pure && right.pure,
                     ..Py::new(
                         format!("{} {word} {}", left.at(ADD), right.at(ADD + 1)),
@@ -1315,6 +1331,34 @@ fn arith_word(word: &str, left: &Py, right: &Py) -> Option<Py> {
         },
         _ => return None,
     })
+}
+
+/// J105-PT98: a literal small enough to step a count by (`types::Fact::count`).
+fn count_step(p: &Py) -> bool {
+    is_int_literal(&p.code)
+        && p.code
+            .trim_start_matches('-')
+            .parse::<u64>()
+            .is_ok_and(|n| n <= crate::types::COUNT_STEP)
+}
+
+/// J105-PT98: what `n++` / `n--` makes of `n`, a proven number: Python's own sum where `n` is an int near zero, else
+/// rounded to a double (its code, and its fact as the binding keeps it: an index only going up).
+pub(super) fn updated(n: &str, target: &Py, plus: bool) -> (String, Fact) {
+    let word = if plus { "+" } else { "-" };
+    // Optimistic: what the first value of the binding may still turn out to be, at best.
+    let count = target.is_count;
+    let near = (target.is_idx || count) && target.is_int;
+    let sum = format!("{n} {word} 1");
+    if !near {
+        return (format!("_js_num({sum})"), Fact::num());
+    }
+    let fact = Fact {
+        count,
+        idx: count && plus && target.is_idx,
+        ..Fact::int()
+    };
+    (sum, fact)
 }
 
 /// J103-U2: the int a `big` value holds, as an operand of `+`: the `x` of `_JsBigInt(x)` when `x`
@@ -1569,6 +1613,14 @@ pub(super) fn len_idx(value: Py) -> Py {
     Py {
         is_int: true,
         is_idx: true,
+        ..value
+    }
+}
+
+/// J105-PT98: a length, where it is proven an index, is a count too (`types::Fact::count`).
+pub(super) fn counted(value: Py) -> Py {
+    Py {
+        is_count: value.is_idx && value.is_int,
         ..value
     }
 }

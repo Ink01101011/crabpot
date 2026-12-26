@@ -152,6 +152,9 @@ impl Lowerer<'_> {
 
     /// The steps of `a` into `pat`; the code that reads the right side's value again.
     fn destructure(&mut self, a: &AssignmentExpression<'_>, pat: &mut Pat) -> Option<String> {
+        if matches!(a.left, AssignmentTarget::ArrayAssignmentTarget(_)) {
+            self.iterates_held(&a.right);
+        }
         let right = self.expr(&a.right);
         let dict = right.is_dict && !right.top;
         let list = right.is_list && !right.top;

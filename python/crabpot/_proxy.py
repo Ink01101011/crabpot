@@ -1,4 +1,4 @@
-# crabpot runtime submodule `_proxy` (J105-RF2, C12b; docs/compiler/object-model.md 7.1): `Proxy`, as Node v26.13.0
+# crabpot runtime submodule `_proxy` (C12b; docs/compiler/object-model.md 7.1): `Proxy`, as Node v26.13.0
 
 # answers it. `new Proxy(target, handler)` is a `_JsPxObject` (a `_JsPxFunction` when the target is callable, so that
 # `typeof` is 'function'). Each internal method is ECMA-262 10.5's algorithm taken literally (the order traps run in
@@ -10,7 +10,8 @@
 # (`__all__`).
 from .runtime import (  # noqa: F401
     _js_b_hasattr, _js_b_map, _js_b_next, _js_b_slice, _js_symbol_text, _JS_OB_ABSENT, _JS_OB_BUILTIN_METHODS,
-    _JS_PROXY_KINDS, _JS_SYM_ITERATOR, _JS_SYM_TO_PRIMITIVE, _JS_UNDEFINED, _JsMap, _JsNullProto, _JsObDesc,
+    _JS_CHAIN_KINDS, _JS_PROXY_KINDS, _JS_SYM_ITERATOR, _JS_SYM_TO_PRIMITIVE, _JS_UNDEFINED, _JsMap, _JsNullProto,
+    _JsObDesc,
     _JsObProp, _JsObj, _JsProxyBase, _JsSet, _JsSymbol, _JsTypeError, _js_builtin_prototype, _js_call_loose,
     _js_call_this, _js_get, _js_get_prototype_of, _js_in, _js_is_primitive, _js_json, _js_json_quote,
     _js_ob_class_proto, _js_ob_define, _js_ob_is_extensible, _js_ob_issubclass, _js_ob_is_object, _js_ob_key,
@@ -82,7 +83,7 @@ def _js_px_ordinary_set(obj, key, value, receiver, throw=False):
     the property found on `obj` decides, but a data property is written on the receiver (through its
     own [[GetOwnProperty]] and [[DefineOwnProperty]], a proxy's traps included: zod's transparent
     proxy, o61). Answers whether it succeeded; with `throw` (strict code's `p.k = v`) a failure is
-    V8's TypeError for the step that failed (J105-RFX, RFR B5: V8 names it, not the `set` trap)."""
+    V8's TypeError for the step that failed (V8 names it, not the `set` trap)."""
     if isinstance(obj, _JsProxyBase):
         return obj._px_set(key, value, receiver, throw)
     prop = _js_ob_own(obj, key)
@@ -90,6 +91,8 @@ def _js_px_ordinary_set(obj, key, value, receiver, throw=False):
         parent = _js_get_prototype_of(obj)
         if isinstance(parent, _JsProxyBase):
             return parent._px_set(key, value, receiver, throw)
+        if key == "__proto__" and parent is not None:
+            raise TypeError("crabpot: assigning __proto__ through a proxy is outside the subset")
         prop = _JsObProp(False, _JS_UNDEFINED, None, None, True, True, True)
     if prop.accessor:
         if prop.set is _JS_UNDEFINED:
@@ -159,7 +162,7 @@ class _JsPxObject(_JsProxyBase):
         return proto
 
     def _px_instance(self, test, kind):
-        """OrdinaryHasInstance (7.3.21) of a proxy (J105-G1RT2): with no `getPrototypeOf` trap `test` of the target;
+        """OrdinaryHasInstance (7.3.21) of a proxy: with no `getPrototypeOf` trap `test` of the target;
         else whether the trap's answer is the prototype of `kind` (a class, or a builtin's name) or inherits from it."""
         found = self._px_proto(test)
         if found is None or type(found) is bool:
@@ -245,7 +248,7 @@ class _JsPxObject(_JsProxyBase):
 
     def _px_define(self, key, desc, throw=False):
         """[[DefineOwnProperty]] (10.5.6): whether it succeeded. With no trap the target's own, and
-        with `throw` its own TypeError (J105-RFX, RFR B5: `Cannot define property b, object is not
+        with `throw` its own TypeError (`Cannot define property b, object is not
         extensible`, not the trap's text)."""
         key = _js_ob_key(key)
         handler, target = self._px_parts("defineProperty")
@@ -382,7 +385,7 @@ class _JsPxObject(_JsProxyBase):
         return True
 
     def _px_delete_strict(self, key):
-        """`delete p[key]` in strict code (J105-RFX: from the core's `_js_delete`): a falsish
+        """`delete p[key]` in strict code (from the core's `_js_delete`): a falsish
         answer throws."""
         if not self._px_delete(key):
             text = _js_symbol_text(key) if type(key) is _JsSymbol else _js_str(key)
@@ -502,7 +505,7 @@ class _JsPxObject(_JsProxyBase):
 
 
 class _JsPxArray(_JsPxObject):
-    """A proxy whose target is an array (IsArray answers `true` through it). J105-RFX (RFR B3): it
+    """A proxy whose target is an array (IsArray answers `true` through it). It
     is not a `list` to the runtime (no `__class__` stand-in), so no list fast path reads or writes
     it behind its traps: `Array.isArray` is `_js_is_array` in a module that names `Proxy`, iteration
     and the array methods that have one take Node's own trap sequence (`_js_px_iterate`,
@@ -512,7 +515,7 @@ class _JsPxArray(_JsPxObject):
 
 
 def _js_px_no_slots(proxy, name=None):
-    """J105-G1RT2: V8's TypeError for the Map or Set method `name` (`None`: the iterator) called on a proxy of one: a
+    """V8's TypeError for the Map or Set method `name` (`None`: the iterator) called on a proxy of one: a
     proxy has no entries of its own. Nothing when a `get` trap sees the method read, or the target is another value."""
     target = proxy
     while isinstance(target, _JsProxyBase):
@@ -534,7 +537,7 @@ def _js_px_no_slots(proxy, name=None):
 def _js_px_iterate(proxy):
     """GetIterator of a proxy (7.4.3): its @@iterator through [[Get]]. An array target's own
     (`Array.prototype[Symbol.iterator]`) walks it as %ArrayIteratorPrototype%.next does, each step
-    a [[Get]] of `length` and then of the index (J105-RFX, RFR B3); any other is outside the subset."""
+    a [[Get]] of `length` and then of the index; any other is outside the subset."""
     _js_px_no_slots(proxy)
     method = proxy._px_get(_JS_SYM_ITERATOR, proxy)
     if method is not _JS_OB_BUILTIN_METHODS.get("Array.prototype[Symbol.iterator]"):
@@ -550,7 +553,7 @@ def _js_px_array_steps(proxy):
 
 
 def _js_px_base(proxy):
-    """The value under `proxy`, or under the proxies it wraps (J105-G6E)."""
+    """The value under `proxy`, or under the proxies it wraps."""
     while isinstance(proxy, _JsProxyBase):
         proxy = proxy._px_parts("get")[1]
     return proxy
@@ -567,11 +570,10 @@ def _js_px_array_method(proxy, name, args):
 
 
 class _JsPxView(list):
-    """J105-G1RT4: a proxied array as the list the core's array methods read and write: each step is the proxy's own
+    """A proxied array as the list the core's array methods read and write: each step is the proxy's own
     [[Get]], [[HasProperty]], [[Set]] or [[Delete]], in the order of Array.prototype's algorithms, so the traps run as
     in Node. The length is read once (an iterator's, `None` here, at each step); a missing index is a loud stop. With
-    name "" it is an argument `concat` spreads; with `None` an element `flat` spreads, a missing index skipped
-    (J105-GF8)."""
+    name "" it is an argument `concat` spreads; with `None` an element `flat` spreads, a missing index skipped."""
 
     __slots__ = ("_px", "_px_name", "_px_n")
 
@@ -724,6 +726,7 @@ class _JsPxFunction(_JsPxObject):
 
 
 _JS_PROXY_KINDS.update((_JsPxObject, _JsPxArray, _JsPxFunction))
+_JS_CHAIN_KINDS.update(_JS_PROXY_KINDS)
 
 
 def _js_px_new(target=_JS_UNDEFINED, handler=_JS_UNDEFINED):

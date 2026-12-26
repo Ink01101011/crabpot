@@ -8,6 +8,8 @@
 //! CPython behaviour is the definition), or the row reproduces a Node builtin and names the
 //! measurement that pins it. A row with no reason is refused when the table is read.
 
+use std::collections::HashMap;
+
 /// What an adapter provides.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AdapterKind {
@@ -43,6 +45,47 @@ pub enum Contract {
     Bool,
 }
 
+/// J105-PT94: a member of an `ImportedClass` the row declares (`plain = [{...}]`): a read or a call of it on a value
+/// whose `type()` is the class itself is written as Python, without `_js_get` / `_js_invoke`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plain {
+    pub name: String,
+    /// `None`: a data field. Else a method: whether each argument must be an exact `str` (else it may be anything).
+    pub args: Option<Vec<bool>>,
+    /// The fewest arguments a call written this way has (a call of another count is lowered as before).
+    pub required: usize,
+    /// The Python expression: `{o}` the object, `{0}`, `{1}` the arguments.
+    pub py: String,
+    /// What Python's `None` is there.
+    pub none: PlainNone,
+    pub is: PlainIs,
+}
+
+/// J105-PT94: what a `None` of a plain member reads as.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlainNone {
+    /// The row promises there is none.
+    Never,
+    Null,
+    Undefined,
+    /// `''`, of a member that is a `str` otherwise.
+    EmptyString,
+}
+
+/// J105-PT94: what the row promises of a plain member's value (when it is not the `None` above). A class is the index
+/// of its row in `AdapterTable::rows`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlainIs {
+    Any,
+    Str,
+    Bool,
+    Class(u32),
+    /// A list made for this read, of values of a class (or of anything).
+    List(Option<u32>),
+    /// What a for-of walks once, made for this call: any Python iterable.
+    Walk(Option<u32>),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Adapter {
     /// The TypeScript module the name is imported from (normalised `.ts` path, as the compiled
@@ -60,6 +103,11 @@ pub struct Adapter {
     /// call of it must be the operand of `await` (SUBSET.md, *Async functions*), so nothing runs
     /// while the call is pending on Node that Python would run after it.
     pub promise: bool,
+    /// J105-PT94: an `ImportedClass`'s members read and called as Python.
+    pub plain: Vec<Plain>,
+    /// J105-PT97: the Python exceptions the function (or the class's own methods) lets out that a JS `catch`
+    /// takes, each as `module.Class` (`builtins.KeyError`); a subclass counts.
+    pub raises: Vec<String>,
     /// Why the hand-written Python is the same function.
     pub why: String,
 }
@@ -79,6 +127,40 @@ pub struct AdapterTable {
     /// facade module's path, the module whose rows it stands for). An import from the first is an
     /// import from the second.
     pub facades: Vec<(String, String)>,
+    /// J105-PT101: how many arguments the adapter module's functions take (`arities`), by `py_name`.
+    pub arities: HashMap<String, Option<usize>>,
+}
+
+/// J105-PT101: the undecorated top-level functions of `source` (Python) with the number of their parameters,
+/// `None` for one with a `*` parameter. One whose parameters it does not read to the end is left out: its call
+/// asks the function itself (`_js_takes`).
+pub fn arities(source: &str) -> HashMap<String, Option<usize>> {
+    let mut out = HashMap::new();
+    let mut before = "";
+    let mut at = 0;
+    for line in source.split_inclusive('\n') {
+        if let Some((name, _)) = line.strip_prefix("def ").and_then(|l| l.split_once('(')) {
+            // Up to the first character that may hold a comma of its own.
+            let params = &source[at + 5 + name.len()..];
+            let end = params
+                .find(['(', ')', '[', '{', '"', '\'', '#'])
+                .unwrap_or(0);
+            let whole = params[end..].starts_with(')');
+            let params: Vec<&str> = params[..end].split(',').map(str::trim).collect();
+            let rest = |p: &&str| p.starts_with('*') && p.len() > 1 && !p.starts_with("**");
+            out.remove(name);
+            if before.starts_with('@') {
+            } else if params.iter().any(rest) {
+                out.insert(name.to_string(), None);
+            } else if whole && !params.iter().any(|p| p.starts_with(['*', '/'])) {
+                let count = params.iter().filter(|p| !p.is_empty()).count();
+                out.insert(name.to_string(), Some(count));
+            }
+        }
+        before = line;
+        at += line.len();
+    }
+    out
 }
 
 impl AdapterTable {
@@ -86,6 +168,15 @@ impl AdapterTable {
     pub fn import(&self, module: &str, name: &str) -> Option<Adapter> {
         let module = self.facade(module).unwrap_or(module);
         self.rows.iter().find(|a| a.is(Some(module), name)).cloned()
+    }
+
+    /// J105-PT94: where `row` stands in `rows`, which `PlainIs` and `types::Fact::host` name it by.
+    pub fn index(&self, row: &Adapter) -> Option<u32> {
+        let at = self
+            .rows
+            .iter()
+            .position(|a| a.is(row.module.as_deref(), &row.name))?;
+        u32::try_from(at).ok()
     }
 
     /// J105-DX4 (K2a patch `adapters.rs` hunk 1): the module `module` is a facade of (`[[facade]]`:
@@ -111,6 +202,24 @@ impl AdapterTable {
                         .is_some_and(|m| crate::host::path_ends(m, module))
             })
             .cloned()
+    }
+
+    /// J105-PT97: the exceptions declared for the adapter module's `py_name`, by any of its rows.
+    pub fn raises(&self, py_name: &str) -> Vec<&str> {
+        let mut all: Vec<&str> = self
+            .rows
+            .iter()
+            .filter(|a| a.py_name == py_name)
+            .flat_map(|a| a.raises.iter().map(String::as_str))
+            .collect();
+        all.sort_unstable();
+        all.dedup();
+        all
+    }
+
+    /// J105-PT97: a row declares an exception: only then does the compiler write anything about them.
+    pub fn any_raises(&self) -> bool {
+        self.rows.iter().any(|a| !a.raises.is_empty())
     }
 
     /// The adapter for the global `name`, if one is declared.
