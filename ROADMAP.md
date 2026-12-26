@@ -57,10 +57,11 @@ they held and 1.0.0 does not meet is under *After 1.0.0*.
 
 - [ ] Formatting, lint, unit, integration and parity tests pass: Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed
 - [x] A versioning and stability page is written: [versioning](docs/release/versioning.md).
-- [ ] The `crabpot-runtime` wheel and sdist build reproducibly and their hashes are recorded
-      ([runtime package](docs/release/runtime-package.md)): a13494b096fd0fe4d11e57a66882d0241d310b368bf15ea9c6607715987dcb04
+- [x] The `crabpot-runtime` wheel and sdist build reproducibly and their hashes are recorded
+      ([runtime package](docs/release/runtime-package.md)): published wheel
+      606eb32a309b4eedb7fe3637f591bc5de81cd09df7e4a1c650a640f463392b36
 - [ ] The npm packages for macOS and Linux (arm64 and x64) pass the release gate ([publishing](docs/release/distribution.md)).
-- [ ] The owner approves the [release notes](docs/release/1.0.0-notes.md), tags `v1.0.0` and publishes.
+- [x] The owner approves the [release notes](docs/release/1.0.0-notes.md), tags `v1.0.0` and publishes: tag `v1.0.0`, npm `crabpot@1.0.0`, PyPI `crabpot-runtime` 1.0.0.
 
 ## After 1.0.0
 

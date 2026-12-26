@@ -18,5 +18,16 @@ The former application-specific host crate and its CI checkout were removed. It 
 
 ## Remaining evidence
 
-- Exact cross-consumer output comparison (accounting for branding), dependency license inventory, and final package/registry verification remain open.
-- No new published version, tags, registry packages or changes to the originating project are authorized.
+The dependency licence inventory is in [dependency licences](dependency-licences.md), and the output comparison with the
+originating project is below.
+
+## The imported compiler writes the same bytes
+
+Compared on 2026-12-26: the in-tree compiler of the source reference above, and the standalone compiler at commit `b295ef87` (0.1.0, the first under the new names), each over the whole module set of the originating project (the calls listed in its `runtime-py/tests/test_ts2py_fresh.py`), against the output committed there.
+
+| Compiler | Files | Byte-equal | Equal after undoing the rename | Different |
+|---|---|---|---|---|
+| in-tree (`ts2py`) | 69 | 69 | 0 | 0 |
+| standalone 0.1.0 | 69 | 68 | 1 (the runtime file) | 0 |
+
+The standalone run used `--runtime-module ._ts2py_runtime --adapter-module ._ts2py_adapters`, so that the module names match. The rename undone is `crabpot` to `ts2py`. Later versions change the output on purpose.
