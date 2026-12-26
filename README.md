@@ -30,6 +30,8 @@ The generated Python needs no package: it carries its runtime. Projects that com
 pip install crabpot-runtime==1.0.0
 ```
 
+To depend on one exact version, build without network access and check that committed output is fresh, see [crabpot as a pinned dependency](docs/release/pinned-dependency.md).
+
 ## Build and try
 
 Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed.

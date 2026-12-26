@@ -24,14 +24,14 @@ they held and 1.0.0 does not meet is under *After 1.0.0*.
 ### Definition
 
 - [x] ES modules and static CommonJS in `.ts`, `.js`, `.mjs` and `.cjs` are accepted in package mode. Evidence: #60, #65, #81; `tests/modules_esm.rs`, `tests/ms2_commonjs.rs`, `tests/mo1_module_forms.rs`.
-- [ ] Ordinary ES2022+ JavaScript and TypeScript modules compile with exact Node v26.13.0 parity, as far as the gate below measures it (a frozen corpus, not every program): 11 of 16 frozen packages match, 737 of 909 differential cases match, 0 silent mismatches. Of the whole programs in `tests/corpus/ordinary`, written without regard to the subset, 21 of 41 compile and match Node.
+- [ ] Ordinary ES2022+ JavaScript and TypeScript modules compile with exact Node v26.13.0 parity, as far as the gate below measures it (a frozen corpus, not every program): 11 of 16 frozen packages match, 737 of 909 differential cases match, 0 silent mismatches. Of the whole programs in `tests/corpus/ordinary`, written without regard to the subset, 23 of 41 compile and match Node.
 - [x] A dictionary row loads as verified only with a Node proof. Evidence: #57, #63; `src/dictionary.rs` (`proof is required when status = "verified"`), `dictionary/proofs/`.
-- [ ] Every proof passes on the release commit, rows added after this draft included: 606 rows, 0 failed
-- [ ] `eval(string)`, `new Function(...)` and `Function(...)` compile with a warning and throw, at run time, the catchable error Node throws with `--disallow-code-generation-from-strings`. Tests: `tests/ev_values.rs`, `tests/corpus/cases/eval-class.jsonl`; gate G5:
+- [x] Every proof passes on the release commit, rows added after this draft included: 606 rows, 0 failed
+- [x] `eval(string)`, `new Function(...)` and `Function(...)` compile with a warning and throw, at run time, the catchable error Node throws with `--disallow-code-generation-from-strings`. Tests: `tests/ev_values.rs`, `tests/corpus/cases/eval-class.jsonl`; gate G5:
       equal (15 of 15 eval cases)
 - [x] The fixed phrase `Function('return this')` means `globalThis`. Evidence: #70; row `global.Function.return-this`, `tests/corpus/cases/fixed-phrase-globalthis.jsonl`.
 - [x] `with` and dynamic `require(expr)` stay refused, at compile time or by a loud run-time stop. Evidence: #81; [subset](docs/compiler/subset.md).
-- [ ] Every other refusal belongs to a named, documented class with a reason; none is "other": gate G3, 0 as-is, 0 with the rename device
+- [x] Every other refusal belongs to a named, documented class with a reason; none is "other": gate G3, 0 as-is, 0 with the rename device
 - [ ] No answer differs silently from Node. Not ticked: see *Known limits* in [subset](docs/compiler/subset.md), and the
       cases still open after the last review: 0 on the review's list of 38 programs (36 match, 2 stop loudly); eval-class code is compared with Node run with code generation from strings disallowed. The known limits in the subset document stay
 
@@ -55,12 +55,13 @@ they held and 1.0.0 does not meet is under *After 1.0.0*.
 
 ### Release
 
-- [ ] Formatting, lint, unit, integration and parity tests pass: Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed
+- [x] Formatting, lint, unit, integration and parity tests pass: Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed
 - [x] A versioning and stability page is written: [versioning](docs/release/versioning.md).
-- [ ] The `crabpot-runtime` wheel and sdist build reproducibly and their hashes are recorded
-      ([runtime package](docs/release/runtime-package.md)): a13494b096fd0fe4d11e57a66882d0241d310b368bf15ea9c6607715987dcb04
-- [ ] The npm packages for macOS and Linux (arm64 and x64) pass the release gate ([publishing](docs/release/distribution.md)).
-- [ ] The owner approves the [release notes](docs/release/1.0.0-notes.md), tags `v1.0.0` and publishes.
+- [x] The `crabpot-runtime` wheel and sdist build reproducibly and their hashes are recorded
+      ([runtime package](docs/release/runtime-package.md)): published wheel
+      606eb32a309b4eedb7fe3637f591bc5de81cd09df7e4a1c650a640f463392b36
+- [x] The npm packages for macOS and Linux (arm64 and x64) pass the release gate ([publishing](docs/release/distribution.md)): all four, built from the tagged commit.
+- [x] The owner approves the [release notes](docs/release/1.0.0-notes.md), tags `v1.0.0` and publishes: tag `v1.0.0`, npm `crabpot@1.0.0`, PyPI `crabpot-runtime` 1.0.0.
 
 ## After 1.0.0
 

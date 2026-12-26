@@ -4,7 +4,7 @@ Thanks for helping CrabPot cook. Contributions are welcome: bug reports, test ca
 
 ## Before you start
 
-- Read the [README](README.md), [roadmap](ROADMAP.md), and [import notes](prototype/IMPORT.md).
+- Read the [README](README.md), [roadmap](ROADMAP.md), and [import notes](docs/release/compiler-import.md).
 - Check [existing issues](https://github.com/Ink01101011/crabpot/issues) before opening a new one. Discuss significant compiler architecture changes in an issue first.
 - CrabPot supports an explicit TypeScript subset. Unsupported code must be rejected clearly rather than silently changing its semantics.
 
