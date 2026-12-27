@@ -7,6 +7,14 @@ reuse B3's `Object.values` and ASCII `localeCompare` probes; no workflow imports
 needed. Both fixes already exist in history, so trials must isolate the implementation
 checkout from later commits, solutions and these reference reports.
 
+Editable implementation paths are verified against the historical baseline, where
+lowering lives in `src/lower.rs` (there is no `src/lower/` directory). Each task
+also permits one named new public Rust regression test under the existing `tests/`
+directory. `protected_oracles` remain evaluator-owned: implementations cannot edit
+the frozen source/answer fixtures, runner or manifest/evidence. The validation suite
+checks historical Git object metadata offline and includes a missing-path negative
+control.
+
 The baseline is `12a5014c03b0f22a9174281b4cbbe2060d3fdc47`, the B3 plan-time
 compiler. The reference is `7dbf6dd3034af30ce65d2098f374a17de9679b20`.
 The evaluator runs this checkout's runner and frozen fixtures against each binary;

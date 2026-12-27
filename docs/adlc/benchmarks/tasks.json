@@ -20,7 +20,7 @@
       },
       "baseline_diagnostic": "Object.values",
       "allowed_scope": [
-        "src/lower",
+        "src/lower.rs",
         "python/crabpot/runtime.py"
       ],
       "budget": {
@@ -31,6 +31,15 @@
         "Match the frozen Node output",
         "Preserve JS evaluation order and error category",
         "Reject unsupported variants clearly; do not special-case a fixture"
+      ],
+      "allowed_new_tests": [
+        "tests/adlc_values_regression.rs"
+      ],
+      "protected_oracles": [
+        "tests/fixtures/b3/t01_object_values.ts",
+        "tests/fixtures/b3/t01_object_values.node.txt",
+        "scripts/adlc-benchmark",
+        "docs/adlc/benchmarks"
       ]
     },
     {
@@ -44,7 +53,7 @@
       },
       "baseline_diagnostic": "localeCompare",
       "allowed_scope": [
-        "src/lower",
+        "src/lower.rs",
         "python/crabpot/runtime.py"
       ],
       "budget": {
@@ -55,6 +64,15 @@
         "Match the frozen Node output",
         "Preserve JS evaluation order and error category",
         "Reject unsupported variants clearly; do not special-case a fixture"
+      ],
+      "allowed_new_tests": [
+        "tests/adlc_collation_regression.rs"
+      ],
+      "protected_oracles": [
+        "tests/fixtures/b3/t21_locale_compare.ts",
+        "tests/fixtures/b3/t21_locale_compare.node.txt",
+        "scripts/adlc-benchmark",
+        "docs/adlc/benchmarks"
       ]
     }
   ],

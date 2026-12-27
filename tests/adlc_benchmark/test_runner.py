@@ -15,6 +15,33 @@ spec.loader.exec_module(f2)
 
 
 class Verdicts(unittest.TestCase):
+    def assert_baseline_scopes(self, manifest):
+        baseline = manifest["baseline_sha"]
+        for task in manifest["tasks"]:
+            for path in task["allowed_scope"]:
+                result = subprocess.run(["git", "cat-file", "-e", baseline + ":" + path],
+                                        cwd=ROOT, capture_output=True)
+                self.assertEqual(result.returncode, 0, "scope absent from baseline: " + path)
+            for path in task["allowed_new_tests"]:
+                self.assertTrue(path.startswith("tests/") and path.endswith(".rs"))
+                result = subprocess.run(["git", "cat-file", "-t", baseline + ":" + str(Path(path).parent)],
+                                        cwd=ROOT, text=True, capture_output=True)
+                self.assertEqual(result.stdout.strip(), "tree", "new test parent absent: " + path)
+            for allowed in task["allowed_scope"] + task["allowed_new_tests"]:
+                for protected in task["protected_oracles"]:
+                    self.assertFalse(allowed == protected or protected.startswith(allowed + "/")
+                                     or allowed.startswith(protected + "/"),
+                                     "editable scope overlaps frozen oracle: " + allowed)
+
+    def test_scope_paths_exist_at_historical_base(self):
+        self.assert_baseline_scopes(json.loads(f2.MANIFEST.read_text()))
+
+    def test_missing_historical_directory_is_rejected(self):
+        manifest = json.loads(f2.MANIFEST.read_text())
+        manifest["tasks"][0]["allowed_scope"] = ["src/lower"]
+        with self.assertRaisesRegex(AssertionError, "scope absent from baseline"):
+            self.assert_baseline_scopes(manifest)
+
     def test_refusal_is_not_semantic_mismatch(self):
         self.assertEqual(f2.classify(subprocess.CompletedProcess([], 1), None, ""), "compile_refusal")
 
