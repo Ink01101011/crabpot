@@ -393,7 +393,7 @@ def _js_node_argv():
         raise TypeError(f"crabpot: {_JS_NODE_PROCESS_REFUSED['argv']} is outside the subset")
     if not _JS_NODE_ARGV:
         script = _js_sys.argv[0] if _js_sys.argv else ""
-        _JS_NODE_ARGV.extend([_js_sys.executable, _js_os.path.abspath(script), *_js_sys.argv[1:]])
+        _JS_NODE_ARGV[:] = [_js_sys.executable, _js_os.path.abspath(script), *_js_sys.argv[1:]]
     return _JS_NODE_ARGV
 
 
@@ -701,8 +701,10 @@ def _js_node_languages():
         if _js_sys.platform == "win32":
             # ICU reads the Windows user locale (GetUserDefaultLocaleName), not the POSIX environment.
             raise TypeError("crabpot: navigator.language on Windows is outside the subset")
-        _JS_NODE_LANGUAGES.append(_js_node_default_locale(_JS_NODE_LOCALE_ENV))
+        language = _js_node_default_locale(_JS_NODE_LOCALE_ENV)
+        # Mark read-only before publishing, and never append duplicate locales.
         _js_freeze(_JS_NODE_LANGUAGES)
+        _JS_NODE_LANGUAGES[:] = [language]
     return _JS_NODE_LANGUAGES
 
 # The original methods (`_console`'s `_js_console_raw_*`), not the static calls' entries, which

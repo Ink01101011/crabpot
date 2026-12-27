@@ -287,11 +287,14 @@ def _js_md_table(module):
     table = _js_md_tables.get(module)
     if table is not None:
         return table
-    table = _js_md_tables[module] = {}
+    # Build privately: source loading and the walk can yield to another caller.
+    # Publishing {} here would make that caller report a missing source file.
+    table = {}
     path = _js_md_source(_js_sys.modules.get(module))
     try:
         top = _js_importlib.import_module("importlib.machinery").SourceFileLoader(module, path).get_code(module)
     except OSError:
+        _js_md_tables[module] = table
         return table
 
     def walk(code, outer, owner):
@@ -312,6 +315,7 @@ def _js_md_table(module):
                 walk(c, f"{outer}_{name}{owner}", "")
 
     walk(top, "", "")
+    _js_md_tables[module] = table
     return table
 
 

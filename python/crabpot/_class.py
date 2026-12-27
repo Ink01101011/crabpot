@@ -653,7 +653,8 @@ def _js_cls_obj_build(*pairs):
     if not names:
         _js_submodule("_object")
         core = _js_submodule.__globals__
-        names.extend(core[n] for n in ("_JsObDesc", "_js_ob_define", "_js_ob_key", "_js_ob_build", "_JS_OB_PROTO_KEY", "_js_ob_is_object"))
+        # Resolve privately, then publish once, as in _js_write_ob_names.
+        names[:] = [core[n] for n in ("_JsObDesc", "_js_ob_define", "_js_ob_key", "_js_ob_build", "_JS_OB_PROTO_KEY", "_js_ob_is_object")]
     desc_type, define, to_key, build, proto_key, is_object = names
     obj = build()
     for key, value in pairs:

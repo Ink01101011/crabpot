@@ -647,7 +647,8 @@ def _js_insp_width(ctx, text):
             continue
         if not _JS_INSP_WIDTHS:
             table = _js_module_getattr("_js_unidata_table")
-            _JS_INSP_WIDTHS.extend((table(8), table(9)))
+            # Racing builders replace the whole pair, never append another pair.
+            _JS_INSP_WIDTHS[:] = (table(8), table(9))
         zero, wide = _JS_INSP_WIDTHS
         for ch in _js_m_normalize(text[i:]):
             code = ord(ch)
