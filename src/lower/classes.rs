@@ -596,6 +596,15 @@ impl<'s> Lowerer<'s> {
         }
         let methods =
             accessor_pairs::paired(methods, setters.iter().chain(&private_setters).copied());
+        let paired_getters: BTreeSet<String> = methods
+            .iter()
+            .filter(|m| {
+                m.kind == MethodDefinitionKind::Set
+                    || matches!(&m.key, PropertyKey::PrivateIdentifier(id)
+                        if private_getter_only.contains(id.name.as_str()))
+            })
+            .filter_map(|m| self.element_key(&m.key))
+            .collect();
         let statics = accessor_pairs::paired(statics, std::iter::empty());
         // J105-SYX (B4): a static field is apart from the instance members (`_js_s_<name>`); it
         // still may not share a name with a static method or accessor of the class, nor be
@@ -847,6 +856,19 @@ impl<'s> Lowerer<'s> {
         }
         // J105-SY1 (row 2): the static fields, which `_js_get` / `_js_put` answer on the class;
         // known from here on, so the class's own methods read and write them directly.
+        for key in paired_getters.iter().filter(|key| !is_py_keyword(key)) {
+            out.push(format!("    {key}: _JsAny"));
+        }
+        // #107: their values are assigned after the class exists. Declare the slots for
+        // mypyc without initializing them here (which would change static evaluation order).
+        for key in static_fields
+            .iter()
+            .chain(static_accessors.iter())
+            .chain(apart.iter())
+            .filter(|key| is_name(key))
+        {
+            out.push(format!("    _js_s_{key}: _ClassVar[_JsAny]"));
+        }
         // J105-SYX (m1): `C.length` is the constructor's parameters before a default or a rest;
         // the runtime reads it off the lowered `__init__`, where a TS-optional `x?` has a default
         // too: `_js_length` says it only when the two differ. J105-G1CXd: every parameter JS may be
@@ -1356,6 +1378,7 @@ impl<'s> Lowerer<'s> {
             .filter_map(|m| property_key_name(&m.key))
             .filter(|k| shadowed_accessors.contains(k))
             .collect();
+        let mut property_lines = Vec::new();
         // J105-PT103: a method with a loop may be written twice (`guarded_methods.rs`).
         let mut guarded: Option<super::guarded_methods::Guarded> = None;
         for (m, second) in methods.into_iter().flat_map(|m| [(m, false), (m, true)]) {
@@ -1364,6 +1387,7 @@ impl<'s> Lowerer<'s> {
             }
             let written_at = out.len();
             let key = self.element_key(&m.key).expect("checked by member_name");
+            let paired_getter = paired_getters.contains(&key);
             let f = &m.value;
             let statements: &[Statement<'_>] =
                 f.body.as_ref().map_or(&[], |b| b.statements.as_slice());
@@ -1425,24 +1449,28 @@ impl<'s> Lowerer<'s> {
                 if !names.is_empty() {
                     self.refuse(m.span, "getter with parameters");
                 }
-                out.push("    @property".to_string());
-            }
-            if m.kind == MethodDefinitionKind::Set {
-                if !real_getters.contains(&key) {
+                if !paired_getter {
                     out.push("    @property".to_string());
-                    out.push(format!("    def {key}(self) -> object:"));
-                    match &m.key {
-                        PropertyKey::PrivateIdentifier(id) => out.push(format!(
-                            "        raise _JsTypeError({})",
-                            py_str(&format!("'#{}' was defined without a getter", id.name))
-                        )),
-                        _ => out.push("        return _JS_UNDEFINED".to_string()),
-                    }
-                    out.push(String::new());
                 }
-                out.push(format!("    @{key}.setter"));
             }
-            let mut signature = vec!["self".to_string()];
+            if m.kind == MethodDefinitionKind::Set && !real_getters.contains(&key) {
+                out.push(format!("    def _js_get_{key}(self: _JsAny) -> object:"));
+                match &m.key {
+                    PropertyKey::PrivateIdentifier(id) => out.push(format!(
+                        "        raise _JsTypeError({})",
+                        py_str(&format!("'#{}' was defined without a getter", id.name))
+                    )),
+                    _ => out.push("        return _JS_UNDEFINED".to_string()),
+                }
+                out.push(String::new());
+            }
+            // #107: a typed getter's implicit receiver would be the generated class's
+            // concrete mypyc type, excluding ordinary Python subclasses of it.
+            let mut signature = vec![if m.kind == MethodDefinitionKind::Get {
+                "self: _JsAny".to_string()
+            } else {
+                "self".to_string()
+            }];
             // J105-FM2: a JavaScript method takes extra arguments (`extra_params`); a getter or
             // setter is called by a property access, never with any.
             let named = if m.kind == MethodDefinitionKind::Method {
@@ -1457,7 +1485,11 @@ impl<'s> Lowerer<'s> {
             } else {
                 ""
             };
-            let (def, py) = if mode == AsyncMode::Kept {
+            let (def, py) = if m.kind == MethodDefinitionKind::Set {
+                ("def", format!("_js_set_{key}"))
+            } else if m.kind == MethodDefinitionKind::Get && paired_getter {
+                ("def", format!("_js_get_{key}"))
+            } else if mode == AsyncMode::Kept {
                 ("async def", self.method_py(&key))
             } else {
                 ("def", key.clone())
@@ -1565,27 +1597,63 @@ impl<'s> Lowerer<'s> {
                 }
                 None => self.guarded_method(c, m, &names, out, written_at),
             };
+            if m.kind == MethodDefinitionKind::Set {
+                // #107: mypyc rejects @x.setter on a non-native class. Construct the
+                // same property from its two functions, keeping the ordinary Python ABI.
+                property_lines.push(format!(
+                    "setattr({name}, {}, _js_b_property({name}._js_get_{key}, {name}.{py}))",
+                    py_str(&key)
+                ));
+            }
             if let PropertyKey::PrivateIdentifier(id) = &m.key
                 && m.kind == MethodDefinitionKind::Get
                 && private_getter_only.contains(id.name.as_str())
             {
                 out.push(String::new());
-                out.push(format!("    @{key}.setter"));
-                out.push(format!("    def {key}(self, _js_value):"));
+                out.push(format!("    def _js_set_{key}(self, _js_value):"));
                 out.push(format!(
                     "        raise _JsTypeError({})",
                     py_str(&format!("'#{}' was defined without a setter", id.name))
+                ));
+                property_lines.push(format!(
+                    "setattr({name}, {}, _js_b_property({name}._js_get_{key}, {name}._js_set_{key}))",
+                    py_str(&key)
                 ));
             }
         }
         // J105-SYX (B3): an accessor some class's field may shadow with an own property defers
         // to that own property (`_js_shadowable`), as JS's lookup finds it first.
         for key in &shadowable {
-            out.push(String::new());
-            out.push(format!(
-                "    {key} = _js_shadowable({key}, {})",
-                py_str(key)
-            ));
+            if paired_getters.contains(key) {
+                property_lines.push(format!(
+                    "setattr({name}, {}, _js_shadowable(getattr({name}, {}), {}))",
+                    py_str(key),
+                    py_str(key),
+                    py_str(key)
+                ));
+            } else {
+                out.push(String::new());
+                out.push(format!(
+                    "    {key} = _js_shadowable({key}, {})",
+                    py_str(key)
+                ));
+            }
+        }
+        // Delayed properties were not present for Error.__init_subclass__. Restore its
+        // own-property precedence before any static initializer can construct an instance.
+        for key in paired_getters
+            .iter()
+            .filter(|key| matches!(key.as_str(), "message" | "stack" | "cause"))
+        {
+            if is_error {
+                property_lines.push(format!("_js_cls_error_accessor({name}, {})", py_str(key)));
+            } else if derived {
+                property_lines.push(format!("if _js_b_issubclass({name}, _JsError):"));
+                property_lines.push(format!(
+                    "    _js_cls_error_accessor({name}, {})",
+                    py_str(key)
+                ));
+            }
         }
         // J88-2: static methods, lowered with no class context (so `this` is refused).
         let instance_ctx = self.class_ctx.take();
@@ -1732,7 +1800,7 @@ impl<'s> Lowerer<'s> {
             None => None,
         };
         self.static_super = base_py;
-        let mut lines = Vec::new();
+        let mut lines = property_lines;
         for key in &apart {
             let (named, accessor) = apart_lines(&name, key);
             lines.push(named);

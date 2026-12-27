@@ -585,13 +585,13 @@ fn field_accessor_clash_only_along_a_chain() {
     let lines: Vec<&str> = code
         .lines()
         .map(str::trim)
-        .filter(|l| l.starts_with("_js_define_field(") || l.contains("= _js_shadowable("))
+        .filter(|l| l.starts_with("_js_define_field(") || l.contains("_js_shadowable("))
         .collect();
     assert_eq!(
         lines,
         [
             "_js_define_field(self, \"n\", 1)",
-            "v = _js_shadowable(v, \"v\")",
+            "setattr(Base, \"v\", _js_shadowable(getattr(Base, \"v\"), \"v\"))",
             "_js_define_field(self, \"v\", 5)",
             "n = _js_shadowable(n, \"n\")",
         ],

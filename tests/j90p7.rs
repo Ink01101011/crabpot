@@ -93,7 +93,7 @@ fn j90p7_forms_are_written() {
         "@_mypyc_attr(native_class=False)\nclass Oops(_JsError):\n",
         "    _js_own_methods: _ClassVar[frozenset[str]] = frozenset({",
         // A property has a return annotation.
-        "    def size(self) -> object:\n",
+        "    def size(self: _JsAny) -> object:\n",
         // A method holding a closure forwards to a module function with its body.
         "    def scaled(self, k):\n        return _js_method_Bag_scaled(self, k)\n",
         "\ndef _js_method_Bag_scaled(self, k):\n",
