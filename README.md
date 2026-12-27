@@ -45,6 +45,10 @@ python3 -c 'import sys; sys.path.insert(0, "/tmp"); from add import add; print(a
 
 The generated module contains the runtime by default; modules of one `--out-dir` run that import each other share one, written beside them. See the [CLI contract](docs/compiler/cli.md), [supported subset and limitations](docs/compiler/subset.md), [generic adapters](docs/compiler/adapters.md), and [lowering rules](docs/compiler/rules.md).
 
+For a pinned downstream build, generated/adapter boundaries and the existing ADLC closure replay, see the
+[build integration guide](docs/adlc/build-integration.md). The [standalone compiler benchmark handoff](docs/adlc/benchmarks/README.md)
+records reproducible public calibration cases and the separate evaluator-only process still required before an ADLC trial.
+
 ## Development
 
 ```sh

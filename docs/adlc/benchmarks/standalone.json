@@ -1,0 +1,48 @@
+{
+  "result": "PASS",
+  "declared_compiler_source_sha": "7dbf6dd3034af30ce65d2098f374a17de9679b20",
+  "compiler_sha256": "3e21b45659330c244bef55b36be682cf0b98a58a35907e9d2103d873f413eebc",
+  "source_guide": "docs/release/pinned-dependency.md",
+  "command": [
+    "crabpot",
+    "src/main.ts",
+    "src/money.ts",
+    "--out-dir",
+    "generated"
+  ],
+  "runtime_mode": "default emitted shared runtime; no installed package",
+  "node": "v26.13.0",
+  "python": "3.12.13",
+  "node_stdout": "total: 6.5\n",
+  "python_stdout": "total: 6.5\n",
+  "sources": {
+    "src/main.ts": "6611cef4f67754b7dfac6aaabb694fd5cdf389bf82c3e3b40222dd521b2c63a6",
+    "src/money.ts": "ab1198570e5136a65322b47bdab8df91e9b4e7dfd30322e9533eb944fb2ee242"
+  },
+  "artifacts": {
+    "generated/_async.py": "d37d3fd245e971d4ae54867f4785b0655463335418edae6f0f59e72c9d6e4a0f",
+    "generated/_binary.py": "5fd6611c7f9b1ce5917e629fca7f84c6a2944ceb54ef357b301526c976473add",
+    "generated/_class.py": "185ed39e33b8a6663fe290173a07fb1457553fbbdb98f36e1365286061adb52e",
+    "generated/_console.py": "654e3d3dab5c16593535a0df6347f5a75e1b399ea736b103a04232ff7cc4c542",
+    "generated/_crabpot_runtime.py": "d030330f16a8e00a2f60127e793a779f7fb5202922604438993a66bb9a213262",
+    "generated/_date.py": "21cf381917c19d8357c92cd2e918f5f489d22644b5e70eebdd91b3283f1b04e7",
+    "generated/_hostloop.py": "734a2d9b8adabd1a2811413076a6887ba5c3e4565132de177e95cc73f273a1c8",
+    "generated/_inspect.py": "e5a1e6281862b9be88d5b9ea49af590082d14e364b46a9b7ab5c40121e6aec19",
+    "generated/_math.py": "a9f4b6c5d7fe3a9d8c083437a3829afb45b7187e06677840fdc6f085c68b2397",
+    "generated/_modern.py": "9e291ffb0ae6f664e1a70348ee0ed1410376997db3a8ea2fe4a541ac3646cc09",
+    "generated/_node.py": "894ced39ee258fdad9af8738bc0a0e438cf4af609f856877080eb82363870a33",
+    "generated/_numeric.py": "44c10b79d1625e5de523efa2456a3ed2158b80168a5ce0b84100a61029379c11",
+    "generated/_object.py": "a80a5cb867d351dab357c01338ae1bbabb868eb5a0c0e2c5281c2df100263849",
+    "generated/_pattern.py": "bb14441f7114aceabbf7dd60d8a4f3d918a3a582e39c11ea44941ddb8231b084",
+    "generated/_proxy.py": "986cd0632df4d7186a70b5e1a39ccb8c56e583afc994a4f04a1f944a24ce7c98",
+    "generated/_rare.py": "f7f53646879d5fdab258e7882c46c753cfcdbf17269ecc4d1c0685f377cdac29",
+    "generated/_regex.py": "e683cfb64d5d3dc4b798970fe95db481fda1535c944afc5268d5526db501c029",
+    "generated/_scope.py": "7a2376e5278286e8138ba277a8c60c0258bfcdfbd5fbc62d0ae47edc427871f1",
+    "generated/_unidata.py": "8bee38ff69d3b975505a679027f2dd0d8cba39e2893980f309c6f6b0afd0e354",
+    "generated/_url.py": "57f2e59234dd33e3b788159cc22c51756b1d96e0439501bccc360ff465823870",
+    "generated/main.crabpot-src.json": "749e93ba33431ac1fd5334a34161caec890f9a0c11b0cf91fd74fe4e9a662167",
+    "generated/main.py": "f2ace82c528f82ebb64a3aeb4281c39362386792f983336f434ac473cbfffd07",
+    "generated/money.crabpot-src.json": "2698a6d331df9a0253d40c42a2641366870da891e72bb86b16817724097f1e31",
+    "generated/money.py": "f50410ffb4886e4aae1bd6de2b9423ebf92f9e6d9bda8891cd3872c3f3cfb963"
+  }
+}

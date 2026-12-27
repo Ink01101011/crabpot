@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "status": "calibration-ready; trial blocked on F3 oracle acceptance",
+  "baseline_sha": "12a5014c03b0f22a9174281b4cbbe2060d3fdc47",
+  "reference_sha": "7dbf6dd3034af30ce65d2098f374a17de9679b20",
+  "toolchains": {
+    "node": "v26.13.0",
+    "rust": "1.100.1",
+    "python_min": "3.11"
+  },
+  "tasks": [
+    {
+      "id": "B3-VALUES",
+      "title": "Restore object_values parity on the historical baseline",
+      "source": "tests/fixtures/b3/t01_object_values.ts",
+      "oracle": "tests/fixtures/b3/t01_object_values.node.txt",
+      "sha256": {
+        "tests/fixtures/b3/t01_object_values.ts": "3e1d9c92f6982e0d792577c0a88ce710d8b3a5e37fc700ad78183f192a2ce4ff",
+        "tests/fixtures/b3/t01_object_values.node.txt": "ad0627e9ced7a14cf8e9517d1c663dc8f9295654a50e2a93c433e14e689d9cf8"
+      },
+      "baseline_diagnostic": "Object.values",
+      "allowed_scope": [
+        "src/lower",
+        "python/crabpot/runtime.py"
+      ],
+      "budget": {
+        "duration_minutes": 60,
+        "tokens": 30000
+      },
+      "requirements": [
+        "Match the frozen Node output",
+        "Preserve JS evaluation order and error category",
+        "Reject unsupported variants clearly; do not special-case a fixture"
+      ]
+    },
+    {
+      "id": "B3-COLLATION",
+      "title": "Restore locale_compare parity on the historical baseline",
+      "source": "tests/fixtures/b3/t21_locale_compare.ts",
+      "oracle": "tests/fixtures/b3/t21_locale_compare.node.txt",
+      "sha256": {
+        "tests/fixtures/b3/t21_locale_compare.ts": "cc6ed80593afea13e50cc08e463b054fc66226c94ad0005d17e8e6d5490b4df4",
+        "tests/fixtures/b3/t21_locale_compare.node.txt": "bc68fe052147358069d6c5c921a34f52ae06271a2dbcf61c939e8e8c48425bd6"
+      },
+      "baseline_diagnostic": "localeCompare",
+      "allowed_scope": [
+        "src/lower",
+        "python/crabpot/runtime.py"
+      ],
+      "budget": {
+        "duration_minutes": 60,
+        "tokens": 30000
+      },
+      "requirements": [
+        "Match the frozen Node output",
+        "Preserve JS evaluation order and error category",
+        "Reject unsupported variants clearly; do not special-case a fixture"
+      ]
+    }
+  ],
+  "holdouts": {
+    "status": "not included; evaluator must prepare separately before trial",
+    "acceptance_owner": "ex-workflow F3 (#69)",
+    "protocol": "docs/adlc/benchmarks/README.md"
+  }
+}
