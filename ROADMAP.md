@@ -63,6 +63,14 @@ they held and 1.0.0 does not meet is under *After 1.0.0*.
 - [x] The npm packages for macOS and Linux (arm64 and x64) pass the release gate ([publishing](docs/release/distribution.md)): all four, built from the tagged commit.
 - [x] The owner approves the [release notes](docs/release/1.0.0-notes.md), tags `v1.0.0` and publishes: tag `v1.0.0`, npm `crabpot@1.0.0`, PyPI `crabpot-runtime` 1.0.0.
 
+## 1.1.0 — Compiled host compatibility and ADLC tooling
+
+The [release plan](docs/adlc/plans/1.1.0-plan.md) covers concurrent runtime cache
+initialization (#106), compiled-class Python subclass accessors (#107), and local
+ADLC benchmark/build-guide deliverables (#28/#29). See the
+[candidate notes](docs/release/1.1.0-notes.md) for scope and validation handoff.
+ADLC trial acceptance and downstream artifact verification remain external gates.
+
 ## After 1.0.0
 
 Not met by 1.0.0, and not promised by it:
