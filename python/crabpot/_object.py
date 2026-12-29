@@ -2532,8 +2532,6 @@ def _js_ob_class_proto(klass):
     if proto is not None:
         return proto
     proto = _JsObj()
-    _JS_OB_CLASS_PROTOS[klass] = proto
-    _JS_OB_CLASS_OF[id(proto)] = klass
     side = proto._js_side = _JsObClassSide([])
     side.order.append("constructor")
     side.props["constructor"] = _JsObProp(False, klass, None, None, True, False, True)
@@ -2566,7 +2564,13 @@ def _js_ob_class_proto(klass):
     else:
         # `class N extends null`'s prototype object has no prototype.
         proto._js_proto = None if klass.__dict__.get("_js_null_heritage") else _JS_OBJECT_PROTOTYPE
-    return proto
+    # Build completely before exposing it. Concurrent builders may finish the
+    # same class; keep a single canonical prototype and its reverse mapping.
+    _JS_OB_CLASS_OF[id(proto)] = klass
+    canonical = _JS_OB_CLASS_PROTOS.setdefault(klass, proto)
+    if canonical is not proto:
+        del _JS_OB_CLASS_OF[id(proto)]
+    return canonical
 
 
 def _js_ob_method_value(klass, name, fn):

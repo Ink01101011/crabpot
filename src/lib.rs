@@ -156,11 +156,12 @@ pub fn runtime_files(
         Some(module) if !module.starts_with('.') => module.to_string(),
         _ => format!(".{core_stem}"),
     };
-    let mut files = vec![(format!("{core_stem}.py"), host.shipped(RUNTIME))];
+    let runtime = |text: &str| strip(text, &host.shipped_note, true);
+    let mut files = vec![(format!("{core_stem}.py"), runtime(RUNTIME))];
     for (name, text) in RUNTIME_SUBMODULES {
         files.push((
             format!("{name}.py"),
-            host.shipped(&runtime_submodule(text, &core)),
+            runtime(&runtime_submodule(text, &core)),
         ));
     }
     files
@@ -205,6 +206,12 @@ pub fn regex_fast_translation(pattern: &str, flags: &str) -> Option<String> {
 /// statement (`tests/shipped.rs` holds the two to one `ast.dump`, docstrings aside), and only the
 /// documentation stays behind in the source.
 pub fn shipped(text: &str, note: &str) -> String {
+    strip(text, note, false)
+}
+
+/// `shipped`, and without the blank lines where `tight` says so: the runtime's files, which every project carries.
+/// A host's adapters keep theirs, as projects commit that file.
+fn strip(text: &str, note: &str, tight: bool) -> String {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut out: Vec<&str> = Vec::new();
     let mut i = 0;
@@ -267,7 +274,7 @@ pub fn shipped(text: &str, note: &str) -> String {
             }
             continue;
         }
-        if stripped.starts_with('#') {
+        if stripped.starts_with('#') || (tight && stripped.is_empty() && i + 1 < lines.len()) {
             i += 1;
             continue;
         }

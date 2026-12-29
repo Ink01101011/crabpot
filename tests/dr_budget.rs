@@ -32,7 +32,7 @@ fn runtime_size() {
 
 #[test]
 fn shipped_size() {
-    // DR16: the shipped form (what `--emit-runtime` writes: the same `shipped` call) is at most
+    // DR16: the shipped form (what `--emit-runtime` writes, there without blank lines) is at most
     // 309,000 bytes (raised from 305,000 by DR-T22, see spec DR16). The limit was 290,000; the owner allowed a move if needed ("ถ้าจำเป็นก็ขยับได้",
     // DR-T15), and spec DR16 records it. Measured at DR-T15: 300,307 bytes. Meeting 290,000 needs a
     // rewrite of the fast translator, which its exact agreement with `translate_regex` (DR7) forbids.

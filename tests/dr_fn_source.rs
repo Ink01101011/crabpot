@@ -269,6 +269,8 @@ fn strip_as_node() {
 /// `name = list(_js_rest)`; regenerated with `generate_code_hashes`.
 /// J105-MYC2 moved `b3/t11_assign_operands.ts` and `b3/t11_assign_order.ts`: an operand a later one assigns is held
 /// (`(a if True else None)`); regenerated with `generate_code_hashes`.
+/// 1.1.0 (#107) moved `dr/s01_strip.ts` and `b3/t26_inline_bounded.ts`: a getter's head is `def g(self: _JsAny)`, so a
+/// class derived in Python passes mypyc's receiver check, and `_JsAny` is imported; no other line differs from 1.0.0.
 #[test]
 fn code_unchanged() {
     let listed = include_str!("fixtures/dr/t20_code_sha256.txt");

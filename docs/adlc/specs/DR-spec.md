@@ -280,7 +280,7 @@ Proof: `tests/dr_agreement_fast.rs` (`fast_translator_agrees`).
 2. Every other literal is emitted as a module-level program constant,
    `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)`, which wraps `_js_regexp_program`. Each evaluation of the literal answers a fresh object,
    `_js_regexp_fresh(_JS_REP_<n>)`, as JS makes a new RegExp object per evaluation. A program constant that raises
-   a SyntaxError at import is turned into a refusal, `crabpot: regex literal ... rejected at load`. AT2 makes this
+   a SyntaxError at import is turned into a refusal, `crabpot: regex literal ... rejected` (since 1.1.0 at the literal's first use, `_js_regexp_waits`). AT2 makes this
    unreachable.
 3. crabpot parses literals with oxc (`ParseOptions { parse_regular_expression: true }`). A literal Node rejects is
    refused at compile time as a syntax error.

@@ -6,7 +6,7 @@
 
 ## Status
 
-CrabPot 1.0.0 is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md).
+CrabPot 1.1.0 is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.1.0-notes.md) and [what the version promises](docs/release/versioning.md).
 
 ## Install
 
@@ -20,21 +20,21 @@ crabpot --version
 or without installing, `npx crabpot add.ts -o add.py`. On other systems build it with Rust from the release tag (made with Rust 1.100.1). Windows is not tested:
 
 ```sh
-cargo install --locked --git https://github.com/Ink01101011/crabpot --tag v1.0.0 crabpot
+cargo install --locked --git https://github.com/Ink01101011/crabpot --tag v1.1.0 crabpot
 crabpot --version
 ```
 
 The generated Python needs no package: it carries its runtime. Projects that compile with `--runtime-module crabpot_runtime` install the runtime instead, at the compiler's own version (Python 3.11 or later):
 
 ```sh
-pip install crabpot-runtime==1.0.0
+pip install crabpot-runtime==1.1.0
 ```
 
 To depend on one exact version, build without network access and check that committed output is fresh, see [crabpot as a pinned dependency](docs/release/pinned-dependency.md).
 
 ## Build and try
 
-Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed.
+Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.12: 2,559 passed, 0 failed.
 
 ```sh
 cargo build --locked
@@ -44,6 +44,10 @@ python3 -c 'import sys; sys.path.insert(0, "/tmp"); from add import add; print(a
 ```
 
 The generated module contains the runtime by default; modules of one `--out-dir` run that import each other share one, written beside them. See the [CLI contract](docs/compiler/cli.md), [supported subset and limitations](docs/compiler/subset.md), [generic adapters](docs/compiler/adapters.md), and [lowering rules](docs/compiler/rules.md).
+
+For a pinned downstream build, generated/adapter boundaries and the existing ADLC closure replay, see the
+[build integration guide](docs/adlc/build-integration.md). The [standalone compiler benchmark handoff](docs/adlc/benchmarks/README.md)
+records reproducible public calibration cases and the separate evaluator-only process still required before an ADLC trial.
 
 ## Development
 

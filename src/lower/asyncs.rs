@@ -2347,6 +2347,11 @@ pub(super) fn gen_wrap(
     };
     out.push(format!("{indent}    def _js_ab_{name}({names}):"));
     out.extend(scope.iter().map(deeper));
+    if !indent.is_empty() {
+        // mypyc 2.4.1 reads the name of a generator inside a nested function when it starts, and stores it
+        // only where something uses it: without a use it can raise AttributeError.
+        out.push(format!("{indent}        _js_ab_{name}  # noqa: B018"));
+    }
     out.extend(body.iter().map(deeper));
     out.push(format!(
         "{indent}    return _js_gen_obj(_js_ab_{name}({names}))"

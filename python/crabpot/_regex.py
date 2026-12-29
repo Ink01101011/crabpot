@@ -12,34 +12,35 @@ from .runtime import (  # noqa: F401
 
 __all__ = [
     "_JsRegExpProgram", "_JS_REGEXP_PROGRAMS", "_JS_REGEXP_PROGRAM_ENTRIES", "_JS_REGEXP_PROGRAMS_LOCK",
-    "_js_regexp_program", "_JS_RE_BMP", "_js_regexp_re", "_js_regexp_sticky", "_js_regexp_memo", "_JsRegExpRefusal",
-    "_js_regexp_fresh", "_js_regexp_program_literal",
-    "_js_regexp_new", "_js_regexp_to_length", "_JS_REGEXP_LINE_ESCAPES", "_js_regexp_source", "_js_regexp_to_string",
-    "_JS_REGEXP_FLAG_PROPS", "_js_regexp_get", "_js_regexp_bare", "_js_regexp_delete", "_js_regexp_put",
-    "_js_regexp_smi", "_js_regexp_match", "_js_regexp_span", "_js_regexp_advance", "_js_regexp_pairs",
-    "_js_regexp_exec", "_js_regexp_array", "_js_regexp_test", "_js_regexp_all", "_js_regexp_matches",
-    "_js_regexp_each", "_js_regexp_each_walk", "_js_regexp_hit", "_js_regexp_replace", "_js_regexp_split",
-    "_js_regexp_dynamic", "_JS_RE_MESSAGES", "_JS_RE_FLAG_ORDER", "_JS_RE_MAX_DEPTH", "_JS_RE_MAX_CAPTURES",
-    "_JS_RE_INFINITY", "_JS_RE_OTHER_ID_START", "_JS_RE_OTHER_ID_CONTINUE", "_JS_RE_ID_START_CATEGORIES",
-    "_JS_RE_ID_CONTINUE_CATEGORIES", "_JS_RE_PATTERN_SYNTAX", "_JS_RE_SYNTAX_CHARS", "_JS_RE_CLASS_ESCAPES",
-    "_JsRegExpSyntaxError", "_js_regexp_flags", "_JsReNode", "_JsReRoot", "_JsReDisj", "_JsReAlt", "_JsReChar",
-    "_JsReDot", "_JsReClass", "_JsReEsc", "_JsReAssert", "_JsReGroup", "_JsReLook", "_JsReBackref", "_JsReQuant",
-    "_JsReMods", "_JsReFrame", "_js_re_id_start", "_js_re_id_continue", "_js_re_hex", "_js_re_scan", "_JsReParser",
-    "_js_regexp_parse", "_JS_RE_FAST_SPACE", "_JS_RE_FAST_NON_SPACE", "_JS_RE_FAST_HOLE", "_JS_RE_FAST_MAX_DEPTH",
-    "_JS_RE_FAST_MAX_REPEAT", "_JS_RE_FAST_PUNCT", "_JS_RE_FAST_HEX", "_JS_RE_FAST_DIGITS", "_JsReFastWidth",
-    "_js_re_fast_hex", "_js_regex_ascii_pattern", "_js_re_fast_term", "_js_re_fast_repeat", "_js_re_fast_unit_text",
-    "_js_re_fast_class", "_js_regex_fast", "_js_re_fast_atoms", "_js_re_negated_capture",
-    "_js_regexp_fast_plan",
-    "_JS_RE_STACK_CAP", "_JS_RE_MEMO_MODE", "_JS_RE_MEMO_MAX", "_JS_RE_SET_MEMO", "_js_re_refuse", "_JsReSet",
-    "_js_re_is_word", "_js_re_is_word_x", "_JS_RE_FOLD_FIX", "_JS_RE_CANON_N", "_JS_RE_CANON_U", "_JS_RE_CANON_MEMO",
-    "_JS_RE_INVERSE", "_JS_RE_UNI", "_js_re_uni", "_js_re_canon_raw", "_js_re_canon", "_js_re_members",
-    "_js_re_fold_eq", "_js_re_is_space", "_js_re_escape_has", "_js_re_set_raw", "_js_re_set_has", "_js_re_step",
-    "_js_re_step_back", "_JsReCompiler", "_js_re_empty", "_js_re_literal", "_js_re_stale", "_js_re_plain_literal",
-    "_js_re_tiers", "_js_re_scope", "_js_re_v8_longest", "_js_re_v8_anchored", "_js_re_v8_from_end", "_js_re_compile",
-    "_JS_RE_DATA_LAST", "_js_re_data", "_js_re_span", "_js_re_run", "_js_re_attempt", "_js_re_vm", "_JS_RE_LINE_END",
+    "_js_regexp_program", "_js_regexp_build", "_js_regexp_share", "_js_regexp_waits", "_js_regexp_marks",
+    "_js_regexp_rejected", "_JS_RE_BMP", "_js_regexp_re", "_js_regexp_sticky", "_js_regexp_memo", "_JsRegExpRefusal",
+    "_js_regexp_fresh", "_js_regexp_program_literal", "_js_regexp_new", "_js_regexp_to_length",
+    "_JS_REGEXP_LINE_ESCAPES", "_js_regexp_source", "_js_regexp_to_string", "_JS_REGEXP_FLAG_PROPS", "_js_regexp_get",
+    "_js_regexp_bare", "_js_regexp_delete", "_js_regexp_put", "_js_regexp_smi", "_js_regexp_match", "_js_regexp_span",
+    "_js_regexp_advance", "_js_regexp_pairs", "_js_regexp_exec", "_js_regexp_array", "_js_regexp_test",
+    "_js_regexp_all", "_js_regexp_matches", "_js_regexp_each", "_js_regexp_each_walk", "_js_regexp_hit",
+    "_js_regexp_replace", "_js_regexp_split", "_js_regexp_dynamic", "_JS_RE_MESSAGES", "_JS_RE_FLAG_ORDER",
+    "_JS_RE_MAX_DEPTH", "_JS_RE_MAX_CAPTURES", "_JS_RE_INFINITY", "_JS_RE_OTHER_ID_START", "_JS_RE_OTHER_ID_CONTINUE",
+    "_JS_RE_ID_START_CATEGORIES", "_JS_RE_ID_CONTINUE_CATEGORIES", "_JS_RE_PATTERN_SYNTAX", "_JS_RE_SYNTAX_CHARS",
+    "_JS_RE_CLASS_ESCAPES", "_JsRegExpSyntaxError", "_js_regexp_flags", "_JsReNode", "_JsReRoot", "_JsReDisj",
+    "_JsReAlt", "_JsReChar", "_JsReDot", "_JsReClass", "_JsReEsc", "_JsReAssert", "_JsReGroup", "_JsReLook",
+    "_JsReBackref", "_JsReQuant", "_JsReMods", "_JsReFrame", "_js_re_id_start", "_js_re_id_continue", "_js_re_hex",
+    "_js_re_scan", "_JsReParser", "_js_regexp_parse", "_JS_RE_FAST_SPACE", "_JS_RE_FAST_NON_SPACE",
+    "_JS_RE_FAST_HOLE", "_JS_RE_FAST_MAX_DEPTH", "_JS_RE_FAST_MAX_REPEAT", "_JS_RE_FAST_PUNCT", "_JS_RE_FAST_HEX",
+    "_JS_RE_FAST_DIGITS", "_JsReFastWidth", "_js_re_fast_hex", "_js_regex_ascii_pattern", "_js_re_fast_term",
+    "_js_re_fast_repeat", "_js_re_fast_unit_text", "_js_re_fast_class", "_js_regex_fast", "_js_re_fast_atoms",
+    "_js_re_negated_capture", "_js_regexp_fast_plan", "_JS_RE_STACK_CAP", "_JS_RE_MEMO_MODE", "_JS_RE_MEMO_MAX",
+    "_JS_RE_SET_MEMO", "_js_re_refuse", "_JsReSet", "_js_re_is_word", "_js_re_is_word_x", "_JS_RE_FOLD_FIX",
+    "_JS_RE_CANON_N", "_JS_RE_CANON_U", "_JS_RE_CANON_MEMO", "_JS_RE_INVERSE", "_JS_RE_UNI", "_js_re_uni",
+    "_js_re_canon_raw", "_js_re_canon", "_js_re_members", "_js_re_fold_eq", "_js_re_is_space", "_js_re_escape_has",
+    "_js_re_set_raw", "_js_re_set_has", "_js_re_step", "_js_re_step_back", "_JsReCompiler", "_js_re_empty",
+    "_js_re_literal", "_js_re_stale", "_js_re_plain_literal", "_js_re_tiers", "_js_re_scope", "_js_re_v8_longest",
+    "_js_re_v8_anchored", "_js_re_v8_from_end", "_js_re_compile", "_JS_RE_DATA_LAST", "_js_re_data", "_js_re_span",
+    "_js_re_run", "_js_re_attempt", "_js_re_vm", "_JS_RE_LINE_END",
 ]
 
 
+@_mypyc_attr(native_class=False)
 class _JsRegExpProgram:
     """DR1/DR10: what `new RegExp(source, flags)` compiles to, shared by every object of the same
     `(source, flags)`. `flags` are in `dgimsuvy` order; `ast` is the `_JsReRoot` the parser made of
@@ -51,14 +52,33 @@ class _JsRegExpProgram:
     `exec` or `test` plans it (`_js_regexp_sticky`); `None` where `_js_regexp_match` must do it.
     `narrow` is the `re` pattern of a `u` program the engine holds, for a subject without a
     surrogate (`_js_regexp_re`): until it is planned, the units the engine may still
-    read first; `None` where there is none."""
+    read first; `None` where there is none.
+    A literal's program may be made without them (`_js_regexp_program_literal`): the first read of an empty slot
+    comes to `__getattr__`, which builds and fills them all; later reads take the slot."""
 
     __slots__ = ("source", "flags", "ast", "ncaps", "names", "fast", "engine", "quick", "step", "pattern", "narrow")
 
-    def __init__(self, source, flags, ast, fast, engine, pattern=None):
+    def __init__(self, source, flags, pattern=None):
         self.source = source
         self.pattern = pattern
         self.flags = flags
+
+    def __getattr__(self, name):
+        if name not in ("ast", "ncaps", "names", "fast", "engine", "quick", "step", "narrow"):
+            raise AttributeError(name)
+        try:
+            self._fill(*_js_regexp_build(self.source, self.flags, False, self.pattern))
+        except _JsRegExpSyntaxError:
+            raise _js_regexp_rejected(self.source, self.flags) from None
+        except TypeError:
+            # `_js_regexp_waits` lets no pattern through that is refused: the call stack is all but full here.
+            raise _js_b_RecursionError("maximum recursion depth exceeded") from None
+        return getattr(self, name)
+
+    def _fill(self, ast, fast, engine):
+        """Two threads may each fill a program: they write the same, but for a plan that `step` or `narrow`
+        already holds, which is then made once more."""
+        source, flags = self.source, self.flags
         self.ast = ast
         self.ncaps = ast.ncaps
         self.names = ast.names
@@ -95,27 +115,63 @@ def _js_regexp_program(source, flags, force_engine=False, pattern=None):
         program = _JS_REGEXP_PROGRAMS.get(key)
         if program is not None:
             return program
+    program = _JsRegExpProgram(source, flags, pattern)
+    program._fill(*_js_regexp_build(source, flags, force_engine, pattern))
+    if force_engine:
+        program.step = program.narrow = None
+        return program
+    return _js_regexp_share(key, program)
+
+
+def _js_regexp_build(source, flags, force_engine, pattern):
+    """`(ast, fast, engine)` of `_JsRegExpProgram`."""
+    read = "u" in flags and pattern or source
     # The tree and the plan come from one parse: `_js_regexp_fast_plan` trusts that `ast` is the
     # tree of `read`.
     ast = _js_regexp_parse(read, flags)
     text = None if force_engine else _js_regexp_fast_plan(read, flags, ast)
     fast = None if text is None else _js_re.compile(text, _js_re.ASCII)
     wide = not read.isascii() and max(_js_b_map(ord, read)) > 0xFF
-    engine = _js_re_compile(ast, flags, wide) if fast is None else None
-    program = _JsRegExpProgram(source, flags, ast, fast, engine, pattern)
-    if force_engine:
-        program.step = program.narrow = None
-    else:
-        with _JS_REGEXP_PROGRAMS_LOCK:
-            # A racing thread may have built and cached the same key first: that program is the
-            # shared one, and the key is not inserted twice.
-            cached = _JS_REGEXP_PROGRAMS.get(key)
-            if cached is not None:
-                return cached
-            if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
-                del _JS_REGEXP_PROGRAMS[_js_b_next(iter(_JS_REGEXP_PROGRAMS))]
-            _JS_REGEXP_PROGRAMS[key] = program
+    return ast, fast, _js_re_compile(ast, flags, wide) if fast is None else None
+
+
+def _js_regexp_share(key, program):
+    """`program` put in the cache, or the one that is there."""
+    with _JS_REGEXP_PROGRAMS_LOCK:
+        # A racing thread may have built and cached the same key first: that program is the
+        # shared one, and the key is not inserted twice.
+        cached = _JS_REGEXP_PROGRAMS.get(key)
+        if cached is not None:
+            return cached
+        if len(_JS_REGEXP_PROGRAMS) >= _JS_REGEXP_PROGRAM_ENTRIES:
+            del _JS_REGEXP_PROGRAMS[_js_b_next(iter(_JS_REGEXP_PROGRAMS))]
+        _JS_REGEXP_PROGRAMS[key] = program
     return program
+
+
+def _js_regexp_waits(source, flags):
+    """Whether a literal can wait for its first use: one that the runtime never refuses. What it may refuse (DR4,
+    DR5) needs `u` or `v`, a named back reference, a modifier group, deep nesting or a character beyond ASCII."""
+    return (
+        source.isascii()
+        and "u" not in flags
+        and "v" not in flags
+        and "\\k" not in source
+        and source.count("(") <= 32
+        and all(source[at + 2 : at + 3] in (":", "=", "!", "<") for at in _js_regexp_marks(source))
+    )
+
+
+def _js_regexp_marks(source):
+    """Where `(?` stands in `source`."""
+    at = source.find("(?")
+    while at >= 0:
+        yield at
+        at = source.find("(?", at + 1)
+
+
+def _js_regexp_rejected(source, flags):
+    return TypeError("crabpot: regex literal /" + source + "/" + flags + " rejected")
 
 
 _JS_RE_BMP: _Final = [None]
@@ -153,8 +209,9 @@ def _js_regexp_sticky(program):
     `\\b`, a lookbehind) as `search` does; any other stays the engine's (`None`)."""
     read = "u" in program.flags and program.pattern or program.source
     text = _js_regexp_fast_plan(read, program.flags.replace("y", ""), program.ast)
-    program.step = None if text is None else _js_re.compile(text, _js_re.ASCII).match
-    return program.step
+    # Answered from here: another thread may still be filling the program (`_fill`) and write `step` once more.
+    program.step = step = None if text is None else _js_re.compile(text, _js_re.ASCII).match
+    return step
 
 
 def _js_regexp_memo(r):
@@ -184,17 +241,20 @@ def _js_regexp_fresh(program):
 
 
 def _js_regexp_program_literal(source, flags, pattern=None):
-    """DR8.2: the shared program of a regex literal, built when the module loads. The compiler has
+    """DR8.2: the shared program of a regex literal, made when the module loads and built at its first use, or at
+    once where the runtime may refuse it (`_js_regexp_waits`). The compiler has
     checked the literal with oxc, so a SyntaxError here is a disagreement between oxc and the
-    runtime parser (AT2 keeps it empty); it becomes a loud refusal at load, never a catchable
-    error. A pattern the runtime defers (a `crabpot:` refusal) is refused where the literal is
+    runtime parser (AT2 keeps it empty); it becomes a loud refusal. A pattern the runtime defers
+    (a `crabpot:` refusal) is refused where the literal is
     evaluated (`_js_regexp_fresh`), so one such literal does not stop a module from loading."""
     try:
-        return _js_regexp_program(source, _js_regexp_flags(flags), 0, pattern)
+        flags = _js_regexp_flags(flags)
+        if _js_regexp_waits(source, flags):
+            key = (source, flags, pattern)
+            return _JS_REGEXP_PROGRAMS.get(key) or _js_regexp_share(key, _JsRegExpProgram(source, flags, pattern))
+        return _js_regexp_program(source, flags, 0, pattern)
     except _JsRegExpSyntaxError:
-        raise TypeError(
-            "crabpot: regex literal /" + source + "/" + flags + " rejected at load"
-        ) from None
+        raise _js_regexp_rejected(source, flags) from None
     except TypeError as refusal:
         if str(refusal).startswith("crabpot:"):
             return _JsRegExpRefusal(str(refusal))

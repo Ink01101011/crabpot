@@ -68,7 +68,7 @@ fn node_answer(text: &str) -> (&str, &str, i32) {
 /// every read of the time takes 20 microseconds and a sleep takes exactly what it asks for, and no real
 /// time. The programs compare the order of their callbacks; on the machine's clock a loaded machine makes
 /// a 1 ms timer and a 10 ms one due in one phase, and the order changes, as Node's would. The machine's
-/// own clock is `a_python_caller_drives_the_timers`'s and `awaiting_a_js_promise_lets_asyncio_tasks_run`'s.
+/// own clock is `a_python_caller_drives_the_timers`'s; the asyncio fairness probe controls only JS time.
 const CLOCK: &str = r#"import time
 
 
@@ -329,10 +329,43 @@ fn symbol_keyed_iterators_step_through_the_hook() {
 /// it is not due, so another asyncio task runs meanwhile (it no longer blocks the loop).
 #[test]
 fn awaiting_a_js_promise_lets_asyncio_tasks_run() {
-    let script = "import asyncio\nfrom pkg.lib import later\nlog = []\nasync def other():\n    await asyncio.sleep(0.01)\n    log.append('asyncio task')\nasync def main():\n    task = asyncio.ensure_future(other())\n    v = await later(60, 'js value')\n    log.append(v)\n    await task\nasyncio.run(main())\nprint(log)\n";
+    let script = r#"import asyncio
+import types
+from pkg.lib import later
+import pkg._crabpot_runtime as rt
+
+# Keep JS time still until the other task runs. Lazy initialization or host load
+# cannot make its timer due early; asyncio keeps its own real monotonic clock.
+clock = [rt._js_p_time.monotonic_ns()]
+def blocking_sleep(seconds):
+    raise AssertionError('await blocked the asyncio loop in a synchronous JS sleep')
+rt._js_p_time = types.SimpleNamespace(monotonic_ns=lambda: clock[0], sleep=blocking_sleep)
+log = []
+async def other():
+    log.append('asyncio task')
+    clock[0] += 100_000_000
+async def main(already_due):
+    task = asyncio.ensure_future(other())
+    promise = later(60, 'js value')
+    if already_due:
+        # Deterministic reproduction of a cold/loaded host taking >60 ms
+        # between timer registration and entering __await__. No yield is owed.
+        clock[0] += 100_000_000
+    v = await promise
+    log.append(v)
+    await task
+asyncio.run(main(False))
+print(log)
+log.clear()
+asyncio.run(main(True))
+print(log)
+"#;
     let (stdout, stderr, code) = face("asyncio", script);
     assert_eq!(code, Some(0), "{stderr}");
-    assert_eq!(stdout, "['asyncio task', 'js value']\n", "{stderr}");
+    assert_eq!(
+        stdout, "['asyncio task', 'js value']\n['js value', 'asyncio task']\n",
+        "{stderr}"
+    );
 }
 
 /// A compile with a host file keeps refusing what package mode now lowers (G6).

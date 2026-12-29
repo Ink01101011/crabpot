@@ -38,7 +38,7 @@ submodule never loads it. Limits (`tests/dr_budget.rs`: `runtime_size`, `shipped
 `shipped_total_size`; `scripts/corpus/gate.py` `LIMITS`): core 455,000 B source / 309,000 B shipped, each submodule
 150,000 B source, all files together 1,500,000 B source and 1,000,000 B shipped (owner ruling 2026-12-22 "total runtime
 size"; the source total was 800,000 by Q-P6-3). `--emit-runtime` writes every file in its shipped form (`crabpot::shipped`:
-comments and docstrings stay in the source).
+comments and docstrings stay in the source), without its blank lines.
 
 **The J105-RTS split (owner ruling 2026-12-22 "core limit").** The P6 jobs grew the core to 559,029 B (357,432 shipped)
 under a temporary 560,000 / 380,000. J105-RTS moved code that bantamkit's and ex-workflow's generated modules never reach

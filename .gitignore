@@ -26,6 +26,7 @@ rustc-ice-*.txt
 # Local development
 node_modules/
 dist/
+.workflow/
 
 # Python local artifacts
 __pycache__/

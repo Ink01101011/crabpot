@@ -12,7 +12,7 @@ from .runtime import (  # noqa: F401
     _js_console_raw_error, _js_console_raw_info, _js_console_raw_log, _js_console_raw_warn, _js_console_tty,
     _JS_CONSOLE_OWN, _js_freeze, _js_from_units, _js_inherited, _JS_HEX_DIGITS, _js_json, _js_loosen, _js_math,
     _js_module_getattr, _js_num_str, _JS_OBJECT_CLASS, _JS_OBJECT_PROTO_NAMES, _JS_PROGRAM_STATUS, _js_program_end,
-    _js_to_number, _js_typeof, _js_throw, _js_os, _js_re, _js_str, _js_symbol_text, _js_sys, _JS_UNDEFINED, _JsError,
+    _js_to_number, _js_typeof, _js_throw, _js_os, _js_re, _js_str, _js_symbol_text, _js_sys, _JS_UNDEFINED, _JsError, _JsLazyPattern,
     _JsHostObject, _JsRangeError, _JsViewBase, _JsReferenceError, _JsSymbol, _JsTypeError, _mypyc_attr,
 )
 
@@ -393,7 +393,7 @@ def _js_node_argv():
         raise TypeError(f"crabpot: {_JS_NODE_PROCESS_REFUSED['argv']} is outside the subset")
     if not _JS_NODE_ARGV:
         script = _js_sys.argv[0] if _js_sys.argv else ""
-        _JS_NODE_ARGV.extend([_js_sys.executable, _js_os.path.abspath(script), *_js_sys.argv[1:]])
+        _JS_NODE_ARGV[:] = [_js_sys.executable, _js_os.path.abspath(script), *_js_sys.argv[1:]]
     return _JS_NODE_ARGV
 
 
@@ -644,7 +644,7 @@ _JS_NODE_LOCALE_ENV: _Final = {
     name: _js_os.environ.get(name) for name in ("LC_ALL", "LC_MESSAGES", "LANG")
 }
 _JS_NODE_LANGUAGES: _Final = []
-_JS_NODE_LOCALE_RE: _Final = _js_re.compile(r"([A-Za-z]{2,3})(?:_([A-Za-z]{4}))?(?:_([A-Za-z]{2}|[0-9]{3}))?")
+_JS_NODE_LOCALE_RE: _Final = _JsLazyPattern(r"([A-Za-z]{2,3})(?:_([A-Za-z]{4}))?(?:_([A-Za-z]{2}|[0-9]{3}))?")
 
 
 def _js_node_ships(language, script, region):
@@ -701,8 +701,10 @@ def _js_node_languages():
         if _js_sys.platform == "win32":
             # ICU reads the Windows user locale (GetUserDefaultLocaleName), not the POSIX environment.
             raise TypeError("crabpot: navigator.language on Windows is outside the subset")
-        _JS_NODE_LANGUAGES.append(_js_node_default_locale(_JS_NODE_LOCALE_ENV))
+        language = _js_node_default_locale(_JS_NODE_LOCALE_ENV)
+        # Mark read-only before publishing, and never append duplicate locales.
         _js_freeze(_JS_NODE_LANGUAGES)
+        _JS_NODE_LANGUAGES[:] = [language]
     return _JS_NODE_LANGUAGES
 
 # The original methods (`_console`'s `_js_console_raw_*`), not the static calls' entries, which

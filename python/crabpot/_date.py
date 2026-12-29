@@ -8,7 +8,7 @@
 # loads this file only when a row's helper here runs. Every name here is also a name of the core (`__all__`).
 from .runtime import (  # noqa: F401
     _Final, _JS_OBJECT_PROTO_NAMES, _JS_UNDEFINED, _JsNullProto, _JsObj, _JsTimeBase, _js_call_member, _js_civil,
-    _js_date_parse, _js_date_to_iso, _js_date_utc, _js_importlib, _js_math, _js_now, _js_re, _js_sub, _js_to_number,
+    _js_date_parse, _js_date_to_iso, _js_date_utc, _js_importlib, _js_math, _js_now, _js_re, _JsLazyPattern, _js_sub, _js_to_number,
     _js_to_primitive, _js_typeof, _mypyc_attr,
 )
 
@@ -596,16 +596,16 @@ _JS_DT_MONTH_RE: _Final = "(" + "|".join(sorted(_JS_DT_MONTH_NAMES, key=len, rev
 _JS_DT_WEEKDAY_RE: _Final = "(?:(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat),? )?"
 _JS_DT_FORMS: _Final = (
     # 2026/12/21, 2026/1/5, each with ` 10:00[:00[.5]]`, then optionally `Z` or ` GMT`
-    ("slash", _js_re.compile(rf"{_JS_DT_YEAR}/(\d{{1,2}})/(\d{{1,2}})(?: {_JS_DT_TIME}(Z| GMT)?)?\Z", _js_re.ASCII)),
+    ("slash", _JsLazyPattern(rf"{_JS_DT_YEAR}/(\d{{1,2}})/(\d{{1,2}})(?: {_JS_DT_TIME}(Z| GMT)?)?\Z", _js_re.ASCII)),
     # 12/21/2026 [10:00[:00[.5]]]
-    ("us", _js_re.compile(rf"(\d{{1,2}})/(\d{{1,2}})/{_JS_DT_YEAR}(?: {_JS_DT_TIME})?\Z", _js_re.ASCII)),
+    ("us", _JsLazyPattern(rf"(\d{{1,2}})/(\d{{1,2}})/{_JS_DT_YEAR}(?: {_JS_DT_TIME})?\Z", _js_re.ASCII)),
     # 2026-12-21 10:00[:00[.5]] then optionally Z, +05:30 or +0530
-    ("space", _js_re.compile(rf"{_JS_DT_YEAR}-(\d{{2}})-(\d{{2}}) {_JS_DT_TIME}(Z|[+-]\d{{2}}:?\d{{2}})?\Z", _js_re.ASCII)),
+    ("space", _JsLazyPattern(rf"{_JS_DT_YEAR}-(\d{{2}})-(\d{{2}}) {_JS_DT_TIME}(Z|[+-]\d{{2}}:?\d{{2}})?\Z", _js_re.ASCII)),
     # [Mon[,] ]Dec 21[,] 2026, [Mon[,] ]21 Dec 2026, then optionally ` 10:00[:00[.5]]`, a zone and a name in
     # parentheses: Date.prototype.toString, toDateString, toUTCString (RFC 2822), and the plain `Dec 21 2026`
     (
         "named",
-        _js_re.compile(
+        _JsLazyPattern(
             rf"{_JS_DT_WEEKDAY_RE}(?:{_JS_DT_MONTH_RE} (\d{{1,2}}),? {_JS_DT_YEAR}|(\d{{1,2}}) {_JS_DT_MONTH_RE} {_JS_DT_YEAR})"
             # A bare `+0530` only after a time; with no time V8 reads it as NaN (`Dec 21 2026
             # +0530`), while `GMT+0530`, `GMT`, `UTC` and `Z` alone are an offset.

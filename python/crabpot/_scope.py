@@ -63,7 +63,9 @@ def _js_write_ob_names():
     if not names:
         _js_submodule("_object")
         core = _js_submodule.__globals__
-        names.extend(core[n] for n in ("_JsObClassSide", "_JS_ARGUMENTS_OBJECTS", "_js_ob_own", "_js_ob_chain_find"))
+        # Resolve every name before publishing; concurrent first use must see
+        # either no entries or all four, and must not append duplicate entries.
+        names[:] = [core[n] for n in ("_JsObClassSide", "_JS_ARGUMENTS_OBJECTS", "_js_ob_own", "_js_ob_chain_find")]
     return names
 
 

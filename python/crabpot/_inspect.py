@@ -27,7 +27,7 @@ from .runtime import (  # noqa: F401
     _JS_UNDEFINED, _Final, _js_b_sum, _js_bisect, _js_code_units, _js_date_to_iso, _js_from_units, _js_get,
     _js_int_to_radix, _js_is_hole, _js_json_stringify, _js_m_normalize, _js_math, _js_module_getattr, _js_num_str,
     _js_object_keys, _js_own_callable, _js_own_keys, _js_parse_float, _js_parse_int, _js_re, _js_str, _js_typeof,
-    _js_symbol_text, _js_to_number, _js_to_primitive, _mypyc_attr, _JsBigInt, _JsMap, _JsNullProto, _JsObj,
+    _js_symbol_text, _js_to_number, _js_to_primitive, _mypyc_attr, _JsBigInt, _JsLazyPattern, _JsMap, _JsNullProto, _JsObj,
     _JS_OBJECT_PROTOTYPE, _JsRegExp, _JsSet, _JsSymbol, _JsTimeBase, _JsWeakMap, _JsWeakSet,
 )
 
@@ -65,9 +65,9 @@ _JS_INSP_STYLES: _Final = {
     "date": ("\x1b[35m", "\x1b[39m"),
 }
 # `removeColors`: the codes this file writes (a string's own ESC is printed escaped, `\x1B`).
-_JS_INSP_ANSI: _Final = _js_re.compile("\x1b\\[[0-9]+m")
+_JS_INSP_ANSI: _Final = _JsLazyPattern("\x1b\\[[0-9]+m")
 # `keyStrRegExp`: a key printed without quotes.
-_JS_INSP_KEY: _Final = _js_re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*\Z")
+_JS_INSP_KEY: _Final = _JsLazyPattern(r"[a-zA-Z_][a-zA-Z_0-9]*\Z")
 
 
 @_mypyc_attr(native_class=False)
@@ -647,7 +647,8 @@ def _js_insp_width(ctx, text):
             continue
         if not _JS_INSP_WIDTHS:
             table = _js_module_getattr("_js_unidata_table")
-            _JS_INSP_WIDTHS.extend((table(8), table(9)))
+            # Racing builders replace the whole pair, never append another pair.
+            _JS_INSP_WIDTHS[:] = (table(8), table(9))
         zero, wide = _JS_INSP_WIDTHS
         for ch in _js_m_normalize(text[i:]):
             code = ord(ch)

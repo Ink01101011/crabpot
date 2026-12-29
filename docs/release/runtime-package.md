@@ -1,15 +1,15 @@
 # The `crabpot-runtime` package
 
-J105-HP1 (crabpot #4). The runtime support module that compiled code imports is also a Python distribution:
+The runtime support module that compiled code imports is also a Python distribution:
 
 | | |
 |---|---|
 | PyPI name | `crabpot-runtime` (the owner reserves and publishes it; nothing here publishes) |
 | import name | `crabpot_runtime` |
 | version | crabpot's own, read from `Cargo.toml` (`tests/runtime_package.rs` asserts it) |
-| contents | `crabpot_runtime/__init__.py`: the core, `python/crabpot/runtime.py` byte for byte, then `__version__` and `RUNTIME_SHA256`; each submodule of the core's index `_JS_SUBMODULES` (J105-HP3), 19 in this release (`_regex.py`, `_unidata.py`, `_binary.py`, `_date.py`, `_inspect.py`, `_console.py`, `_node.py`, `_url.py`, `_class.py`, `_async.py`, `_object.py`, `_proxy.py`, `_hostloop.py`, `_scope.py`, `_pattern.py`, `_rare.py`, `_numeric.py`, `_math.py`, `_modern.py`), as `crabpot_runtime/<name>.py`: `python/crabpot/<name>.py` with its import of the core as `from . import (`; `crabpot_runtime/py.typed` (PEP 561, J105-HP3) |
-| `RUNTIME_SHA256` | the sha256 of the core's source followed by each submodule's source in index order (`crabpot::runtime_sha256`; with no submodule it was the core's alone, J105-HP1) |
-| kind | pure Python wheel (`py3-none-any`) and sdist; no dependencies; `Requires-Python >=3.11` (J105-PY3, owner ruling 2026-12-21: raised from 3.10, on which the full suite had 38 loud failures; the module is checked on 3.11.15, 3.12.13 and 3.15.2) |
+| contents | `crabpot_runtime/__init__.py`: the core, `python/crabpot/runtime.py` byte for byte, then `__version__` and `RUNTIME_SHA256`; each submodule of the core's index `_JS_SUBMODULES`, 19 in this release (`_regex.py`, `_unidata.py`, `_binary.py`, `_date.py`, `_inspect.py`, `_console.py`, `_node.py`, `_url.py`, `_class.py`, `_async.py`, `_object.py`, `_proxy.py`, `_hostloop.py`, `_scope.py`, `_pattern.py`, `_rare.py`, `_numeric.py`, `_math.py`, `_modern.py`), as `crabpot_runtime/<name>.py`: `python/crabpot/<name>.py` with its import of the core as `from . import (`; `crabpot_runtime/py.typed` (PEP 561) |
+| `RUNTIME_SHA256` | the sha256 of the core's source followed by each submodule's source in index order (`crabpot::runtime_sha256`; with no submodule it was the core's alone) |
+| kind | pure Python wheel (`py3-none-any`) and sdist; no dependencies; `Requires-Python >=3.11` (raised from 3.10, on which the full suite had 38 loud failures; the module is checked on 3.11.15, 3.12.13 and 3.15.2) |
 
 ## Build (offline, standard library only)
 
@@ -36,13 +36,13 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the ru
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-1.0.0-py3-none-any.whl` | 381,772 | a13494b096fd0fe4d11e57a66882d0241d310b368bf15ea9c6607715987dcb04 |
-| `crabpot_runtime-1.0.0.tar.gz` | 373,341 | ce9438f6011fb49366f3a19138aad0f54d209a8561ebd7d7ccdad78887f822b1 |
+| `crabpot_runtime-1.1.0-py3-none-any.whl` | 383,805 | 1efc86fb5de5ba8e9a4e8ebebce15a44779f4774b9a0bb9a5b71fa3f5c6291ad |
+| `crabpot_runtime-1.1.0.tar.gz` | 375,472 | f7f2eb54ac038487103891ede87fbd002af22767d68a7ae534f5c057b60b98a8 |
 
-The table above is filled from the release build, after the last change to the runtime.
+The files for PyPI are built with the committer time of the release tag, so their hashes differ from the table.
 
 The files published on PyPI for 1.0.0 were built with the committer time of the tag `v1.0.0`
-(`SOURCE_DATE_EPOCH=1798269025`), so their hashes differ from the table. The command above, run at the tag with that
+(`SOURCE_DATE_EPOCH=1798269025`). The command above, run at the tag with that
 epoch, gave both published files byte for byte (CPython 3.12.13):
 
 | file | bytes | sha256 |
@@ -68,10 +68,30 @@ The embedded runtime is the default; package mode is chosen with `--runtime-modu
 import time when its version or `RUNTIME_SHA256` differs from what the compiler embedded: see
 `docs/compiler/architecture.md` and `tests/runtime_package.rs`.
 
-## Offline wheelhouse recipe (Phase 2)
+## The two modes, compiled with mypyc
 
-J105-HP2. bantamkit installs offline from `~/.cache/bantamkit-offline/wheelhouse/` (its `pip.conf` sets
-`no-index = true` and `find-links` to that directory). Phase 2 adds `crabpot-runtime` to it in four steps. The owner
+Measured for 1.1.0 on macOS arm64, CPython 3.12.13, mypyc 2.4.1. mypyc cannot compile the runtime itself, in either mode and
+in 1.0.0 too: it stops at its class rules ("Non-extension classes may not inherit from extension classes") and, in
+`_object`, at an error of its own. A module with the runtime inlined does not compile for the same reason. So the runtime
+stays plain Python: write it beside the modules (`--emit-runtime`) or install the package, and compile the generated modules.
+
+One module, compiled, median of 9 processes; the answers are equal. A second run of the first column differs by at most 2%.
+
+| Work | runtime written beside the module | `crabpot-runtime` package |
+|---|---|---|
+| import | 54.58 ms | 56.78 ms |
+| objects, spread, sort, JSON | 0.25 ms | 0.25 ms |
+| untyped member reads and `+` | 7.71 ms | 7.70 ms |
+| string building and `replace` | 4.91 ms | 4.89 ms |
+| `JSON.parse` and `stringify` | 8.79 ms | 8.95 ms |
+| typed integer loop | 47.21 ms | 46.53 ms |
+
+The modes run equally fast; the choice is about how a project ships the runtime.
+
+## Offline wheelhouse recipe
+
+bantamkit installs offline from `~/.cache/bantamkit-offline/wheelhouse/` (its `pip.conf` sets
+`no-index = true` and `find-links` to that directory). `crabpot-runtime` is added to it in four steps. The owner
 publishes to PyPI separately; nothing below needs the index.
 
 ```
@@ -97,8 +117,7 @@ should). The generated modules check `crabpot_runtime.__version__` and `RUNTIME_
 another runtime fails loudly even if the hash check is bypassed.
 
 Checked in a scratch directory on 2026-12-21, at version 0.1.0 (CPython 3.12.13, pip from its `venv`, `PIP_CONFIG_FILE=/dev/null`, the
-proxy variables pointing at a closed port, nothing under `~/.cache` touched). Script and output:
-`J105-HP2-scripts/offline-recipe-demo.sh` and `recipe-demo.txt` in the bantamkit checkout's `.shiftwork/briefs-job105/`.
+proxy variables pointing at a closed port, nothing under `~/.cache` touched):
 
 | case | result |
 |---|---|
@@ -118,18 +137,17 @@ that version, or the pure wheel must be the only one.
 If mypy cannot see the package in the build environment (it is not installed there and `ignore_missing_imports` is
 on), the base is `Any` and mypyc drops it: the compiled `Finding(_JsObject)` has the MRO `(Finding, object)`, and the
 runtime's `isinstance(obj, _JS_OBJECT_CLASS)` is false (`TypeError: ... reading 'kind' of a Finding ... outside the
-subset`). Measured in `J105-HP2-report.md` (F-HP2-1). Since J105-HP3 the wheel ships `py.typed`: install the
+subset`). The wheel ships `py.typed`: install the
 wheel in the build environment (for bantamkit, the venv of a `pip wheel --no-build-isolation` build, or the build
-requirements of an isolated one) and mypy reads its types, with no `MYPYPATH`; `J105-HP3-report.md` has the build
-that fails at 9c36d0e (no `py.typed`) and answers as the embedded build after. A package-mode consumer compiled with
+requirements of an isolated one) and mypy reads its types, with no `MYPYPATH`. A package-mode consumer compiled with
 mypyc compiles `crabpot_runtime` in its own group or not at all; compiling it, compile `__init__.py` and every
-submodule (`_regex.py`) together. Keep each generated module's `.py` beside its extension in the wheel (J105-MYC1):
+submodule (`_regex.py`) together. Keep each generated module's `.py` beside its extension in the wheel:
 mypyc gives a method or a nested function no signature and an `async def` a wrong one, so the runtime reads how many
 parameters a compiled function takes, whether it has a rest parameter and its source text from that file (once per
 module; Python's own `__pycache__` serves it). Without the file such a read is a loud stop.
 
 mypyc 2.4.1 answers some Python wrongly without a word. The compiler writes another form of each, at no cost to an
-interpreted module (J105-MYC2; `tests/myc2_compiled_values.rs` holds what mypyc does with both forms):
+interpreted module (`tests/myc2_compiled_values.rs` holds what mypyc does with both forms):
 
 | Python | compiled with mypyc | written instead |
 |---|---|---|
@@ -142,6 +160,6 @@ Hand-written modules compiled beside the generated ones have the same faults and
 An array literal that awaits beside another operand that awaits (`out.push([await a, await b], await c)`) may not build:
 mypyc stops with `not sure what to do with an incref of a spill`. Give the array a statement of its own.
 
-**Phase 2 keeps two rules from J105-HP2.** The pin lists the sha256 of every wheel file of the version in the
+**Two rules.** The pin lists the sha256 of every wheel file of the version in the
 wheelhouse (above), and the wheel is built with `SOURCE_DATE_EPOCH` fixed to the release commit's committer time, so
 the pinned hash can be rebuilt.

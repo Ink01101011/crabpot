@@ -2621,7 +2621,7 @@ pub(super) fn hoist_closure_methods(lines: Vec<String>) -> Vec<String> {
         let forward: Vec<String> = split_params(params)
             .into_iter()
             .filter_map(|p| {
-                let name = p.split('=').next().unwrap_or("").trim().to_string();
+                let name = p.split(['=', ':']).next().unwrap_or("").trim().to_string();
                 let by_name = keyword && !name.starts_with('*');
                 keyword |= name.starts_with('*');
                 // J105-G1CXe: a bare `*` (a TypeScript static method without parameters that reads
