@@ -219,15 +219,19 @@ fn emit_runtime_writes_the_support_module() {
         .unwrap();
     assert!(status.success());
     let note = crabpot::host::DEFAULT_SHIPPED_NOTE;
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap(),
-        crabpot::shipped(crabpot::RUNTIME, note)
-    );
+    // The shipped form without its blank lines; tests/shipped.rs holds the files' statements to the source's.
+    let full = |text: &str| -> Vec<String> {
+        let lines = text.lines().filter(|l| !l.trim().is_empty());
+        lines.map(str::to_string).collect()
+    };
+    let emitted = std::fs::read_to_string(&path).unwrap();
+    let shipped = crabpot::shipped(crabpot::RUNTIME, note);
+    assert!(emitted.len() < shipped.len());
+    assert_eq!(full(&emitted), full(&shipped));
     for (name, text) in crabpot::RUNTIME_SUBMODULES {
-        assert_eq!(
-            std::fs::read_to_string(dir.join(format!("{name}.py"))).unwrap(),
-            crabpot::shipped(&crabpot::runtime_submodule(text, "._rt"), note)
-        );
+        let emitted = std::fs::read_to_string(dir.join(format!("{name}.py"))).unwrap();
+        let shipped = crabpot::shipped(&crabpot::runtime_submodule(text, "._rt"), note);
+        assert_eq!(full(&emitted), full(&shipped), "{name}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
