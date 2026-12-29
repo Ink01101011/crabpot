@@ -34,7 +34,7 @@ jobs:
   rust:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -62,7 +62,8 @@ jobs:
       - name: Lint
         run: cargo +1.100.1 clippy --locked --all-targets --all-features -- -D warnings
       - name: Test (including loopback networking)
-        timeout-minutes: 5
+        # The build takes 2 minutes and the suite of 280 files about half an hour on a runner.
+        timeout-minutes: 75
         run: |
           export CRABPOT_PYTHON="$(command -v python${{ matrix.python }})"
           export CRABPOT_B3_PYTHON="$(command -v python3.15)"
