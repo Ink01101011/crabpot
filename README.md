@@ -34,7 +34,7 @@ To depend on one exact version, build without network access and check that comm
 
 ## Build and try
 
-Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.11: 2,545 passed, 0 failed; Python 3.12 and 3.15: 2,540 passed, 0 failed.
+Use Rust 1.100.1, Node 26.13.0 (the parity reference) and Python 3.11 or later for development validation; results on the release commit: Python 3.12: 2,559 passed, 0 failed.
 
 ```sh
 cargo build --locked

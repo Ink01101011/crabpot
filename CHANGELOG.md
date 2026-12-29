@@ -6,14 +6,13 @@ All notable changes to crabpot. `#N` is the pull request.
 
 Compile again on upgrade, and install `crabpot-runtime` 1.1.0 where modules are compiled with `--runtime-module
 crabpot_runtime`: a module stops at import with the runtime of another version.
-@@GATE@@
+Gate results on the release commit: Python 3.12 with mypyc 2.4.1: 2,559 passed, 0 failed, 2 ignored; runtime_cache, lazy_patterns and gy1_generators also pass on Python 3.11 with the split runtime; G6 0 refusals, imports 88 of 88, 0 changes unexplained; G7 0 refusal lines in 169 files; G7b B3 61 of 61, R16 72 of 72, 123 methodology scenarios.
 
 ### Fixes
 
 - #106: threads that make the first call into a mypyc-compiled module at the same time no longer fail with "compiled with mypyc without its `.py` beside it". The runtime's table for a module, its helper-name lists, inspection widths, `process.argv`, `navigator.languages` and class prototypes are built first and stored whole; the inspection widths and helper names could go wrong in pure Python too. (runtime_cache)
 - #107: compiled with mypyc, a getter answers on a class derived from a generated class in Python; it raised `TypeError`. (getter_subclasses)
 - Classes with a setter, and with static fields or accessors, compile with mypyc; mypyc refused them before. A setter is now a function `_js_set_<name>` beside `_js_get_<name>`, joined to a `property` after the class; Python code reads and writes the attribute as before. (getter_subclasses, accessor_pairs)
-
 - A generator compiled with mypyc answers after its end as in Node. A `for...of` that ran to the end, a spread, a second walk, `next()` after `done` and a generator that throws raised `AttributeError: attribute '__mypyc_env__'` instead, and a nested generator beside other nested functions could fail at its first step. (compiled_generators)
 
 ### Performance
