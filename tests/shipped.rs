@@ -34,8 +34,12 @@ fn shipped_support_modules_are_the_source_statement_for_statement() {
             .iter()
             .map(|(name, text)| (*name, *text)),
     );
-    for (name, source) in modules {
+    // The files `--emit-runtime` writes, which have no blank lines either, are held to the same.
+    let emitted = crabpot::runtime_files("runtime", Some(".runtime"), &crabpot::Host::default());
+    for ((name, source), (file, emitted)) in modules.zip(emitted) {
+        assert_eq!(file, format!("{name}.py"));
         let shipped = crabpot::shipped(source, NOTE);
+        assert!(emitted.len() < shipped.len(), "{name}");
         assert!(shipped.contains(NOTE));
         // The core drops a quarter at least; a submodule (J105-HP3) drops its comments too, though
         // the engine's tables leave less to drop.
@@ -56,20 +60,24 @@ fn shipped_support_modules_are_the_source_statement_for_statement() {
         );
         std::fs::write(&a, source).unwrap();
         std::fs::write(&b, &shipped).unwrap();
-        let run = Command::new(&python)
-            .arg("-c")
-            .arg(SAME_CODE)
-            .arg(&a)
-            .arg(&b)
-            .output()
-            .unwrap_or_else(|err| panic!("cannot run {python}: {err} (set CRABPOT_PYTHON)"));
-        assert!(
-            run.status.success(),
-            "{}",
-            String::from_utf8_lossy(&run.stderr)
-        );
-        let out = String::from_utf8(run.stdout).unwrap();
-        assert!(out.starts_with("True "), "{name}: {out}");
+        let c = dir.join(format!("{name}-emitted.py"));
+        std::fs::write(&c, &emitted).unwrap();
+        for form in [&b, &c] {
+            let run = Command::new(&python)
+                .arg("-c")
+                .arg(SAME_CODE)
+                .arg(&a)
+                .arg(form)
+                .output()
+                .unwrap_or_else(|err| panic!("cannot run {python}: {err} (set CRABPOT_PYTHON)"));
+            assert!(
+                run.status.success(),
+                "{}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            let out = String::from_utf8(run.stdout).unwrap();
+            assert!(out.starts_with("True "), "{name}: {out}");
+        }
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }

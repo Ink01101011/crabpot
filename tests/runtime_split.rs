@@ -215,15 +215,15 @@ fn emitted_layout_loads_regex_only_when_a_module_needs_it() {
     assert!(status.success());
     let sub = std::fs::read_to_string(dir.join("pkg/_regex.py")).unwrap();
     assert!(sub.contains("from ._crabpot_runtime import (  # noqa: F401\n"));
-    assert_eq!(
-        sub,
-        crabpot::Options::default()
-            .host
-            .shipped(&crabpot::runtime_submodule(
-                crabpot::RUNTIME_SUBMODULES[0].1,
-                "._crabpot_runtime"
-            ))
-    );
+    let shipped = crabpot::Options::default()
+        .host
+        .shipped(&crabpot::runtime_submodule(
+            crabpot::RUNTIME_SUBMODULES[0].1,
+            "._crabpot_runtime",
+        ));
+    // The emitted file is that form without its blank lines (none of `_regex`'s stand in a string).
+    let lines: Vec<&str> = shipped.lines().filter(|l| !l.trim().is_empty()).collect();
+    assert_eq!(sub, lines.join("\n") + "\n");
     assert_eq!(py(&dir, &probe_script("pkg._regex")), expected(false, true));
     let same = py(
         &dir,
