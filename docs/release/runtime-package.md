@@ -36,8 +36,8 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the ru
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-1.1.0-py3-none-any.whl` | 383,413 | c9d1c544805d32bba88cfdd8449a270097364685a744c349a9a1af280594b3c2 |
-| `crabpot_runtime-1.1.0.tar.gz` | 375,041 | 343bf543fb8c614235884a46bb8dbebdb1cdb1bcfd3ae540fd1127dbdce4b344 |
+| `crabpot_runtime-1.1.0-py3-none-any.whl` | 383,807 | c26c33bc79df2a92d85504ebc8b7cb0340603b319c0e074e3448ea16b4ddffcc |
+| `crabpot_runtime-1.1.0.tar.gz` | 375,478 | f3c49185ee29d07823ca86af803541ee875d40a9c5601beb9c1882bec1295e8f |
 
 The files for PyPI are built with the committer time of the release tag, so their hashes differ from the table.
 

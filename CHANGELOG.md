@@ -14,7 +14,7 @@ crabpot_runtime`: a module stops at import with the runtime of another version.
 - #107: compiled with mypyc, a getter answers on a class derived from a generated class in Python; it raised `TypeError`. (getter_subclasses)
 - Classes with a setter, and with static fields or accessors, compile with mypyc; mypyc refused them before. A setter is now a function `_js_set_<name>` beside `_js_get_<name>`, joined to a `property` after the class; Python code reads and writes the attribute as before. (getter_subclasses, accessor_pairs)
 
-- A generator compiled with mypyc answers after its end as in Node. A `for...of` that ran to the end, a spread, a second walk, `next()` after `done` and a generator that throws raised `AttributeError: attribute '__mypyc_env__'` instead. (compiled_generators)
+- A generator compiled with mypyc answers after its end as in Node. A `for...of` that ran to the end, a spread, a second walk, `next()` after `done` and a generator that throws raised `AttributeError: attribute '__mypyc_env__'` instead, and a nested generator beside other nested functions could fail at its first step. (compiled_generators)
 
 ### Performance
 
