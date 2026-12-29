@@ -65,7 +65,7 @@ It does not decide that the release is wanted, and it trusts the build records: 
 Try the packages before anything is public. In an empty folder outside the checkout, with the package of your machine:
 
 ```sh
-npm install CHECKOUT/dist/tarballs/crabpot-cli-darwin-arm64-1.0.0.tgz CHECKOUT/dist/tarballs/crabpot-1.0.0.tgz
+npm install CHECKOUT/dist/tarballs/crabpot-cli-darwin-arm64-1.1.0.tgz CHECKOUT/dist/tarballs/crabpot-1.1.0.tgz
 npx crabpot --version
 ```
 
@@ -78,53 +78,52 @@ npm org ls crabpot               # lists it as owner or admin: it may publish to
 npm view crabpot versions        # the version to publish is not in the list
 ```
 
-Stop if one of them says something else; `npm login` first if `npm whoami` fails. Push the tag `v1.0.0` before step 4: the
+Stop if one of them says something else; `npm login` first if `npm whoami` fails. Push the tag `v1.1.0` before step 4: the
 launcher's advice for Windows is a `cargo install` from that tag.
 
 ## 4. Publish, the launcher last
 
-Use the commands the gate printed. For 1.0.0:
+Use the commands the gate printed. For 1.1.0:
 
 ```sh
 cd dist/tarballs
-npm publish ./crabpot-cli-darwin-arm64-1.0.0.tgz --access public --tag latest
-npm publish ./crabpot-cli-darwin-x64-1.0.0.tgz --access public --tag latest
-npm publish ./crabpot-cli-linux-arm64-1.0.0.tgz --access public --tag latest
-npm publish ./crabpot-cli-linux-x64-1.0.0.tgz --access public --tag latest
+npm publish ./crabpot-cli-darwin-arm64-1.1.0.tgz --access public --tag latest
+npm publish ./crabpot-cli-darwin-x64-1.1.0.tgz --access public --tag latest
+npm publish ./crabpot-cli-linux-arm64-1.1.0.tgz --access public --tag latest
+npm publish ./crabpot-cli-linux-x64-1.1.0.tgz --access public --tag latest
 ```
 
-After each one, `npm view @crabpot/cli-darwin-arm64@1.0.0 dist.integrity` (and so on) prints the `integrity` the gate
+After each one, `npm view @crabpot/cli-darwin-arm64@1.1.0 dist.integrity` (and so on) prints the `integrity` the gate
 printed for it. A new package can take some minutes to appear; wait, do not publish it again. When all four are there:
 
 ```sh
 node ../../scripts/revalidate-tarballs.cjs .
-npm publish ./crabpot-1.0.0.tgz --access public --tag latest
+npm publish ./crabpot-1.1.0.tgz --access public --tag latest
 ```
 
-Until this last command nobody gets the new version. A prerelease (`1.1.0-rc.1`) is published with `--tag next` instead.
+Until this last command nobody gets the new version. A prerelease (`1.2.0-rc.1`) is published with `--tag next` instead.
 
 Then, in an empty folder on each system you have:
 
 ```sh
-npm install crabpot@1.0.0
+npm install crabpot@1.1.0
 echo 'console.log("hello", 1 / 3);' > a.ts
 npx crabpot a.ts -o a.py && python3 a.py
-npm view crabpot dist-tags                   # latest is 1.0.0
+npm view crabpot dist-tags                   # latest is 1.1.0
 ```
 
-`next` still points to the old prerelease `0.1.0-alpha.0`; `npm dist-tag add crabpot@1.0.0 next` moves it.
+`next` still points to 1.0.0; `npm dist-tag add crabpot@1.1.0 next` moves it.
 
 ## 5. If it fails half way
 
-- **A platform package failed.** Nothing is broken: the launcher is not out. Ask `npm view NAME@1.0.0 dist.integrity` for
+- **A platform package failed.** Nothing is broken: the launcher is not out. Ask `npm view NAME@1.1.0 dist.integrity` for
   each package. Where it prints the integrity of the gate, that one is done. Where it says 404, publish the same tarball
   again. Do not pack again: the packages that are out and the ones to come are one set.
 - **A package is out with the wrong contents** (another integrity, or the binary does not work). A version can never be
   replaced, not even after `npm unpublish`. Do not publish the launcher. Raise the version in `Cargo.toml`, build again and
-  publish all five under the new version. Then mark the old ones: `npm deprecate NAME@1.0.0 "broken, use 1.0.1"`.
+  publish all five under the new version. Then mark the old ones: `npm deprecate NAME@1.1.0 "broken, use 1.1.1"`.
 - **The launcher is out and something is wrong.** Give `latest` back with `npm dist-tag add crabpot@GOOD_VERSION latest`,
-  deprecate the bad version, and release a new one as above. Before 1.0.0 there is no good version to go back to, so there
-  the new release is the only way.
+  deprecate the bad version, and release a new one as above. For 1.1.0 the version to go back to is 1.0.0.
 
 ## What a user meets
 

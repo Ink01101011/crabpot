@@ -10,9 +10,9 @@ and evidence rather than defining a second orchestration engine.
 Use the tested two-module example in
 [crabpot as a pinned dependency](../release/pinned-dependency.md): it covers exact npm
 and Cargo installation, `package-lock.json`, Python runtime hashes, offline builds,
-entrypoint plus dependency inputs, expected output and a freshness check. Its released
-version is 1.0.0. A `release/1.1.0` branch is a candidate: build it at an exact commit;
-do not substitute an unpublished `crabpot@1.1.0` into installation commands.
+entrypoint plus dependency inputs, expected output and a freshness check. Its
+commands and hashes are those of 1.0.0; for a later version take that release's own
+number and file hashes. An unreleased branch is built at an exact commit instead.
 
 The development reference is Rust 1.100.1, Node v26.13.0 and Python 3.11 or later.
 The actual platform availability and limits are in the

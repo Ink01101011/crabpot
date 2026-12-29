@@ -68,7 +68,7 @@ they held and 1.0.0 does not meet is under *After 1.0.0*.
 The [release plan](docs/adlc/plans/1.1.0-plan.md) covers concurrent runtime cache
 initialization (#106), compiled-class Python subclass accessors (#107), and local
 ADLC benchmark/build-guide deliverables (#28/#29). See the
-[candidate notes](docs/release/1.1.0-notes.md) for scope and validation handoff.
+[release notes](docs/release/1.1.0-notes.md) for scope and measured results.
 ADLC trial acceptance and downstream artifact verification remain external gates.
 
 ## After 1.0.0

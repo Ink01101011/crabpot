@@ -2,6 +2,29 @@
 
 All notable changes to crabpot. `#N` is the pull request.
 
+## 1.1.0
+
+Compile again on upgrade, and install `crabpot-runtime` 1.1.0 where modules are compiled with `--runtime-module
+crabpot_runtime`: a module stops at import with the runtime of another version.
+@@GATE@@
+
+### Fixes
+
+- #106: threads that make the first call into a mypyc-compiled module at the same time no longer fail with "compiled with mypyc without its `.py` beside it". The runtime's table for a module, its helper-name lists, inspection widths, `process.argv`, `navigator.languages` and class prototypes are built first and stored whole; the inspection widths and helper names could go wrong in pure Python too. (runtime_cache)
+- #107: compiled with mypyc, a getter answers on a class derived from a generated class in Python; it raised `TypeError`. (getter_subclasses)
+- Classes with a setter, and with static fields or accessors, compile with mypyc; mypyc refused them before. A setter is now a function `_js_set_<name>` beside `_js_get_<name>`, joined to a `property` after the class; Python code reads and writes the attribute as before. (getter_subclasses, accessor_pairs)
+
+- A generator compiled with mypyc answers after its end as in Node. A `for...of` that ran to the end, a spread, a second walk, `next()` after `done` and a generator that throws raised `AttributeError: attribute '__mypyc_env__'` instead. (compiled_generators)
+
+### Performance
+
+- Regular expressions are compiled at their first use and not at import, both those of the source and those of the runtime. A literal that the runtime may refuse is still checked when the module loads. (lazy_patterns)
+
+### Tooling and documentation
+
+- ADLC #28, #29: a benchmark of two compiler tasks with a runner and its reference answers ([docs/adlc/benchmarks](docs/adlc/benchmarks/README.md)), and a guide to using crabpot in a build ([docs/adlc/build-integration.md](docs/adlc/build-integration.md)). (tests/adlc_benchmark)
+- The asyncio test of `await` on a promise no longer depends on the speed of the machine. (as2_async_values)
+
 ## 1.0.0
 
 This section covers the changes after 0.1.0 development reached #47 (`615f25d`). No stable 0.1.0 was published: npm holds the prerelease `crabpot` `0.1.0-alpha.0` (2026-12-15) and the placeholder `0.0.0-stage`.

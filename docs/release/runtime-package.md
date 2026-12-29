@@ -36,13 +36,13 @@ Built with `SOURCE_DATE_EPOCH=1700000000` at the commit that last changed the ru
 
 | file | bytes | sha256 |
 |---|---|---|
-| `crabpot_runtime-1.0.0-py3-none-any.whl` | 381,772 | a13494b096fd0fe4d11e57a66882d0241d310b368bf15ea9c6607715987dcb04 |
-| `crabpot_runtime-1.0.0.tar.gz` | 373,341 | ce9438f6011fb49366f3a19138aad0f54d209a8561ebd7d7ccdad78887f822b1 |
+| `crabpot_runtime-1.1.0-py3-none-any.whl` | 383,413 | c9d1c544805d32bba88cfdd8449a270097364685a744c349a9a1af280594b3c2 |
+| `crabpot_runtime-1.1.0.tar.gz` | 375,041 | 343bf543fb8c614235884a46bb8dbebdb1cdb1bcfd3ae540fd1127dbdce4b344 |
 
-The table above is filled from the release build, after the last change to the runtime.
+The files for PyPI are built with the committer time of the release tag, so their hashes differ from the table.
 
 The files published on PyPI for 1.0.0 were built with the committer time of the tag `v1.0.0`
-(`SOURCE_DATE_EPOCH=1798269025`), so their hashes differ from the table. The command above, run at the tag with that
+(`SOURCE_DATE_EPOCH=1798269025`). The command above, run at the tag with that
 epoch, gave both published files byte for byte (CPython 3.12.13):
 
 | file | bytes | sha256 |

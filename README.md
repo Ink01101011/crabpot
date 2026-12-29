@@ -6,10 +6,7 @@
 
 ## Status
 
-This branch prepares [1.1.0](docs/release/1.1.0-notes.md). The installation commands
-below refer to the released 1.0.0; build this candidate from its exact commit.
-
-CrabPot 1.0.0 is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.0.0-notes.md) and [what the version promises](docs/release/versioning.md).
+CrabPot 1.1.0 is a standalone Rust crate and CLI that compiles TypeScript and JavaScript to Python, with an embedded standard-library-only Python runtime (also built as the [`crabpot-runtime`](docs/release/runtime-package.md) package, Python 3.11 or later; `tests/runtime_package.rs`). It supports an explicit [subset](docs/compiler/subset.md), not the entire language, and is built to refuse at compile time, or to stop loudly at run time, where it cannot answer as Node does; that is a design aim, not a guarantee (`tests/refusals.rs`; [known limits](docs/compiler/subset.md#known-limits-documented-not-refused)). Code written without the subset in mind is often refused. See the [release notes](docs/release/1.1.0-notes.md) and [what the version promises](docs/release/versioning.md).
 
 ## Install
 
@@ -23,14 +20,14 @@ crabpot --version
 or without installing, `npx crabpot add.ts -o add.py`. On other systems build it with Rust from the release tag (made with Rust 1.100.1). Windows is not tested:
 
 ```sh
-cargo install --locked --git https://github.com/Ink01101011/crabpot --tag v1.0.0 crabpot
+cargo install --locked --git https://github.com/Ink01101011/crabpot --tag v1.1.0 crabpot
 crabpot --version
 ```
 
 The generated Python needs no package: it carries its runtime. Projects that compile with `--runtime-module crabpot_runtime` install the runtime instead, at the compiler's own version (Python 3.11 or later):
 
 ```sh
-pip install crabpot-runtime==1.0.0
+pip install crabpot-runtime==1.1.0
 ```
 
 To depend on one exact version, build without network access and check that committed output is fresh, see [crabpot as a pinned dependency](docs/release/pinned-dependency.md).
