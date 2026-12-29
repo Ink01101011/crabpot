@@ -2540,7 +2540,7 @@ Run time (each is an uncatchable `TypeError`; the text is exactly what is raised
 | listing or serialising the own keys of a RegExp that holds an expando (`Object.keys`, `JSON.stringify`, `Object.hasOwn`, a descriptor, inspect; J105-PMX) | `crabpot: <what> of a RegExp with an expando property is outside the subset` |
 | `delete re.lastIndex` (J105-PMX) | `crabpot: deleting a RegExp's lastIndex is outside the subset` |
 | reading `message` of a RegExp `SyntaxError` whose reason is not in table M | `crabpot: the message of this RegExp SyntaxError is outside the subset` |
-| a regex literal that oxc accepted and the runtime parser rejects (a disagreement the agreement tests keep empty) | `crabpot: regex literal /<source>/<flags> rejected at load` |
+| a regex literal that oxc accepted and the runtime parser rejects (a disagreement the agreement tests keep empty) | `crabpot: regex literal /<source>/<flags> rejected`, at its first use, or when the module loads if the runtime might refuse the literal (`_js_regexp_waits`) |
 | a class as a replacement function | `crabpot: a class as a replacement function is outside the subset` |
 | `s.split(x)`, `match`, `matchAll`, `replace`, `replaceAll`, `search` with an `x` whose symbol method (`Symbol.split`, ...) is no function | `crabpot: a Symbol.<name> that is no function is outside the subset` |
 | `s.matchAll(x)`, `s.replaceAll(x, y)` with an object `x` whose `Symbol.match` is truthy | `crabpot: an object with Symbol.match as a pattern is outside the subset` |

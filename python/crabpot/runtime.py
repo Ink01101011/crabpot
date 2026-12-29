@@ -638,15 +638,34 @@ def _js_add(left, right):
     return _js_num(_js_num(_js_to_number(left)) + _js_num(_js_to_number(right)))
 
 
+@_mypyc_attr(native_class=False)
+class _JsLazyPattern:
+    """A pattern of the runtime's own, compiled by `re` at its first use and not at import. The first read of a
+    method finds its slot empty, comes to `__getattr__` and fills it; later reads take the bound method there."""
+
+    __slots__ = ("_text", "_flags", "finditer", "fullmatch", "match", "search", "sub")
+
+    def __init__(self, text, flags=0):
+        self._text = text
+        self._flags = flags
+
+    def __getattr__(self, name):
+        if name not in ("finditer", "fullmatch", "match", "search", "sub"):
+            raise AttributeError(name)
+        method = getattr(_js_re.compile(self._text, self._flags), name)
+        setattr(self, name, method)
+        return method
+
+
 # StrWhiteSpaceChar: WhiteSpace and LineTerminator, what ToNumber trims off a string.
 _JS_WHITESPACE: _Final = (
     "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
     "\u2028\u2029\u202f\u205f\u3000\ufeff"
 )
-_JS_DECIMAL: _Final = _js_re.compile(
+_JS_DECIMAL: _Final = _JsLazyPattern(
     r"[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\Z", _js_re.ASCII
 )
-_JS_RADIX: _Final = _js_re.compile(r"0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)\Z", _js_re.ASCII)
+_JS_RADIX: _Final = _JsLazyPattern(r"0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)\Z", _js_re.ASCII)
 
 
 def _js_to_number(value):
@@ -2163,7 +2182,7 @@ def _js_surrogates(match):
     return chr(0xD800 + (code >> 10)) + chr(0xDC00 + (code & 0x3FF))
 
 
-_JS_ASTRAL: _Final = _js_re.compile("[\U00010000-\U0010FFFF]")
+_JS_ASTRAL: _Final = _JsLazyPattern("[\U00010000-\U0010FFFF]")
 
 
 def _js_str_width():
@@ -2765,7 +2784,7 @@ def _js_json_stringify(value):
 
 # ---------------------------------------------------------------- J86: strings as UTF-16
 
-_JS_SURROGATE: _Final = _js_re.compile("[\\ud800-\\udfff]")
+_JS_SURROGATE: _Final = _JsLazyPattern("[\\ud800-\\udfff]")
 # No lone surrogate is spelled as a literal (mypyc writes literals as UTF-8, which has none).
 _JS_LEAD_MIN: _Final = chr(0xD800)
 _JS_LEAD_MAX: _Final = chr(0xDBFF)
@@ -3933,7 +3952,7 @@ def _js_decode_uri_component(value=_JS_UNDEFINED, *_):
 
 
 # StrDecimalLiteral's longest prefix: the grammar of `_JS_DECIMAL` without its end anchor.
-_JS_DECIMAL_PREFIX: _Final = _js_re.compile(
+_JS_DECIMAL_PREFIX: _Final = _JsLazyPattern(
     r"[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)", _js_re.ASCII
 )
 
@@ -4217,7 +4236,7 @@ class _JsBigInt:
         return _js_bigint_less(self, other) is False
 
 
-_JS_BIGINT_TEXT: _Final = _js_re.compile(
+_JS_BIGINT_TEXT: _Final = _JsLazyPattern(
     r"[+-]?[0-9]+\Z|0[xX][0-9a-fA-F]+\Z|0[oO][0-7]+\Z|0[bB][01]+\Z", _js_re.ASCII
 )
 
@@ -7460,7 +7479,7 @@ def _js_round(value):
 
 
 # ASCII only: `\d` must not match other Unicode digits, which `int()` would then read as values.
-_JS_DATE_ISO: _Final = _js_re.compile(
+_JS_DATE_ISO: _Final = _JsLazyPattern(
     r"([+-]\d{6}|\d{4})(?:-(\d{2})(?:-(\d{2}))?)?"
     r"(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})?)?\Z",
     _js_re.ASCII,
@@ -8800,8 +8819,8 @@ def _js_json_stringify_with(value, replacer=_JS_UNDEFINED, space=_JS_UNDEFINED):
     return _JS_UNDEFINED if text is None else text
 
 
-_JS_JSON_HALF: _Final = _js_re.compile(r"\\u[dD]")
-_JS_JSON_WS: _Final = _js_re.compile(r"[ \t\n\r]*")
+_JS_JSON_HALF: _Final = _JsLazyPattern(r"\\u[dD]")
+_JS_JSON_WS: _Final = _JsLazyPattern(r"[ \t\n\r]*")
 _JS_JSON_DECODER: _Final = _js_jsonlib.JSONDecoder(
     parse_int=_js_json_int,
     parse_float=_js_json_number,
@@ -8817,13 +8836,13 @@ _JS_JSON_DECODER_INTS: _Final = _js_jsonlib.JSONDecoder(
 _JS_DIGITS_TO_ZERO: _Final = bytes.maketrans(b"123456789", b"000000000")
 _JS_SIXTEEN_ZEROS: _Final = b"0" * 16
 # `_js_json_ints_exact` over the UTF-8 bytes (was `-0(?![.eE0-9])` over the `str`).
-_JS_JSON_NEG_ZERO_BYTES: _Final = _js_re.compile(rb"-0(?![.eE0-9])")
+_JS_JSON_NEG_ZERO_BYTES: _Final = _JsLazyPattern(rb"-0(?![.eE0-9])")
 _JS_JSON_RUN_PROBE: _Final = bytes(
     0x30 if 0x30 <= b <= 0x39 else 0x61 if b in b"[,:- \t\n\r" else 0x62 for b in range(256)
 )
 _JS_JSON_RUN_AFTER_TOKEN: _Final = b"a" + b"0" * 16
-_JS_ZERO_RUN: _Final = _js_re.compile(b"0+")
-_JS_JSON_NUMBER: _Final = _js_re.compile(r"-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?")
+_JS_ZERO_RUN: _Final = _JsLazyPattern(b"0+")
+_JS_JSON_NUMBER: _Final = _JsLazyPattern(r"-?(?:0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?")
 
 
 def _js_json_parse_deep(text):

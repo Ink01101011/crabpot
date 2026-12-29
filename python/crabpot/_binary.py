@@ -20,7 +20,7 @@
 from .runtime import (  # noqa: F401
     _JS_BYTES, _JS_UNDEFINED, _Final, _js_array_from, _js_b_bytearray, _js_b_bytes, _js_base64, _js_code_units,
     _js_from_units, _JsMap, _js_b_map, _js_b_memoryview, _js_get, _js_importlib, _js_is_primitive, _js_len, _js_loosen,
-    _js_num_str, _js_re, _js_slice_bound, _js_str, _js_to_integer, _js_to_number, _js_to_primitive, _js_truthy,
+    _js_num_str, _JsLazyPattern, _js_slice_bound, _js_str, _js_to_integer, _js_to_number, _js_to_primitive, _js_truthy,
     _JsBigInt, _JsError, _JsRangeError, _JsSymbol, _JsSyntaxError, _JsSet, _JsTypedBase, _JsTypeError, _JsViewBase, _mypyc_attr,
 )
 
@@ -1324,8 +1324,8 @@ _JS_BIN_B64_CODES: _Final = {
 }
 # The run of data characters `base64_tail_decode_impl`'s four-at-a-time loop takes in one go.
 _JS_BIN_B64_RUN: _Final = {
-    "base64": _js_re.compile(r"[A-Za-z0-9+/]*"),
-    "base64url": _js_re.compile(r"[A-Za-z0-9_-]*"),
+    "base64": _JsLazyPattern(r"[A-Za-z0-9+/]*"),
+    "base64url": _JsLazyPattern(r"[A-Za-z0-9_-]*"),
 }
 # simdutf's error_code values the decoder answers.
 _JS_BIN_B64_OK: _Final = 0

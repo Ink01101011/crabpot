@@ -40,7 +40,7 @@ __all__ = [
     "_js_m_valueOf", "_js_ta_set", "_js_ta_update", "_js_fdiv", "_js_xp_grow", "_js_xp_in", "_js_xp_parsed",
     "_JS_XP_RESERVED", "_js_xp_props", "_js_xp_put", "_js_xp_own", "_js_xp_own_names", "_js_code_fn", "_js_code_ctor",
     "_JS_CODE_FUNCTION", "_JS_CODE_EVAL", "_JS_FILE", "_js_error_file", "_js_error_static", "_js_error_is",
-    "_js_error_capture", "_js_error_side", "_js_gen_obj", "_js_gen_return", "_js_gen_raw", "_js_gen_all",
+    "_js_error_capture", "_js_error_side", "_js_gen_obj", "_js_gen_return", "_js_gen_over", "_js_gen_rest", "_js_gen_raw", "_js_gen_all",
     "_js_gen_value", "_js_gen_walk", "_js_gen_instance", "_js_gen_loop", "_js_ns_absent",
 ]
 
@@ -1107,21 +1107,36 @@ def _js_error_side(obj, side, open_):
 
 
 class _js_gen_obj(_JsLiveIter):
-    """A generator held as a value; a loop left early ends it."""
+    """A generator held as a value; a loop left early ends it. `_rest`: `_js_gen_rest` of one compiled with mypyc,
+    set when it is first walked."""
 
-    __slots__ = ()
+    __slots__ = ("_rest",)
 
     def __iter__(self):
         walk = _js_gen_loop(_js_gen_raw(self))
         _js_b_next(walk)
         return walk
 
+    def __next__(self):
+        try:
+            return _js_b_next(self._walk)
+        except AttributeError as error:
+            if not _js_gen_over(error):
+                raise
+        raise _js_b_StopIteration
+
     def _js_next(self, *_ignored):
-        walk = _js_gen_raw(self)
+        walk = self._walk
+        if getattr(walk, "gi_running", False):
+            raise _JsTypeError("Generator is already running")
         try:
             return {"value": _js_b_next(walk), "done": False}
         except _js_b_StopIteration as end:
             return {"value": _js_gen_value(end.value), "done": True}
+        except AttributeError as error:
+            if not _js_gen_over(error):
+                raise
+            return {"value": _JS_UNDEFINED, "done": True}
 
     def close(self):
         """GY1: the generator's `return()`: each `finally` around its `yield` runs, and may throw. What drops a
@@ -1130,10 +1145,28 @@ class _js_gen_obj(_JsLiveIter):
             self._walk.throw(_js_gen_return())
         except (_js_gen_return, _js_b_StopIteration):
             pass
+        except AttributeError as error:
+            if not _js_gen_over(error):
+                raise
 
 
 class _js_gen_return(BaseException):
     """GY1: thrown in at a `yield` by `return()`; no lowered `catch` (`except Exception`) takes it."""
+
+
+def _js_gen_over(error):
+    """Whether `error` says that a generator is over. mypyc drops the environment of a nested generator when it
+    ends, so that any further step raises this AttributeError where Python's own raises StopIteration."""
+    return str(error).startswith("attribute '__mypyc_env__' of ")
+
+
+def _js_gen_rest(walk):
+    """A second walk of a generator compiled with mypyc: what is left of it, nothing once it is over."""
+    try:
+        return (yield from walk)
+    except AttributeError as error:
+        if not _js_gen_over(error):
+            raise
 
 
 def _js_gen_raw(items):
@@ -1142,9 +1175,17 @@ def _js_gen_raw(items):
         items = items._js_iter() if _js_b_hasattr(items, "_js_iter") else iter(items)
     if type(items) is not _js_gen_obj:
         return items
-    if getattr(items._walk, "gi_running", False):
-        raise _JsTypeError("Generator is already running")
-    return items._walk
+    walk = items._walk
+    if type(walk) is _JS_GENERATOR_TYPES[0]:
+        if walk.gi_running:
+            raise _JsTypeError("Generator is already running")
+        return walk
+    # Compiled with mypyc: the first walk steps it with nothing in between.
+    rest = getattr(items, "_rest", None)
+    if rest is None:
+        items._rest = _js_gen_rest(walk)
+        return walk
+    return rest
 
 
 def _js_gen_all(value, *text):
