@@ -1,5 +1,5 @@
 //! A generator compiled with mypyc answers as in Node after its end too: mypyc drops the environment of a nested
-//! generator there, and any further step raised AttributeError (`_js_gen_over`, `_js_gen_rest`).
+//! generator there, and any further step raised AttributeError (`_js_gen_obj`).
 mod mypyc_support;
 
 use std::process::Command;

@@ -71,6 +71,9 @@ class _JsRegExpProgram:
             self._fill(*_js_regexp_build(self.source, self.flags, False, self.pattern))
         except _JsRegExpSyntaxError:
             raise _js_regexp_rejected(self.source, self.flags) from None
+        except TypeError:
+            # `_js_regexp_waits` lets no pattern through that is refused: the call stack is all but full here.
+            raise _js_b_RecursionError("maximum recursion depth exceeded") from None
         return getattr(self, name)
 
     def _fill(self, ast, fast, engine):
@@ -207,8 +210,9 @@ def _js_regexp_sticky(program):
     `\\b`, a lookbehind) as `search` does; any other stays the engine's (`None`)."""
     read = "u" in program.flags and program.pattern or program.source
     text = _js_regexp_fast_plan(read, program.flags.replace("y", ""), program.ast)
-    program.step = None if text is None else _js_re.compile(text, _js_re.ASCII).match
-    return program.step
+    # Answered from here: another thread may still be filling the program (`_fill`) and write `step` once more.
+    program.step = step = None if text is None else _js_re.compile(text, _js_re.ASCII).match
+    return step
 
 
 def _js_regexp_memo(r):
