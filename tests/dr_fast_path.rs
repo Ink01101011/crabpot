@@ -149,12 +149,15 @@ for k in range(1, 9):
     for combo in itertools.combinations("dgimsuvy", k):
         flags = "".join(combo)
         if "y" in flags:
-            p = rt._JsRegExpProgram("b", flags, tree, re.compile("b", re.ASCII), None)
+            p = rt._JsRegExpProgram("b", flags)
+            p._fill(tree, re.compile("b", re.ASCII), None)
             if p.quick is not None:
                 held.append(flags)
 print(json.dumps(held))
 flags = rt._js_regexp_flags("y")
-r = rt._JsRegExp(rt._JsRegExpProgram("b", flags, tree, re.compile("b", re.ASCII), None))
+p = rt._JsRegExpProgram("b", flags)
+p._fill(tree, re.compile("b", re.ASCII), None)
+r = rt._JsRegExp(p)
 r.last_index = 1
 print(json.dumps([rt._js_m_test(r, "abb"), rt._js_m_test(r, "abb"), rt._js_m_test(r, "abb")], separators=(",", ":")))
 "#;
@@ -183,7 +186,9 @@ import json, re
 flags = rt._js_regexp_flags("g")
 tree = rt._js_regexp_parse("ab", flags)
 assert tree.ncaps == 0
-r = rt._JsRegExp(rt._JsRegExpProgram("ab", flags, tree, re.compile("(a)b", re.ASCII), None))
+p = rt._JsRegExpProgram("ab", flags)
+p._fill(tree, re.compile("(a)b", re.ASCII), None)
+r = rt._JsRegExp(p)
 print(json.dumps(rt._js_m_match("xabab", r), separators=(",", ":")))
 "#;
     let out = dr_support::rt(code).unwrap_or_else(|stderr| panic!("python failed:\n{stderr}"));
