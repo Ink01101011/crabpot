@@ -68,10 +68,30 @@ The embedded runtime is the default; package mode is chosen with `--runtime-modu
 import time when its version or `RUNTIME_SHA256` differs from what the compiler embedded: see
 `docs/compiler/architecture.md` and `tests/runtime_package.rs`.
 
-## Offline wheelhouse recipe (Phase 2)
+## The two modes, compiled with mypyc
+
+Measured for 1.1.0 on macOS arm64, CPython 3.12.13, mypyc 2.4.1. mypyc cannot compile the runtime itself, in either mode and
+in 1.0.0 too: it stops at its class rules ("Non-extension classes may not inherit from extension classes") and, in
+`_object`, at an error of its own. A module with the runtime inlined does not compile for the same reason. So the runtime
+stays plain Python: write it beside the modules (`--emit-runtime`) or install the package, and compile the generated modules.
+
+One module, compiled, median of 9 processes; the answers are equal. A second run of the first column differs by at most 2%.
+
+| Work | runtime written beside the module | `crabpot-runtime` package |
+|---|---|---|
+| import | 54.58 ms | 56.78 ms |
+| objects, spread, sort, JSON | 0.25 ms | 0.25 ms |
+| untyped member reads and `+` | 7.71 ms | 7.70 ms |
+| string building and `replace` | 4.91 ms | 4.89 ms |
+| `JSON.parse` and `stringify` | 8.79 ms | 8.95 ms |
+| typed integer loop | 47.21 ms | 46.53 ms |
+
+The modes run equally fast; the choice is about how a project ships the runtime.
+
+## Offline wheelhouse recipe
 
 bantamkit installs offline from `~/.cache/bantamkit-offline/wheelhouse/` (its `pip.conf` sets
-`no-index = true` and `find-links` to that directory). Phase 2 adds `crabpot-runtime` to it in four steps. The owner
+`no-index = true` and `find-links` to that directory). `crabpot-runtime` is added to it in four steps. The owner
 publishes to PyPI separately; nothing below needs the index.
 
 ```
@@ -97,7 +117,8 @@ should). The generated modules check `crabpot_runtime.__version__` and `RUNTIME_
 another runtime fails loudly even if the hash check is bypassed.
 
 Checked in a scratch directory on 2026-12-21, at version 0.1.0 (CPython 3.12.13, pip from its `venv`, `PIP_CONFIG_FILE=/dev/null`, the
-proxy variables pointing at a closed port, nothing under `~/.cache` touched). 
+proxy variables pointing at a closed port, nothing under `~/.cache` touched):
+
 | case | result |
 |---|---|
 | the recipe above | `Successfully installed crabpot-runtime-0.1.0`; `import crabpot_runtime` gives `0.1.0` and `a0bb166c...` |
@@ -139,6 +160,6 @@ Hand-written modules compiled beside the generated ones have the same faults and
 An array literal that awaits beside another operand that awaits (`out.push([await a, await b], await c)`) may not build:
 mypyc stops with `not sure what to do with an incref of a spill`. Give the array a statement of its own.
 
-**Phase 2 keeps two rules.** The pin lists the sha256 of every wheel file of the version in the
+**Two rules.** The pin lists the sha256 of every wheel file of the version in the
 wheelhouse (above), and the wheel is built with `SOURCE_DATE_EPOCH` fixed to the release commit's committer time, so
 the pinned hash can be rebuilt.

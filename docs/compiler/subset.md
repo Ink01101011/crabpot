@@ -2068,8 +2068,7 @@ kept export (`namespace import`).
 ## Constructs added for the ex-workflow closure
 
 Each entry below is one row of the B3 spec's R2 table (`docs/adlc/specs/B3-spec.md`), pinned against Node 26.13.0 by
-`tests/b3_<name>.rs` and the fixture it names under `tests/fixtures/b3/`. The entries are taken from the unit reports in
-`.shiftwork/reports/`. A construct outside the stated form stays refused; a run-time refusal is a `TypeError` naming the subset.
+`tests/b3_<name>.rs` and the fixture it names under `tests/fixtures/b3/`. A construct outside the stated form stays refused; a run-time refusal is a `TypeError` naming the subset.
 Where an earlier table above says "refused" for a form listed here, this section is the later rule.
 
 - **R2.1, `Object.values(o)` (#27; `b3_object_values`).** One argument. The own enumerable string-keyed values in
@@ -2254,9 +2253,9 @@ needed for an ordinary regex.
 
 | Construct | Emitted | Meaning |
 |---|---|---|
-| regex literal `/p/f`, every flag set (DR-T12F1 retired the old shared `re.Pattern` constants, so the B3 set no longer differs) | `_js_regexp_fresh(_JS_REP_<n>)`, with the module constant `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)` built at import | a fresh `_JsRegExp` per evaluation (own identity, `lastIndex` 0) over a shared immutable program. Every literal is checked by oxc at compile time; a literal Node rejects is a syntax error. A pattern the runtime defers refuses where the literal is evaluated, so one such literal does not stop its module from loading |
+| regex literal `/p/f`, every flag set | `_js_regexp_fresh(_JS_REP_<n>)`, with the module constant `_JS_REP_<n> = _js_regexp_program_literal(<source>, <flags>)` built at import | a fresh `_JsRegExp` per evaluation (own identity, `lastIndex` 0) over a shared immutable program. Every literal is checked by oxc at compile time; a literal Node rejects is a syntax error. A pattern the runtime defers refuses where the literal is evaluated, so one such literal does not stop its module from loading |
 | `new RegExp()`, `new RegExp(p)`, `new RegExp(p, f)` | `_js_regexp_new(p, f)` | a fresh `_JsRegExp` with `lastIndex` 0. An absent or `undefined` pattern is the empty pattern (source `(?:)`); a `_JsRegExp` pattern gives its source, and its flags when `f` is `undefined`; any other value goes through `_js_str`; flags `undefined` are `""`, any other value goes through `_js_str`. A regex literal as the pattern answers as Node (it is a `_JsRegExp`). The program is shared through a bounded cache of 512 entries keyed by `(source, flags)` |
-| `new RegExp(`...${n}...`)` whose substitutions are whole `{n}` repeat counts | `_js_regexp_dynamic("<pattern>", n, ...)` | a fresh `_JsRegExp`, built through the same program cache and fast path as `_js_regexp_new(p)` (DR-TT1; it used to build a `re.Pattern` the methods refused). A count that is not an integer in 0..65535 is a refusal. A template the grammar refuses, or one with a flags argument, takes the general `_js_regexp_new` path |
+| `new RegExp(`...${n}...`)` whose substitutions are whole `{n}` repeat counts | `_js_regexp_dynamic("<pattern>", n, ...)` | a fresh `_JsRegExp`, built through the same program cache and fast path as `_js_regexp_new(p)`. A count that is not an integer in 0..65535 is a refusal. A template the grammar refuses, or one with a flags argument, takes the general `_js_regexp_new` path |
 | `_JsRegExp` | a runtime class holding its program (source, flags, parsed pattern, chosen matcher) and its own `lastIndex` | `typeof` is `"object"`, `JSON.stringify(r)` is `{}`, `r instanceof RegExp` holds, equality is identity, `structuredClone` resets `lastIndex`. A `_JsRegExp` is a value of the subset at the host crossing |
 
 The `regex` proven fact (a compiled `re.Pattern` without `g`) and the `_js_re_exec` / `_js_re_replace` / `re.search`
@@ -2404,7 +2403,7 @@ memoized and runs in linear time; the answer does not change.
   `new RegExp(x, "g")`. `matchAll` and `replaceAll` of a regex without `g` throw Node's TypeError. A sticky regex is
   matched at its `lastIndex` only. `s.search(re)` answers the first match's index or -1 and leaves `lastIndex` as it was;
   a string, number, boolean, `null` or `undefined` argument is first made `new RegExp(x)`.
-- **`replace` and `replaceAll` replacements** (DR-TX1): a string whose `$$ $& $\` $' $n $nn $<name>` patterns are
+- **`replace` and `replaceAll` replacements**: a string whose `$$ $& $\` $' $n $nn $<name>` patterns are
   expanded as GetSubstitution does, or a function called as Node calls it (`match`, the captures with `undefined`
   for one that did not take part, the position, the subject, and the `groups` object when the pattern has named
   groups); any other value goes through ToString. A class as the replacer is refused at run time. A declared function

@@ -6,13 +6,13 @@ CrabPot is a standalone Rust-powered TypeScript-to-Python compiler. This roadmap
 
 - [x] Create standalone repository and MIT license.
 - [x] Establish identity, README and logo.
-- [x] Implement local-first CI/Husky, native matrix, staging and tarball verification (execution evidence pending).
+- [x] Implement local-first CI/Husky, native matrix, staging and tarball verification.
 - [x] Prepare package manager harness, registry runbook and license policy.
-- [ ] Complete infrastructure validation, lockfiles and release gates (see docs/release/distribution.md).
-- [ ] Inventory the upstream compiler's source, tests, dependencies and licenses when extraction is authorized.
+- [x] Complete infrastructure validation, lockfiles and release gates (see docs/release/distribution.md); 1.0.0 was released through them.
+- [x] Inventory the upstream compiler's source, tests, dependencies and licenses ([migration](docs/release/compiler-import.md), [dependency licences](docs/release/dependency-licences.md)).
 - [x] Import the compiler snapshot and preserve upstream attribution (full directory history remains tracked separately).
 - [x] Establish a standalone root Cargo package and CLI contract; remove host-specific code and CI dependencies.
-- [ ] Complete audit of historical implementation references and migration verification.
+- [x] Verify the migration (69 of 69 files equal after the rename) and remove internal work identifiers from the user documents. Comments in source and tests keep them as history.
 - [x] Document supported syntax and known limitations.
 
 ## 1.0.0 — First stable release
@@ -69,7 +69,7 @@ The [release plan](docs/adlc/plans/1.1.0-plan.md) covers concurrent runtime cach
 initialization (#106), compiled-class Python subclass accessors (#107), and local
 ADLC benchmark/build-guide deliverables (#28/#29). See the
 [release notes](docs/release/1.1.0-notes.md) for scope and measured results.
-ADLC trial acceptance and downstream artifact verification remain external gates.
+ADLC trial acceptance and downstream artifact verification continue in ex-workflow (#68, #69).
 
 ## After 1.0.0
 

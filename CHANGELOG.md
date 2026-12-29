@@ -23,6 +23,7 @@ Gate results on the release commit: Python 3.12 with mypyc 2.4.1: 2,559 passed, 
 
 - `--emit-runtime` drops blank lines too, beside comments and docstrings. (shipped, dr_budget)
 - ADLC #28, #29: a benchmark of two compiler tasks with a runner and its reference answers ([docs/adlc/benchmarks](docs/adlc/benchmarks/README.md)), and a guide to using crabpot in a build ([docs/adlc/build-integration.md](docs/adlc/build-integration.md)). (tests/adlc_benchmark)
+- #3, #4: the user documents no longer name internal work items; the two runtime modes are compared in modules compiled with mypyc ([docs/release/runtime-package.md](docs/release/runtime-package.md)).
 - The asyncio test of `await` on a promise no longer depends on the speed of the machine. (as2_async_values)
 
 ## 1.0.0
