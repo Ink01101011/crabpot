@@ -31,17 +31,18 @@ __all__ = [
     "_JS_COLLECTION_METHODS", "_js_sloppy_this", "_js_fn_apply", "_js_list_from_array_like", "_js_fn_bind",
     "_js_instanceof_builtin", "_JsInvalidCharacterError", "_JS_BASE64_VALUES", "_JS_BASE64_SPACE", "_js_atob",
     "_js_btoa", "_js_no_generator", "_js_weak_set_new", "_js_arguments_at", "_js_typeof_get",
-    "_js_member_stand_in_methods", "_js_member_object_statics", "_js_member_object_values", "_js_member_object_static",
-    "_js_member_tags", "_js_member_symbol", "_js_member_symbol_own", "_js_member_put", "_js_member_symbol_put",
-    "_js_member_object_tag", "_js_member_array_method", "_JS_XP_ARRAY_METHODS", "_JsXpArrayMethod",
-    "_js_member_stand_in", "_js_member_extra", "_js_member_null", "_js_member_by", "_js_member_arity",
-    "_js_member_missing", "_js_member_user", "_js_typeof_opt_get", "_js_m_fill", "_js_m_trimStart", "_js_m_trimEnd",
-    "_js_m_unshift", "_js_m_concat", "_js_concat_holey", "_js_m_shift", "_js_m_clear", "_js_m_toExponential",
-    "_js_m_valueOf", "_js_ta_set", "_js_ta_update", "_js_fdiv", "_js_xp_grow", "_js_xp_in", "_js_xp_parsed",
-    "_JS_XP_RESERVED", "_js_xp_props", "_js_xp_put", "_js_xp_own", "_js_xp_own_names", "_js_code_fn", "_js_code_ctor",
-    "_JS_CODE_FUNCTION", "_JS_CODE_EVAL", "_JS_FILE", "_js_error_file", "_js_error_static", "_js_error_is",
-    "_js_error_capture", "_js_error_side", "_js_gen_none", "_JS_GEN_OVER", "_js_gen_obj", "_js_gen_return", "_js_gen_pass", "_js_gen_raw", "_js_gen_all",
-    "_js_gen_value", "_js_gen_walk", "_js_gen_instance", "_js_gen_loop", "_js_ns_absent",
+    "_js_member_stand_in_methods", "_js_member_object_statics", "_js_member_object_values",
+    "_js_member_object_static", "_js_member_tags", "_js_member_symbol", "_js_member_symbol_own", "_js_member_put",
+    "_js_member_symbol_put", "_js_member_object_tag", "_js_member_array_method", "_JS_XP_ARRAY_METHODS",
+    "_JsXpArrayMethod", "_js_member_stand_in", "_js_member_extra", "_js_member_null", "_js_member_by",
+    "_js_member_arity", "_js_member_missing", "_js_member_user", "_js_typeof_opt_get", "_js_m_fill",
+    "_js_m_trimStart", "_js_m_trimEnd", "_js_m_unshift", "_js_m_concat", "_js_concat_holey", "_js_m_shift",
+    "_js_m_clear", "_js_m_toExponential", "_js_m_valueOf", "_js_ta_set", "_js_ta_update", "_js_fdiv", "_js_xp_grow",
+    "_js_xp_in", "_js_xp_parsed", "_JS_XP_RESERVED", "_js_xp_props", "_js_xp_put", "_js_xp_own", "_js_xp_own_names",
+    "_js_code_fn", "_js_code_ctor", "_JS_CODE_FUNCTION", "_JS_CODE_EVAL", "_JS_FILE", "_js_error_file",
+    "_js_error_static", "_js_error_is", "_js_error_capture", "_js_error_side", "_js_gen_none", "_js_gen_over",
+    "_js_gen_obj", "_js_gen_return", "_js_gen_raw", "_js_gen_pass", "_js_gen_all", "_js_gen_value", "_js_gen_walk",
+    "_js_gen_instance", "_js_gen_loop", "_js_ns_absent",
 ]
 
 
@@ -1110,14 +1111,14 @@ def _js_gen_none():
     yield
 
 
-_JS_GEN_OVER: _Final = _js_gen_none()
-_JS_GEN_OVER.close()
+_js_gen_over: _Final = _js_gen_none()
+_js_gen_over.close()
 
 
 class _js_gen_obj(_JsLiveIter):
     """A generator held as a value; a loop left early ends it. A nested one compiled with mypyc drops its
     environment when it ends, and any further step raises AttributeError where Python's own raises StopIteration.
-    So at its end `_walk` becomes a generator of Python's that is over (`_JS_GEN_OVER`), and `_kind` keeps the name
+    So at its end `_walk` becomes a generator of Python's that is over (`_js_gen_over`), and `_kind` keeps the name
     of its class. Whatever steps `_walk` tells the end to `_ended`: untold, that AttributeError would surface
     inside another generator and look like its own."""
 
@@ -1149,7 +1150,7 @@ class _js_gen_obj(_JsLiveIter):
             return _JsTypeError("Generator is already running")
         if type(self._walk) is not _JS_GENERATOR_TYPE:
             self._kind = type(self._walk).__name__
-            self._walk = _JS_GEN_OVER
+            self._walk = _js_gen_over
         return error
 
     def close(self):
@@ -1194,7 +1195,7 @@ def _js_gen_pass(gen):
         gen.close()
         raise
     except BaseException as error:
-        if gen._walk is _JS_GEN_OVER:
+        if gen._walk is _js_gen_over:
             return  # another walk ended it meanwhile
         raise gen._ended(error)
     gen._ended()
@@ -1243,7 +1244,7 @@ def _js_gen_instance(value, gen):
         raise TypeError("crabpot: instanceof this generator function is outside the subset")
     kind = getattr(value, "_kind", None) or type(value._walk).__name__
     code = getattr(value._walk, "gi_code", None)
-    if code is None or value._walk is _JS_GEN_OVER:
+    if code is None or value._walk is _js_gen_over:
         # Compiled with mypyc, its class is `<name>_<outer name>_gen`.
         return kind in [f"{c.co_name}_{gen.__name__}_gen" for c in _js_code(gen).co_consts if _js_b_hasattr(c, "co_name")]
     return code in gen.__code__.co_consts
@@ -1259,7 +1260,7 @@ def _js_gen_loop(gen):
         gen.close()
         raise
     except BaseException as error:
-        if gen._walk is _JS_GEN_OVER:
+        if gen._walk is _js_gen_over:
             return  # another walk ended it meanwhile
         raise gen._ended(error)
     gen._ended()
